@@ -249,7 +249,7 @@ def _ascii_fold(text: str) -> str:
 
 
 def default_transliterate() -> Optional[Callable[[str], str]]:
-    """``anyascii.anyascii`` (ISC) when installed (the ``translit`` extra), else ``None``.
+    """``anyascii.anyascii`` (ISC) if installed (``translit`` extra), else ``None``.
 
     The seam of :func:`base_from_email` for non-Latin local parts: without a
     transliterator they fall back to ``user``.
