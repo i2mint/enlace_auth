@@ -524,3 +524,18 @@ def test_names_forgotten_after_many_renames_lose_their_account():
         reg.claim("ann@example.com", f"name{chr(97 + i)}x")
     reg.release_account("ann@example.com")
     assert all(e.get("account") is None for e in reg.handles.values())
+
+
+def test_a_transliterator_makes_a_base_from_a_non_latin_local_part():
+    from enlace_auth.handles import base_from_email
+
+    assert base_from_email("иван@example.com", transliterate=lambda t: "ivan") == "ivan"
+    # Without one, such a local part still falls back (and a Latin one is unchanged).
+    assert base_from_email("jose@example.com", transliterate=str) == "jose"
+
+
+def test_anyascii_is_used_when_installed():
+    pytest.importorskip("anyascii")
+    from enlace_auth.handles import base_from_email
+
+    assert base_from_email("Иван.Петров@example.com") == "ivan.petrov"

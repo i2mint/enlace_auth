@@ -248,7 +248,25 @@ def _ascii_fold(text: str) -> str:
     return kept.encode("ascii", "ignore").decode("ascii")
 
 
-def base_from_email(email: str, *, policy: HandlePolicy = DEFAULT_POLICY) -> str:
+def default_transliterate() -> Optional[Callable[[str], str]]:
+    """``anyascii.anyascii`` (ISC) when installed (the ``translit`` extra), else ``None``.
+
+    The seam of :func:`base_from_email` for non-Latin local parts: without a
+    transliterator they fall back to ``user``.
+    """
+    try:
+        from anyascii import anyascii
+    except ImportError:
+        return None
+    return anyascii
+
+
+def base_from_email(
+    email: str,
+    *,
+    policy: HandlePolicy = DEFAULT_POLICY,
+    transliterate: Optional[Callable[[str], str]] = None,
+) -> str:
     """The base of a default handle: the email's local part, made into a handle.
 
     The ``+tag`` of plus-addressing is dropped (it is private routing, and often
@@ -264,9 +282,20 @@ def base_from_email(email: str, *, policy: HandlePolicy = DEFAULT_POLICY) -> str
     'obrien'
     >>> base_from_email("--@example.com"), base_from_email("info@example.com")
     ('user', 'user')
+
+    *transliterate* (text -> text, default :func:`default_transliterate`) turns
+    other scripts into Latin before the fold:
+
+    >>> base_from_email("иван@example.com", transliterate=lambda t: "ivan")
+    'ivan'
     """
     local = str(email).rsplit("@", 1)[0].split("+", 1)[0]
-    text = _ascii_fold(normalize(local))
+    if transliterate is None:
+        transliterate = default_transliterate()
+    text = normalize(local)
+    if transliterate is not None:
+        text = transliterate(text)
+    text = _ascii_fold(text)
     text = re.sub(r"[^a-z0-9._-]", "", text)
     text = _DOUBLE_SEPARATOR.sub(lambda m: m.group(0)[0], text)
     room = policy.max_length - len(str(policy.max_sequential)) - 1
