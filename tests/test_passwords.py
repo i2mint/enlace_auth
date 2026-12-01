@@ -77,3 +77,37 @@ def test_hibp_check_fails_open_and_sends_only_a_prefix():
     check = hibp_breach_check(fetch=boom)
     assert check("correct horse battery staple") is False
     assert len(seen[0]) == 5
+
+
+def test_pages_render_the_floor_not_a_stale_number():
+    from enlace_auth.auth.pages import render_reset_page
+
+    html = render_reset_page(token="t")
+    assert f'minlength="{MIN_PASSWORD_LEN}"' in html
+    assert f"Use at least {MIN_PASSWORD_LEN} characters." in html
+
+
+def test_the_async_rule_checks_length_before_any_network_call():
+    import asyncio
+
+    from enlace_auth.auth.passwords import password_problem_async
+
+    calls = []
+    configure_breach_check(lambda pw: calls.append(pw) or True)
+    assert "at least" in asyncio.run(password_problem_async("short"))
+    assert calls == []
+    assert "breach" in asyncio.run(password_problem_async("x" * 20))
+    assert calls == ["x" * 20]
+
+
+def test_a_platform_that_did_not_opt_in_clears_an_inherited_check():
+    from types import SimpleNamespace
+
+    from fastapi import FastAPI
+
+    from enlace_auth import plugin
+    from enlace_auth.auth import passwords
+
+    configure_breach_check(lambda pw: True)
+    plugin(FastAPI(), SimpleNamespace(auth={"enabled": False}))
+    assert passwords._breach_check is None

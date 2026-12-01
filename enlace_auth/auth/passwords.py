@@ -114,6 +114,31 @@ def password_problem(
     return None
 
 
+def password_length_problem(
+    password: str, *, min_length: int = MIN_PASSWORD_LEN
+) -> str | None:
+    """Only the length rule: cheap, no network. Run it before anything costly."""
+    return password_problem(password, min_length=min_length, breached=_never)
+
+
+def _never(password: str) -> bool:
+    return False
+
+
+async def password_problem_async(
+    password: str, *, min_length: int = MIN_PASSWORD_LEN
+) -> str | None:
+    """:func:`password_problem` for async routes: the breach query (a blocking
+    network call) runs in a worker thread, never on the event loop."""
+    if problem := password_length_problem(password, min_length=min_length):
+        return problem
+    if _breach_check is None:
+        return None
+    from starlette.concurrency import run_in_threadpool
+
+    return await run_in_threadpool(password_problem, password, min_length=min_length)
+
+
 def _hasher():
     try:
         from argon2 import PasswordHasher  # type: ignore

@@ -37,7 +37,8 @@ from enlace_auth.auth.cookies import sign_cookie, verify_cookie
 from enlace_auth.auth.email import EmailSender, make_console_sender
 from enlace_auth.auth.passwords import (
     hash_password,
-    password_problem,
+    password_length_problem,
+    password_problem_async,
     verify_password,
 )
 from enlace_auth.auth.reset_tokens import (
@@ -284,7 +285,7 @@ def make_auth_router(
             raise HTTPException(status_code=401, detail="Not authenticated")
         # Same floor as the reset flow — otherwise the two ways to set a
         # password disagree on what counts as one.
-        if problem := password_problem(body.new_password):
+        if problem := await password_problem_async(body.new_password):
             raise HTTPException(status_code=400, detail=problem)
         try:
             record = user_store[email]
@@ -440,7 +441,9 @@ def make_auth_router(
         body: _ResetConfirmBody, request: Request, response: Response
     ) -> dict[str, Any]:
         """Set a new password from a valid reset token and sign the user in."""
-        if problem := password_problem(body.new_password):
+        # Cheap length rule first, the token next, and only then the breach
+        # query (a network call an anonymous caller must not trigger freely).
+        if problem := password_length_problem(body.new_password):
             raise HTTPException(status_code=400, detail=problem)
         email, record = _verify_reset_token(body.token)
         if email is None or record is None:
@@ -448,6 +451,8 @@ def make_auth_router(
                 status_code=400,
                 detail="This reset link is invalid, expired, or already used.",
             )
+        if problem := await password_problem_async(body.new_password):
+            raise HTTPException(status_code=400, detail=problem)
         # A disabled account cannot sign in by any path, this one included;
         # its password is left as it was for when it is re-enabled.
         if is_disabled(record):

@@ -1002,18 +1002,21 @@ def wire(parent: "FastAPI", config) -> None:
     Plugin entry point. Safe to call when auth is disabled — does nothing.
     """
     auth_cfg = coerce_auth_config(getattr(config, "auth", None))
+    # Process-wide, so set (or cleared) before any early return: a platform
+    # that did not opt in never inherits another's check.
+    from enlace_auth.auth.passwords import configure_breach_check, hibp_breach_check
+
+    configure_breach_check(
+        hibp_breach_check()
+        if auth_cfg.enabled and auth_cfg.password_breach_check
+        else None
+    )
     if not auth_cfg.enabled:
         return
 
     signing_key = _require_signing_key(auth_cfg.signing_key_env)
     if signing_key is None:
         return
-
-    from enlace_auth.auth.passwords import configure_breach_check, hibp_breach_check
-
-    configure_breach_check(
-        hibp_breach_check() if auth_cfg.password_breach_check else None
-    )
 
     from enlace_auth.admin.routes import make_admin_router
     from enlace_auth.auth import (

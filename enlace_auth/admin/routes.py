@@ -49,7 +49,7 @@ from pydantic import BaseModel, BeforeValidator, EmailStr
 
 from enlace_auth.auth.accounts import DISABLED_KEY, set_disabled
 from enlace_auth.auth.grants import GrantError, parse_expires_at
-from enlace_auth.auth.passwords import hash_password, password_problem
+from enlace_auth.auth.passwords import hash_password, password_problem_async
 from enlace_auth.auth.reset_tokens import (
     DEFAULT_HANDOFF_TTL,
     mint_reset_token,
@@ -289,7 +289,7 @@ def make_admin_router(
             raise HTTPException(status_code=400, detail=str(e)) from None
         if email in user_store:
             raise HTTPException(status_code=409, detail="Email already registered")
-        if problem := password_problem(body.password):
+        if problem := await password_problem_async(body.password):
             raise HTTPException(status_code=400, detail=problem)
         user_store[email] = {
             "password_hash": hash_password(body.password),
@@ -395,7 +395,7 @@ def make_admin_router(
             raise HTTPException(status_code=404, detail="User not found")
         if not isinstance(record, dict):
             raise HTTPException(status_code=500, detail="Corrupt user record")
-        if problem := password_problem(body.password):
+        if problem := await password_problem_async(body.password):
             raise HTTPException(status_code=400, detail=problem)
         record = dict(record)
         record["password_hash"] = hash_password(body.password)

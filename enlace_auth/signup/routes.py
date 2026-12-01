@@ -56,7 +56,8 @@ from enlace_auth.auth.pages import safe_next
 from enlace_auth.auth.passwords import (
     MIN_PASSWORD_LEN,
     hash_password,
-    password_problem,
+    password_length_problem,
+    password_problem_async,
 )
 from enlace_auth.emails import normalize_email, resolve_account
 from enlace_auth.ratelimit import RateLimiter, SlidingWindowLimiter
@@ -357,7 +358,7 @@ def make_signup_router(
         account's password is never changed this way. It is hashed, off the
         event loop, only after the bot check and the rate limits.
         """
-        if problem := password_problem(
+        if problem := password_length_problem(
             body.password, min_length=SIGNUP_MIN_PASSWORD_LEN
         ):
             raise HTTPException(status_code=400, detail=problem)
@@ -366,6 +367,11 @@ def make_signup_router(
         email, passed = _gate(body, request)
         if not passed:
             return JSONResponse(ACCEPTED, status_code=202)
+        # The breach query is a network call: only after the gate.
+        if problem := await password_problem_async(
+            body.password, min_length=SIGNUP_MIN_PASSWORD_LEN
+        ):
+            raise HTTPException(status_code=400, detail=problem)
         password_hash = await run_in_threadpool(hash_password, body.password)
         return _issue_and_mail(
             email, body, request, background, extra={"password_hash": password_hash}

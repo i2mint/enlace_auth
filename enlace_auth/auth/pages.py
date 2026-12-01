@@ -19,6 +19,8 @@ import json
 from html import escape
 from typing import Optional
 
+from enlace_auth.auth.passwords import MIN_PASSWORD_LEN
+
 
 def _js_string(value: str) -> str:
     """Encode a Python string as a JS string literal safe to embed inline in a
@@ -542,10 +544,12 @@ def render_reset_page(*, token: str, error: Optional[str] = None) -> str:
     """Render the "set a new password" form for a reset ``token``."""
     token_js = escape(token, quote=True)
     pw_field = _password_input(
-        id="pw", autocomplete="new-password", extra=' minlength="8" autofocus'
+        id="pw",
+        autocomplete="new-password",
+        extra=f' minlength="{MIN_PASSWORD_LEN}" autofocus',
     )
     pw2_field = _password_input(
-        id="pw2", autocomplete="new-password", extra=' minlength="8"'
+        id="pw2", autocomplete="new-password", extra=f' minlength="{MIN_PASSWORD_LEN}"'
     )
     body = f"""<div class="card">
 <h1>Choose a new password</h1>
@@ -578,8 +582,8 @@ f.addEventListener('submit', async (e) => {{
     msg.textContent = "The two passwords don't match.";
     msg.className = 'msg err'; return;
   }}
-  if (pw.length < 8) {{
-    msg.textContent = 'Use at least 8 characters.';
+  if (pw.length < {MIN_PASSWORD_LEN}) {{
+    msg.textContent = 'Use at least {MIN_PASSWORD_LEN} characters.';
     msg.className = 'msg err'; return;
   }}
   submit.disabled = true; submit.textContent = 'Saving…';
@@ -630,10 +634,10 @@ def render_account_page(
         id="old", autocomplete="current-password", extra=" autofocus"
     )
     pw_field = _password_input(
-        id="pw", autocomplete="new-password", extra=' minlength="8"'
+        id="pw", autocomplete="new-password", extra=f' minlength="{MIN_PASSWORD_LEN}"'
     )
     pw2_field = _password_input(
-        id="pw2", autocomplete="new-password", extra=' minlength="8"'
+        id="pw2", autocomplete="new-password", extra=f' minlength="{MIN_PASSWORD_LEN}"'
     )
     body = f"""<div class="card">
 <h1>Change your password</h1>
@@ -669,8 +673,8 @@ f.addEventListener('submit', async (e) => {{
     msg.textContent = "The two new passwords don't match.";
     msg.className = 'msg err'; return;
   }}
-  if (pw.length < 8) {{
-    msg.textContent = 'Use at least 8 characters.';
+  if (pw.length < {MIN_PASSWORD_LEN}) {{
+    msg.textContent = 'Use at least {MIN_PASSWORD_LEN} characters.';
     msg.className = 'msg err'; return;
   }}
   submit.disabled = true; submit.textContent = 'Saving…';
