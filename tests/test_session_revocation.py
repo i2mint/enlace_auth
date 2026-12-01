@@ -62,7 +62,7 @@ def test_admin_password_reset_ends_existing_sessions(admin_client):
     csrf, holder = _setup_admin_and_user(admin_client)
     r = admin_client.post(
         "/_admin/api/users/vic@example.com/password",
-        json={"password": "fresh-password"},
+        json={"password": "fresh-password-long-enough"},
         headers=csrf,
     )
     assert r.status_code == 200, r.text
@@ -83,7 +83,10 @@ def test_changing_own_password_ends_other_sessions_but_keeps_this_one(admin_clie
     )
     r = holder.post(
         "/auth/me/password",
-        json={"old_password": "victim-pw1-long-enough", "new_password": "rotated-pw1"},
+        json={
+            "old_password": "victim-pw1-long-enough",
+            "new_password": "rotated-pw1-long-enough",
+        },
         headers=_csrf(holder),
     )
     assert r.status_code == 200, r.text
@@ -104,7 +107,7 @@ def test_reset_link_ends_existing_sessions(admin_client):
     fresh = _second_client(admin_client)
     r = fresh.post(
         "/auth/password-reset/confirm",
-        json={"token": unquote(token), "new_password": "brand-new-pw"},
+        json={"token": unquote(token), "new_password": "brand-new-pw-long-enough"},
         headers=_csrf(fresh),
     )
     assert r.status_code == 200, r.text
@@ -148,14 +151,14 @@ def test_cli_set_password_revokes_that_users_sessions(tmp_path, monkeypatch):
 
     toml = _make_platform_toml(tmp_path)
     _load_user_store(toml)["thor@example.com"] = {
-        "password_hash": hash_password("old-secret"),
+        "password_hash": hash_password("old-secret-long-enough"),
         "created_at": 0,
     }
     sessions = _load_session_store(toml)
     mine = sessions.create(user_id="thor@example.com", email="thor@example.com")
     theirs = sessions.create(user_id="ann@example.com", email="ann@example.com")
 
-    inputs = iter(["fresh-secret", "fresh-secret"])
+    inputs = iter(["fresh-secret-long-enough", "fresh-secret-long-enough"])
     monkeypatch.setattr("enlace_auth.__main__.getpass", lambda _: next(inputs))
     set_password("thor@example.com", toml=str(toml))
 

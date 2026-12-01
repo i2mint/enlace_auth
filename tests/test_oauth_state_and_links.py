@@ -234,7 +234,7 @@ def test_admin_password_reset_unlinks_external_sign_ins(admin_client, tmp_path):
     _register(admin_client, "boss@example.com", "bosspw1!", csrf)
     r = admin_client.post(
         "/_admin/api/users",
-        json={"email": "vic@example.com", "password": "victim-pw1"},
+        json={"email": "vic@example.com", "password": "victim-pw1-long-enough"},
         headers=csrf,
     )
     assert r.status_code == 200, r.text
@@ -245,7 +245,7 @@ def test_admin_password_reset_unlinks_external_sign_ins(admin_client, tmp_path):
     }
     r = admin_client.post(
         "/_admin/api/users/vic@example.com/password",
-        json={"password": "brand-new-pw1"},
+        json={"password": "brand-new-pw1-long-enough"},
         headers=csrf,
     )
     assert r.status_code == 200, r.text

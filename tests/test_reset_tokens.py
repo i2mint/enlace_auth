@@ -29,7 +29,9 @@ OTHER_KEY = "a-completely-different-key-32bytes!!!"
 
 @pytest.fixture
 def store():
-    return {"alice@example.com": {"password_hash": hash_password("oldpw123")}}
+    return {
+        "alice@example.com": {"password_hash": hash_password("oldpw123-long-enough")}
+    }
 
 
 def _mint(store, *, ttl=1800, email="alice@example.com", key=KEY):
@@ -47,7 +49,9 @@ def test_roundtrip_returns_email_and_record(store):
 def test_token_is_single_use_via_password_fingerprint(store):
     token = _mint(store)
     # Consuming the link is modelled by the password changing.
-    store["alice@example.com"] = {"password_hash": hash_password("newpw456")}
+    store["alice@example.com"] = {
+        "password_hash": hash_password("newpw456-long-enough")
+    }
     assert verify_reset_token(token, signing_key=KEY, user_store=store) == (None, None)
 
 

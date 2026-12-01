@@ -53,7 +53,11 @@ from enlace_auth.auth.cookie_policy import CookiePolicy, request_host
 from enlace_auth.auth.cookies import sign_cookie
 from enlace_auth.auth.email import EmailSender
 from enlace_auth.auth.pages import safe_next
-from enlace_auth.auth.passwords import hash_password, password_problem
+from enlace_auth.auth.passwords import (
+    MIN_PASSWORD_LEN,
+    hash_password,
+    password_problem,
+)
 from enlace_auth.emails import normalize_email, resolve_account
 from enlace_auth.ratelimit import RateLimiter, SlidingWindowLimiter
 from enlace_auth.signup import pages as signup_pages
@@ -68,8 +72,8 @@ from enlace_auth.signup.texts import (
     t,
 )
 
-#: NIST SP 800-63B-4: a password that is the only factor needs at least 15.
-SIGNUP_MIN_PASSWORD_LEN = 15
+#: Kept as a name for callers; the floor is the same everywhere (#86).
+SIGNUP_MIN_PASSWORD_LEN = MIN_PASSWORD_LEN
 #: Longer than any passphrase, short enough that hashing it costs nothing extra.
 SIGNUP_MAX_PASSWORD_LEN = 1024
 #: The cookie naming the browser a pending code belongs to.

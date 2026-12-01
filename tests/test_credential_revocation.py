@@ -199,7 +199,7 @@ def test_admin_password_set_revokes_connector_families(platform):
     _seed(refresh, codes)
     r = client.post(
         "/_admin/api/users/vic@example.com/password",
-        json={"password": "brand-new-pw1"},
+        json={"password": "brand-new-pw1-long-enough"},
         headers=csrf,
     )
     assert r.status_code == 200, r.text
@@ -236,7 +236,7 @@ def test_self_service_password_change_revokes_connector_families(platform):
         "/auth/me/password",
         json={
             "old_password": "victim-pw1-long-enough",
-            "new_password": "brand-new-pw1",
+            "new_password": "brand-new-pw1-long-enough",
         },
         headers=_csrf(client),
     )
@@ -266,11 +266,11 @@ def _shared_platform(tmp_path, monkeypatch, password: str) -> TestClient:
 
 
 def test_rotating_a_shared_password_ends_old_cookies(tmp_path, monkeypatch):
-    before = _shared_platform(tmp_path, monkeypatch, "open-sesame")
+    before = _shared_platform(tmp_path, monkeypatch, "open-sesame-long-enough")
     csrf = _csrf_shared(before)
     r = before.post(
         "/auth/shared-login",
-        json={"app": "shared_app", "password": "open-sesame"},
+        json={"app": "shared_app", "password": "open-sesame-long-enough"},
         headers=csrf,
     )
     assert r.status_code == 200, r.text
@@ -318,7 +318,7 @@ def _revoke_vic_via_admin(client):
     )
     r = client.post(
         "/_admin/api/users/vic@example.com/password",
-        json={"password": "brand-new-pw1"},
+        json={"password": "brand-new-pw1-long-enough"},
         headers=csrf,
     )
     assert r.status_code == 200, r.text

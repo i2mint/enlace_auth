@@ -232,7 +232,7 @@ def _add_user(tmp_path, email, password):
 
 
 def test_add_user_creates_an_account_and_records_it(tmp_path):
-    result, users = _add_user(tmp_path, "  New.Admin@Example.COM ", "long-enough-pw")
+    result, users = _add_user(tmp_path, "  New.Admin@Example.COM ", "long-enough-pw-ok")
     assert result.returncode == 0, result.stderr
     assert users["new.admin@example.com"]["created_via"] == "add-user"
 
@@ -246,7 +246,7 @@ def test_add_user_rejects_a_short_password(tmp_path):
 
 @pytest.mark.parametrize("bad", ["not-an-email", "a@", "a b@example.com"])
 def test_add_user_rejects_an_invalid_email(tmp_path, bad):
-    result, _ = _add_user(tmp_path, bad, "long-enough-pw")
+    result, _ = _add_user(tmp_path, bad, "long-enough-pw-ok")
     assert result.returncode == 1
     assert "valid email" in result.stderr
 

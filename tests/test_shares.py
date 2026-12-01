@@ -333,7 +333,7 @@ def platform(tmp_path, monkeypatch):
     # Registration refuses admin addresses (#38): make Dad's the operator's way.
     from tests.test_admin import _seed_account
 
-    _seed_account(tmp_path / "platform_store", DAD, "secretpw123")
+    _seed_account(tmp_path / "platform_store", DAD, "secretpw123-long-enough")
     return build_backend(discover_apps(config), plugins=[auth_plugin])
 
 
@@ -343,7 +343,9 @@ def _signed_in(app, email):
     raw = verify_cookie(client.cookies.get("enlace_csrf"), KEY, salt="csrf")
     client.headers["X-CSRF-Token"] = raw
     if email == DAD:
-        r = client.post("/auth/login", json={"email": email, "password": "secretpw123"})
+        r = client.post(
+            "/auth/login", json={"email": email, "password": "secretpw123-long-enough"}
+        )
     else:
         r = sign_up(
             client, email, "secretpw123-long-enough", csrf={"X-CSRF-Token": raw}

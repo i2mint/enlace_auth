@@ -20,7 +20,9 @@ def _client(**kw):
     sent = []
     router = make_auth_router(
         session_store=SessionStore({}),
-        user_store={"a@example.com": {"password_hash": hash_password("pw-12345678")}},
+        user_store={
+            "a@example.com": {"password_hash": hash_password("pw-12345678-long-enough")}
+        },
         signing_key="k" * 40,
         secure_cookies=False,
         send_email=lambda **m: sent.append(m),

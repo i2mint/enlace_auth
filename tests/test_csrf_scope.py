@@ -42,7 +42,7 @@ _SERVER = textwrap.dedent(
 @pytest.fixture
 def app_factory(tmp_path, monkeypatch):
     monkeypatch.setenv("ENLACE_SIGNING_KEY", KEY)
-    monkeypatch.setenv("SHARED_PW", hash_password("open-sesame"))
+    monkeypatch.setenv("SHARED_PW", hash_password("open-sesame-long-enough"))
     monkeypatch.setenv("ENLACE_ADMIN_EMAILS", ADMIN)
     apps_dir = tmp_path / "apps"
     apps_dir.mkdir()
@@ -187,7 +187,7 @@ def test_protected_shared_app_gets_the_cookie_once_unlocked(app_factory):
     token = client.get("/auth/csrf").json()["csrf"]
     r = client.post(
         "/auth/shared-login",
-        json={"app": "shr", "password": "open-sesame"},
+        json={"app": "shr", "password": "open-sesame-long-enough"},
         headers={"X-CSRF-Token": token},
     )
     assert r.status_code == 200, r.text

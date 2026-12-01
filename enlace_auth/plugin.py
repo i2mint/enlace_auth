@@ -1009,6 +1009,12 @@ def wire(parent: "FastAPI", config) -> None:
     if signing_key is None:
         return
 
+    from enlace_auth.auth.passwords import configure_breach_check, hibp_breach_check
+
+    configure_breach_check(
+        hibp_breach_check() if auth_cfg.password_breach_check else None
+    )
+
     from enlace_auth.admin.routes import make_admin_router
     from enlace_auth.auth import (
         CSRFMiddleware,
