@@ -44,6 +44,7 @@ Issues = "https://github.com/i2mint/enlace_auth/issues"
 enlace-auth = "enlace_auth.__main__:main"
 
 [project.optional-dependencies]
+translit = ["anyascii>=0.3"]
 oauth = ["authlib>=1.4", "joserfc>=1.0", "httpx>=0.24.0", "cryptography>=42", "python-multipart>=0.0.9"]
 dev = [
     "pytest",
