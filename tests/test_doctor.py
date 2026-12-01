@@ -385,3 +385,48 @@ def test_listed_allowed_users_does_not_warn(clean_env, tmp_path):
     cfg = _auth_enabled_config(apps)
     (check,) = [c for c in _doctor(cfg).checks if c.name == "open_to_every_account"]
     assert check.status == doctor_mod.PASS
+
+
+def _cookie_domain_check(single_app_dir, *, domain, cookie_domain):
+    cfg = PlatformConfig(
+        apps_dir=single_app_dir,
+        domain=domain,
+        auth=AuthConfig(
+            enabled=True,
+            signing_key_env=_KEY_ENV,
+            secure_cookies=False,
+            cookie_domain=cookie_domain,
+        ).model_dump(),
+    )
+    (check,) = auth_diag.check_cookie_domain_covers_public_host(discover_apps(cfg))
+    return check
+
+
+def test_cookie_domain_covering_the_public_host_passes(single_app_dir):
+    c = _cookie_domain_check(
+        single_app_dir, domain="apps.example.com", cookie_domain="example.com"
+    )
+    assert c.status == doctor_mod.PASS
+
+
+def test_cookie_domain_not_covering_the_public_host_warns(single_app_dir):
+    c = _cookie_domain_check(
+        single_app_dir, domain="example.org", cookie_domain="apps.example.com"
+    )
+    assert c.status == doctor_mod.WARN
+    assert "example.org" in c.detail
+
+
+def test_cookie_domain_check_skips_when_unset_or_local(single_app_dir):
+    assert (
+        _cookie_domain_check(
+            single_app_dir, domain="example.org", cookie_domain=None
+        ).status
+        == doctor_mod.SKIP
+    )
+    assert (
+        _cookie_domain_check(
+            single_app_dir, domain="localhost", cookie_domain="example.com"
+        ).status
+        == doctor_mod.SKIP
+    )
