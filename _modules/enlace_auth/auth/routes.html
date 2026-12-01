@@ -41,7 +41,7 @@
   <link rel="preload" as="script" href="../../../_static/scripts/bootstrap.js?digest=75c7c72ae941e8b558d8" />
 <link rel="preload" as="script" href="../../../_static/scripts/pydata-sphinx-theme.js?digest=75c7c72ae941e8b558d8" />
 
-    <script src="../../../_static/documentation_options.js?v=07ed7713"></script>
+    <script src="../../../_static/documentation_options.js?v=3015fd79"></script>
     <script src="../../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -411,7 +411,7 @@ window.runMermaid = runMermaid;</script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.1.65" />
+  <meta name="docsearch:version" content="0.1.66" />
   
     
     <script src="../../../_static/searchtools.js"></script>
@@ -751,7 +751,8 @@ window.runMermaid = runMermaid;</script>
 <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.auth.email</span><span class="w"> </span><span class="kn">import</span> <span class="n">EmailSender</span><span class="p">,</span> <span class="n">make_console_sender</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.auth.passwords</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
     <span class="n">hash_password</span><span class="p">,</span>
-    <span class="n">password_problem</span><span class="p">,</span>
+    <span class="n">password_length_problem</span><span class="p">,</span>
+    <span class="n">password_problem_async</span><span class="p">,</span>
     <span class="n">verify_password</span><span class="p">,</span>
 <span class="p">)</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.auth.reset_tokens</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
@@ -1000,7 +1001,7 @@ window.runMermaid = runMermaid;</script>
             <span class="k">raise</span> <span class="n">HTTPException</span><span class="p">(</span><span class="n">status_code</span><span class="o">=</span><span class="mi">401</span><span class="p">,</span> <span class="n">detail</span><span class="o">=</span><span class="s2">"Not authenticated"</span><span class="p">)</span>
         <span class="c1"># Same floor as the reset flow — otherwise the two ways to set a</span>
         <span class="c1"># password disagree on what counts as one.</span>
-        <span class="k">if</span> <span class="n">problem</span> <span class="o">:=</span> <span class="n">password_problem</span><span class="p">(</span><span class="n">body</span><span class="o">.</span><span class="n">new_password</span><span class="p">):</span>
+        <span class="k">if</span> <span class="n">problem</span> <span class="o">:=</span> <span class="k">await</span> <span class="n">password_problem_async</span><span class="p">(</span><span class="n">body</span><span class="o">.</span><span class="n">new_password</span><span class="p">):</span>
             <span class="k">raise</span> <span class="n">HTTPException</span><span class="p">(</span><span class="n">status_code</span><span class="o">=</span><span class="mi">400</span><span class="p">,</span> <span class="n">detail</span><span class="o">=</span><span class="n">problem</span><span class="p">)</span>
         <span class="k">try</span><span class="p">:</span>
             <span class="n">record</span> <span class="o">=</span> <span class="n">user_store</span><span class="p">[</span><span class="n">email</span><span class="p">]</span>
@@ -1156,7 +1157,9 @@ window.runMermaid = runMermaid;</script>
         <span class="n">body</span><span class="p">:</span> <span class="n">_ResetConfirmBody</span><span class="p">,</span> <span class="n">request</span><span class="p">:</span> <span class="n">Request</span><span class="p">,</span> <span class="n">response</span><span class="p">:</span> <span class="n">Response</span>
     <span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]:</span>
 <span class="w">        </span><span class="sd">"""Set a new password from a valid reset token and sign the user in."""</span>
-        <span class="k">if</span> <span class="n">problem</span> <span class="o">:=</span> <span class="n">password_problem</span><span class="p">(</span><span class="n">body</span><span class="o">.</span><span class="n">new_password</span><span class="p">):</span>
+        <span class="c1"># Cheap length rule first, the token next, and only then the breach</span>
+        <span class="c1"># query (a network call an anonymous caller must not trigger freely).</span>
+        <span class="k">if</span> <span class="n">problem</span> <span class="o">:=</span> <span class="n">password_length_problem</span><span class="p">(</span><span class="n">body</span><span class="o">.</span><span class="n">new_password</span><span class="p">):</span>
             <span class="k">raise</span> <span class="n">HTTPException</span><span class="p">(</span><span class="n">status_code</span><span class="o">=</span><span class="mi">400</span><span class="p">,</span> <span class="n">detail</span><span class="o">=</span><span class="n">problem</span><span class="p">)</span>
         <span class="n">email</span><span class="p">,</span> <span class="n">record</span> <span class="o">=</span> <span class="n">_verify_reset_token</span><span class="p">(</span><span class="n">body</span><span class="o">.</span><span class="n">token</span><span class="p">)</span>
         <span class="k">if</span> <span class="n">email</span> <span class="ow">is</span> <span class="kc">None</span> <span class="ow">or</span> <span class="n">record</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
@@ -1164,6 +1167,8 @@ window.runMermaid = runMermaid;</script>
                 <span class="n">status_code</span><span class="o">=</span><span class="mi">400</span><span class="p">,</span>
                 <span class="n">detail</span><span class="o">=</span><span class="s2">"This reset link is invalid, expired, or already used."</span><span class="p">,</span>
             <span class="p">)</span>
+        <span class="k">if</span> <span class="n">problem</span> <span class="o">:=</span> <span class="k">await</span> <span class="n">password_problem_async</span><span class="p">(</span><span class="n">body</span><span class="o">.</span><span class="n">new_password</span><span class="p">):</span>
+            <span class="k">raise</span> <span class="n">HTTPException</span><span class="p">(</span><span class="n">status_code</span><span class="o">=</span><span class="mi">400</span><span class="p">,</span> <span class="n">detail</span><span class="o">=</span><span class="n">problem</span><span class="p">)</span>
         <span class="c1"># A disabled account cannot sign in by any path, this one included;</span>
         <span class="c1"># its password is left as it was for when it is re-enabled.</span>
         <span class="k">if</span> <span class="n">is_disabled</span><span class="p">(</span><span class="n">record</span><span class="p">):</span>

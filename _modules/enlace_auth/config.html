@@ -41,7 +41,7 @@
   <link rel="preload" as="script" href="../../_static/scripts/bootstrap.js?digest=75c7c72ae941e8b558d8" />
 <link rel="preload" as="script" href="../../_static/scripts/pydata-sphinx-theme.js?digest=75c7c72ae941e8b558d8" />
 
-    <script src="../../_static/documentation_options.js?v=07ed7713"></script>
+    <script src="../../_static/documentation_options.js?v=3015fd79"></script>
     <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -411,7 +411,7 @@ window.runMermaid = runMermaid;</script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.1.65" />
+  <meta name="docsearch:version" content="0.1.66" />
   
     
     <script src="../../_static/searchtools.js"></script>
@@ -1195,6 +1195,15 @@ window.runMermaid = runMermaid;</script>
             <span class="s2">"sends its visitors to sign in on it, and ?next= may name an https:// "</span>
             <span class="s2">"URL under it. Every host under it must be one the platform serves. "</span>
             <span class="s2">"Unset: host-only cookies, relative next only."</span>
+        <span class="p">),</span>
+    <span class="p">)</span>
+    <span class="n">password_breach_check</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="n">Field</span><span class="p">(</span>
+        <span class="n">default</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span>
+        <span class="n">description</span><span class="o">=</span><span class="p">(</span>
+            <span class="s2">"Refuse a new password that appears in the Have I Been Pwned "</span>
+            <span class="s2">"database (k-anonymity range query: only a 5-character hash prefix "</span>
+            <span class="s2">"leaves the server; fails open if the service is unreachable). Off "</span>
+            <span class="s2">"by default: it makes an outbound request when a password is set."</span>
         <span class="p">),</span>
     <span class="p">)</span>
     <span class="n">stores</span><span class="p">:</span> <span class="n">StoreBackendConfig</span> <span class="o">=</span> <span class="n">Field</span><span class="p">(</span><span class="n">default_factory</span><span class="o">=</span><span class="n">StoreBackendConfig</span><span class="p">)</span>

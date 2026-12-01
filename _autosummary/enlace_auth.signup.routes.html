@@ -44,7 +44,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=75c7c72ae941e8b558d8" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=75c7c72ae941e8b558d8" />
 
-    <script src="../_static/documentation_options.js?v=07ed7713"></script>
+    <script src="../_static/documentation_options.js?v=3015fd79"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -58,7 +58,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.1.65" />
+  <meta name="docsearch:version" content="0.1.66" />
   
     
     <script src="../_static/searchtools.js"></script>
@@ -489,7 +489,7 @@ sets a password on the account it creates</p></li>
 <div class="pst-scrollable-table-container"><table class="autosummary longtable table">
 <tbody>
 <tr class="row-odd"><td><p><a class="reference internal" href="#enlace_auth.signup.routes.SIGNUP_MIN_PASSWORD_LEN" title="enlace_auth.signup.routes.SIGNUP_MIN_PASSWORD_LEN"><code class="xref py py-obj docutils literal notranslate"><span class="pre">SIGNUP_MIN_PASSWORD_LEN</span></code></a></p></td>
-<td><p>a password that is the only factor needs at least 15.</p></td>
+<td><p>Kept as a name for callers; the floor is the same everywhere (#86).</p></td>
 </tr>
 <tr class="row-even"><td><p><a class="reference internal" href="#enlace_auth.signup.routes.SIGNUP_MAX_PASSWORD_LEN" title="enlace_auth.signup.routes.SIGNUP_MAX_PASSWORD_LEN"><code class="xref py py-obj docutils literal notranslate"><span class="pre">SIGNUP_MAX_PASSWORD_LEN</span></code></a></p></td>
 <td><p>Longer than any passphrase, short enough that hashing it costs nothing extra.</p></td>
@@ -536,12 +536,7 @@ sets a password on the account it creates</p></li>
 <dl class="py data">
 <dt class="sig sig-object py" id="enlace_auth.signup.routes.SIGNUP_MIN_PASSWORD_LEN">
 <span class="sig-prename descclassname"><span class="pre">enlace_auth.signup.routes.</span></span><span class="sig-name descname"><span class="pre">SIGNUP_MIN_PASSWORD_LEN</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">15</span></span><a class="headerlink" href="#enlace_auth.signup.routes.SIGNUP_MIN_PASSWORD_LEN" title="Link to this definition">#</a></dt>
-<dd><p>a password that is the only factor needs at least 15.</p>
-<dl class="field-list simple">
-<dt class="field-odd">Type<span class="colon">:</span></dt>
-<dd class="field-odd"><p>NIST SP 800-63B-4</p>
-</dd>
-</dl>
+<dd><p>Kept as a name for callers; the floor is the same everywhere (#86).</p>
 </dd></dl>
 
 <dl class="py function">

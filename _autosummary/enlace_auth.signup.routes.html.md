@@ -39,7 +39,7 @@ Endpoints, all CSRF-checked like every other `/auth` POST:
 
 ### Module Attributes
 
-| [`SIGNUP_MIN_PASSWORD_LEN`](#enlace_auth.signup.routes.SIGNUP_MIN_PASSWORD_LEN)   | a password that is the only factor needs at least 15.                         |
+| [`SIGNUP_MIN_PASSWORD_LEN`](#enlace_auth.signup.routes.SIGNUP_MIN_PASSWORD_LEN)   | Kept as a name for callers; the floor is the same everywhere (#86).           |
 |----------------------------------------------------------------------------|-------------------------------------------------------------------------------|
 | [`SIGNUP_MAX_PASSWORD_LEN`](#enlace_auth.signup.routes.SIGNUP_MAX_PASSWORD_LEN)   | Longer than any passphrase, short enough that hashing it costs nothing extra. |
 | [`NONCE_COOKIE`](#enlace_auth.signup.routes.NONCE_COOKIE)              | The cookie naming the browser a pending code belongs to.                      |
@@ -65,10 +65,7 @@ Longer than any passphrase, short enough that hashing it costs nothing extra.
 
 ### enlace_auth.signup.routes.SIGNUP_MIN_PASSWORD_LEN *= 15*
 
-a password that is the only factor needs at least 15.
-
-* **Type:**
-  NIST SP 800-63B-4
+Kept as a name for callers; the floor is the same everywhere (#86).
 
 ### enlace_auth.signup.routes.make_limit_gates(rate_limiter, limits=None)
 
