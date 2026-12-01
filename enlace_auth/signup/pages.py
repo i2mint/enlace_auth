@@ -79,7 +79,7 @@ def render_email_section(
     )
     provider_links = "".join(
         fill_template(
-            '<a class="alt" href="{href}">{label}</a>',
+            '<a class="alt" data-oauth="{href}" href="{href}">{label}</a>',
             href=href,
             label=t(lang, "provider", name=label),
         )
@@ -126,6 +126,11 @@ const T = JSON.parse(S);
 const NEXT = {_js_string(next_url)};
 const APP = {_js_string(app or "")};
 const LANG = {_js_string(lang)};
+// The provider links carry where the person is going (and its fragment), so the
+// callback applies that app's sign-up policy and lands there (#85, #93, #100).
+document.querySelectorAll('a[data-oauth]').forEach(function(a){{
+  a.href = a.dataset.oauth + '?next=' + encodeURIComponent(nextUrl(NEXT));
+}});
 let CH = {_js_string(challenge)};
 let ISSUED = Date.now();
 const MIN_MS = {int(min_seconds * 1000)};

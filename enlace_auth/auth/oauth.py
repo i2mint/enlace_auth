@@ -37,18 +37,21 @@ from __future__ import annotations
 import json
 import logging
 import os
+import secrets
 import time
 from typing import Any, Callable, Iterable, Optional
 
 from fastapi import APIRouter, HTTPException, Request, Response
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, RedirectResponse
 
 from enlace_auth.auth.accounts import DISABLED_DETAIL, is_disabled, open_session
 from enlace_auth.auth.cookie_policy import CookiePolicy, request_host
 from enlace_auth.auth.cookies import sign_cookie, verify_cookie
+from enlace_auth.auth.pages import safe_next
 from enlace_auth.auth.sessions import SessionStore
 from enlace_auth.config import OAuthProviderConfig
 from enlace_auth.emails import lowercase_changes_letter, lowercase_folds_to_ascii
+from enlace_auth.signup.policy import app_from_next
 
 _logger = logging.getLogger("enlace_auth.oauth")
 
@@ -264,6 +267,10 @@ def make_oauth_router(
     secure_cookies: bool = True,
     cookie_domain: Optional[str] = None,
     can_register: Callable[[str], bool] = lambda _: False,
+    can_register_for_app: Optional[Callable[[str, Optional[str]], bool]] = None,
+    known_apps: Iterable[str] = (),
+    on_created: Optional[Callable[[str], None]] = None,
+    terms_version: Optional[str] = None,
     admin_emails: Iterable[str] = (),
     state_cookie_name: str = "enlace_oauth_state",
     state_max_age: int = 600,
@@ -278,6 +285,16 @@ def make_oauth_router(
     *cookie_domain* (``[auth] cookie_domain``, #94) goes on the session cookie
     when the callback ran on that host or one under it.
 
+    *next* (``/auth/login/{provider}?next=``, #85) travels in the signed state
+    cookie. At the callback it names the app the person is signing in to: when
+    it resolves to one of *known_apps* and *can_register_for_app*
+    ``(email, app)`` is given, that app's sign-up policy decides a first
+    sign-in (an ``open`` app can create an account while the default stays
+    ``closed``), otherwise *can_register* does. A successful callback with a
+    ``next`` answers a 303 to it (passed through :func:`safe_next` again);
+    without one it answers the JSON it always did. The provider-verified-email
+    requirement is unchanged.
+
     *admin_emails* may create their account by a first sign-in, whatever
     *can_register* says, but only when the provider itself verified the address
     (:func:`_email_verified_by_provider`). That is the one self-service way to
@@ -287,6 +304,7 @@ def make_oauth_router(
     if not providers:
         return None
     admins = frozenset(e.strip().lower() for e in admin_emails)
+    apps = frozenset(known_apps)
 
     oauth = _build_oauth_registry(providers)
     router = APIRouter(prefix="/auth")
@@ -303,6 +321,7 @@ def make_oauth_router(
         )
 
     _state_salt = "oauth-state"
+    _NEXT_KEY = "enlace_next"
 
     def _oauth_state_session(request: Request) -> bool:
         """Give Authlib a ``request.session`` backed by the signed state cookie.
@@ -354,7 +373,11 @@ def make_oauth_router(
 
     def _drop_provider_states(session: dict, provider: str) -> None:
         """A callback spends every pending state of its provider, win or lose."""
-        for key in [k for k in session if k.startswith(f"_state_{provider}_")]:
+        for key in [
+            k
+            for k in session
+            if k.startswith((f"_state_{provider}_", f"{_NEXT_KEY}_{provider}_"))
+        ]:
             session.pop(key, None)
 
     @router.get("/login/{provider}")
@@ -366,7 +389,21 @@ def make_oauth_router(
             )
         owns_session = _oauth_state_session(request)
         redirect_uri = str(request.url_for("oauth_callback", provider=provider))
-        resp = await client.authorize_redirect(request, redirect_uri)
+        wanted = safe_next(
+            request.query_params.get("next"), default="", cookie_domain=cookie_domain
+        )
+        # One login, one ``next``: keyed by this login's own state, so two
+        # logins in flight (two tabs, two providers) never share or swap it.
+        state = secrets.token_urlsafe(32)
+        # Authlib keeps one pending state per provider (a new login replaces it),
+        # so a superseded login's ``next`` goes with it.
+        for old in [
+            k for k in request.session if k.startswith(f"{_NEXT_KEY}_{provider}_")
+        ]:
+            request.session.pop(old, None)
+        if wanted:
+            request.session[f"{_NEXT_KEY}_{provider}_{state}"] = wanted
+        resp = await client.authorize_redirect(request, redirect_uri, state=state)
         if owns_session:
             _write_state_cookie(resp, request.session)
         return resp
@@ -379,8 +416,16 @@ def make_oauth_router(
                 status_code=404, detail=f"Unknown provider '{provider}'"
             )
         owns_session = _oauth_state_session(request)
+        # Popped whoever owns the session (a shared SessionMiddleware keeps none).
+        wanted = safe_next(
+            request.session.pop(
+                f"{_NEXT_KEY}_{provider}_{request.query_params.get('state', '')}", None
+            ),
+            default="",
+            cookie_domain=cookie_domain,
+        )
         try:
-            resp = await _complete_login(provider, client, request)
+            resp = await _complete_login(provider, client, request, wanted)
         except HTTPException as e:
             if owns_session:
                 _drop_provider_states(request.session, provider)
@@ -394,7 +439,9 @@ def make_oauth_router(
             _write_state_cookie(resp, request.session)
         return resp
 
-    async def _complete_login(provider: str, client, request: Request) -> Response:
+    async def _complete_login(
+        provider: str, client, request: Request, wanted: str = ""
+    ) -> Response:
         try:
             token = await client.authorize_access_token(request)
         except Exception as e:
@@ -463,13 +510,18 @@ def make_oauth_router(
                         "account can be made for it. Contact the platform admin."
                     ),
                 )
+            app = None
             if email in admins:
                 # A subject binds the account to THIS identity at the provider;
                 # without one, any later identity presenting the address would
                 # be let in (_login_refusal has no link to compare against).
                 permitted = bool(subject) and verified_by_provider
             else:
-                permitted = can_register(email)
+                app = app_from_next(wanted, apps) if wanted else None
+                if app is not None and can_register_for_app is not None:
+                    permitted = can_register_for_app(email, app)
+                else:
+                    permitted = can_register(email)
             if not permitted:
                 raise HTTPException(
                     status_code=403,
@@ -478,7 +530,7 @@ def make_oauth_router(
                         "platform. Contact the platform admin."
                     ),
                 )
-            user_store[email] = {
+            created = {
                 "password_hash": None,
                 "created_at": time.time(),
                 "created_via": f"oauth:{provider}",
@@ -489,6 +541,16 @@ def make_oauth_router(
                 "oauth_provider": provider,
                 "oauth_links": {provider: subject} if subject else {},
             }
+            if app is not None and terms_version:
+                # Like the email-code sign-up: where, and which terms, it came from.
+                created.update(
+                    signup_app=app,
+                    terms_version=terms_version,
+                    terms_accepted_at=time.time(),
+                )
+            user_store[email] = created
+            if on_created is not None:
+                on_created(email)  # uses up an invitation, as email sign-up does
         else:
             refusal = _login_refusal(record, provider, subject)
             if refusal is None and is_disabled(record):
@@ -513,7 +575,10 @@ def make_oauth_router(
                     },
                 }
         session_id = open_session(session_store, user_store, email, method="oauth")
-        resp = JSONResponse({"ok": True, "email": email})
+        if wanted:
+            resp = RedirectResponse(wanted, status_code=303)
+        else:
+            resp = JSONResponse({"ok": True, "email": email})
         _set_session_cookie(request, resp, session_id)
         return resp
 
