@@ -41,7 +41,7 @@
   <link rel="preload" as="script" href="../../_static/scripts/bootstrap.js?digest=75c7c72ae941e8b558d8" />
 <link rel="preload" as="script" href="../../_static/scripts/pydata-sphinx-theme.js?digest=75c7c72ae941e8b558d8" />
 
-    <script src="../../_static/documentation_options.js?v=3015fd79"></script>
+    <script src="../../_static/documentation_options.js?v=946d7960"></script>
     <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -411,7 +411,7 @@ window.runMermaid = runMermaid;</script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.1.66" />
+  <meta name="docsearch:version" content="0.1.67" />
   
     
     <script src="../../_static/searchtools.js"></script>
@@ -1388,6 +1388,46 @@ window.runMermaid = runMermaid;</script>
 
 
 
+<div class="viewcode-block" id="check_cookie_domain_covers_public_host">
+<a class="viewcode-back" href="../../_autosummary/enlace_auth.diagnostics.html#enlace_auth.diagnostics.check_cookie_domain_covers_public_host">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">check_cookie_domain_covers_public_host</span><span class="p">(</span><span class="n">config</span><span class="p">:</span> <span class="n">PlatformConfig</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Iterable</span><span class="p">[</span><span class="n">Check</span><span class="p">]:</span>
+<span class="w">    </span><span class="sd">"""Does ``cookie_domain`` contain the host the platform is served from?</span>
+
+<span class="sd">    A mismatch makes the sign-in cookie (``Domain=&lt;cookie_domain&gt;``) one the</span>
+<span class="sd">    browser will not send back to the platform host, and a host-only cookie left</span>
+<span class="sd">    over from before the setting can shadow it: users are locked out with no</span>
+<span class="sd">    error on either side (#102).</span>
+<span class="sd">    """</span>
+    <span class="kn">from</span><span class="w"> </span><span class="nn">urllib.parse</span><span class="w"> </span><span class="kn">import</span> <span class="n">urlsplit</span>
+
+    <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.auth.cookie_policy</span><span class="w"> </span><span class="kn">import</span> <span class="n">host_within</span>
+    <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.plugin</span><span class="w"> </span><span class="kn">import</span> <span class="n">_public_base_url</span>
+
+    <span class="n">name</span> <span class="o">=</span> <span class="s2">"cookie_domain"</span>
+    <span class="n">auth</span> <span class="o">=</span> <span class="n">coerce_auth_config</span><span class="p">(</span><span class="nb">getattr</span><span class="p">(</span><span class="n">config</span><span class="p">,</span> <span class="s2">"auth"</span><span class="p">,</span> <span class="kc">None</span><span class="p">))</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="n">auth</span><span class="o">.</span><span class="n">enabled</span> <span class="ow">or</span> <span class="ow">not</span> <span class="n">auth</span><span class="o">.</span><span class="n">cookie_domain</span><span class="p">:</span>
+        <span class="k">return</span> <span class="p">[</span><span class="n">Check</span><span class="p">(</span><span class="n">name</span><span class="p">,</span> <span class="n">SKIP</span><span class="p">,</span> <span class="s2">"no [auth] cookie_domain"</span><span class="p">)]</span>
+    <span class="n">base</span> <span class="o">=</span> <span class="n">_public_base_url</span><span class="p">(</span><span class="n">config</span><span class="p">,</span> <span class="n">auth</span><span class="p">)</span>
+    <span class="n">host</span> <span class="o">=</span> <span class="n">urlsplit</span><span class="p">(</span><span class="n">base</span><span class="p">)</span><span class="o">.</span><span class="n">hostname</span> <span class="k">if</span> <span class="n">base</span> <span class="k">else</span> <span class="kc">None</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="n">host</span><span class="p">:</span>
+        <span class="k">return</span> <span class="p">[</span><span class="n">Check</span><span class="p">(</span><span class="n">name</span><span class="p">,</span> <span class="n">SKIP</span><span class="p">,</span> <span class="s2">"no public host configured to compare against"</span><span class="p">)]</span>
+    <span class="k">if</span> <span class="n">host_within</span><span class="p">(</span><span class="n">host</span><span class="p">,</span> <span class="n">auth</span><span class="o">.</span><span class="n">cookie_domain</span><span class="p">):</span>
+        <span class="k">return</span> <span class="p">[</span>
+            <span class="n">Check</span><span class="p">(</span><span class="n">name</span><span class="p">,</span> <span class="n">PASS</span><span class="p">,</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">host</span><span class="si">}</span><span class="s2"> is within cookie_domain </span><span class="si">{</span><span class="n">auth</span><span class="o">.</span><span class="n">cookie_domain</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+        <span class="p">]</span>
+    <span class="k">return</span> <span class="p">[</span>
+        <span class="n">Check</span><span class="p">(</span>
+            <span class="n">name</span><span class="p">,</span>
+            <span class="n">WARN</span><span class="p">,</span>
+            <span class="sa">f</span><span class="s2">"public host </span><span class="si">{</span><span class="n">host</span><span class="si">!r}</span><span class="s2"> is not within [auth] cookie_domain "</span>
+            <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">auth</span><span class="o">.</span><span class="n">cookie_domain</span><span class="si">!r}</span><span class="s2">: sign-in cookies are not sent back to it, "</span>
+            <span class="s2">"and a stale host-only cookie can lock users out. Use a cookie_domain "</span>
+            <span class="s2">"that is the host or a parent of it."</span><span class="p">,</span>
+        <span class="p">)</span>
+    <span class="p">]</span></div>
+
+
+
 <span class="c1"># Convenience tuples for `extra_static_checks=` / `extra_http_checks=`.</span>
 <span class="n">static_checks</span> <span class="o">=</span> <span class="p">(</span>
     <span class="n">check_auth_config</span><span class="p">,</span>
@@ -1402,6 +1442,7 @@ window.runMermaid = runMermaid;</script>
             <span class="n">check_widened_spellings</span><span class="p">,</span>
             <span class="n">check_open_to_every_account</span><span class="p">,</span>
             <span class="n">check_signup</span><span class="p">,</span>
+            <span class="n">check_cookie_domain_covers_public_host</span><span class="p">,</span>
         <span class="p">),</span>
     <span class="p">),</span>
 <span class="p">)</span>

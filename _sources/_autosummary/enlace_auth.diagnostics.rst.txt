@@ -11,6 +11,7 @@ enlace\_auth.diagnostics
       check_admin_accounts
       check_auth_config
       check_connector_session_longevity
+      check_cookie_domain_covers_public_host
       check_csrf
       check_oauth_importable
       check_oauth_server_advertises_refresh

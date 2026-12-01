@@ -21,19 +21,20 @@ moved here when auth was extracted from enlace.
 
 ### Functions
 
-| [`check_admin_accounts`](#enlace_auth.diagnostics.check_admin_accounts)(config)               | Every configured admin address should already have an account.             |
-|---------------------------------------------------------------------------------------------|----------------------------------------------------------------------------|
-| [`check_auth_config`](#enlace_auth.diagnostics.check_auth_config)(config)                  | Report an `[auth]` table the plugin would refuse at startup.               |
-| [`check_connector_session_longevity`](#enlace_auth.diagnostics.check_connector_session_longevity)(config)  | Can a connector survive its own access-token expiry unattended?            |
-| [`check_csrf`](#enlace_auth.diagnostics.check_csrf)(config, base_url, timeout)      | GET /auth/csrf must return JSON with a 'csrf' key.                         |
-| `check_oauth_importable`(config)                                                            |                                                                            |
-| [`check_oauth_server_advertises_refresh`](#enlace_auth.diagnostics.check_oauth_server_advertises_refresh)(...) | The live server must offer refresh_token in its discovery metadata.        |
-| [`check_open_to_every_account`](#enlace_auth.diagnostics.check_open_to_every_account)(config)        | Warn about every `protected:user` app whose `allowed_users` is empty.      |
-| `check_shared_passwords`(config)                                                            |                                                                            |
-| `check_signing_key`(config)                                                                 |                                                                            |
-| [`check_signup`](#enlace_auth.diagnostics.check_signup)(config)                       | Report a sign-up policy that is unsafe or cannot work.                     |
-| [`check_widened_spellings`](#enlace_auth.diagnostics.check_widened_spellings)(config)            | Warn about accounts a written list admits only through the other spelling. |
-| [`open_to_every_account`](#enlace_auth.diagnostics.open_to_every_account)(config)              | The `protected:user` apps with no `allowed_users`: any account opens them. |
+| [`check_admin_accounts`](#enlace_auth.diagnostics.check_admin_accounts)(config)                   | Every configured admin address should already have an account.             |
+|-------------------------------------------------------------------------------------------------|----------------------------------------------------------------------------|
+| [`check_auth_config`](#enlace_auth.diagnostics.check_auth_config)(config)                      | Report an `[auth]` table the plugin would refuse at startup.               |
+| [`check_connector_session_longevity`](#enlace_auth.diagnostics.check_connector_session_longevity)(config)      | Can a connector survive its own access-token expiry unattended?            |
+| [`check_cookie_domain_covers_public_host`](#enlace_auth.diagnostics.check_cookie_domain_covers_public_host)(config) | Does `cookie_domain` contain the host the platform is served from?         |
+| [`check_csrf`](#enlace_auth.diagnostics.check_csrf)(config, base_url, timeout)          | GET /auth/csrf must return JSON with a 'csrf' key.                         |
+| `check_oauth_importable`(config)                                                                |                                                                            |
+| [`check_oauth_server_advertises_refresh`](#enlace_auth.diagnostics.check_oauth_server_advertises_refresh)(...)     | The live server must offer refresh_token in its discovery metadata.        |
+| [`check_open_to_every_account`](#enlace_auth.diagnostics.check_open_to_every_account)(config)            | Warn about every `protected:user` app whose `allowed_users` is empty.      |
+| `check_shared_passwords`(config)                                                                |                                                                            |
+| `check_signing_key`(config)                                                                     |                                                                            |
+| [`check_signup`](#enlace_auth.diagnostics.check_signup)(config)                           | Report a sign-up policy that is unsafe or cannot work.                     |
+| [`check_widened_spellings`](#enlace_auth.diagnostics.check_widened_spellings)(config)                | Warn about accounts a written list admits only through the other spelling. |
+| [`open_to_every_account`](#enlace_auth.diagnostics.open_to_every_account)(config)                  | The `protected:user` apps with no `allowed_users`: any account opens them. |
 
 ### enlace_auth.diagnostics.check_admin_accounts(config)
 
@@ -69,6 +70,18 @@ process stays healthy and the endpoint keeps answering — it just returns 401
 forever until a human re-runs the browser authorization. In production that
 read as “the connector has been down all day” and took a user complaint to
 surface, because expiry is logged at INFO on the connector, not here.
+
+* **Return type:**
+  [`Iterable`](https://docs.python.org/3/library/typing.html#typing.Iterable)[`Check`]
+
+### enlace_auth.diagnostics.check_cookie_domain_covers_public_host(config)
+
+Does `cookie_domain` contain the host the platform is served from?
+
+A mismatch makes the sign-in cookie (`Domain=<cookie_domain>`) one the
+browser will not send back to the platform host, and a host-only cookie left
+over from before the setting can shadow it: users are locked out with no
+error on either side (#102).
 
 * **Return type:**
   [`Iterable`](https://docs.python.org/3/library/typing.html#typing.Iterable)[`Check`]
