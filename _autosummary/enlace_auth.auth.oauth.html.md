@@ -38,7 +38,7 @@ endpoints; other providers need explicit URLs in the config.
 | [`make_oauth_router`](#enlace_auth.auth.oauth.make_oauth_router)(\*, providers, ...[, ...])   | Build an OAuth router or return None if no providers are configured.   |
 |-------------------------------------------------------------------------------------------------|------------------------------------------------------------------------|
 
-### enlace_auth.auth.oauth.make_oauth_router(\*, providers, session_store, user_store, signing_key, cookie_name='enlace_session', session_max_age=86400, secure_cookies=True, cookie_domain=None, can_register=<function <lambda>>, admin_emails=(), state_cookie_name='enlace_oauth_state', state_max_age=600)
+### enlace_auth.auth.oauth.make_oauth_router(\*, providers, session_store, user_store, signing_key, cookie_name='enlace_session', session_max_age=86400, secure_cookies=True, cookie_domain=None, can_register=<function <lambda>>, can_register_for_app=None, known_apps=(), on_created=None, terms_version=None, admin_emails=(), state_cookie_name='enlace_oauth_state', state_max_age=600)
 
 Build an OAuth router or return None if no providers are configured.
 
@@ -49,6 +49,16 @@ callback (see the module docstring). It is only used when no Starlette
 
 *cookie_domain* (`[auth] cookie_domain`, #94) goes on the session cookie
 when the callback ran on that host or one under it.
+
+*next* (`/auth/login/{provider}?next=`, #85) travels in the signed state
+cookie. At the callback it names the app the person is signing in to: when
+it resolves to one of *known_apps* and *can_register_for_app*
+`(email, app)` is given, that app’s sign-up policy decides a first
+sign-in (an `open` app can create an account while the default stays
+`closed`), otherwise *can_register* does. A successful callback with a
+`next` answers a 303 to it (passed through `safe_next()` again);
+without one it answers the JSON it always did. The provider-verified-email
+requirement is unchanged.
 
 *admin_emails* may create their account by a first sign-in, whatever
 *can_register* says, but only when the provider itself verified the address
