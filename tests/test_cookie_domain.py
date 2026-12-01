@@ -45,7 +45,7 @@ _SERVER = textwrap.dedent(
 @pytest.fixture
 def platform(tmp_path, monkeypatch):
     monkeypatch.setenv("ENLACE_SIGNING_KEY", KEY)
-    monkeypatch.setenv("SHARED_PW", hash_password("open-sesame"))
+    monkeypatch.setenv("SHARED_PW", hash_password("open-sesame-long-enough"))
     apps_dir = tmp_path / "apps"
     apps_dir.mkdir()
     for name, toml in {
@@ -129,7 +129,7 @@ def test_the_shared_password_cookie_carries_the_domain(platform):
     client = platform()
     r = client.post(
         "/auth/shared-login",
-        json={"app": "shr", "password": "open-sesame"},
+        json={"app": "shr", "password": "open-sesame-long-enough"},
         headers=_csrf(client),
     )
     assert r.status_code == 200, r.text

@@ -232,6 +232,14 @@ def list_users(*, json: bool = False, toml: str = "platform.toml"):
         print(f"{r['email']}  created_at={created:.0f}  {flag}")
 
 
+def _install_breach_check(toml_path: Path) -> None:
+    """Apply ``[auth] password_breach_check`` to this CLI process (it never wires)."""
+    from enlace_auth.auth.passwords import configure_breach_check, hibp_breach_check
+
+    auth = coerce_auth_config(PlatformConfig.from_toml(toml_path).auth)
+    configure_breach_check(hibp_breach_check() if auth.password_breach_check else None)
+
+
 def _prompt_new_password() -> str:
     """Prompt twice for a password; exit 1 on mismatch or empty input."""
     pw = getpass("New password: ")
@@ -278,6 +286,7 @@ def add_user(email: str, *, toml: str = "platform.toml"):
 
     key = _normalized_email(email)
     store = _load_user_store(Path(toml))
+    _install_breach_check(Path(toml))
     if key in store:
         print(
             f"User {key!r} already exists; use `enlace-auth set-password`.",
@@ -302,6 +311,7 @@ def set_password(email: str, *, toml: str = "platform.toml"):
     from enlace_auth.auth.passwords import hash_password as _hash
 
     store = _load_user_store(Path(toml))
+    _install_breach_check(Path(toml))
     key = email.lower()
     try:
         record = store[key]

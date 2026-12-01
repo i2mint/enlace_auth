@@ -185,7 +185,7 @@ def test_admin_creates_and_deletes_user(admin_client):
 
     r = admin_client.post(
         "/_admin/api/users",
-        json={"email": "carl@example.com", "password": "carlpw99"},
+        json={"email": "carl@example.com", "password": "carlpw99-long-enough"},
         headers=csrf,
     )
     assert r.status_code == 200, r.text
@@ -193,7 +193,7 @@ def test_admin_creates_and_deletes_user(admin_client):
     # Carl can now log in (logout admin first to drop the session cookie).
     admin_client.post("/auth/logout", headers=csrf)
     csrf2 = _csrf(admin_client)
-    r = _login(admin_client, "carl@example.com", "carlpw99", csrf2)
+    r = _login(admin_client, "carl@example.com", "carlpw99-long-enough", csrf2)
     assert r.status_code == 200, r.text
 
     # Re-auth as admin and delete.
@@ -209,20 +209,20 @@ def test_admin_create_user_refuses_duplicates_and_short_passwords(admin_client):
     _register(admin_client, "boss@example.com", "bosspw1!", csrf)
     short = admin_client.post(
         "/_admin/api/users",
-        json={"email": "dan@example.com", "password": "short"},
+        json={"email": "dan@example.com", "password": "short-pw"},
         headers=csrf,
     )
     assert short.status_code == 400, short.text
     dup = admin_client.post(
         "/_admin/api/users",
-        json={"email": "boss@example.com", "password": "another-pw"},
+        json={"email": "boss@example.com", "password": "another-pw-long-enough"},
         headers=csrf,
     )
     assert dup.status_code == 409, dup.text
     # An admin reset follows the same rule as every other way to set one.
     reset = admin_client.post(
         "/_admin/api/users/boss@example.com/password",
-        json={"password": "short"},
+        json={"password": "short-pw"},
         headers=csrf,
     )
     assert reset.status_code == 400, reset.text
@@ -235,7 +235,7 @@ def test_admin_create_user_refuses_duplicates_and_short_passwords(admin_client):
     # A taken address is 409 whatever the password: existence is checked first.
     dup_short = admin_client.post(
         "/_admin/api/users",
-        json={"email": "boss@example.com", "password": "short"},
+        json={"email": "boss@example.com", "password": "short-pw"},
         headers=csrf2,
     )
     assert dup_short.status_code == 409, dup_short.text
@@ -246,22 +246,22 @@ def test_admin_resets_password(admin_client):
     _register(admin_client, "boss@example.com", "bosspw1!", csrf)
     admin_client.post(
         "/_admin/api/users",
-        json={"email": "dora@example.com", "password": "old-password"},
+        json={"email": "dora@example.com", "password": "old-password-long-enough"},
         headers=csrf,
     )
 
     r = admin_client.post(
         "/_admin/api/users/dora@example.com/password",
-        json={"password": "new-password"},
+        json={"password": "new-password-long-enough"},
         headers=csrf,
     )
     assert r.status_code == 200
 
     admin_client.post("/auth/logout", headers=csrf)
     csrf2 = _csrf(admin_client)
-    bad = _login(admin_client, "dora@example.com", "old-password", csrf2)
+    bad = _login(admin_client, "dora@example.com", "old-password-long-enough", csrf2)
     assert bad.status_code == 401
-    good = _login(admin_client, "dora@example.com", "new-password", csrf2)
+    good = _login(admin_client, "dora@example.com", "new-password-long-enough", csrf2)
     assert good.status_code == 200
 
 
@@ -271,7 +271,10 @@ def test_change_own_password_via_auth_me(admin_client):
 
     r = admin_client.post(
         "/auth/me/password",
-        json={"old_password": "starting-pw-long-enough", "new_password": "rotated-pw"},
+        json={
+            "old_password": "starting-pw-long-enough",
+            "new_password": "rotated-pw-long-enough",
+        },
         headers=csrf,
     )
     assert r.status_code == 200, r.text
@@ -280,7 +283,7 @@ def test_change_own_password_via_auth_me(admin_client):
     csrf2 = _csrf(admin_client)
     bad = _login(admin_client, "edith@example.com", "starting-pw-long-enough", csrf2)
     assert bad.status_code == 401
-    good = _login(admin_client, "edith@example.com", "rotated-pw", csrf2)
+    good = _login(admin_client, "edith@example.com", "rotated-pw-long-enough", csrf2)
     assert good.status_code == 200
 
 
@@ -289,7 +292,10 @@ def test_change_own_password_rejects_wrong_old(admin_client):
     _register(admin_client, "frank@example.com", "the-real-pw-long-enough", csrf)
     r = admin_client.post(
         "/auth/me/password",
-        json={"old_password": "wrong-pw", "new_password": "doesnt-matter"},
+        json={
+            "old_password": "wrong-pw-long-enough",
+            "new_password": "doesnt-matter-long-enough",
+        },
         headers=csrf,
     )
     assert r.status_code == 401
@@ -447,14 +453,19 @@ def test_grant_then_access_then_revoke_end_to_end(admin_client):
     _register(admin_client, "boss@example.com", "bosspw1!", csrf)
     admin_client.post(
         "/_admin/api/users",
-        json={"email": "carl@example.com", "password": "carlpw99"},
+        json={"email": "carl@example.com", "password": "carlpw99-long-enough"},
         headers=csrf,
     )
 
     # Before any grant: carl logs in and is denied the restricted app.
     admin_client.post("/auth/logout", headers=csrf)
     csrf = _csrf(admin_client)
-    assert _login(admin_client, "carl@example.com", "carlpw99", csrf).status_code == 200
+    assert (
+        _login(
+            admin_client, "carl@example.com", "carlpw99-long-enough", csrf
+        ).status_code
+        == 200
+    )
     assert admin_client.get("/api/vault/thing").status_code == 403
 
     # Admin grants carl access.
@@ -466,7 +477,7 @@ def test_grant_then_access_then_revoke_end_to_end(admin_client):
     # Now carl can reach it.
     admin_client.post("/auth/logout", headers=csrf)
     csrf = _csrf(admin_client)
-    _login(admin_client, "carl@example.com", "carlpw99", csrf)
+    _login(admin_client, "carl@example.com", "carlpw99-long-enough", csrf)
     assert admin_client.get("/api/vault/thing").status_code == 200
 
     # Admin revokes; carl is locked out again.
@@ -482,7 +493,7 @@ def test_grant_then_access_then_revoke_end_to_end(admin_client):
 
     admin_client.post("/auth/logout", headers=csrf)
     csrf = _csrf(admin_client)
-    _login(admin_client, "carl@example.com", "carlpw99", csrf)
+    _login(admin_client, "carl@example.com", "carlpw99-long-enough", csrf)
     assert admin_client.get("/api/vault/thing").status_code == 403
 
 
@@ -495,7 +506,7 @@ def test_admin_mints_a_reset_link_the_user_can_redeem(admin_client):
     _register(admin_client, "boss@example.com", "bosspw1!", csrf)
     admin_client.post(
         "/_admin/api/users",
-        json={"email": "gina@example.com", "password": "placeholder-pw"},
+        json={"email": "gina@example.com", "password": "placeholder-pw-long-enough"},
         headers=csrf,
     )
 
@@ -522,7 +533,9 @@ def test_admin_mints_a_reset_link_the_user_can_redeem(admin_client):
         == 200
     )
     assert (
-        _login(admin_client, "gina@example.com", "placeholder-pw", csrf3).status_code
+        _login(
+            admin_client, "gina@example.com", "placeholder-pw-long-enough", csrf3
+        ).status_code
         == 401
     )
 
@@ -532,7 +545,7 @@ def test_admin_reset_link_is_single_use(admin_client):
     _register(admin_client, "boss@example.com", "bosspw1!", csrf)
     admin_client.post(
         "/_admin/api/users",
-        json={"email": "hal@example.com", "password": "placeholder-pw"},
+        json={"email": "hal@example.com", "password": "placeholder-pw-long-enough"},
         headers=csrf,
     )
     url = admin_client.post(
@@ -542,14 +555,14 @@ def test_admin_reset_link_is_single_use(admin_client):
 
     first = admin_client.post(
         "/auth/password-reset/confirm",
-        json={"token": token, "new_password": "first-choice"},
+        json={"token": token, "new_password": "first-choice-long-enough"},
         headers=csrf,
     )
     assert first.status_code == 200, first.text
     csrf2 = _csrf(admin_client)
     second = admin_client.post(
         "/auth/password-reset/confirm",
-        json={"token": token, "new_password": "second-choice"},
+        json={"token": token, "new_password": "second-choice-long-enough"},
         headers=csrf2,
     )
     assert second.status_code == 400
@@ -569,13 +582,13 @@ def test_reset_link_is_admin_only(admin_client):
     _register(admin_client, "boss@example.com", "bosspw1!", csrf)
     admin_client.post(
         "/_admin/api/users",
-        json={"email": "ivy@example.com", "password": "ivy-pw-1234"},
+        json={"email": "ivy@example.com", "password": "ivy-pw-1234-long-enough"},
         headers=csrf,
     )
     # Become a non-admin, then try to mint a link for someone else.
     admin_client.post("/auth/logout", headers=csrf)
     csrf2 = _csrf(admin_client)
-    _login(admin_client, "ivy@example.com", "ivy-pw-1234", csrf2)
+    _login(admin_client, "ivy@example.com", "ivy-pw-1234-long-enough", csrf2)
     r = admin_client.post(
         "/_admin/api/users/boss@example.com/reset-link", headers=csrf2
     )
@@ -588,7 +601,7 @@ def test_change_own_password_enforces_minimum_length(admin_client):
     _register(admin_client, "jo@example.com", "starting-pw-long-enough", csrf)
     r = admin_client.post(
         "/auth/me/password",
-        json={"old_password": "starting-pw-long-enough", "new_password": "short"},
+        json={"old_password": "starting-pw-long-enough", "new_password": "short-pw"},
         headers=csrf,
     )
     assert r.status_code == 400
@@ -786,7 +799,7 @@ def test_a_resource_on_another_origin_is_listed_as_stray():
 
 # --- account operations: disable / enable, last sign-in, sign out everywhere ---
 
-DORA, DORA_PW = "dora@example.com", "dora-password"
+DORA, DORA_PW = "dora@example.com", "dora-password-long-enough"
 
 
 def _alive(client: TestClient) -> bool:
@@ -818,7 +831,7 @@ def test_last_sign_in_is_listed(admin_client):
     csrf, _ = _setup(admin_client)
     admin_client.post(
         "/_admin/api/users",
-        json={"email": "eve@example.com", "password": "eve-password"},
+        json={"email": "eve@example.com", "password": "eve-password-long-enough"},
         headers=csrf,
     )
     users = _users(admin_client)
@@ -853,7 +866,7 @@ def test_disable_blocks_every_sign_in_path_until_enabled(admin_client):
     token = link.json()["url"].split("token=", 1)[1]
     redeem = dora.post(
         "/auth/password-reset/confirm",
-        json={"token": token, "new_password": "a-new-password"},
+        json={"token": token, "new_password": "a-new-password-long-enough"},
         headers=dcsrf,
     )
     assert redeem.status_code == 403
@@ -951,19 +964,19 @@ def test_a_password_change_racing_a_disable_leaves_it_disabled(
     monkeypatch.setattr(auth_routes, "hash_password", hash_while_an_admin_disables)
     r = dora.post(
         "/auth/me/password",
-        json={"old_password": DORA_PW, "new_password": "a-new-password"},
+        json={"old_password": DORA_PW, "new_password": "a-new-password-long-enough"},
         headers=_csrf(dora),
     )
     assert r.status_code == 200, r.text
     assert is_disabled(other_worker[DORA])
     assert _users(admin_client)[DORA]["disabled_at"] is not None
     fresh = _csrf(dora)
-    assert _login(dora, DORA, "a-new-password", fresh).status_code == 403
+    assert _login(dora, DORA, "a-new-password-long-enough", fresh).status_code == 403
 
     # The unchanged path: enabling restores the account, new password and all.
     r = admin_client.post(f"/_admin/api/users/{DORA}/enable", headers=csrf)
     assert r.status_code == 200, r.text
-    assert _login(dora, DORA, "a-new-password", fresh).status_code == 200
+    assert _login(dora, DORA, "a-new-password-long-enough", fresh).status_code == 200
 
 
 def test_a_mark_written_into_the_record_before_the_split_still_holds(tmp_path):

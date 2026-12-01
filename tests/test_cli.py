@@ -62,11 +62,11 @@ def test_set_password_updates_hash(tmp_path, monkeypatch, capsys):
     toml = _make_platform_toml(tmp_path)
     store = _load_user_store(toml)
     store["thor@example.com"] = {
-        "password_hash": hash_password("old-secret"),
+        "password_hash": hash_password("old-secret-long-enough"),
         "created_at": 0,
     }
 
-    inputs = iter(["fresh-secret", "fresh-secret"])
+    inputs = iter(["fresh-secret-long-enough", "fresh-secret-long-enough"])
     monkeypatch.setattr("enlace_auth.__main__.getpass", lambda _: next(inputs))
 
     set_password("thor@example.com", toml=str(toml))
@@ -74,15 +74,15 @@ def test_set_password_updates_hash(tmp_path, monkeypatch, capsys):
     assert "Password updated" in out
 
     record = _load_user_store(toml)["thor@example.com"]
-    assert verify_password(record["password_hash"], "fresh-secret")
-    assert not verify_password(record["password_hash"], "old-secret")
+    assert verify_password(record["password_hash"], "fresh-secret-long-enough")
+    assert not verify_password(record["password_hash"], "old-secret-long-enough")
 
 
 def test_set_password_rejects_mismatched_confirm(tmp_path, monkeypatch):
     toml = _make_platform_toml(tmp_path)
     store = _load_user_store(toml)
     store["thor@example.com"] = {
-        "password_hash": hash_password("old-secret"),
+        "password_hash": hash_password("old-secret-long-enough"),
         "created_at": 0,
     }
 
@@ -94,7 +94,7 @@ def test_set_password_rejects_mismatched_confirm(tmp_path, monkeypatch):
     assert exc.value.code == 1
     # Hash must still verify the old password — nothing was written.
     record = _load_user_store(toml)["thor@example.com"]
-    assert verify_password(record["password_hash"], "old-secret")
+    assert verify_password(record["password_hash"], "old-secret-long-enough")
 
 
 def test_set_password_unknown_user_exits_with_error(tmp_path, monkeypatch):
@@ -264,23 +264,23 @@ def test_list_connector_sessions_json(tmp_path, capsys):
 def test_add_user_creates_an_account(tmp_path, monkeypatch, capsys):
     """The way admin accounts are made, since they are not self-registrable."""
     toml = _make_platform_toml(tmp_path)
-    inputs = iter(["boss-secret", "boss-secret"])
+    inputs = iter(["boss-secret-long-enough", "boss-secret-long-enough"])
     monkeypatch.setattr("enlace_auth.__main__.getpass", lambda _: next(inputs))
 
     add_user("Boss@Example.com", toml=str(toml))
     assert "Created boss@example.com" in capsys.readouterr().out
     record = _load_user_store(toml)["boss@example.com"]
-    assert verify_password(record["password_hash"], "boss-secret")
+    assert verify_password(record["password_hash"], "boss-secret-long-enough")
 
 
 def test_add_user_refuses_an_existing_account(tmp_path, monkeypatch):
     toml = _make_platform_toml(tmp_path)
     _load_user_store(toml)["boss@example.com"] = {
-        "password_hash": hash_password("theirs"),
+        "password_hash": hash_password("theirs-long-enough"),
         "created_at": 0,
     }
     monkeypatch.setattr("enlace_auth.__main__.getpass", lambda _: "mine")
     with pytest.raises(SystemExit):
         add_user("boss@example.com", toml=str(toml))
     record = _load_user_store(toml)["boss@example.com"]
-    assert verify_password(record["password_hash"], "theirs")
+    assert verify_password(record["password_hash"], "theirs-long-enough")

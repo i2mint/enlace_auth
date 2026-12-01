@@ -85,7 +85,7 @@ def e2e_client(tmp_path, monkeypatch):
 
     # Signing key + shared password hash live in env vars.
     monkeypatch.setenv("ENLACE_SIGNING_KEY", "e2e-key-32bytes-minimumlength!!!")
-    monkeypatch.setenv("SHARED_APP_PW", hash_password("open-sesame"))
+    monkeypatch.setenv("SHARED_APP_PW", hash_password("open-sesame-long-enough"))
 
     platform_store = tmp_path / "platform_store"
     user_data = tmp_path / "user_data"
@@ -192,7 +192,7 @@ def test_login_wrong_password_rejected(e2e_client):
     headers = {"X-CSRF-Token": raw}
     r = e2e_client.post(
         "/auth/login",
-        json={"email": "bob@example.com", "password": "wrong"},
+        json={"email": "bob@example.com", "password": "wrong-long-enough"},
         headers=headers,
     )
     assert r.status_code == 401
@@ -206,7 +206,7 @@ def test_shared_password_flow(e2e_client):
 
     r = e2e_client.post(
         "/auth/shared-login",
-        json={"app": "shared_app", "password": "open-sesame"},
+        json={"app": "shared_app", "password": "open-sesame-long-enough"},
         headers=headers,
     )
     assert r.status_code == 200
@@ -289,7 +289,7 @@ def test_password_recovery_end_to_end(e2e_client, caplog):
 
     confirm = e2e_client.post(
         "/auth/password-reset/confirm",
-        json={"token": token, "new_password": "a-fresh-pw"},
+        json={"token": token, "new_password": "a-fresh-pw-long-enough"},
         headers=headers,
     )
     assert confirm.status_code == 200
@@ -303,7 +303,7 @@ def test_password_recovery_end_to_end(e2e_client, caplog):
     assert bad.status_code == 401
     good = e2e_client.post(
         "/auth/login",
-        json={"email": "recover@example.com", "password": "a-fresh-pw"},
+        json={"email": "recover@example.com", "password": "a-fresh-pw-long-enough"},
         headers=headers,
     )
     assert good.status_code == 200

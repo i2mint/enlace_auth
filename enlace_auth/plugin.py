@@ -1002,6 +1002,15 @@ def wire(parent: "FastAPI", config) -> None:
     Plugin entry point. Safe to call when auth is disabled — does nothing.
     """
     auth_cfg = coerce_auth_config(getattr(config, "auth", None))
+    # Process-wide, so set (or cleared) before any early return: a platform
+    # that did not opt in never inherits another's check.
+    from enlace_auth.auth.passwords import configure_breach_check, hibp_breach_check
+
+    configure_breach_check(
+        hibp_breach_check()
+        if auth_cfg.enabled and auth_cfg.password_breach_check
+        else None
+    )
     if not auth_cfg.enabled:
         return
 

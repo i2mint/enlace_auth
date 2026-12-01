@@ -460,6 +460,15 @@ class AuthConfig(_StrictModel):
             "Unset: host-only cookies, relative next only."
         ),
     )
+    password_breach_check: bool = Field(
+        default=False,
+        description=(
+            "Refuse a new password that appears in the Have I Been Pwned "
+            "database (k-anonymity range query: only a 5-character hash prefix "
+            "leaves the server; fails open if the service is unreachable). Off "
+            "by default: it makes an outbound request when a password is set."
+        ),
+    )
     stores: StoreBackendConfig = Field(default_factory=StoreBackendConfig)
     oauth: dict[str, OAuthProviderConfig] = Field(default_factory=dict)
     oauth_server: OAuthServerConfig = Field(default_factory=OAuthServerConfig)

@@ -156,7 +156,7 @@ def test_admin_paths_resolve_either_spelling(admin_client):  # noqa: F811
     _register(admin_client, "boss@example.com", "bosspw1!", csrf)
     made = admin_client.post(
         "/_admin/api/users",
-        json={"email": PUNY, "password": "long-enough-pw"},
+        json={"email": PUNY, "password": "long-enough-pw-long-enough"},
         headers=csrf,
     )
     assert made.status_code == 200, made.text
@@ -195,7 +195,7 @@ def test_register_refuses_the_other_spelling_of_an_existing_account(
     _register(admin_client, "boss@example.com", "bosspw1!", csrf)
     admin_client.post(
         "/_admin/api/users",
-        json={"email": UNI, "password": "long-enough-pw"},
+        json={"email": UNI, "password": "long-enough-pw-long-enough"},
         headers=csrf,
     )
     admin_client.post("/auth/logout", headers=csrf)

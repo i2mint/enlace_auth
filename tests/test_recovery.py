@@ -41,7 +41,7 @@ def _make(users=None):
     return TestClient(app), users, sent
 
 
-def _make_shared(app="xa", password="letmein"):
+def _make_shared(app="xa", password="letmein-long-enough"):
     """Build a TestClient over an auth router with one shared-password app."""
     sessions = SessionStore({})
     stored = hash_password(password)
@@ -64,7 +64,7 @@ def _make_shared(app="xa", password="letmein"):
 def _one_user():
     return {
         "alice@example.com": {
-            "password_hash": hash_password("oldpw123"),
+            "password_hash": hash_password("oldpw123-long-enough"),
             "created_at": 0,
         }
     }
@@ -148,10 +148,10 @@ def test_shared_login_page_missing_app_404():
 
 
 def test_shared_login_page_redirects_when_already_authed():
-    client = _make_shared(app="xa", password="letmein")
+    client = _make_shared(app="xa", password="letmein-long-enough")
     # Authenticate first (sets the shared_auth_xa cookie on the client).
     posted = client.post(
-        "/auth/shared-login", json={"app": "xa", "password": "letmein"}
+        "/auth/shared-login", json={"app": "xa", "password": "letmein-long-enough"}
     )
     assert posted.status_code == 200
     # Revisiting the form with the cookie present should bounce to next.
@@ -165,10 +165,14 @@ def test_shared_login_page_redirects_when_already_authed():
 
 
 def test_shared_login_post_still_returns_json():
-    client = _make_shared(app="xa", password="letmein")
-    ok = client.post("/auth/shared-login", json={"app": "xa", "password": "letmein"})
+    client = _make_shared(app="xa", password="letmein-long-enough")
+    ok = client.post(
+        "/auth/shared-login", json={"app": "xa", "password": "letmein-long-enough"}
+    )
     assert ok.status_code == 200 and ok.json()["ok"] is True
-    bad = client.post("/auth/shared-login", json={"app": "xa", "password": "wrong"})
+    bad = client.post(
+        "/auth/shared-login", json={"app": "xa", "password": "wrong-long-enough"}
+    )
     assert bad.status_code == 401
 
 
@@ -203,18 +207,19 @@ def test_reset_confirm_changes_password_and_signs_in():
 
     r = client.post(
         "/auth/password-reset/confirm",
-        json={"token": token, "new_password": "brandnewpw"},
+        json={"token": token, "new_password": "brandnewpw-long-enough"},
     )
     assert r.status_code == 200
     assert "enlace_session" in r.cookies  # confirm logs the user straight in
 
     old = client.post(
-        "/auth/login", json={"email": "alice@example.com", "password": "oldpw123"}
+        "/auth/login",
+        json={"email": "alice@example.com", "password": "oldpw123-long-enough"},
     )
     assert old.status_code == 401
     new = client.post(
         "/auth/login",
-        json={"email": "alice@example.com", "password": "brandnewpw"},
+        json={"email": "alice@example.com", "password": "brandnewpw-long-enough"},
     )
     assert new.status_code == 200
 
@@ -226,13 +231,13 @@ def test_reset_token_is_single_use():
 
     first = client.post(
         "/auth/password-reset/confirm",
-        json={"token": token, "new_password": "firstnewpw"},
+        json={"token": token, "new_password": "firstnewpw-long-enough"},
     )
     assert first.status_code == 200
     # The same token no longer verifies — the password fingerprint changed.
     again = client.post(
         "/auth/password-reset/confirm",
-        json={"token": token, "new_password": "secondpw99"},
+        json={"token": token, "new_password": "secondpw99-long-enough"},
     )
     assert again.status_code == 400
 
@@ -241,7 +246,7 @@ def test_reset_confirm_rejects_garbage_token():
     client, _, _ = _make(_one_user())
     r = client.post(
         "/auth/password-reset/confirm",
-        json={"token": "not-a-real-token", "new_password": "whatever123"},
+        json={"token": "not-a-real-token", "new_password": "whatever123-long-enough"},
     )
     assert r.status_code == 400
 
@@ -252,7 +257,7 @@ def test_reset_confirm_rejects_short_password():
     token = _token_from(sent)
     r = client.post(
         "/auth/password-reset/confirm",
-        json={"token": token, "new_password": "short"},
+        json={"token": token, "new_password": "short-pw"},
     )
     assert r.status_code == 400
 
