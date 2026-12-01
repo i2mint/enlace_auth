@@ -1085,6 +1085,10 @@ def wire(parent: "FastAPI", config) -> None:
     def can_register(email: str) -> bool:
         return signup_policy.allows(email, None)
 
+    def can_register_for_app(email: str, app: Optional[str]) -> bool:
+        """An OAuth first sign-in from *app* follows that app's policy (#85)."""
+        return signup_policy.allows(email, app)
+
     email_sender = _build_email_sender()
 
     # Build access rules and shared-password lookup.
@@ -1302,6 +1306,10 @@ def wire(parent: "FastAPI", config) -> None:
                 secure_cookies=auth_cfg.secure_cookies,
                 cookie_domain=auth_cfg.cookie_domain,
                 can_register=can_register,
+                can_register_for_app=can_register_for_app,
+                known_apps=[a.name for a in getattr(config, "apps", [])],
+                on_created=signup_policy.on_created,
+                terms_version=auth_cfg.signup.terms_version,
                 admin_emails=admin_emails,
             )
             if oauth_router is not None:
