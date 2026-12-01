@@ -647,6 +647,43 @@ def check_signup(config: PlatformConfig) -> Iterable[Check]:
     return out
 
 
+def check_cookie_domain_covers_public_host(config: PlatformConfig) -> Iterable[Check]:
+    """Does ``cookie_domain`` contain the host the platform is served from?
+
+    A mismatch makes the sign-in cookie (``Domain=<cookie_domain>``) one the
+    browser will not send back to the platform host, and a host-only cookie left
+    over from before the setting can shadow it: users are locked out with no
+    error on either side (#102).
+    """
+    from urllib.parse import urlsplit
+
+    from enlace_auth.auth.cookie_policy import host_within
+    from enlace_auth.plugin import _public_base_url
+
+    name = "cookie_domain"
+    auth = coerce_auth_config(getattr(config, "auth", None))
+    if not auth.enabled or not auth.cookie_domain:
+        return [Check(name, SKIP, "no [auth] cookie_domain")]
+    base = _public_base_url(config, auth)
+    host = urlsplit(base).hostname if base else None
+    if not host:
+        return [Check(name, SKIP, "no public host configured to compare against")]
+    if host_within(host, auth.cookie_domain):
+        return [
+            Check(name, PASS, f"{host} is within cookie_domain {auth.cookie_domain}")
+        ]
+    return [
+        Check(
+            name,
+            WARN,
+            f"public host {host!r} is not within [auth] cookie_domain "
+            f"{auth.cookie_domain!r}: sign-in cookies are not sent back to it, "
+            "and a stale host-only cookie can lock users out. Use a cookie_domain "
+            "that is the host or a parent of it.",
+        )
+    ]
+
+
 # Convenience tuples for `extra_static_checks=` / `extra_http_checks=`.
 static_checks = (
     check_auth_config,
@@ -661,6 +698,7 @@ static_checks = (
             check_widened_spellings,
             check_open_to_every_account,
             check_signup,
+            check_cookie_domain_covers_public_host,
         ),
     ),
 )
