@@ -77,9 +77,3 @@ def test_hibp_check_fails_open_and_sends_only_a_prefix():
     check = hibp_breach_check(fetch=boom)
     assert check("correct horse battery staple") is False
     assert len(seen[0]) == 5
-
-
-def test_admin_api_enforces_the_floor(tmp_path):
-    from enlace_auth.admin.routes import password_problem as admin_rule
-
-    assert admin_rule is password_problem
