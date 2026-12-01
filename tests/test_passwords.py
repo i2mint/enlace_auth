@@ -1,6 +1,15 @@
 """Password hashing roundtrip and tamper-resistance."""
 
-from enlace_auth.auth.passwords import hash_password, verify_password
+import pytest
+
+from enlace_auth.auth.passwords import (
+    MIN_PASSWORD_LEN,
+    configure_breach_check,
+    hash_password,
+    hibp_breach_check,
+    password_problem,
+    verify_password,
+)
 
 
 def test_hash_verify_roundtrip():
@@ -30,15 +39,6 @@ def test_hashes_differ_for_same_password():
 
 
 # --- #86: one floor for every way a password is set, and the breach seam ---
-
-import pytest
-
-from enlace_auth.auth.passwords import (
-    MIN_PASSWORD_LEN,
-    configure_breach_check,
-    hibp_breach_check,
-    password_problem,
-)
 
 
 @pytest.fixture(autouse=True)
