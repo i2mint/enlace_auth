@@ -64,7 +64,7 @@ A handle could not be set. *code* says why, *message* says it to a person.
 Codes: `invalid`, `reserved`, `taken`, `cooldown`, `no-account`,
 `exhausted`.
 
-### *class* enlace_auth.handles.registry.HandleRegistry(handles, owners, \*, policy=HandlePolicy(min_length=3, max_length=30, reserved=frozenset({'robots', 'new', 'signin', 'root', 'false', 'anonymous', 'signout', 'docs', 'app', 'nobody', 'user', 'status', 'undefined', 'blog', 'store', 'signup', 'users', 'abuse', 'removed', 'account', 'search', 'favicon', 'terms', 'well-known', 'null', 'help', 'oauth', 'everyone', 'autodiscover', 'test', 'me', 'team', 'logout', 'dashboard', 'mod', 'info', 'official', 'check', 'csrf', 'webmaster', 'accounts', 'about', 'wpad', 'none', 'www', 'system', 'hostmaster', 'mail', 'apps', 'here', 'admin', 'guest', 'true', 'support', 'owner', 'staff', 'localhost', 'moderator', 'operator', 'mods', 'auth', 'noc', 'deleted', 'no-reply', 'unknown', 'sysadmin', 'administrator', 'all', 'api', 'mailer-daemon', 'callback', 'security', 'xrpc', 'postmaster', 'login', 'autoconfig', 'settings', 'you', 'static', 'admins', 'register', 'noreply', 'privacy', 'home', 'superuser', 'contact'}), fallback_base='user', max_sequential=99, random_suffix_digits=6, random_tries=1000), lock=None, account_exists=<function HandleRegistry.<lambda>>, quarantine_seconds=7776000.0, rename_cooldown_seconds=2592000.0, clock=<built-in function time>)
+### *class* enlace_auth.handles.registry.HandleRegistry(handles, owners, \*, policy=HandlePolicy(min_length=3, max_length=30, reserved=frozenset({'operator', 'owner', 'robots', 'help', 'localhost', 'noreply', 'hostmaster', 'blog', 'app', 'api', 'status', 'null', 'postmaster', 'security', 'mod', 'callback', 'administrator', 'undefined', 'wpad', 'webmaster', 'none', 'mailer-daemon', 'noc', 'removed', 'root', 'contact', 'auth', 'admin', 'account', 'team', 'staff', 'signout', 'signin', 'here', 'login', 'moderator', 'signup', 'sysadmin', 'store', 'system', 'oauth', 'superuser', 'search', 'autoconfig', 'mail', 'logout', 'you', 'abuse', 'about', 'terms', 'user', 'everyone', 'check', 'docs', 'new', 'support', 'guest', 'register', 'privacy', 'users', 'mods', 'deleted', 'csrf', 'official', 'autodiscover', 'favicon', 'true', 'false', 'dashboard', 'accounts', 'admins', 'all', 'www', 'unknown', 'well-known', 'test', 'settings', 'no-reply', 'me', 'apps', 'nobody', 'anonymous', 'static', 'info', 'xrpc', 'home'}), fallback_base='user', max_sequential=99, random_suffix_digits=6, random_tries=1000), lock=None, account_exists=<function HandleRegistry.<lambda>>, quarantine_seconds=7776000.0, rename_cooldown_seconds=2592000.0, stale_grace_seconds=86400.0, clock=<built-in function time>)
 
 Bases: [`object`](https://docs.python.org/3/builtins/functions.html#object)
 
@@ -90,6 +90,9 @@ only by its owner’s own action (GDPR Art. 25(2); see
     reach (a renamed one redirects meanwhile)
   * **rename_cooldown_seconds** ([`float`](https://docs.python.org/3/builtins/functions.html#float)) – the least time between two public names (the
     first choice is free)
+  * **stale_grace_seconds** ([`float`](https://docs.python.org/3/builtins/functions.html#float)) – how long after first seeing it [`sweep()`](#enlace_auth.handles.registry.HandleRegistry.sweep)
+    leaves an entry an interrupted claim left behind (so a retry, or a
+    repair of a damaged record, still finds it)
   * **clock** ([`Callable`](https://docs.python.org/3/library/collections.abc.html#collections.abc.Callable)[[], [`float`](https://docs.python.org/3/builtins/functions.html#float)]) – the time, in epoch seconds
 
 #### account_of(handle)
@@ -180,8 +183,10 @@ Forget *account*’s handles (the account is being deleted); return 1 or 0.
 
 Its public name, and the names it renamed away from, stay out of others’
 reach for the quarantine with no account attached (the email is erased);
-then they are free. Only entries that name this account are touched, and
-the record goes last, so an interrupted release never frees a name early.
+then they are free. An entry an interrupted claim left behind (which never
+made a name public) is deleted, so no entry keeps the email. Only entries
+that name this account are touched, and the record goes last, so an
+interrupted release never frees a name early.
 
 * **Return type:**
   [`int`](https://docs.python.org/3/builtins/functions.html#int)
@@ -207,7 +212,10 @@ a private default, or an unknown one resolves to `None`.
 
 #### sweep()
 
-Remove released entries whose quarantine is over; return how many.
+Remove released entries whose quarantine is over, and entries an
+interrupted claim left behind (which name an account but were never
+public) *stale_grace_seconds* after a sweep first saw them; return how
+many were removed.
 
 * **Return type:**
   [`int`](https://docs.python.org/3/builtins/functions.html#int)
