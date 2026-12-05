@@ -44,7 +44,7 @@
   <link rel="preload" as="script" href="_static/scripts/bootstrap.js?digest=75c7c72ae941e8b558d8" />
 <link rel="preload" as="script" href="_static/scripts/pydata-sphinx-theme.js?digest=75c7c72ae941e8b558d8" />
 
-    <script src="_static/documentation_options.js?v=d80f5ebb"></script>
+    <script src="_static/documentation_options.js?v=3b2b39e9"></script>
     <script src="_static/doctools.js?v=fd6eb6e6"></script>
     <script src="_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="_static/clipboard.min.js?v=a7894cd8"></script>
@@ -57,7 +57,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.1.69" />
+  <meta name="docsearch:version" content="0.1.70" />
   
     
     <script src="_static/searchtools.js"></script>
@@ -437,7 +437,7 @@ skill<span class="w"> </span>link-skills<span class="w"> </span><span class="s2"
 <li><p>passkeys (WebAuthn): sign-in with autofill, a step-up confirmation that hands an app a single-use proof, and a per-account “passkey required” policy; see <a class="reference internal" href="#passkeys-and-step-up">Passkeys and step-up</a></p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">/auth/forgot-password</span></code>: self-service reset by emailed link</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">/_admin/api/*</span></code>: list, create and delete users, mint a password-reset link, set a password directly, view app policy, and <strong>grant or revoke per-app access at runtime</strong> (optional expiry). Gated by an admin allowlist.</p></li>
-<li><p>per-user data injection via <code class="docutils literal notranslate"><span class="pre">request.state.store</span></code></p></li>
+<li><p>per-user data injection via <code class="docutils literal notranslate"><span class="pre">request.state.store</span></code> (the user’s own, which the browser reads and writes) and <code class="docutils literal notranslate"><span class="pre">request.state.server_store</span></code> (which only the backend can write)</p></li>
 <li><p>usernames (handles): a public, unique, case-insensitive name per account while the email stays private; <code class="docutils literal notranslate"><span class="pre">request.state.handles</span></code> for apps (“by &#64;name”), <code class="docutils literal notranslate"><span class="pre">/auth/handles/*</span></code> for a “choose your username” step, <code class="docutils literal notranslate"><span class="pre">enlace-auth</span> <span class="pre">set-handle</span></code> for admins. The default is the email’s local part plus a number and stays private until the person confirms it. Details in the consumer skill; research in <code class="docutils literal notranslate"><span class="pre">misc/docs/research/general/usernames.md</span></code></p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">PlatformAuthMiddleware</span></code> and <code class="docutils literal notranslate"><span class="pre">CSRFMiddleware</span></code></p></li>
 <li><p>optional OAuth2 / OIDC login via Authlib, and an OAuth 2.1 authorization server for MCP connectors</p></li>
@@ -720,6 +720,7 @@ enlace-auth<span class="w"> </span>revoke-share<span class="w"> </span>practice<
 <p>A signed-in owner manages their own shares at <code class="docutils literal notranslate"><span class="pre">/auth/shares/{app}</span></code> (<code class="docutils literal notranslate"><span class="pre">GET</span></code>, <code class="docutils literal notranslate"><span class="pre">PUT</span> <span class="pre">…/{grantee}</span></code>, <code class="docutils literal notranslate"><span class="pre">DELETE</span> <span class="pre">…/{grantee}</span></code>; a grantee leaves with <code class="docutils literal notranslate"><span class="pre">DELETE</span> <span class="pre">…/received/{owner}</span></code>); an admin uses <code class="docutils literal notranslate"><span class="pre">/_admin/api/shares</span></code>. A grantee then reads the owner’s data with <code class="docutils literal notranslate"><span class="pre">?owner=&lt;email&gt;</span></code> on the per-user store: <code class="docutils literal notranslate"><span class="pre">GET</span> <span class="pre">/api/{app}/store?prefix=…&amp;owner=…</span></code> lists it, and every route takes <code class="docutils literal notranslate"><span class="pre">If-Match</span></code> so two devices cannot silently overwrite each other. A share names existing accounts only and is removed with either account.</p>
 <p>Upgrading: store writes (<code class="docutils literal notranslate"><span class="pre">PUT</span></code>/<code class="docutils literal notranslate"><span class="pre">DELETE</span> <span class="pre">/api/{app}/store/...</span></code>) now require the <code class="docutils literal notranslate"><span class="pre">X-CSRF-Token</span></code> header (from <code class="docutils literal notranslate"><span class="pre">GET</span> <span class="pre">/auth/csrf</span></code>), and <code class="docutils literal notranslate"><span class="pre">/api/{app}/store</span></code> is reserved for the platform. A share does not bypass an app’s <code class="docutils literal notranslate"><span class="pre">allowed_users</span></code>.</p>
 <p>An app gets a per-user store when its <code class="docutils literal notranslate"><span class="pre">access</span></code> is <code class="docutils literal notranslate"><span class="pre">protected:user</span></code>, or when its <code class="docutils literal notranslate"><span class="pre">app.toml</span></code> sets <code class="docutils literal notranslate"><span class="pre">user_store</span> <span class="pre">=</span> <span class="pre">true</span></code> — which lets a <strong>public</strong> app keep data for the visitors who sign in while staying open to everyone else. The design and its review are in <a class="reference external" href="https://github.com/i2mint/enlace_auth/blob/HEAD/misc/docs/decisions/0001-owner-granted-data-shares.md"><span class="xref myst"><code class="docutils literal notranslate"><span class="pre">misc/docs/decisions/0001-owner-granted-data-shares.md</span></code></span></a>.</p>
+<p>The browser store is the user’s to change, and so is everything in it. A value the app’s backend must trust (a quota, an id it minted, a consent record it witnessed) goes in <code class="docutils literal notranslate"><span class="pre">request.state.server_store</span></code> instead: the same user and app, kept under <code class="docutils literal notranslate"><span class="pre">{user}/_server/{app}/</span></code>, a prefix no route builds, so neither the user nor a grantee can read or overwrite it. It is deleted with the account, like the rest of the user’s data. On a <code class="docutils literal notranslate"><span class="pre">protected:shared</span></code> app every visitor is the one user <code class="docutils literal notranslate"><span class="pre">shared</span></code>, so both stores are shared by all of them.</p>
 </section>
 <section id="doctor-checks">
 <h2>Doctor checks<a class="headerlink" href="#doctor-checks" title="Link to this heading">#</a></h2>
@@ -757,7 +758,7 @@ python<span class="w"> </span>-m<span class="w"> </span>pytest<span class="w"> <
 </section>
 </section>
 
-<p class="epythet-provenance" style="font-size:.8em;opacity:.65;margin-top:2.5em;text-align:right">built 2026-12-01 02:58 UTC from <a href="https://github.com/i2mint/enlace_auth/commit/4038156d8fd0d8f40e197e7c6cc818923972c163">4038156</a> (main) · enlace_auth 0.1.69 · <a href="about-this-build.html">about this build</a></p>
+<p class="epythet-provenance" style="font-size:.8em;opacity:.65;margin-top:2.5em;text-align:right">built 2026-12-05 01:06 UTC from <a href="https://github.com/i2mint/enlace_auth/commit/4059fc34391b0d68c7ceed200de364a11ad095c7">4059fc3</a> (main) · enlace_auth 0.1.70 · <a href="about-this-build.html">about this build</a></p>
 
                 </article>
               

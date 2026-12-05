@@ -44,7 +44,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=75c7c72ae941e8b558d8" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=75c7c72ae941e8b558d8" />
 
-    <script src="../_static/documentation_options.js?v=d80f5ebb"></script>
+    <script src="../_static/documentation_options.js?v=3b2b39e9"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -58,7 +58,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.1.69" />
+  <meta name="docsearch:version" content="0.1.70" />
   
     
     <script src="../_static/searchtools.js"></script>
@@ -456,17 +456,28 @@
 <p><code class="docutils literal notranslate"><span class="pre">StoreInjectionMiddleware</span></code> runs after the auth middleware. It reads
 <code class="docutils literal notranslate"><span class="pre">scope[&quot;state&quot;][&quot;user_id&quot;]</span></code> and <code class="docutils literal notranslate"><span class="pre">scope[&quot;state&quot;][&quot;app_id&quot;]</span></code> (the latter set
 by the per-mount wrapper in <code class="docutils literal notranslate"><span class="pre">enlace.compose</span></code>) and attaches a
-<code class="docutils literal notranslate"><span class="pre">PrefixedStore(base,</span> <span class="pre">f&quot;{user_id}/{app_id}/&quot;)</span></code> to <code class="docutils literal notranslate"><span class="pre">scope[&quot;state&quot;][&quot;store&quot;]</span></code>.</p>
-<p>If either id is missing, <code class="docutils literal notranslate"><span class="pre">store</span></code> is <code class="docutils literal notranslate"><span class="pre">None</span></code> — apps are expected to handle
+<code class="docutils literal notranslate"><span class="pre">PrefixedStore(base,</span> <span class="pre">f&quot;{user_id}/{app_id}/&quot;)</span></code> to <code class="docutils literal notranslate"><span class="pre">scope[&quot;state&quot;][&quot;store&quot;]</span></code>,
+and <code class="docutils literal notranslate"><span class="pre">PrefixedStore(base,</span> <span class="pre">f&quot;{user_id}/_server/{app_id}/&quot;)</span></code> to
+<code class="docutils literal notranslate"><span class="pre">scope[&quot;state&quot;][&quot;server_store&quot;]</span></code>.</p>
+<p><code class="docutils literal notranslate"><span class="pre">store</span></code> is the user’s own data: the browser reads and writes it through the
+store router (<code class="docutils literal notranslate"><span class="pre">/api/{app_id}/store/{key}</span></code>), and so does anyone the user shares
+it with read-write. <code class="docutils literal notranslate"><span class="pre">server_store</span></code> is the backend’s alone: no route builds its
+prefix, so values the backend must trust (quotas, ids it minted, records it
+witnessed) go there. Both live under <code class="docutils literal notranslate"><span class="pre">{user_id}/</span></code>, so deleting the account
+deletes both.</p>
+<p>If either id is missing, both are <code class="docutils literal notranslate"><span class="pre">None</span></code> — apps are expected to handle
 that case gracefully (they do so naturally by providing a dict fallback in
 standalone mode).</p>
 <p class="rubric">Module Attributes</p>
 <div class="pst-scrollable-table-container"><table class="autosummary longtable table">
 <tbody>
-<tr class="row-odd"><td><p><a class="reference internal" href="#enlace_auth.stores.middleware.NO_ACCESS" title="enlace_auth.stores.middleware.NO_ACCESS"><code class="xref py py-obj docutils literal notranslate"><span class="pre">NO_ACCESS</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#enlace_auth.stores.middleware.SERVER_STORE_SEGMENT" title="enlace_auth.stores.middleware.SERVER_STORE_SEGMENT"><code class="xref py py-obj docutils literal notranslate"><span class="pre">SERVER_STORE_SEGMENT</span></code></a></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">{user}/_server/{app}/</span></code>.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#enlace_auth.stores.middleware.NO_ACCESS" title="enlace_auth.stores.middleware.NO_ACCESS"><code class="xref py py-obj docutils literal notranslate"><span class="pre">NO_ACCESS</span></code></a></p></td>
 <td><p>no (more) share for <code class="docutils literal notranslate"><span class="pre">?owner=</span></code>, or no such key.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#enlace_auth.stores.middleware.DEFAULT_MAX_ITEMS" title="enlace_auth.stores.middleware.DEFAULT_MAX_ITEMS"><code class="xref py py-obj docutils literal notranslate"><span class="pre">DEFAULT_MAX_ITEMS</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#enlace_auth.stores.middleware.DEFAULT_MAX_ITEMS" title="enlace_auth.stores.middleware.DEFAULT_MAX_ITEMS"><code class="xref py py-obj docutils literal notranslate"><span class="pre">DEFAULT_MAX_ITEMS</span></code></a></p></td>
 <td><p>How many items the list route returns before it says <code class="docutils literal notranslate"><span class="pre">&quot;truncated&quot;:</span> <span class="pre">true</span></code>.</p></td>
 </tr>
 </tbody>
@@ -481,6 +492,12 @@ standalone mode).</p>
 <tr class="row-even"><td><p><a class="reference internal" href="#enlace_auth.stores.middleware.make_store_router" title="enlace_auth.stores.middleware.make_store_router"><code class="xref py py-obj docutils literal notranslate"><span class="pre">make_store_router</span></code></a>(*, base_store_getter, ...)</p></td>
 <td><p>Return a router exposing the per-user store of each app that has one.</p></td>
 </tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#enlace_auth.stores.middleware.server_store_prefix" title="enlace_auth.stores.middleware.server_store_prefix"><code class="xref py py-obj docutils literal notranslate"><span class="pre">server_store_prefix</span></code></a>(user_id, app_id)</p></td>
+<td><p>The key prefix of the backend-only store of <em>user_id</em> in <em>app_id</em>.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#enlace_auth.stores.middleware.user_store_prefix" title="enlace_auth.stores.middleware.user_store_prefix"><code class="xref py py-obj docutils literal notranslate"><span class="pre">user_store_prefix</span></code></a>(user_id, app_id)</p></td>
+<td><p>The key prefix of <em>user_id</em>'s browser-writable store in <em>app_id</em>.</p></td>
+</tr>
 </tbody>
 </table>
 </div>
@@ -488,7 +505,7 @@ standalone mode).</p>
 <div class="pst-scrollable-table-container"><table class="autosummary longtable table">
 <tbody>
 <tr class="row-odd"><td><p><a class="reference internal" href="#enlace_auth.stores.middleware.StoreInjectionMiddleware" title="enlace_auth.stores.middleware.StoreInjectionMiddleware"><code class="xref py py-obj docutils literal notranslate"><span class="pre">StoreInjectionMiddleware</span></code></a>(app, *[, base_store])</p></td>
-<td><p>Pure-ASGI middleware that injects <code class="docutils literal notranslate"><span class="pre">request.state.store</span></code>.</p></td>
+<td><p>Pure-ASGI middleware injecting <code class="docutils literal notranslate"><span class="pre">request.state.store</span></code> and <code class="docutils literal notranslate"><span class="pre">server_store</span></code>.</p></td>
 </tr>
 </tbody>
 </table>
@@ -510,11 +527,26 @@ standalone mode).</p>
 </dl>
 </dd></dl>
 
+<dl class="py data">
+<dt class="sig sig-object py" id="enlace_auth.stores.middleware.SERVER_STORE_SEGMENT">
+<span class="sig-prename descclassname"><span class="pre">enlace_auth.stores.middleware.</span></span><span class="sig-name descname"><span class="pre">SERVER_STORE_SEGMENT</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">'_server'</span></span><a class="headerlink" href="#enlace_auth.stores.middleware.SERVER_STORE_SEGMENT" title="Link to this definition">#</a></dt>
+<dd><p><code class="docutils literal notranslate"><span class="pre">{user}/_server/{app}/</span></code>. Both
+prefix helpers refuse a user id or app id that would make a <code class="docutils literal notranslate"><span class="pre">{user}/{app}/</span></code>
+prefix land there (an app id with a <code class="docutils literal notranslate"><span class="pre">/</span></code> or named like the segment, a user id
+with a segment named like it, in any case), so no route that builds its prefix
+with <a class="reference internal" href="#enlace_auth.stores.middleware.user_store_prefix" title="enlace_auth.stores.middleware.user_store_prefix"><code class="xref py py-func docutils literal notranslate"><span class="pre">user_store_prefix()</span></code></a> can reach these keys.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>The path segment of the server-only stores</p>
+</dd>
+</dl>
+</dd></dl>
+
 <dl class="py class">
 <dt class="sig sig-object py" id="enlace_auth.stores.middleware.StoreInjectionMiddleware">
 <span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">enlace_auth.stores.middleware.</span></span><span class="sig-name descname"><span class="pre">StoreInjectionMiddleware</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">app</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">base_store</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/enlace_auth/stores/middleware.html#StoreInjectionMiddleware"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#enlace_auth.stores.middleware.StoreInjectionMiddleware" title="Link to this definition">#</a></dt>
 <dd><p>Bases: <a class="reference external" href="https://docs.python.org/3/builtins/functions.html#object" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">object</span></code></a></p>
-<p>Pure-ASGI middleware that injects <code class="docutils literal notranslate"><span class="pre">request.state.store</span></code>.</p>
+<p>Pure-ASGI middleware injecting <code class="docutils literal notranslate"><span class="pre">request.state.store</span></code> and <code class="docutils literal notranslate"><span class="pre">server_store</span></code>.</p>
 <dl class="field-list simple">
 </dl>
 </dd></dl>
@@ -558,6 +590,43 @@ is 404. See <code class="docutils literal notranslate"><span class="pre">misc/do
 <dl class="field-list simple">
 <dt class="field-odd">Return type<span class="colon">:</span></dt>
 <dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><code class="xref py py-class docutils literal notranslate"><span class="pre">APIRouter</span></code></span></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="enlace_auth.stores.middleware.server_store_prefix">
+<span class="sig-prename descclassname"><span class="pre">enlace_auth.stores.middleware.</span></span><span class="sig-name descname"><span class="pre">server_store_prefix</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">user_id</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">app_id</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/enlace_auth/stores/middleware.html#server_store_prefix"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#enlace_auth.stores.middleware.server_store_prefix" title="Link to this definition">#</a></dt>
+<dd><p>The key prefix of the backend-only store of <em>user_id</em> in <em>app_id</em>.</p>
+<div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="n">server_store_prefix</span><span class="p">(</span><span class="s2">"ann@example.com"</span><span class="p">,</span> <span class="s2">"notes"</span><span class="p">)</span>
+<span class="go">'ann@example.com/_server/notes/'</span>
+</pre></div>
+</div>
+<dl class="field-list simple">
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">str</span></code></a></span></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="enlace_auth.stores.middleware.user_store_prefix">
+<span class="sig-prename descclassname"><span class="pre">enlace_auth.stores.middleware.</span></span><span class="sig-name descname"><span class="pre">user_store_prefix</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">user_id</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">app_id</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/enlace_auth/stores/middleware.html#user_store_prefix"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#enlace_auth.stores.middleware.user_store_prefix" title="Link to this definition">#</a></dt>
+<dd><p>The key prefix of <em>user_id</em>’s browser-writable store in <em>app_id</em>.</p>
+<div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="n">user_store_prefix</span><span class="p">(</span><span class="s2">"ann@example.com"</span><span class="p">,</span> <span class="s2">"notes"</span><span class="p">)</span>
+<span class="go">'ann@example.com/notes/'</span>
+</pre></div>
+</div>
+<p><code class="docutils literal notranslate"><span class="pre">ValueError</span></code> for ids that could reach a server store:</p>
+<div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="n">user_store_prefix</span><span class="p">(</span><span class="s2">"ann@example.com/_server"</span><span class="p">,</span> <span class="s2">"notes"</span><span class="p">)</span>
+<span class="gt">Traceback (most recent call last):</span>
+<span class="c">...</span>
+<span class="gr">ValueError</span>: <span class="n">user id has a reserved '_server' segment</span>
+</pre></div>
+</div>
+<dl class="field-list simple">
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">str</span></code></a></span></p>
 </dd>
 </dl>
 </dd></dl>
@@ -613,9 +682,12 @@ is 404. See <code class="docutils literal notranslate"><span class="pre">misc/do
     <ul class="pst-show_toc_level nav section-nav flex-column">
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.stores.middleware.DEFAULT_MAX_ITEMS"><code class="docutils literal notranslate"><span class="pre">DEFAULT_MAX_ITEMS</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.stores.middleware.NO_ACCESS"><code class="docutils literal notranslate"><span class="pre">NO_ACCESS</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.stores.middleware.SERVER_STORE_SEGMENT"><code class="docutils literal notranslate"><span class="pre">SERVER_STORE_SEGMENT</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.stores.middleware.StoreInjectionMiddleware"><code class="docutils literal notranslate"><span class="pre">StoreInjectionMiddleware</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.stores.middleware.etag_of"><code class="docutils literal notranslate"><span class="pre">etag_of()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.stores.middleware.make_store_router"><code class="docutils literal notranslate"><span class="pre">make_store_router()</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.stores.middleware.server_store_prefix"><code class="docutils literal notranslate"><span class="pre">server_store_prefix()</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.stores.middleware.user_store_prefix"><code class="docutils literal notranslate"><span class="pre">user_store_prefix()</span></code></a></li>
 </ul>
   </nav></div>
 

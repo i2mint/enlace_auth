@@ -8,6 +8,7 @@ enlace\_auth.stores.middleware
 
    .. autosummary::
    
+      SERVER_STORE_SEGMENT
       NO_ACCESS
       DEFAULT_MAX_ITEMS
    
@@ -17,6 +18,8 @@ enlace\_auth.stores.middleware
    
       etag_of
       make_store_router
+      server_store_prefix
+      user_store_prefix
    
    .. rubric:: Classes
 

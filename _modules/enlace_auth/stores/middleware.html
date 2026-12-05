@@ -41,7 +41,7 @@
   <link rel="preload" as="script" href="../../../_static/scripts/bootstrap.js?digest=75c7c72ae941e8b558d8" />
 <link rel="preload" as="script" href="../../../_static/scripts/pydata-sphinx-theme.js?digest=75c7c72ae941e8b558d8" />
 
-    <script src="../../../_static/documentation_options.js?v=d80f5ebb"></script>
+    <script src="../../../_static/documentation_options.js?v=3b2b39e9"></script>
     <script src="../../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -411,7 +411,7 @@ window.runMermaid = runMermaid;</script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.1.69" />
+  <meta name="docsearch:version" content="0.1.70" />
   
     
     <script src="../../../_static/searchtools.js"></script>
@@ -717,9 +717,18 @@ window.runMermaid = runMermaid;</script>
 <span class="sd">``StoreInjectionMiddleware`` runs after the auth middleware. It reads</span>
 <span class="sd">``scope["state"]["user_id"]`` and ``scope["state"]["app_id"]`` (the latter set</span>
 <span class="sd">by the per-mount wrapper in ``enlace.compose``) and attaches a</span>
-<span class="sd">``PrefixedStore(base, f"{user_id}/{app_id}/")`` to ``scope["state"]["store"]``.</span>
+<span class="sd">``PrefixedStore(base, f"{user_id}/{app_id}/")`` to ``scope["state"]["store"]``,</span>
+<span class="sd">and ``PrefixedStore(base, f"{user_id}/_server/{app_id}/")`` to</span>
+<span class="sd">``scope["state"]["server_store"]``.</span>
 
-<span class="sd">If either id is missing, ``store`` is ``None`` — apps are expected to handle</span>
+<span class="sd">``store`` is the user's own data: the browser reads and writes it through the</span>
+<span class="sd">store router (``/api/{app_id}/store/{key}``), and so does anyone the user shares</span>
+<span class="sd">it with read-write. ``server_store`` is the backend's alone: no route builds its</span>
+<span class="sd">prefix, so values the backend must trust (quotas, ids it minted, records it</span>
+<span class="sd">witnessed) go there. Both live under ``{user_id}/``, so deleting the account</span>
+<span class="sd">deletes both.</span>
+
+<span class="sd">If either id is missing, both are ``None`` — apps are expected to handle</span>
 <span class="sd">that case gracefully (they do so naturally by providing a dict fallback in</span>
 <span class="sd">standalone mode).</span>
 <span class="sd">"""</span>
@@ -737,11 +746,65 @@ window.runMermaid = runMermaid;</script>
 <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.stores.prefixed</span><span class="w"> </span><span class="kn">import</span> <span class="n">PrefixedStore</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.stores.validation</span><span class="w"> </span><span class="kn">import</span> <span class="n">sanitize_key</span>
 
+<span class="c1">#: The path segment of the server-only stores: ``{user}/_server/{app}/``. Both</span>
+<span class="c1">#: prefix helpers refuse a user id or app id that would make a ``{user}/{app}/``</span>
+<span class="c1">#: prefix land there (an app id with a ``/`` or named like the segment, a user id</span>
+<span class="c1">#: with a segment named like it, in any case), so no route that builds its prefix</span>
+<span class="c1">#: with :func:`user_store_prefix` can reach these keys.</span>
+<span class="n">SERVER_STORE_SEGMENT</span> <span class="o">=</span> <span class="s2">"_server"</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_user_part</span><span class="p">(</span><span class="n">user_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+    <span class="n">user</span> <span class="o">=</span> <span class="n">sanitize_key</span><span class="p">(</span><span class="nb">str</span><span class="p">(</span><span class="n">user_id</span><span class="p">))</span>
+    <span class="k">if</span> <span class="nb">any</span><span class="p">(</span><span class="n">part</span><span class="o">.</span><span class="n">casefold</span><span class="p">()</span> <span class="o">==</span> <span class="n">SERVER_STORE_SEGMENT</span> <span class="k">for</span> <span class="n">part</span> <span class="ow">in</span> <span class="n">user</span><span class="o">.</span><span class="n">split</span><span class="p">(</span><span class="s2">"/"</span><span class="p">)):</span>
+        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"user id has a reserved </span><span class="si">{</span><span class="n">SERVER_STORE_SEGMENT</span><span class="si">!r}</span><span class="s2"> segment"</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">user</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_app_part</span><span class="p">(</span><span class="n">app_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+    <span class="n">app</span> <span class="o">=</span> <span class="n">sanitize_key</span><span class="p">(</span><span class="n">app_id</span><span class="p">)</span>
+    <span class="k">if</span> <span class="s2">"/"</span> <span class="ow">in</span> <span class="n">app</span><span class="p">:</span>
+        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s2">"app id must be a single path segment"</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">app</span><span class="o">.</span><span class="n">casefold</span><span class="p">()</span> <span class="o">==</span> <span class="n">SERVER_STORE_SEGMENT</span><span class="p">:</span>
+        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"app id </span><span class="si">{</span><span class="n">app</span><span class="si">!r}</span><span class="s2"> is reserved"</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">app</span>
+
+
+<div class="viewcode-block" id="user_store_prefix">
+<a class="viewcode-back" href="../../../_autosummary/enlace_auth.stores.middleware.html#enlace_auth.stores.user_store_prefix">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">user_store_prefix</span><span class="p">(</span><span class="n">user_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">app_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""The key prefix of *user_id*'s browser-writable store in *app_id*.</span>
+
+<span class="sd">    &gt;&gt;&gt; user_store_prefix("ann@example.com", "notes")</span>
+<span class="sd">    'ann@example.com/notes/'</span>
+
+<span class="sd">    ``ValueError`` for ids that could reach a server store:</span>
+
+<span class="sd">    &gt;&gt;&gt; user_store_prefix("ann@example.com/_server", "notes")</span>
+<span class="sd">    Traceback (most recent call last):</span>
+<span class="sd">    ...</span>
+<span class="sd">    ValueError: user id has a reserved '_server' segment</span>
+<span class="sd">    """</span>
+    <span class="k">return</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">_user_part</span><span class="p">(</span><span class="n">user_id</span><span class="p">)</span><span class="si">}</span><span class="s2">/</span><span class="si">{</span><span class="n">_app_part</span><span class="p">(</span><span class="n">app_id</span><span class="p">)</span><span class="si">}</span><span class="s2">/"</span></div>
+
+
+
+<div class="viewcode-block" id="server_store_prefix">
+<a class="viewcode-back" href="../../../_autosummary/enlace_auth.stores.middleware.html#enlace_auth.stores.server_store_prefix">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">server_store_prefix</span><span class="p">(</span><span class="n">user_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">app_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""The key prefix of the backend-only store of *user_id* in *app_id*.</span>
+
+<span class="sd">    &gt;&gt;&gt; server_store_prefix("ann@example.com", "notes")</span>
+<span class="sd">    'ann@example.com/_server/notes/'</span>
+<span class="sd">    """</span>
+    <span class="k">return</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">_user_part</span><span class="p">(</span><span class="n">user_id</span><span class="p">)</span><span class="si">}</span><span class="s2">/</span><span class="si">{</span><span class="n">SERVER_STORE_SEGMENT</span><span class="si">}</span><span class="s2">/</span><span class="si">{</span><span class="n">_app_part</span><span class="p">(</span><span class="n">app_id</span><span class="p">)</span><span class="si">}</span><span class="s2">/"</span></div>
+
+
 
 <div class="viewcode-block" id="StoreInjectionMiddleware">
 <a class="viewcode-back" href="../../../_autosummary/enlace_auth.stores.middleware.html#enlace_auth.stores.StoreInjectionMiddleware">[docs]</a>
 <span class="k">class</span><span class="w"> </span><span class="nc">StoreInjectionMiddleware</span><span class="p">:</span>
-<span class="w">    </span><span class="sd">"""Pure-ASGI middleware that injects ``request.state.store``."""</span>
+<span class="w">    </span><span class="sd">"""Pure-ASGI middleware injecting ``request.state.store`` and ``server_store``."""</span>
 
     <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">app</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">base_store</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">MutableMapping</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">):</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">app</span> <span class="o">=</span> <span class="n">app</span>
@@ -756,14 +819,17 @@ window.runMermaid = runMermaid;</script>
         <span class="n">user_id</span> <span class="o">=</span> <span class="n">state</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"user_id"</span><span class="p">)</span>
         <span class="n">app_id</span> <span class="o">=</span> <span class="n">state</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"app_id"</span><span class="p">)</span>
 
+        <span class="n">state</span><span class="p">[</span><span class="s2">"store"</span><span class="p">]</span> <span class="o">=</span> <span class="n">state</span><span class="p">[</span><span class="s2">"server_store"</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span>
+        <span class="c1"># Ids the prefix helpers refuse (unsafe, or able to reach a server store,</span>
+        <span class="c1"># such as an app named like the segment) get neither store.</span>
         <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">_base</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">user_id</span> <span class="ow">and</span> <span class="n">app_id</span><span class="p">:</span>
             <span class="k">try</span><span class="p">:</span>
-                <span class="n">prefix</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">sanitize_key</span><span class="p">(</span><span class="nb">str</span><span class="p">(</span><span class="n">user_id</span><span class="p">))</span><span class="si">}</span><span class="s2">/</span><span class="si">{</span><span class="n">sanitize_key</span><span class="p">(</span><span class="n">app_id</span><span class="p">)</span><span class="si">}</span><span class="s2">/"</span>
-                <span class="n">state</span><span class="p">[</span><span class="s2">"store"</span><span class="p">]</span> <span class="o">=</span> <span class="n">PrefixedStore</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_base</span><span class="p">,</span> <span class="n">prefix</span><span class="p">)</span>
+                <span class="n">store</span> <span class="o">=</span> <span class="n">PrefixedStore</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_base</span><span class="p">,</span> <span class="n">user_store_prefix</span><span class="p">(</span><span class="n">user_id</span><span class="p">,</span> <span class="n">app_id</span><span class="p">))</span>
+                <span class="n">server</span> <span class="o">=</span> <span class="n">PrefixedStore</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_base</span><span class="p">,</span> <span class="n">server_store_prefix</span><span class="p">(</span><span class="n">user_id</span><span class="p">,</span> <span class="n">app_id</span><span class="p">))</span>
             <span class="k">except</span> <span class="ne">ValueError</span><span class="p">:</span>
-                <span class="n">state</span><span class="p">[</span><span class="s2">"store"</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span>
-        <span class="k">else</span><span class="p">:</span>
-            <span class="n">state</span><span class="p">[</span><span class="s2">"store"</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span>
+                <span class="k">pass</span>
+            <span class="k">else</span><span class="p">:</span>
+                <span class="n">state</span><span class="p">[</span><span class="s2">"store"</span><span class="p">],</span> <span class="n">state</span><span class="p">[</span><span class="s2">"server_store"</span><span class="p">]</span> <span class="o">=</span> <span class="n">store</span><span class="p">,</span> <span class="n">server</span>
 
         <span class="k">await</span> <span class="bp">self</span><span class="o">.</span><span class="n">app</span><span class="p">(</span><span class="n">scope</span><span class="p">,</span> <span class="n">receive</span><span class="p">,</span> <span class="n">send</span><span class="p">)</span></div>
 
@@ -859,7 +925,7 @@ window.runMermaid = runMermaid;</script>
         <span class="k">else</span><span class="p">:</span>
             <span class="n">whose</span> <span class="o">=</span> <span class="n">me</span>
         <span class="k">try</span><span class="p">:</span>
-            <span class="n">prefix</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">sanitize_key</span><span class="p">(</span><span class="n">whose</span><span class="p">)</span><span class="si">}</span><span class="s2">/</span><span class="si">{</span><span class="n">sanitize_key</span><span class="p">(</span><span class="n">app_id</span><span class="p">)</span><span class="si">}</span><span class="s2">/"</span>
+            <span class="n">prefix</span> <span class="o">=</span> <span class="n">user_store_prefix</span><span class="p">(</span><span class="n">whose</span><span class="p">,</span> <span class="n">app_id</span><span class="p">)</span>
         <span class="k">except</span> <span class="ne">ValueError</span> <span class="k">as</span> <span class="n">e</span><span class="p">:</span>
             <span class="k">raise</span> <span class="n">HTTPException</span><span class="p">(</span><span class="n">status_code</span><span class="o">=</span><span class="mi">400</span><span class="p">,</span> <span class="n">detail</span><span class="o">=</span><span class="nb">str</span><span class="p">(</span><span class="n">e</span><span class="p">))</span> <span class="kn">from</span><span class="w"> </span><span class="nn">e</span>
         <span class="k">return</span> <span class="n">PrefixedStore</span><span class="p">(</span><span class="n">base</span><span class="p">,</span> <span class="n">prefix</span><span class="p">)</span>

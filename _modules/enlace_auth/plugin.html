@@ -41,7 +41,7 @@
   <link rel="preload" as="script" href="../../_static/scripts/bootstrap.js?digest=75c7c72ae941e8b558d8" />
 <link rel="preload" as="script" href="../../_static/scripts/pydata-sphinx-theme.js?digest=75c7c72ae941e8b558d8" />
 
-    <script src="../../_static/documentation_options.js?v=d80f5ebb"></script>
+    <script src="../../_static/documentation_options.js?v=3b2b39e9"></script>
     <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -411,7 +411,7 @@ window.runMermaid = runMermaid;</script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.1.69" />
+  <meta name="docsearch:version" content="0.1.70" />
   
     
     <script src="../../_static/searchtools.js"></script>
@@ -1749,7 +1749,11 @@ window.runMermaid = runMermaid;</script>
     <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.auth.middleware</span><span class="w"> </span><span class="kn">import</span> <span class="n">AccessRule</span>
     <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.auth.share_routes</span><span class="w"> </span><span class="kn">import</span> <span class="n">make_share_router</span>
     <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.auth.shares</span><span class="w"> </span><span class="kn">import</span> <span class="n">ShareStore</span>
-    <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.stores</span><span class="w"> </span><span class="kn">import</span> <span class="n">StoreInjectionMiddleware</span><span class="p">,</span> <span class="n">make_file_store_factory</span>
+    <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.stores</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
+        <span class="n">SERVER_STORE_SEGMENT</span><span class="p">,</span>
+        <span class="n">StoreInjectionMiddleware</span><span class="p">,</span>
+        <span class="n">make_file_store_factory</span><span class="p">,</span>
+    <span class="p">)</span>
     <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.stores.middleware</span><span class="w"> </span><span class="kn">import</span> <span class="n">make_store_router</span>
 
     <span class="n">platform_factory</span> <span class="o">=</span> <span class="n">make_file_store_factory</span><span class="p">(</span><span class="n">auth_cfg</span><span class="o">.</span><span class="n">stores</span><span class="o">.</span><span class="n">path</span><span class="p">)</span>
@@ -1828,7 +1832,18 @@ window.runMermaid = runMermaid;</script>
                 <span class="n">shared_hashes</span><span class="p">[</span><span class="n">app</span><span class="o">.</span><span class="n">name</span><span class="p">]</span> <span class="o">=</span> <span class="n">h</span>
         <span class="k">if</span> <span class="n">app</span><span class="o">.</span><span class="n">access</span> <span class="o">==</span> <span class="s2">"protected:user"</span><span class="p">:</span>
             <span class="n">protected_user_apps</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">app</span><span class="o">.</span><span class="n">name</span><span class="p">)</span>
-        <span class="k">if</span> <span class="n">app</span><span class="o">.</span><span class="n">access</span> <span class="o">==</span> <span class="s2">"protected:user"</span> <span class="ow">or</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">app</span><span class="p">,</span> <span class="s2">"user_store"</span><span class="p">,</span> <span class="kc">False</span><span class="p">)</span> <span class="ow">is</span> <span class="kc">True</span><span class="p">:</span>
+        <span class="k">if</span> <span class="n">app</span><span class="o">.</span><span class="n">name</span><span class="o">.</span><span class="n">casefold</span><span class="p">()</span> <span class="o">==</span> <span class="n">SERVER_STORE_SEGMENT</span><span class="p">:</span>
+            <span class="c1"># Its store prefix would be every app's server-store prefix. Fail</span>
+            <span class="c1"># closed for this one app (no store, no store routes) rather than</span>
+            <span class="c1"># refuse to start and take every other app down with it.</span>
+            <span class="n">_logger</span><span class="o">.</span><span class="n">error</span><span class="p">(</span>
+                <span class="s2">"enlace_auth: app </span><span class="si">%r</span><span class="s2"> is named like the server-store segment; it "</span>
+                <span class="s2">"gets no per-user store. Rename it."</span><span class="p">,</span>
+                <span class="n">app</span><span class="o">.</span><span class="n">name</span><span class="p">,</span>
+            <span class="p">)</span>
+        <span class="k">elif</span> <span class="p">(</span>
+            <span class="n">app</span><span class="o">.</span><span class="n">access</span> <span class="o">==</span> <span class="s2">"protected:user"</span> <span class="ow">or</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">app</span><span class="p">,</span> <span class="s2">"user_store"</span><span class="p">,</span> <span class="kc">False</span><span class="p">)</span> <span class="ow">is</span> <span class="kc">True</span>
+        <span class="p">):</span>
             <span class="c1"># Apps with a per-user store: protected:user ones, and any app (public</span>
             <span class="c1"># included) that opts in with ``user_store = true``. Kept apart from</span>
             <span class="c1"># protected_user_apps, which the grants admin uses.</span>

@@ -11,6 +11,8 @@ enlace\_auth.stores
       make_file_store_factory
       make_store_router
       sanitize_key
+      server_store_prefix
+      user_store_prefix
    
    .. rubric:: Classes
 

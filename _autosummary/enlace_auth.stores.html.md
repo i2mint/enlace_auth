@@ -3,7 +3,9 @@
 Per-user stores for enlace.
 
 Apps never import from this package. Apps read `request.state.store` — a
-`MutableMapping` scoped to `{user_id}/{app_id}/` via `PrefixedStore`.
+`MutableMapping` scoped to `{user_id}/{app_id}/` via `PrefixedStore`, which
+the browser can read and write — and `request.state.server_store`, scoped to
+`{user_id}/_server/{app_id}/`, which only the backend can reach.
 
 Public helpers:
 
@@ -11,7 +13,9 @@ Public helpers:
 - `sanitize_key` — path-traversal guard for user-supplied keys.
 - `make_file_store_factory` — file-backed MutableMapping factory.
 - `StoreInjectionMiddleware` — pure-ASGI middleware that injects
-  `scope["state"]["store"]` based on `user_id` and `app_id`.
+  `scope["state"]["store"]` and `["server_store"]` based on `user_id`
+  and `app_id`.
+- `user_store_prefix` / `server_store_prefix` — the two key layouts.
 - `make_store_router` — FastAPI router for `/api/{app_id}/store/{key}`.
 
 ### Functions
@@ -20,12 +24,14 @@ Public helpers:
 |-------------------------------------------------------------------------------------------------|-----------------------------------------------------------------------|
 | [`make_store_router`](#enlace_auth.stores.make_store_router)(\*, base_store_getter, ...)  | Return a router exposing the per-user store of each app that has one. |
 | [`sanitize_key`](#enlace_auth.stores.sanitize_key)(key)                              | Return `key` unchanged if safe for use as a store path component.     |
+| [`server_store_prefix`](#enlace_auth.stores.server_store_prefix)(user_id, app_id)           | The key prefix of the backend-only store of *user_id* in *app_id*.    |
+| [`user_store_prefix`](#enlace_auth.stores.user_store_prefix)(user_id, app_id)             | The key prefix of *user_id*'s browser-writable store in *app_id*.     |
 
 ### Classes
 
 | [`PrefixedStore`](#enlace_auth.stores.PrefixedStore)(base, prefix)                     | Transparently prepend a prefix to every key operation on a base store.   |
 |--------------------------------------------------------------------------------------------------|--------------------------------------------------------------------------|
-| [`StoreInjectionMiddleware`](#enlace_auth.stores.StoreInjectionMiddleware)(app, \*[, base_store]) | Pure-ASGI middleware that injects `request.state.store`.                 |
+| [`StoreInjectionMiddleware`](#enlace_auth.stores.StoreInjectionMiddleware)(app, \*[, base_store]) | Pure-ASGI middleware injecting `request.state.store` and `server_store`. |
 
 ### *class* enlace_auth.stores.PrefixedStore(base, prefix)
 
@@ -47,7 +53,7 @@ walks only the matching directory), else filters a full iteration.
 
 Bases: [`object`](https://docs.python.org/3/builtins/functions.html#object)
 
-Pure-ASGI middleware that injects `request.state.store`.
+Pure-ASGI middleware injecting `request.state.store` and `server_store`.
 
 ### enlace_auth.stores.make_file_store_factory(root, , use_dol=False)
 
@@ -100,6 +106,39 @@ Return `key` unchanged if safe for use as a store path component.
 Raises `ValueError` with a specific reason if the key is unsafe. The goal
 is fail-fast: we want the caller to see exactly why a key was rejected, not
 a silently rewritten value.
+
+* **Return type:**
+  [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)
+
+### enlace_auth.stores.server_store_prefix(user_id, app_id)
+
+The key prefix of the backend-only store of *user_id* in *app_id*.
+
+```pycon
+>>> server_store_prefix("ann@example.com", "notes")
+'ann@example.com/_server/notes/'
+```
+
+* **Return type:**
+  [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)
+
+### enlace_auth.stores.user_store_prefix(user_id, app_id)
+
+The key prefix of *user_id*’s browser-writable store in *app_id*.
+
+```pycon
+>>> user_store_prefix("ann@example.com", "notes")
+'ann@example.com/notes/'
+```
+
+`ValueError` for ids that could reach a server store:
+
+```pycon
+>>> user_store_prefix("ann@example.com/_server", "notes")
+Traceback (most recent call last):
+...
+ValueError: user id has a reserved '_server' segment
+```
 
 * **Return type:**
   [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)
