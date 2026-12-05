@@ -16,7 +16,7 @@
  * rather see a `WriteConflict` than have their change re-applied.
  *
  * A stored value the optional `schema` rejects is left out of listings and is
- * never written over: reading, updating or upserting it rejects.
+ * never written over: reading, updating, upserting or deleting it rejects.
  *
  * A listing the server cut short (more than its item cap under the prefix) is
  * reported on the console and through `onTruncated`; `total` then counts only
@@ -168,8 +168,22 @@ export function createUserStoreProvider<T extends Record<string, any>>(
     }
   }
 
+  /**
+   * Delete conditionally on the copy just read, so an item this page cannot read
+   * (or one another device changed into such an item meanwhile) is never deleted.
+   */
   async function remove(id: string): Promise<void> {
-    if (!(await client.remove(keyOf(id)))) throw new ItemNotFound(id);
+    for (let attempt = 0; ; attempt++) {
+      const stored = await client.get(keyOf(id));
+      if (stored === null) throw new ItemNotFound(id);
+      if (toItem(id, stored.value) === null) throw unreadable(id);
+      try {
+        if (await client.remove(keyOf(id), { ifMatch: stored.etag })) return;
+        throw new ItemNotFound(id);
+      } catch (e) {
+        if (!isPreconditionFailed(e) || attempt >= maxRebases) throw e;
+      }
+    }
   }
 
   const capabilities: ProviderCapabilities = {
@@ -238,7 +252,13 @@ export function createUserStoreProvider<T extends Record<string, any>>(
     delete: remove,
 
     async deleteMany(ids) {
-      for (const id of ids) await client.remove(keyOf(id)); // missing ids are skipped
+      for (const id of ids) {
+        try {
+          await remove(id);
+        } catch (e) {
+          if (!(e instanceof ItemNotFound)) throw e; // missing ids are skipped
+        }
+      }
     },
 
     async upsert(data) {

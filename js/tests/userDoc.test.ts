@@ -112,7 +112,7 @@ describe("createUserDoc", () => {
     expect(server.value("k")).toEqual({ n: 2, future: "keep me" });
   });
 
-  it("a load() (sign-out, another account) drops saves queued by the previous one", async () => {
+  it("load({reset}) (another account) drops saves queued by the previous one", async () => {
     const { server, doc } = setup({ n: 0, tags: [] });
     await doc.load();
     let release!: () => void;
@@ -130,7 +130,7 @@ describe("createUserDoc", () => {
     await putArrived;
     server.holdWith(null);
     server.write("prefs", { n: 7, tags: ["other-account"] });
-    await doc.load(); // the new generation
+    await doc.load({ reset: true }); // another account: the new generation
     release();
     await first;
     await second;

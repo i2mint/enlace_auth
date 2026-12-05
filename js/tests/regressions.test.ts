@@ -33,27 +33,15 @@ describe("createUserDoc after review", () => {
     expect(doc.get().error).toMatch(/reload/);
   });
 
-  it("a load() that fails mid-save leaves nothing pending and saving off", async () => {
+  it("a reset whose load fails shows no document, nothing pending, saving off", async () => {
     const server = fakeEnlace();
     server.write("prefs", { n: 1 });
     const doc = createUserDoc({ app: "notes", key: "prefs", schema: Schema, fetch: server.fetch });
     await doc.load();
-    let release!: () => void;
-    const gate = new Promise<void>((r) => (release = r));
-    server.holdWith(async ({ method }) => {
-      if (method === "PUT") await gate;
-    });
-    const a = doc.change(() => ({ n: 2 }));
-    await new Promise((r) => setTimeout(r, 5));
-    server.holdWith(null);
-    server.fail(500);
-    await expect(doc.load()).rejects.toThrow(/500/);
-    expect(doc.get()).toMatchObject({ saving: false, value: { n: 1 } });
-    release();
-    await a;
-    await doc.change(() => ({ n: 3 }));
-    expect(doc.get()).toMatchObject({ saving: false, value: { n: 3 }, error: null });
-    expect(server.value("prefs")).toEqual({ n: 3 });
+    void doc.change(() => ({ n: 2 }));
+    server.fail(503, 503); // the save, then the reset's read
+    await expect(doc.load({ reset: true })).rejects.toThrow(/503/);
+    expect(doc.get()).toMatchObject({ saving: false, value: null });
   });
 
   it("signing out mid-save ends with no document and saving off", async () => {
@@ -70,27 +58,91 @@ describe("createUserDoc after review", () => {
     await new Promise((r) => setTimeout(r, 5));
     server.holdWith(null);
     server.signIn(null);
-    await doc.load();
+    const loaded = doc.load(); // a refresh waits for the save on the wire
     release();
+    await loaded;
     await a;
     expect(doc.get()).toMatchObject({ value: null, saving: false });
   });
 
-  it("a change made during an account switch is saved on the new account's copy, once", async () => {
+  it("an account switch (reset) clears the old document from view at once", async () => {
     const server = fakeEnlace();
     server.write("prefs", { n: 100 }); // ann's
     const doc = createUserDoc({ app: "notes", key: "prefs", schema: Schema, fetch: server.fetch });
     await doc.load();
     server.signIn("bob@example.com");
     server.write("prefs", { n: 5 }); // bob's
-    const loaded = doc.load();
-    const changed = doc.change((d) => ({ n: d.n + 1 }));
+    const loaded = doc.load({ reset: true });
+    expect(doc.get()).toMatchObject({ value: null, loaded: false });
+    await doc.change((d) => ({ n: d.n + 1 })); // no document yet: ignored
     await loaded;
-    expect(doc.get().value).toEqual({ n: 6 }); // shown on bob's copy, still pending
-    await changed;
-    expect(server.value("prefs")).toEqual({ n: 6 });
+    expect(doc.get().value).toEqual({ n: 5 });
     expect(server.value("prefs", { owner: "ann@example.com" })).toEqual({ n: 100 });
-    expect(puts(server)).toHaveLength(1); // no 412 round trip from ann's version
+    expect(puts(server)).toHaveLength(0);
+  });
+
+  it("a refresh during a save keeps both the in-flight and the queued change", async () => {
+    const server = fakeEnlace();
+    server.write("prefs", { n: 0 });
+    const doc = createUserDoc({ app: "notes", key: "prefs", schema: Schema, fetch: server.fetch });
+    await doc.load();
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    let held = false;
+    server.holdWith(async ({ method }) => {
+      if (method === "PUT" && !held) {
+        held = true;
+        await gate;
+      }
+    });
+    const a = doc.change((d) => ({ n: d.n + 1 })); // on the wire
+    const b = doc.change((d) => ({ n: d.n + 10 })); // queued
+    await new Promise((r) => setTimeout(r, 5));
+    const refreshed = doc.load();
+    expect(doc.get().value).toEqual({ n: 11 }); // nothing typed vanishes
+    release();
+    await refreshed;
+    await a;
+    await b;
+    expect(server.value("prefs")).toEqual({ n: 11 });
+    expect(doc.get()).toMatchObject({ value: { n: 11 }, saving: false, error: null });
+  });
+
+  it("a refresh reads what the save on the wire left, not the copy from before it", async () => {
+    const server = fakeEnlace();
+    server.write("prefs", { n: 0 });
+    const doc = createUserDoc({ app: "notes", key: "prefs", schema: Schema, fetch: server.fetch });
+    await doc.load();
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    server.holdWith(async ({ method }) => {
+      if (method === "PUT") await gate;
+    });
+    const a = doc.change(() => ({ n: 7 }));
+    await new Promise((r) => setTimeout(r, 5));
+    server.holdWith(null);
+    const refreshed = doc.load();
+    release();
+    await refreshed;
+    expect(doc.get()).toMatchObject({ value: { n: 7 }, saving: false });
+    await a;
+    const order = server.requests.filter((r) => !r.url.startsWith("/auth/csrf")).map((r) => r.method);
+    expect(order).toEqual(["GET", "PUT", "GET"]); // the refresh read after the save landed
+  });
+
+  it("a change made during a superseded refresh survives the newer one", async () => {
+    const server = fakeEnlace();
+    server.write("prefs", { n: 0 });
+    const doc = createUserDoc({ app: "notes", key: "prefs", schema: Schema, fetch: server.fetch });
+    await doc.load();
+    const first = doc.load();
+    const changed = doc.change((d) => ({ n: d.n + 1 }));
+    const second = doc.load();
+    await first;
+    await second;
+    await changed;
+    expect(server.value("prefs")).toEqual({ n: 1 });
+    expect(doc.get()).toMatchObject({ value: { n: 1 }, saving: false });
   });
 
   it("uses the body's etag, so a proxy rewriting the ETag header costs no 412s", async () => {
@@ -126,6 +178,7 @@ describe("createStoreClient after review", () => {
     "a%2Fb",
     "a%2e%2e",
     "a\u0000b",
+    "a\ud800b",
     "x".repeat(1025),
     "",
   ])("refuses %j before sending anything", async (key) => {
@@ -226,6 +279,21 @@ describe("createUserStoreProvider after review", async () => {
     expect(server.value("n/x")).toEqual({ id: "x", title: 42 });
     await notes.upsert!({ id: "y", title: "new" });
     expect(server.value("n/y")).toEqual({ id: "y", title: "new" });
+  });
+
+  it("delete never removes an item the schema rejects", async () => {
+    const server = fakeEnlace();
+    const Note = z.object({ id: z.string(), title: z.string() });
+    const notes = createUserStoreProvider<z.infer<typeof Note>>({
+      app: "notes",
+      prefix: "n/",
+      schema: Note,
+      fetch: server.fetch,
+    });
+    server.write("n/x", { id: "x", title: 42 });
+    await expect(notes.delete("x")).rejects.toThrow(/cannot read/);
+    await expect(notes.deleteMany(["x"])).rejects.toThrow(/cannot read/);
+    expect(server.value("n/x")).toEqual({ id: "x", title: 42 });
   });
 
   it("reports a truncated listing", async () => {

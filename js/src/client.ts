@@ -121,8 +121,8 @@ export const MAX_KEY_LENGTH = 1024;
 /**
  * Throw a {@link StoreError} (400) for a key the server would refuse, or one the
  * browser's URL parser would rewrite: empty, longer than {@link MAX_KEY_LENGTH},
- * starting with `/` or `.`, holding `..`, `\\`, a control character or a
- * percent-escape, or an empty or `.` segment.
+ * starting with `/` or `.`, holding `..`, `\\`, a control character, a
+ * percent-escape or a lone surrogate, or an empty or `.` segment.
  */
 export function checkKey(key: string): string {
   const refuse = (why: string): never => {
@@ -134,6 +134,10 @@ export function checkKey(key: string): string {
   if (key.includes("..") || key.includes("\\")) refuse("it holds '..' or a backslash");
   if (/[\u0000-\u001f\u007f]/.test(key)) refuse("it holds a control character");
   if (/%[0-9a-fA-F]{2}/.test(key)) refuse("it holds a percent-escape");
+  // A lone surrogate cannot be put in a URL (encodeURIComponent throws on it).
+  if (/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/.test(key)) {
+    refuse("it holds a lone surrogate (text that is not valid Unicode)");
+  }
   if (key.split("/").some((seg) => seg === "" || seg === ".")) refuse("it has an empty or '.' segment");
   return key;
 }

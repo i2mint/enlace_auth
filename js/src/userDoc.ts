@@ -9,20 +9,26 @@
  * with every still-pending change applied on top, so a slow save never makes the
  * screen jump back.
  *
- * Three rules keep a user's data safe from this client's own bugs and versions:
+ * The rules that keep a user's data safe from this client's own bugs and versions:
  * - A stored document the schema REJECTS (written by a newer page, or edited by
  *   hand) is shown as defaults but never written over: the document goes
  *   read-only, because the next save would otherwise replace the user's real data
  *   with defaults plus one change. Reloading (to the newer page) is the way out.
- * - Each `load()` starts a new generation (sign-out, sign-in as someone else):
- *   saves queued or in flight from an older generation are dropped, so one
- *   account's change can never land in, or be shown to, another. A change made
- *   while a `load()` is in flight belongs to the new generation: it stays on
- *   screen and is saved against the copy that load brings.
- * - Once the document is read-only, nothing more is written: not the change that
- *   found the unreadable copy, and not the ones queued behind it.
+ *   Nothing more is written once it is read-only: not the change that found the
+ *   unreadable copy, and not the ones queued behind it.
+ * - `load()` refreshes: it waits for the save in flight, reads the server's copy,
+ *   and keeps every unsaved change on top of it (they are functions, so they
+ *   re-apply). Nothing typed is lost to a refresh.
+ * - `load({ reset: true })` is for a change of identity (sign-in as someone
+ *   else): the old document leaves the screen at once, and changes queued or in
+ *   flight under the old identity are dropped, never adopted, so one account's
+ *   change can never land in, or be shown to, another. A 401 (signed out) does the
+ *   same on its own.
  * - A change function that throws is dropped with an error, never left pending
  *   (where every later render would throw again).
+ *
+ * Changes made before the first `load()` settles are ignored: there is no
+ * document to change yet (`get().loaded` is false).
  *
  * FRONTEND NOTE: this is a tiny "external store" (a `subscribe` + `get` pair), the
  * shape React's `useSyncExternalStore` and zustand both consume.
@@ -70,7 +76,7 @@ export interface UserDocOptions<T> {
 export type Change<T> = (doc: T) => T;
 
 export interface UserDocState<T> {
-  /** `false` until `load()` settled; a `null` value then means signed out (or no access). */
+  /** `false` until a `load()` settled (and again during a reset); `null` value then: signed out or no access. */
   loaded: boolean;
   /** The document as the user should see it: confirmed + pending changes. */
   value: T | null;
@@ -82,9 +88,20 @@ export interface UserDocState<T> {
   readOnly: boolean;
 }
 
+export interface LoadOptions {
+  /**
+   * The identity changed (sign-in as someone else): clear the document from view
+   * now and drop every change made before, instead of keeping them on top.
+   */
+  reset?: boolean;
+}
+
 export interface UserDoc<T> {
-  /** Fetch the document (again). Resolves to `null` for a signed-out visitor. */
-  load(): Promise<T | null>;
+  /**
+   * Fetch the server's copy, keeping unsaved changes on top of it (see
+   * {@link LoadOptions} for an identity change). Resolves to `null` when signed out.
+   */
+  load(options?: LoadOptions): Promise<T | null>;
   /** Apply `change` now and save it in the background. Resolves when saved (or dropped). */
   change(change: Change<T>): Promise<void>;
   get(): UserDocState<T>;
@@ -112,7 +129,7 @@ export function createUserDoc<T>(options: UserDocOptions<T>): UserDoc<T> {
     });
   const where = `${client.app}/${key}`;
 
-  /** A change not yet confirmed, tagged with the generation it was made in. */
+  /** A change not yet confirmed, tagged with the identity generation it was made in. */
   interface Pending {
     fn: Change<T>;
     gen: number;
@@ -121,10 +138,15 @@ export function createUserDoc<T>(options: UserDocOptions<T>): UserDoc<T> {
   let confirmed: Confirmed<T> | null = null;
   let pending: Pending[] = [];
   let readOnly = false;
+  /** Bumped only when the identity changes (`reset`, a 401): older changes are dropped. */
   let generation = 0;
+  /** Bumped by every `load()`: a load answered after a newer one began is ignored. */
+  let loadTicket = 0;
   let queue: Promise<void> = Promise.resolve();
-  /** The latest `load()`, settled or not: saves wait for it, so they start from its copy. */
+  /** The latest `load()`, settled or not: queued saves wait for it, so they start from its copy. */
   let loading: Promise<unknown> = Promise.resolve();
+  /** The save on the wire, if any: a `load()` waits for it, so it reads what that save left. */
+  let inFlight: Promise<unknown> = Promise.resolve();
   let state: UserDocState<T> = {
     loaded: false,
     value: null,
@@ -161,9 +183,17 @@ export function createUserDoc<T>(options: UserDocOptions<T>): UserDoc<T> {
     listeners.forEach((l) => l());
   }
 
+  /** The identity changed: forget the document and every change made under the old one. */
+  function forget() {
+    generation += 1;
+    confirmed = null;
+    readOnly = false;
+    pending = [];
+  }
+
   /**
    * Save one change against the server's copy, re-applying it after a 412.
-   * Resolves `false` when the generation moved on meanwhile: the result then
+   * Resolves `false` when the identity changed meanwhile: the result then
    * belongs to nobody on screen and is not adopted.
    */
   async function save(change: Change<T>, gen: number): Promise<boolean> {
@@ -202,20 +232,27 @@ export function createUserDoc<T>(options: UserDocOptions<T>): UserDoc<T> {
     }
   }
 
-  async function loadOnce(): Promise<T | null> {
-    const gen = ++generation;
-    /** Settle this load: keep only changes made since it started, and publish. */
+  async function loadOnce(reset: boolean): Promise<T | null> {
+    const ticket = ++loadTicket;
+    if (reset) {
+      forget();
+      publish({ loaded: false, saving: false, error: null });
+    }
+    // A refresh reads what the save on the wire leaves behind, not the copy from
+    // before it. A reset does not wait: that save belonged to the old identity.
+    if (!reset) await inFlight;
+    /** Settle this load: keep the current identity's changes on top, and publish. */
     const settle = (patch: Partial<UserDocState<T>>) => {
-      pending = pending.filter((p) => p.gen === gen);
+      pending = pending.filter((p) => p.gen === generation);
       publish({ loaded: true, saving: pending.length > 0, ...patch });
     };
     let stored: Awaited<ReturnType<StoreClient["get"]>>;
     try {
       stored = await client.get(key);
     } catch (e) {
-      if (gen !== generation) return state.value; // a newer load() superseded this one
+      if (ticket !== loadTicket) return state.value; // a newer load() superseded this one
       if (!isStoreError(e) || ![401, 404].includes(e.status)) {
-        settle({ error: (e as Error).message }); // never leave an older save showing
+        settle({ error: (e as Error).message });
         throw e;
       }
       // 401: signed out. 404 no_access: a share that was revoked. Any other 404:
@@ -223,13 +260,11 @@ export function createUserDoc<T>(options: UserDocOptions<T>): UserDoc<T> {
       if (e.status === 404 && e.detail !== NO_ACCESS) {
         console.error(`${where}: no per-user store (${String(e.detail)}); set user_store = true`);
       }
-      confirmed = null;
-      readOnly = false;
-      pending = [];
+      forget();
       settle({ error: e.detail === NO_ACCESS ? "This document is no longer shared with you." : null });
       return null;
     }
-    if (gen !== generation) return state.value;
+    if (ticket !== loadTicket) return state.value;
     if (stored === null) {
       readOnly = false;
       confirmed = { value: schema.parse({}), etag: null };
@@ -244,14 +279,14 @@ export function createUserDoc<T>(options: UserDocOptions<T>): UserDoc<T> {
   }
 
   return {
-    load() {
-      const run = loadOnce();
+    load({ reset = false } = {}) {
+      const run = loadOnce(reset);
       loading = run.catch(() => undefined);
       return run;
     },
 
     change(change) {
-      if (!confirmed) return Promise.resolve(); // signed out: nothing to change
+      if (!confirmed) return Promise.resolve(); // signed out, or not loaded yet
       if (readOnly) {
         publish({ error: readOnlyMessage });
         return Promise.resolve();
@@ -266,13 +301,16 @@ export function createUserDoc<T>(options: UserDocOptions<T>): UserDoc<T> {
         return Promise.resolve();
       }
       // One save at a time, in order: each starts from the copy the previous one
-      // confirmed, so two quick edits never race each other into a 412 loop.
+      // confirmed (or a load brought), so quick edits never race into a 412 loop.
       queue = queue
         .then(() => loading)
         .then(async () => {
+          if (!pending.includes(entry)) return; // dropped meanwhile (identity change, read-only)
           let error: string | null = null;
           try {
-            if (!(await save(change, gen))) return; // superseded by a newer load()
+            const run = save(change, gen);
+            inFlight = run.catch(() => undefined);
+            if (!(await run)) return; // the identity changed meanwhile
           } catch (e) {
             // Drop the change that could not be saved: the screen returns to what
             // the server holds, and the error says why.
