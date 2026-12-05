@@ -571,6 +571,13 @@ def test_a_rename_that_died_mid_way_still_starts_the_cooldown():
     assert after.claim("ann@example.com", "first")["handle"] == "first"
 
 
+def test_retrying_the_rename_that_died_finishes_it():
+    clock = Clock()
+    after = _crash_rename_at(clock, "owners", 1)
+    assert after.claim("ann@example.com", "second")["handle"] == "second"
+    assert after.resolve("first") == {"handle": "second", "renamed_from": "first"}
+
+
 def test_a_crash_before_anything_changed_leaves_the_cooldown_as_it_was():
     clock = Clock()
     after = _crash_rename_at(clock, "handles", 1)  # nothing was written
@@ -582,6 +589,8 @@ def test_the_sweep_removes_a_half_written_claim_and_its_email():
     after = _crash_rename_at(clock, "owners", 1)  # "second" names ann, never public
     stale = uniqueness_key("second")
     assert after.handles[stale]["account"] == "ann@example.com"
+    assert after.sweep() == 0  # kept a day, for a retry or a repair
+    clock.t += DAY
     assert after.sweep() == 1
     assert stale not in after.handles
     assert uniqueness_key("first") in after.handles  # the quarantined name stays
@@ -606,3 +615,44 @@ def test_the_sweep_leaves_live_names_and_fresh_quarantines_alone():
     assert reg.sweep() == 0
     assert reg.handle_of("ann@example.com") == "second"
     assert reg.resolve("first") == {"handle": "second", "renamed_from": "first"}
+
+
+def test_a_take_back_that_died_after_its_first_write_keeps_the_name_held():
+    """Ann renamed ``first`` -> ``second``, then took ``first`` back; that claim
+    died after writing its entry. ``first`` must stay held for the quarantine."""
+    clock = Clock()
+    reg = _registry(clock)
+    reg.claim("ann@example.com", "first")
+    clock.t += 31 * DAY
+    reg.claim("ann@example.com", "second")
+    clock.t += 31 * DAY
+    crashing = _CrashOn(2)  # the entry for "first" lands, quarantining "second" dies
+    crashing.update(reg.handles)
+    crashing.writes = 0
+    reg.handles = crashing
+    with pytest.raises(_Crash):
+        reg.claim("ann@example.com", "first")
+    after = HandleRegistry(
+        dict(reg.handles), dict(reg.owners), account_exists=lambda a: True, clock=clock
+    )
+    with pytest.raises(HandleError):
+        after.claim("bob@example.com", "first")
+    clock.t += 2 * DAY
+    after.sweep()  # past the stale grace, inside the quarantine: still held
+    with pytest.raises(HandleError):
+        after.claim("bob@example.com", "first")
+    assert after.claim("ann@example.com", "first")["handle"] == "first"  # the retry
+    clock.t += 91 * DAY
+    after.claim("ann@example.com", "third")
+    clock.t += 91 * DAY
+    assert after.sweep() >= 1  # "first" released then expired: free at last
+    assert after.claim("bob@example.com", "first")["handle"] == "first"
+
+
+def test_deleting_an_account_whose_record_is_already_gone_erases_its_entries():
+    clock = Clock()
+    reg = _registry(clock)
+    reg.claim("ann@example.com", "first")
+    del reg.owners["ann@example.com"]  # a deletion that died after the record
+    reg.release_account("ann@example.com")
+    assert all(e.get("account") is None for e in reg.handles.values())

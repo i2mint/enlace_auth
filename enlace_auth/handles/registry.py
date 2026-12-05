@@ -135,6 +135,9 @@ class HandleRegistry:
         reach (a renamed one redirects meanwhile)
     :param rename_cooldown_seconds: the least time between two public names (the
         first choice is free)
+    :param stale_grace_seconds: how long :meth:`sweep` leaves an entry an
+        interrupted claim left behind (so a retry, or a repair of a damaged
+        record, still finds it)
     :param clock: the time, in epoch seconds
     """
 
@@ -148,6 +151,7 @@ class HandleRegistry:
         account_exists: Callable[[str], bool] = lambda account: False,
         quarantine_seconds: float = 90 * DAY,
         rename_cooldown_seconds: float = 30 * DAY,
+        stale_grace_seconds: float = DAY,
         clock: Callable[[], float] = time.time,
     ):
         self.handles = handles
@@ -157,6 +161,7 @@ class HandleRegistry:
         self._account_exists = account_exists
         self.quarantine_seconds = quarantine_seconds
         self.rename_cooldown_seconds = rename_cooldown_seconds
+        self.stale_grace_seconds = stale_grace_seconds
         self._clock = clock
 
     # ------------------------------------------------------------------ reads
@@ -202,11 +207,25 @@ class HandleRegistry:
         if live:
             return live
         entry = self._entry(key)
-        if not entry or entry.get("released_at") is None:
-            return None  # free, or a stale half-write
-        if now - float(entry["released_at"]) >= self.quarantine_seconds:
-            return None
+        start = self._quarantine_start(key, entry) if entry else None
+        if start is None or now - start >= self.quarantine_seconds:
+            return None  # free, a stale half-write, or a quarantine that is over
         return entry.get("account") or ""
+
+    def _quarantine_start(self, key: str, entry: dict) -> Optional[float]:
+        """When *key*'s quarantine began, or ``None`` if it is not in one.
+
+        Its ``released_at``; or, for an entry a take-back of a quarantined name left
+        behind when it died after step 1 of :meth:`_publish` (it reads as not
+        public), the ``resumed_from`` time that step kept: the name stays held.
+        """
+        released = entry.get("released_at")
+        if released is not None:
+            return float(released)
+        resumed = entry.get("resumed_from")
+        if resumed is not None and self._live_owner(key) is None:
+            return float(resumed)
+        return None
 
     def _is_public(self, account: str, record: Optional[dict]) -> bool:
         return bool(
@@ -407,7 +426,14 @@ class HandleRegistry:
                     and current.get("chosen")
                     and uniqueness_key(current["handle"]) != key
                 )
-                if changing and not force:
+                # The retry of a claim that died after step 1 of _publish: it
+                # passed the cooldown before writing that entry.
+                pending = self._entry(key) or {}
+                in_flight = (
+                    pending.get("account") == account
+                    and pending.get("released_at") is None
+                )
+                if changing and not in_flight and not force:
                     wait = (
                         self._last_change(account, current)
                         + self.rename_cooldown_seconds
@@ -457,12 +483,16 @@ class HandleRegistry:
         3. the account's record (now both halves agree).
         """
         key = uniqueness_key(handle)
-        self.handles[key] = {
-            "handle": handle,
-            "account": account,
-            "at": now,
-            "released_at": None,
-        }
+        existing = self._entry(key)
+        resumed = None
+        if existing and existing.get("account") == account:
+            # taking back its own quarantined name: if this write is all that
+            # lands, the name must stay held, not read as a free stale entry
+            resumed = self._quarantine_start(key, existing)
+        entry = {"handle": handle, "account": account, "at": now, "released_at": None}
+        if resumed is not None:
+            entry["resumed_from"] = resumed
+        self.handles[key] = entry
         previous = list(current.get("previous", [])) if current else []
         old_key = uniqueness_key(current["handle"]) if current else None
         old = self._entry(old_key) if old_key and old_key != key else None
@@ -507,15 +537,17 @@ class HandleRegistry:
                 entry = self._entry(key)
                 if not entry or entry.get("account") != account:
                     continue
-                released = entry.get("released_at")
-                if key not in keys and released is None:
+                start = self._quarantine_start(key, entry)
+                if key not in keys and start is None:
+                    # a half-written claim, never public: erased now rather than
+                    # by the next sweep, since the account is being deleted
                     with contextlib.suppress(KeyError):
-                        del self.handles[key]  # a half-written claim: never public
+                        del self.handles[key]
                     continue
                 self.handles[key] = {
                     **entry,
                     "account": None,
-                    "released_at": now if released is None else released,
+                    "released_at": now if start is None else start,
                 }
             with contextlib.suppress(KeyError):
                 del self.owners[account]
@@ -524,16 +556,23 @@ class HandleRegistry:
     def sweep(self) -> int:
         """Remove released entries whose quarantine is over, and entries an
         interrupted claim left behind (which name an account but were never
-        public); return how many."""
+        public) once they are older than *stale_grace_seconds*; return how many."""
         now, gone = self._clock(), 0
         with self._lock():
             for key in list(self.handles):
                 entry = self._entry(key)
-                if entry and (
-                    self._is_stale(key, entry)
-                    or entry.get("released_at") is not None
-                    and now - float(entry["released_at"]) >= self.quarantine_seconds
-                ):
+                if not entry:
+                    continue
+                start = self._quarantine_start(key, entry)
+                if start is not None:
+                    expired = now - start >= self.quarantine_seconds
+                else:
+                    expired = (
+                        self._is_stale(key, entry)
+                        and now - float(entry.get("at") or 0)
+                        >= self.stale_grace_seconds
+                    )
+                if expired:
                     with contextlib.suppress(KeyError):
                         del self.handles[key]
                         gone += 1
