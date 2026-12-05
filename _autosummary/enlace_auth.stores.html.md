@@ -68,7 +68,7 @@ directories on write. Pass `use_dol=True` to use `dol.Files` instead
 * **Return type:**
   [`Callable`](https://docs.python.org/3/library/typing.html#typing.Callable)[[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str)], [`MutableMapping`](https://docs.python.org/3/library/collections.abc.html#collections.abc.MutableMapping)]
 
-### enlace_auth.stores.make_store_router(, base_store_getter, protected_apps, share_access=None, max_items=5000)
+### enlace_auth.stores.make_store_router(, base_store_getter, protected_apps, share_access=None, max_items=5000, owner_key=None)
 
 Return a router exposing the per-user store of each app that has one.
 
@@ -76,13 +76,19 @@ Routes:
 
 - `GET    /api/{app_id}/store?prefix=<p>`
   → `{"items": {key: {"value", "etag"}}, "truncated"}`
-- `GET    /api/{app_id}/store/{key}` → `{"value": v}` with an `ETag` header
+- `GET    /api/{app_id}/store/{key}` → `{"value": v, "etag": e}`, and an
+  `ETag` header (the body’s copy survives a proxy that rewrites the header)
 - `PUT    /api/{app_id}/store/{key}` — conditional with `If-Match: <etag>`
   or `If-None-Match: *`
 - `DELETE /api/{app_id}/store/{key}` — `If-Match` likewise
 
 A failed precondition is **412** with the current `{"value", "etag"}` (`value`
-null when the key is absent), so the client can resolve and retry.
+null when the key is absent), so the client can resolve and retry. Every
+response, refusals included, says `Cache-Control: no-store, private`, and
+names whose store answered in `X-Store-Owner` (`owner_tag()`). A write
+carrying `X-Expect-Owner` that no longer matches is **409** `owner_changed`;
+`owner_key` (the platform’s signing key) makes that tag an HMAC.
+The browser client is the npm package `enlace-store` (this repo’s `js/`).
 
 `protected_apps` names the apps with a per-user store: `protected:user`
 apps and those whose `app.toml` sets `user_store = true` (a callable is

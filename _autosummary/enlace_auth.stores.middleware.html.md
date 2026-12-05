@@ -22,16 +22,20 @@ standalone mode).
 
 ### Module Attributes
 
-| [`SERVER_STORE_SEGMENT`](#enlace_auth.stores.middleware.SERVER_STORE_SEGMENT)   | `{user}/_server/{app}/`.                                                  |
-|-------------------------------------------------------------------------|---------------------------------------------------------------------------|
-| [`NO_ACCESS`](#enlace_auth.stores.middleware.NO_ACCESS)              | no (more) share for `?owner=`, or no such key.                            |
-| [`DEFAULT_MAX_ITEMS`](#enlace_auth.stores.middleware.DEFAULT_MAX_ITEMS)      | How many items the list route returns before it says `"truncated": true`. |
+| [`SERVER_STORE_SEGMENT`](#enlace_auth.stores.middleware.SERVER_STORE_SEGMENT)   | `{user}/_server/{app}/`.                                                                                                             |
+|-------------------------------------------------------------------------|--------------------------------------------------------------------------------------------------------------------------------------|
+| [`NO_ACCESS`](#enlace_auth.stores.middleware.NO_ACCESS)              | no (more) share for `?owner=`, or no such key.                                                                                       |
+| [`DEFAULT_MAX_ITEMS`](#enlace_auth.stores.middleware.DEFAULT_MAX_ITEMS)      | How many items the list route returns before it says `"truncated": true`.                                                            |
+| [`PRIVATE_HEADERS`](#enlace_auth.stores.middleware.PRIVATE_HEADERS)        | per-user data no cache may keep or share.                                                                                            |
+| [`OWNER_HEADER`](#enlace_auth.stores.middleware.OWNER_HEADER)           | Response header naming whose store answered (see [`owner_tag()`](#enlace_auth.stores.middleware.owner_tag)).                      |
+| [`EXPECT_OWNER_HEADER`](#enlace_auth.stores.middleware.EXPECT_OWNER_HEADER)    | refuse this write (409 `owner_changed`) unless the store's [`owner_tag()`](#enlace_auth.stores.middleware.owner_tag) is this one. |
 
 ### Functions
 
 | [`etag_of`](#enlace_auth.stores.middleware.etag_of)(value)                                | A strong ETag for a stored JSON value: a hash of its canonical serialisation.   |
 |------------------------------------------------------------------------------------------------|---------------------------------------------------------------------------------|
 | [`make_store_router`](#enlace_auth.stores.middleware.make_store_router)(\*, base_store_getter, ...) | Return a router exposing the per-user store of each app that has one.           |
+| [`owner_tag`](#enlace_auth.stores.middleware.owner_tag)(caller, whose, app_id, \*[, key])   | An opaque name for "*caller* working on *whose* store in *app_id*".             |
 | [`server_store_prefix`](#enlace_auth.stores.middleware.server_store_prefix)(user_id, app_id)          | The key prefix of the backend-only store of *user_id* in *app_id*.              |
 | [`user_store_prefix`](#enlace_auth.stores.middleware.user_store_prefix)(user_id, app_id)            | The key prefix of *user_id*'s browser-writable store in *app_id*.               |
 
@@ -44,12 +48,32 @@ standalone mode).
 
 How many items the list route returns before it says `"truncated": true`.
 
+### enlace_auth.stores.middleware.EXPECT_OWNER_HEADER *= 'X-Expect-Owner'*
+
+refuse this write (409 `owner_changed`) unless the store’s
+[`owner_tag()`](#enlace_auth.stores.middleware.owner_tag) is this one.
+
+* **Type:**
+  Request header
+
 ### enlace_auth.stores.middleware.NO_ACCESS *= 'no_access'*
 
 no (more) share for `?owner=`, or no such key.
 
 * **Type:**
   The 404 details of the store routes
+
+### enlace_auth.stores.middleware.OWNER_HEADER *= 'X-Store-Owner'*
+
+Response header naming whose store answered (see [`owner_tag()`](#enlace_auth.stores.middleware.owner_tag)).
+
+### enlace_auth.stores.middleware.PRIVATE_HEADERS *= {'Access-Control-Expose-Headers': 'ETag, X-Store-Owner', 'Cache-Control': 'no-store, private'}*
+
+per-user data no cache may keep or share.
+(A 412 carries the stored value, and a 404 says whether a key exists.)
+
+* **Type:**
+  Every store response, refusals included
 
 ### enlace_auth.stores.middleware.SERVER_STORE_SEGMENT *= '_server'*
 
@@ -75,7 +99,7 @@ A strong ETag for a stored JSON value: a hash of its canonical serialisation.
 * **Return type:**
   [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)
 
-### enlace_auth.stores.middleware.make_store_router(, base_store_getter, protected_apps, share_access=None, max_items=5000)
+### enlace_auth.stores.middleware.make_store_router(, base_store_getter, protected_apps, share_access=None, max_items=5000, owner_key=None)
 
 Return a router exposing the per-user store of each app that has one.
 
@@ -83,13 +107,19 @@ Routes:
 
 - `GET    /api/{app_id}/store?prefix=<p>`
   → `{"items": {key: {"value", "etag"}}, "truncated"}`
-- `GET    /api/{app_id}/store/{key}` → `{"value": v}` with an `ETag` header
+- `GET    /api/{app_id}/store/{key}` → `{"value": v, "etag": e}`, and an
+  `ETag` header (the body’s copy survives a proxy that rewrites the header)
 - `PUT    /api/{app_id}/store/{key}` — conditional with `If-Match: <etag>`
   or `If-None-Match: *`
 - `DELETE /api/{app_id}/store/{key}` — `If-Match` likewise
 
 A failed precondition is **412** with the current `{"value", "etag"}` (`value`
-null when the key is absent), so the client can resolve and retry.
+null when the key is absent), so the client can resolve and retry. Every
+response, refusals included, says `Cache-Control: no-store, private`, and
+names whose store answered in `X-Store-Owner` ([`owner_tag()`](#enlace_auth.stores.middleware.owner_tag)). A write
+carrying `X-Expect-Owner` that no longer matches is **409** `owner_changed`;
+`owner_key` (the platform’s signing key) makes that tag an HMAC.
+The browser client is the npm package `enlace-store` (this repo’s `js/`).
 
 `protected_apps` names the apps with a per-user store: `protected:user`
 apps and those whose `app.toml` sets `user_store = true` (a callable is
@@ -105,6 +135,33 @@ The router assumes `PlatformAuthMiddleware` has set `request.state.user_id`
 
 * **Return type:**
   `APIRouter`
+
+### enlace_auth.stores.middleware.owner_tag(caller, whose, app_id, , key=None)
+
+An opaque name for “*caller* working on *whose* store in *app_id*”.
+
+A page records it when it loads a document and sends it back with each write
+(`X-Expect-Owner`): when another account signed in meanwhile (in another
+tab, say), the tag differs and the write is refused instead of landing in
+that account’s store. ETags cannot do this: they hash content, and two
+accounts can hold the same content. Only the signed-in user sees the tag.
+
+With *key* (the platform’s signing key) it is an HMAC, so a tag that leaks (a
+saved network log) cannot be used to confirm a guessed email offline.
+Rotating the key changes every tag: each open page’s next write is refused
+(409) as if another account had signed in, and its unsaved changes are
+dropped with that message. Rotate when few pages are open.
+
+```pycon
+>>> ann = owner_tag("ann@example.com", "ann@example.com", "notes")
+>>> ann == owner_tag("ann@example.com", "ann@example.com", "notes")
+True
+>>> ann == owner_tag("bob@example.com", "bob@example.com", "notes")
+False
+```
+
+* **Return type:**
+  [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)
 
 ### enlace_auth.stores.middleware.server_store_prefix(user_id, app_id)
 

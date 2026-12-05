@@ -44,7 +44,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=75c7c72ae941e8b558d8" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=75c7c72ae941e8b558d8" />
 
-    <script src="../_static/documentation_options.js?v=6322a757"></script>
+    <script src="../_static/documentation_options.js?v=54da2d3d"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -58,7 +58,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.1.75" />
+  <meta name="docsearch:version" content="0.1.76" />
   
     
     <script src="../_static/searchtools.js"></script>
@@ -483,6 +483,15 @@ standalone mode).</p>
 <tr class="row-odd"><td><p><a class="reference internal" href="#enlace_auth.stores.middleware.DEFAULT_MAX_ITEMS" title="enlace_auth.stores.middleware.DEFAULT_MAX_ITEMS"><code class="xref py py-obj docutils literal notranslate"><span class="pre">DEFAULT_MAX_ITEMS</span></code></a></p></td>
 <td><p>How many items the list route returns before it says <code class="docutils literal notranslate"><span class="pre">&quot;truncated&quot;:</span> <span class="pre">true</span></code>.</p></td>
 </tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#enlace_auth.stores.middleware.PRIVATE_HEADERS" title="enlace_auth.stores.middleware.PRIVATE_HEADERS"><code class="xref py py-obj docutils literal notranslate"><span class="pre">PRIVATE_HEADERS</span></code></a></p></td>
+<td><p>per-user data no cache may keep or share.</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#enlace_auth.stores.middleware.OWNER_HEADER" title="enlace_auth.stores.middleware.OWNER_HEADER"><code class="xref py py-obj docutils literal notranslate"><span class="pre">OWNER_HEADER</span></code></a></p></td>
+<td><p>Response header naming whose store answered (see <a class="reference internal" href="#enlace_auth.stores.middleware.owner_tag" title="enlace_auth.stores.middleware.owner_tag"><code class="xref py py-func docutils literal notranslate"><span class="pre">owner_tag()</span></code></a>).</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#enlace_auth.stores.middleware.EXPECT_OWNER_HEADER" title="enlace_auth.stores.middleware.EXPECT_OWNER_HEADER"><code class="xref py py-obj docutils literal notranslate"><span class="pre">EXPECT_OWNER_HEADER</span></code></a></p></td>
+<td><p>refuse this write (409 <code class="docutils literal notranslate"><span class="pre">owner_changed</span></code>) unless the store's <a class="reference internal" href="#enlace_auth.stores.middleware.owner_tag" title="enlace_auth.stores.middleware.owner_tag"><code class="xref py py-func docutils literal notranslate"><span class="pre">owner_tag()</span></code></a> is this one.</p></td>
+</tr>
 </tbody>
 </table>
 </div>
@@ -495,10 +504,13 @@ standalone mode).</p>
 <tr class="row-even"><td><p><a class="reference internal" href="#enlace_auth.stores.middleware.make_store_router" title="enlace_auth.stores.middleware.make_store_router"><code class="xref py py-obj docutils literal notranslate"><span class="pre">make_store_router</span></code></a>(*, base_store_getter, ...)</p></td>
 <td><p>Return a router exposing the per-user store of each app that has one.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#enlace_auth.stores.middleware.server_store_prefix" title="enlace_auth.stores.middleware.server_store_prefix"><code class="xref py py-obj docutils literal notranslate"><span class="pre">server_store_prefix</span></code></a>(user_id, app_id)</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#enlace_auth.stores.middleware.owner_tag" title="enlace_auth.stores.middleware.owner_tag"><code class="xref py py-obj docutils literal notranslate"><span class="pre">owner_tag</span></code></a>(caller, whose, app_id, *[, key])</p></td>
+<td><p>An opaque name for &quot;<em>caller</em> working on <em>whose</em> store in <em>app_id</em>&quot;.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#enlace_auth.stores.middleware.server_store_prefix" title="enlace_auth.stores.middleware.server_store_prefix"><code class="xref py py-obj docutils literal notranslate"><span class="pre">server_store_prefix</span></code></a>(user_id, app_id)</p></td>
 <td><p>The key prefix of the backend-only store of <em>user_id</em> in <em>app_id</em>.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#enlace_auth.stores.middleware.user_store_prefix" title="enlace_auth.stores.middleware.user_store_prefix"><code class="xref py py-obj docutils literal notranslate"><span class="pre">user_store_prefix</span></code></a>(user_id, app_id)</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#enlace_auth.stores.middleware.user_store_prefix" title="enlace_auth.stores.middleware.user_store_prefix"><code class="xref py py-obj docutils literal notranslate"><span class="pre">user_store_prefix</span></code></a>(user_id, app_id)</p></td>
 <td><p>The key prefix of <em>user_id</em>'s browser-writable store in <em>app_id</em>.</p></td>
 </tr>
 </tbody>
@@ -520,12 +532,42 @@ standalone mode).</p>
 </dd></dl>
 
 <dl class="py data">
+<dt class="sig sig-object py" id="enlace_auth.stores.middleware.EXPECT_OWNER_HEADER">
+<span class="sig-prename descclassname"><span class="pre">enlace_auth.stores.middleware.</span></span><span class="sig-name descname"><span class="pre">EXPECT_OWNER_HEADER</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">'X-Expect-Owner'</span></span><a class="headerlink" href="#enlace_auth.stores.middleware.EXPECT_OWNER_HEADER" title="Link to this definition">#</a></dt>
+<dd><p>refuse this write (409 <code class="docutils literal notranslate"><span class="pre">owner_changed</span></code>) unless the store’s
+<a class="reference internal" href="#enlace_auth.stores.middleware.owner_tag" title="enlace_auth.stores.middleware.owner_tag"><code class="xref py py-func docutils literal notranslate"><span class="pre">owner_tag()</span></code></a> is this one.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>Request header</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py data">
 <dt class="sig sig-object py" id="enlace_auth.stores.middleware.NO_ACCESS">
 <span class="sig-prename descclassname"><span class="pre">enlace_auth.stores.middleware.</span></span><span class="sig-name descname"><span class="pre">NO_ACCESS</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">'no_access'</span></span><a class="headerlink" href="#enlace_auth.stores.middleware.NO_ACCESS" title="Link to this definition">#</a></dt>
 <dd><p>no (more) share for <code class="docutils literal notranslate"><span class="pre">?owner=</span></code>, or no such key.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Type<span class="colon">:</span></dt>
 <dd class="field-odd"><p>The 404 details of the store routes</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py data">
+<dt class="sig sig-object py" id="enlace_auth.stores.middleware.OWNER_HEADER">
+<span class="sig-prename descclassname"><span class="pre">enlace_auth.stores.middleware.</span></span><span class="sig-name descname"><span class="pre">OWNER_HEADER</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">'X-Store-Owner'</span></span><a class="headerlink" href="#enlace_auth.stores.middleware.OWNER_HEADER" title="Link to this definition">#</a></dt>
+<dd><p>Response header naming whose store answered (see <a class="reference internal" href="#enlace_auth.stores.middleware.owner_tag" title="enlace_auth.stores.middleware.owner_tag"><code class="xref py py-func docutils literal notranslate"><span class="pre">owner_tag()</span></code></a>).</p>
+</dd></dl>
+
+<dl class="py data">
+<dt class="sig sig-object py" id="enlace_auth.stores.middleware.PRIVATE_HEADERS">
+<span class="sig-prename descclassname"><span class="pre">enlace_auth.stores.middleware.</span></span><span class="sig-name descname"><span class="pre">PRIVATE_HEADERS</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">{'Access-Control-Expose-Headers':</span> <span class="pre">'ETag,</span> <span class="pre">X-Store-Owner',</span> <span class="pre">'Cache-Control':</span> <span class="pre">'no-store,</span> <span class="pre">private'}</span></span><a class="headerlink" href="#enlace_auth.stores.middleware.PRIVATE_HEADERS" title="Link to this definition">#</a></dt>
+<dd><p>per-user data no cache may keep or share.
+(A 412 carries the stored value, and a 404 says whether a key exists.)</p>
+<dl class="field-list simple">
+<dt class="field-odd">Type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>Every store response, refusals included</p>
 </dd>
 </dl>
 </dd></dl>
@@ -567,19 +609,25 @@ with <a class="reference internal" href="#enlace_auth.stores.middleware.user_sto
 
 <dl class="py function">
 <dt class="sig sig-object py" id="enlace_auth.stores.middleware.make_store_router">
-<span class="sig-prename descclassname"><span class="pre">enlace_auth.stores.middleware.</span></span><span class="sig-name descname"><span class="pre">make_store_router</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">base_store_getter</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">protected_apps</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">share_access</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">max_items</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">5000</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/enlace_auth/stores/middleware.html#make_store_router"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#enlace_auth.stores.middleware.make_store_router" title="Link to this definition">#</a></dt>
+<span class="sig-prename descclassname"><span class="pre">enlace_auth.stores.middleware.</span></span><span class="sig-name descname"><span class="pre">make_store_router</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">base_store_getter</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">protected_apps</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">share_access</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">max_items</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">5000</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">owner_key</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/enlace_auth/stores/middleware.html#make_store_router"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#enlace_auth.stores.middleware.make_store_router" title="Link to this definition">#</a></dt>
 <dd><p>Return a router exposing the per-user store of each app that has one.</p>
 <p>Routes:</p>
 <ul class="simple">
 <li><p><code class="docutils literal notranslate"><span class="pre">GET</span>&#160;&#160;&#160; <span class="pre">/api/{app_id}/store?prefix=&lt;p&gt;</span></code>
 → <code class="docutils literal notranslate"><span class="pre">{&quot;items&quot;:</span> <span class="pre">{key:</span> <span class="pre">{&quot;value&quot;,</span> <span class="pre">&quot;etag&quot;}},</span> <span class="pre">&quot;truncated&quot;}</span></code></p></li>
-<li><p><code class="docutils literal notranslate"><span class="pre">GET</span>&#160;&#160;&#160; <span class="pre">/api/{app_id}/store/{key}</span></code> → <code class="docutils literal notranslate"><span class="pre">{&quot;value&quot;:</span> <span class="pre">v}</span></code> with an <code class="docutils literal notranslate"><span class="pre">ETag</span></code> header</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">GET</span>&#160;&#160;&#160; <span class="pre">/api/{app_id}/store/{key}</span></code> → <code class="docutils literal notranslate"><span class="pre">{&quot;value&quot;:</span> <span class="pre">v,</span> <span class="pre">&quot;etag&quot;:</span> <span class="pre">e}</span></code>, and an
+<code class="docutils literal notranslate"><span class="pre">ETag</span></code> header (the body’s copy survives a proxy that rewrites the header)</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">PUT</span>&#160;&#160;&#160; <span class="pre">/api/{app_id}/store/{key}</span></code> — conditional with <code class="docutils literal notranslate"><span class="pre">If-Match:</span> <span class="pre">&lt;etag&gt;</span></code>
 or <code class="docutils literal notranslate"><span class="pre">If-None-Match:</span> <span class="pre">*</span></code></p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">DELETE</span> <span class="pre">/api/{app_id}/store/{key}</span></code> — <code class="docutils literal notranslate"><span class="pre">If-Match</span></code> likewise</p></li>
 </ul>
 <p>A failed precondition is <strong>412</strong> with the current <code class="docutils literal notranslate"><span class="pre">{&quot;value&quot;,</span> <span class="pre">&quot;etag&quot;}</span></code> (<code class="docutils literal notranslate"><span class="pre">value</span></code>
-null when the key is absent), so the client can resolve and retry.</p>
+null when the key is absent), so the client can resolve and retry. Every
+response, refusals included, says <code class="docutils literal notranslate"><span class="pre">Cache-Control:</span> <span class="pre">no-store,</span> <span class="pre">private</span></code>, and
+names whose store answered in <code class="docutils literal notranslate"><span class="pre">X-Store-Owner</span></code> (<a class="reference internal" href="#enlace_auth.stores.middleware.owner_tag" title="enlace_auth.stores.middleware.owner_tag"><code class="xref py py-func docutils literal notranslate"><span class="pre">owner_tag()</span></code></a>). A write
+carrying <code class="docutils literal notranslate"><span class="pre">X-Expect-Owner</span></code> that no longer matches is <strong>409</strong> <code class="docutils literal notranslate"><span class="pre">owner_changed</span></code>;
+<code class="docutils literal notranslate"><span class="pre">owner_key</span></code> (the platform’s signing key) makes that tag an HMAC.
+The browser client is the npm package <code class="docutils literal notranslate"><span class="pre">enlace-store</span></code> (this repo’s <code class="docutils literal notranslate"><span class="pre">js/</span></code>).</p>
 <p><code class="docutils literal notranslate"><span class="pre">protected_apps</span></code> names the apps with a per-user store: <code class="docutils literal notranslate"><span class="pre">protected:user</span></code>
 apps and those whose <code class="docutils literal notranslate"><span class="pre">app.toml</span></code> sets <code class="docutils literal notranslate"><span class="pre">user_store</span> <span class="pre">=</span> <span class="pre">true</span></code> (a callable is
 re-read per request). <code class="docutils literal notranslate"><span class="pre">?owner=&lt;email&gt;</span></code> on any route acts on that user’s
@@ -593,6 +641,34 @@ is 404. See <code class="docutils literal notranslate"><span class="pre">misc/do
 <dl class="field-list simple">
 <dt class="field-odd">Return type<span class="colon">:</span></dt>
 <dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><code class="xref py py-class docutils literal notranslate"><span class="pre">APIRouter</span></code></span></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="enlace_auth.stores.middleware.owner_tag">
+<span class="sig-prename descclassname"><span class="pre">enlace_auth.stores.middleware.</span></span><span class="sig-name descname"><span class="pre">owner_tag</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">caller</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">whose</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">app_id</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">key</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/enlace_auth/stores/middleware.html#owner_tag"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#enlace_auth.stores.middleware.owner_tag" title="Link to this definition">#</a></dt>
+<dd><p>An opaque name for “<em>caller</em> working on <em>whose</em> store in <em>app_id</em>”.</p>
+<p>A page records it when it loads a document and sends it back with each write
+(<code class="docutils literal notranslate"><span class="pre">X-Expect-Owner</span></code>): when another account signed in meanwhile (in another
+tab, say), the tag differs and the write is refused instead of landing in
+that account’s store. ETags cannot do this: they hash content, and two
+accounts can hold the same content. Only the signed-in user sees the tag.</p>
+<p>With <em>key</em> (the platform’s signing key) it is an HMAC, so a tag that leaks (a
+saved network log) cannot be used to confirm a guessed email offline.
+Rotating the key changes every tag: each open page’s next write is refused
+(409) as if another account had signed in, and its unsaved changes are
+dropped with that message. Rotate when few pages are open.</p>
+<div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="n">ann</span> <span class="o">=</span> <span class="n">owner_tag</span><span class="p">(</span><span class="s2">"ann@example.com"</span><span class="p">,</span> <span class="s2">"ann@example.com"</span><span class="p">,</span> <span class="s2">"notes"</span><span class="p">)</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">ann</span> <span class="o">==</span> <span class="n">owner_tag</span><span class="p">(</span><span class="s2">"ann@example.com"</span><span class="p">,</span> <span class="s2">"ann@example.com"</span><span class="p">,</span> <span class="s2">"notes"</span><span class="p">)</span>
+<span class="go">True</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">ann</span> <span class="o">==</span> <span class="n">owner_tag</span><span class="p">(</span><span class="s2">"bob@example.com"</span><span class="p">,</span> <span class="s2">"bob@example.com"</span><span class="p">,</span> <span class="s2">"notes"</span><span class="p">)</span>
+<span class="go">False</span>
+</pre></div>
+</div>
+<dl class="field-list simple">
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">str</span></code></a></span></p>
 </dd>
 </dl>
 </dd></dl>
@@ -684,11 +760,15 @@ is 404. See <code class="docutils literal notranslate"><span class="pre">misc/do
   <nav id="pst-page-toc-nav" class="page-toc" aria-labelledby="pst-page-navigation-heading-2">
     <ul class="pst-show_toc_level nav section-nav flex-column">
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.stores.middleware.DEFAULT_MAX_ITEMS"><code class="docutils literal notranslate"><span class="pre">DEFAULT_MAX_ITEMS</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.stores.middleware.EXPECT_OWNER_HEADER"><code class="docutils literal notranslate"><span class="pre">EXPECT_OWNER_HEADER</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.stores.middleware.NO_ACCESS"><code class="docutils literal notranslate"><span class="pre">NO_ACCESS</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.stores.middleware.OWNER_HEADER"><code class="docutils literal notranslate"><span class="pre">OWNER_HEADER</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.stores.middleware.PRIVATE_HEADERS"><code class="docutils literal notranslate"><span class="pre">PRIVATE_HEADERS</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.stores.middleware.SERVER_STORE_SEGMENT"><code class="docutils literal notranslate"><span class="pre">SERVER_STORE_SEGMENT</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.stores.middleware.StoreInjectionMiddleware"><code class="docutils literal notranslate"><span class="pre">StoreInjectionMiddleware</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.stores.middleware.etag_of"><code class="docutils literal notranslate"><span class="pre">etag_of()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.stores.middleware.make_store_router"><code class="docutils literal notranslate"><span class="pre">make_store_router()</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.stores.middleware.owner_tag"><code class="docutils literal notranslate"><span class="pre">owner_tag()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.stores.middleware.server_store_prefix"><code class="docutils literal notranslate"><span class="pre">server_store_prefix()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.stores.middleware.user_store_prefix"><code class="docutils literal notranslate"><span class="pre">user_store_prefix()</span></code></a></li>
 </ul>

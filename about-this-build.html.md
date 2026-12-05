@@ -2,7 +2,7 @@
 
 # About this build
 
-This documentation was built on **2026-12-05 02:30 UTC** from commit <a href="https://github.com/i2mint/enlace_auth/commit/32da360aa7b95f1894829d08a23ee1e09084cefc"><code>32da360</code></a> on branch <code>main</code>, for **enlace_auth 0.1.75** (from <code>pyproject.toml</code>).
+This documentation was built on **2026-12-05 03:16 UTC** from commit <a href="https://github.com/i2mint/enlace_auth/commit/5892ef3952833844ecf0c3a0014114dc68eb9fca"><code>5892ef3</code></a> on branch <code>main</code>, for **enlace_auth 0.1.76** (from <code>pyproject.toml</code>).
 
 #### NOTE
 Nothing suggests a mismatch: the tree was clean at the commit above, and the documented version is the one on PyPI.
@@ -11,7 +11,7 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 
 |                     |                                                                                                                                                           |
 |---------------------|-----------------------------------------------------------------------------------------------------------------------------------------------------------|
-| Commit              | <a href="https://github.com/i2mint/enlace_auth/commit/32da360aa7b95f1894829d08a23ee1e09084cefc"><code>32da360aa7b95f1894829d08a23ee1e09084cefc</code></a> |
+| Commit              | <a href="https://github.com/i2mint/enlace_auth/commit/5892ef3952833844ecf0c3a0014114dc68eb9fca"><code>5892ef3952833844ecf0c3a0014114dc68eb9fca</code></a> |
 | Branch              | <code>main</code>                                                                                                                                         |
 | Tags at this commit | none                                                                                                                                                      |
 | Working tree        | clean                                                                                                                                                     |
@@ -22,9 +22,9 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 |              |                                                                                            |
 |--------------|--------------------------------------------------------------------------------------------|
 | Repository   | <code>i2mint/enlace_auth</code>                                                            |
-| Run          | <a href="https://github.com/i2mint/enlace_auth/actions/runs/47467564573">47467564573</a>   |
+| Run          | <a href="https://github.com/i2mint/enlace_auth/actions/runs/47471940341">47471940341</a>   |
 | Ref          | <code>refs/heads/main</code>                                                               |
-| Event commit | <code>32da360aa7b95f1894829d08a23ee1e09084cefc</code> (in the history of the built commit) |
+| Event commit | <code>5892ef3952833844ecf0c3a0014114dc68eb9fca</code> (in the history of the built commit) |
 
 ## Tools
 
@@ -49,13 +49,13 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 
 ## Package on PyPI
 
-Latest release: <a href="https://pypi.org/project/enlace_auth/0.1.75/">0.1.75</a>, the same as the documented version.
+Latest release: <a href="https://pypi.org/project/enlace_auth/0.1.76/">0.1.76</a>, the same as the documented version.
 
 ## Reproduce
 
 ```bash
 git clone https://github.com/i2mint/enlace_auth && cd enlace_auth
-git checkout 32da360aa7b95f1894829d08a23ee1e09084cefc
+git checkout 5892ef3952833844ecf0c3a0014114dc68eb9fca
 pip install "epythet==0.2.26"
 epythet quickstart . --ignore tests/ scrap/ examples/
 ```
