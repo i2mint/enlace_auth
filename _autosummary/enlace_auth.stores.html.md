@@ -49,6 +49,17 @@ walks only the matching directory), else filters a full iteration.
 * **Return type:**
   [`Iterator`](https://docs.python.org/3/library/collections.abc.html#collections.abc.Iterator)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str)]
 
+#### stored_size(key)
+
+The stored size of *key* (as `json_size()` counts), or `None`
+when nothing is stored there.
+
+Uses the base store’s `stored_size` when it has one, so a value that
+no longer decodes still counts as present, with its real size.
+
+* **Return type:**
+  [`Optional`](https://docs.python.org/3/library/typing.html#typing.Optional)[[`int`](https://docs.python.org/3/builtins/functions.html#int)]
+
 #### usage()
 
 `(keys, bytes)` held under this store’s prefix.

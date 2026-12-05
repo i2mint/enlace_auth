@@ -41,7 +41,7 @@
   <link rel="preload" as="script" href="../../../_static/scripts/bootstrap.js?digest=75c7c72ae941e8b558d8" />
 <link rel="preload" as="script" href="../../../_static/scripts/pydata-sphinx-theme.js?digest=75c7c72ae941e8b558d8" />
 
-    <script src="../../../_static/documentation_options.js?v=79510abc"></script>
+    <script src="../../../_static/documentation_options.js?v=b2d89a71"></script>
     <script src="../../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -411,7 +411,7 @@ window.runMermaid = runMermaid;</script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.1.83" />
+  <meta name="docsearch:version" content="0.1.84" />
   
     
     <script src="../../../_static/searchtools.js"></script>
@@ -1106,16 +1106,18 @@ window.runMermaid = runMermaid;</script>
             <span class="p">)</span>
         <span class="k">if</span> <span class="n">max_keys</span> <span class="ow">is</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">max_total_bytes</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
             <span class="k">return</span>
-        <span class="n">old</span><span class="p">,</span> <span class="n">_</span> <span class="o">=</span> <span class="n">_current</span><span class="p">(</span><span class="n">store</span><span class="p">,</span> <span class="n">key</span><span class="p">)</span>
-        <span class="n">is_new</span> <span class="o">=</span> <span class="n">old</span> <span class="ow">is</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">key</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">store</span>
-        <span class="k">if</span> <span class="ow">not</span> <span class="n">is_new</span> <span class="ow">and</span> <span class="n">old</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">size</span> <span class="o">&lt;=</span> <span class="n">json_size</span><span class="p">(</span><span class="n">old</span><span class="p">):</span>
+        <span class="c1"># The stored size, not the decoded value: an entry that no longer</span>
+        <span class="c1"># decodes is still a key, and its bytes are still on disk.</span>
+        <span class="n">old_size</span> <span class="o">=</span> <span class="n">store</span><span class="o">.</span><span class="n">stored_size</span><span class="p">(</span><span class="n">key</span><span class="p">)</span>
+        <span class="n">is_new</span> <span class="o">=</span> <span class="n">old_size</span> <span class="ow">is</span> <span class="kc">None</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="n">is_new</span> <span class="ow">and</span> <span class="n">size</span> <span class="o">&lt;=</span> <span class="n">old_size</span><span class="p">:</span>
             <span class="k">return</span>  <span class="c1"># does not grow the store</span>
         <span class="n">keys</span><span class="p">,</span> <span class="n">total</span> <span class="o">=</span> <span class="n">store</span><span class="o">.</span><span class="n">usage</span><span class="p">()</span>
         <span class="k">if</span> <span class="n">max_keys</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">is_new</span> <span class="ow">and</span> <span class="n">keys</span> <span class="o">+</span> <span class="mi">1</span> <span class="o">&gt;</span> <span class="n">max_keys</span><span class="p">:</span>
             <span class="k">raise</span> <span class="n">_over</span><span class="p">(</span>
                 <span class="s2">"max_keys"</span><span class="p">,</span> <span class="n">max_keys</span><span class="p">,</span> <span class="sa">f</span><span class="s2">"This store may hold at most </span><span class="si">{</span><span class="n">max_keys</span><span class="si">}</span><span class="s2"> keys"</span>
             <span class="p">)</span>
-        <span class="n">after</span> <span class="o">=</span> <span class="n">total</span> <span class="o">-</span> <span class="p">(</span><span class="n">json_size</span><span class="p">(</span><span class="n">old</span><span class="p">)</span> <span class="k">if</span> <span class="n">old</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="k">else</span> <span class="mi">0</span><span class="p">)</span> <span class="o">+</span> <span class="n">size</span>
+        <span class="n">after</span> <span class="o">=</span> <span class="n">total</span> <span class="o">-</span> <span class="p">(</span><span class="n">old_size</span> <span class="ow">or</span> <span class="mi">0</span><span class="p">)</span> <span class="o">+</span> <span class="n">size</span>
         <span class="k">if</span> <span class="n">max_total_bytes</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">after</span> <span class="o">&gt;</span> <span class="n">max_total_bytes</span><span class="p">:</span>
             <span class="k">raise</span> <span class="n">_over</span><span class="p">(</span>
                 <span class="s2">"max_total_bytes"</span><span class="p">,</span>

@@ -44,7 +44,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=75c7c72ae941e8b558d8" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=75c7c72ae941e8b558d8" />
 
-    <script src="../_static/documentation_options.js?v=79510abc"></script>
+    <script src="../_static/documentation_options.js?v=b2d89a71"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -58,7 +58,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.1.83" />
+  <meta name="docsearch:version" content="0.1.84" />
   
     
     <script src="../_static/searchtools.js"></script>
@@ -522,6 +522,20 @@ walks only the matching directory), else filters a full iteration.</p>
 </dd></dl>
 
 <dl class="py method">
+<dt class="sig sig-object py" id="enlace_auth.stores.PrefixedStore.stored_size">
+<span class="sig-name descname"><span class="pre">stored_size</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">key</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/enlace_auth/stores/prefixed.html#PrefixedStore.stored_size"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#enlace_auth.stores.PrefixedStore.stored_size" title="Link to this definition">#</a></dt>
+<dd><p>The stored size of <em>key</em> (as <code class="xref py py-func docutils literal notranslate"><span class="pre">json_size()</span></code> counts), or <code class="docutils literal notranslate"><span class="pre">None</span></code>
+when nothing is stored there.</p>
+<p>Uses the base store’s <code class="docutils literal notranslate"><span class="pre">stored_size</span></code> when it has one, so a value that
+no longer decodes still counts as present, with its real size.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Optional" title="(in Python v3.15)"><code class="xref py py-data docutils literal notranslate"><span class="pre">Optional</span></code></a>[<a class="reference external" href="https://docs.python.org/3/builtins/functions.html#int" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">int</span></code></a>]</span></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
 <dt class="sig sig-object py" id="enlace_auth.stores.PrefixedStore.usage">
 <span class="sig-name descname"><span class="pre">usage</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="reference internal" href="../_modules/enlace_auth/stores/prefixed.html#PrefixedStore.usage"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#enlace_auth.stores.PrefixedStore.usage" title="Link to this definition">#</a></dt>
 <dd><p><code class="docutils literal notranslate"><span class="pre">(keys,</span> <span class="pre">bytes)</span></code> held under this store’s prefix.</p>
@@ -736,6 +750,7 @@ key) one trailing <code class="docutils literal notranslate"><span class="pre">/
     <ul class="pst-show_toc_level nav section-nav flex-column">
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.stores.PrefixedStore"><code class="docutils literal notranslate"><span class="pre">PrefixedStore</span></code></a><ul class="nav section-nav flex-column">
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.stores.PrefixedStore.keys_under"><code class="docutils literal notranslate"><span class="pre">PrefixedStore.keys_under()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.stores.PrefixedStore.stored_size"><code class="docutils literal notranslate"><span class="pre">PrefixedStore.stored_size()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.stores.PrefixedStore.usage"><code class="docutils literal notranslate"><span class="pre">PrefixedStore.usage()</span></code></a></li>
 </ul>
 </li>
