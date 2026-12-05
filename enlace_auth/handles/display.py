@@ -16,7 +16,7 @@ What the rules refuse, and why (see ``misc/docs/research/general/usernames.md``)
   points: bidi controls, zero-width characters, the blank "letters" used for empty
   names) are dropped, except a zero-width joiner or non-joiner between two visible
   characters (Persian, Indic scripts, emoji), a variation selector after a base
-  that uses it, and the tags of a well-formed subdivision flag; any other format
+  that uses it, and the tags of the three standard subdivision flags; any other format
   character is refused;
 - control, private-use, surrogate and unassigned characters, and line breaks;
 - a flood of combining marks on one character (Vietnamese needs two), and a name
@@ -112,29 +112,26 @@ def _is_tag(cp: int) -> bool:
 
 
 _BLACK_FLAG, _CANCEL_TAG = 0x1F3F4, 0xE007F
-_MAX_FLAG_TAGS = 6  # gbsct, usca ...
+#: The subdivision flags in the standard emoji set (England, Scotland, Wales).
+_FLAG_SUBDIVISIONS = frozenset({"gbeng", "gbsct", "gbwls"})
 
 
 def _flag_tag_spans(chars: str) -> set:
-    """Indices of the tag characters of well-formed subdivision flags (black flag,
-    up to 6 tag digits or lowercase letters, cancel tag). Every other tag is
-    dropped: tags render as nothing, so they could hide text in a name."""
+    """Indices of the tag characters of the standard subdivision flags (black
+    flag, ``gbeng``/``gbsct``/``gbwls`` in tag letters, cancel tag). Every other
+    tag is dropped: tags render as nothing, so they could hide text in a name."""
     keep: set = set()
     for i, ch in enumerate(chars):
         if ord(ch) != _BLACK_FLAG:
             continue
-        j = i + 1
-        while (
-            j < len(chars)
-            and j - i <= _MAX_FLAG_TAGS
-            and (
-                0xE0030 <= ord(chars[j]) <= 0xE0039
-                or 0xE0061 <= ord(chars[j]) <= 0xE007A
-            )
+        run = chars[i + 1 : i + 7]
+        letters = "".join(chr(ord(c) - 0xE0000) for c in run[:5] if _is_tag(ord(c)))
+        if (
+            letters in _FLAG_SUBDIVISIONS
+            and len(run) == 6
+            and ord(run[5]) == _CANCEL_TAG
         ):
-            j += 1
-        if j > i + 1 and j < len(chars) and ord(chars[j]) == _CANCEL_TAG:
-            keep.update(range(i + 1, j + 1))
+            keep.update(range(i + 1, i + 7))
     return keep
 
 
@@ -240,8 +237,16 @@ def _skeleton(name: str) -> str:
     selectors and tags show as nothing), NFKC, case-folded, without handle
     separators. "Thor Whalen" keeps its space, so it never reads as a handle;
     "Thor.Whalen" and "thor\u200dwhalen" both read as ``thorwhalen``."""
-    shown = "".join(c for c in name if c == " " or _visible(c))
-    return re.sub(r"[._-]", "", " ".join(normalize(shown).split()))
+    folded = normalize(name)  # NFKC first: some characters become spaces or marks
+    # a space NFKC put before a mark is a spacing diacritic (‗, ¨), not a gap
+    shown = "".join(
+        c
+        for i, c in enumerate(folded)
+        if _visible(c)
+        or c == " "
+        and not (i + 1 < len(folded) and _is_mark(folded[i + 1]))
+    )
+    return re.sub(r"[._-]", "", " ".join(shown.split()))
 
 
 def display_name_problem(

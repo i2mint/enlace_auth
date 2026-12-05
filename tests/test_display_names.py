@@ -258,6 +258,16 @@ def test_tags_cannot_smuggle_text():
     assert normalize_display_name(unterminated) == "\U0001f3f4"
     too_long = "\U0001f3f4" + _tags("abcdefgh") + "\U000e007f"
     assert normalize_display_name(too_long) == "\U0001f3f4"
+    hidden = "\U0001f3f4" + _tags("abcdef") + "\U000e007f"  # not a real flag
+    assert normalize_display_name("Ann" + hidden * 2) == "Ann\U0001f3f4\U0001f3f4"
+
+
+def test_a_character_nfkc_turns_into_a_space_does_not_skip_the_check():
+    reg = HandleRegistry({}, {}, account_exists=lambda a: True)
+    reg.claim("t@example.com", "thor_w")
+    names = DisplayNames({}, registry=reg)
+    with pytest.raises(DisplayNameError):
+        names.set("ann@example.com", "thor\u2017w")
 
 
 def test_variation_selectors_only_after_a_base_that_uses_them():
