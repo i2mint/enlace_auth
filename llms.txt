@@ -39,6 +39,7 @@
 - [enlace_auth.handles.display](_autosummary/enlace_auth.handles.display.html.md): Display names: the free-form, non-unique name shown beside a handle.
 - [enlace_auth.handles.registry](_autosummary/enlace_auth.handles.registry.html.md): The handle registry: which account holds which handle, kept unique under a lock.
 - [enlace_auth.handles.routes](_autosummary/enlace_auth.handles.routes.html.md): &#96;/auth/handles/&#42;&#96;: the signed-in user’s handle, the availability check, lookups.
+- [enlace_auth.handles.screen](_autosummary/enlace_auth.handles.screen.html.md): Screening handles for offensive or misleading names: flag, never refuse.
 - [enlace_auth.oauth_rules](_autosummary/enlace_auth.oauth_rules.html.md): The stateless rules of the OAuth 2.1 authorization server, importable alone.
 - [enlace_auth.passkeys](_autosummary/enlace_auth.passkeys.html.md): Passkeys (WebAuthn): sign-in, a step-up confirmation, and a per-account requirement.
 - [enlace_auth.passkeys.core](_autosummary/enlace_auth.passkeys.core.html.md): Passkey ceremonies, the step-up proof, and the passkey-required policy.
@@ -60,7 +61,7 @@
 - [enlace_auth.stores.prefixed](_autosummary/enlace_auth.stores.prefixed.html.md): PrefixedStore — MutableMapping wrapper that scopes keys under a prefix.
 - [enlace_auth.stores.validation](_autosummary/enlace_auth.stores.validation.html.md): Key sanitization for user-supplied store keys.
 - [For AI agents](ai-agents.html.md): &#96;enlace_auth&#96; ships artifacts for coding agents alongside its code. This page lists
-- [About this build](about-this-build.html.md): This documentation was built on &#42;&#42;2026-12-05 01:46 UTC&#42;&#42; from commit &lt;a href="https://github.com/i2m...
+- [About this build](about-this-build.html.md): This documentation was built on &#42;&#42;2026-12-05 02:08 UTC&#42;&#42; from commit &lt;a href="https://github.com/i2m...
 
 ## Optional
 

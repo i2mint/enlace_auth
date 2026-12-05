@@ -64,7 +64,7 @@ A handle could not be set. *code* says why, *message* says it to a person.
 Codes: `invalid`, `reserved`, `taken`, `cooldown`, `no-account`,
 `exhausted`.
 
-### *class* enlace_auth.handles.registry.HandleRegistry(handles, owners, \*, policy=HandlePolicy(min_length=3, max_length=30, reserved=frozenset({'all', 'team', 'admin', 'autodiscover', 'mail', 'terms', 'signout', 'api', 'signin', 'moderator', 'callback', 'root', 'security', 'noreply', 'staff', 'nobody', 'mod', 'system', 'signup', 'test', 'anonymous', 'official', 'hostmaster', 'oauth', 'administrator', 'postmaster', 'blog', 'account', 'false', 'help', 'apps', 'app', 'logout', 'sysadmin', 'robots', 'check', 'operator', 'dashboard', 'mailer-daemon', 'me', 'register', 'auth', 'info', 'privacy', 'autoconfig', 'deleted', 'undefined', 'support', 'store', 'null', 'guest', 'accounts', 'new', 'xrpc', 'status', 'abuse', 'superuser', 'docs', 'true', 'localhost', 'unknown', 'removed', 'contact', 'mods', 'admins', 'wpad', 'about', 'search', 'www', 'static', 'settings', 'csrf', 'here', 'owner', 'home', 'favicon', 'login', 'well-known', 'webmaster', 'no-reply', 'user', 'you', 'everyone', 'noc', 'none', 'users'}), fallback_base='user', max_sequential=99, random_suffix_digits=6, random_tries=1000), lock=None, account_exists=<function HandleRegistry.<lambda>>, quarantine_seconds=7776000.0, rename_cooldown_seconds=2592000.0, stale_grace_seconds=86400.0, clock=<built-in function time>)
+### *class* enlace_auth.handles.registry.HandleRegistry(handles, owners, \*, policy=HandlePolicy(min_length=3, max_length=30, reserved=frozenset({'home', 'false', 'oauth', 'nobody', 'api', 'postmaster', 'robots', 'none', 'here', 'help', 'security', 'no-reply', 'system', 'new', 'webmaster', 'everyone', 'test', 'search', 'www', 'accounts', 'app', 'apps', 'me', 'guest', 'auth', 'localhost', 'blog', 'admins', 'removed', 'docs', 'signout', 'users', 'mod', 'login', 'csrf', 'autoconfig', 'static', 'undefined', 'info', 'mailer-daemon', 'privacy', 'admin', 'null', 'check', 'callback', 'official', 'register', 'true', 'account', 'logout', 'hostmaster', 'well-known', 'deleted', 'support', 'staff', 'superuser', 'favicon', 'operator', 'status', 'sysadmin', 'mail', 'store', 'settings', 'you', 'wpad', 'unknown', 'signin', 'anonymous', 'dashboard', 'mods', 'abuse', 'signup', 'xrpc', 'all', 'noc', 'team', 'contact', 'user', 'moderator', 'noreply', 'terms', 'about', 'owner', 'administrator', 'root', 'autodiscover'}), fallback_base='user', max_sequential=99, random_suffix_digits=6, random_tries=1000), lock=None, account_exists=<function HandleRegistry.<lambda>>, quarantine_seconds=7776000.0, rename_cooldown_seconds=2592000.0, stale_grace_seconds=86400.0, screen=None, clock=<built-in function time>)
 
 Bases: [`object`](https://docs.python.org/3/builtins/functions.html#object)
 
@@ -93,6 +93,9 @@ only by its owner’s own action (GDPR Art. 25(2); see
   * **stale_grace_seconds** ([`float`](https://docs.python.org/3/builtins/functions.html#float)) – how long after first seeing it [`sweep()`](#enlace_auth.handles.registry.HandleRegistry.sweep)
     leaves an entry an interrupted claim left behind (so a retry, or a
     repair of a damaged record, still finds it)
+  * **screen** ([`Optional`](https://docs.python.org/3/library/typing.html#typing.Optional)[[`Callable`](https://docs.python.org/3/library/collections.abc.html#collections.abc.Callable)[[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str)], [`Optional`](https://docs.python.org/3/library/typing.html#typing.Optional)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str)]]]) – `handle -> reason or None`; a claim the screen flags is held
+    for an admin’s review instead of published (see
+    [`screen`](enlace_auth.handles.screen.html.md#module-enlace_auth.handles.screen)). `None` screens nothing.
   * **clock** ([`Callable`](https://docs.python.org/3/library/collections.abc.html#collections.abc.Callable)[[], [`float`](https://docs.python.org/3/builtins/functions.html#float)]) – the time, in epoch seconds
 
 #### account_of(handle)
@@ -148,6 +151,16 @@ another account holds publicly. The account sees a notice (see
 >>> reg.notice_of("a@example.com")["kind"]
 'renamed'
 ```
+
+#### approve(account)
+
+Publish the name *account* chose and the screen held. The cooldown was
+checked when it was chosen, so it is not checked again; the approval
+counts as the account’s own change. The account sees an `approved`
+notice. Raises [`HandleError`](#enlace_auth.handles.registry.HandleError) `no-review`.
+
+* **Return type:**
+  [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)
 
 #### block(handle, , reason='')
 
@@ -253,6 +266,22 @@ dismisses it: `{"kind": "renamed" | "released", "from", "to", "at",
 * **Return type:**
   [`Optional`](https://docs.python.org/3/library/typing.html#typing.Optional)[[`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)]
 
+#### pending_of(account)
+
+The name *account* chose that waits for an admin’s review:
+`{"handle", "at"}`, or `None`. (The screen’s reason is for admins.)
+
+* **Return type:**
+  [`Optional`](https://docs.python.org/3/library/typing.html#typing.Optional)[[`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)]
+
+#### pending_reviews()
+
+`[{"account", "handle", "at", "reason", "current"}]`: every name held
+for review, oldest first.
+
+* **Return type:**
+  [`list`](https://docs.python.org/3/builtins/stdtypes.html#list)
+
 #### record_of(account)
 
 `{"handle", "chosen"}` of *account*, for the account itself.
@@ -262,6 +291,16 @@ interrupted half-way shows as not chosen, and the account confirms again).
 
 * **Return type:**
   [`Optional`](https://docs.python.org/3/library/typing.html#typing.Optional)[[`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)]
+
+#### reject(account, , reason='', block=False)
+
+Refuse the name *account* chose and the screen held; return whether
+there was one. It does not count against the account’s cooldown. The
+account sees a `rejected` notice; with *block* the name is blocked for
+everyone, else it is free again.
+
+* **Return type:**
+  [`bool`](https://docs.python.org/3/builtins/functions.html#bool)
 
 #### release_account(account)
 

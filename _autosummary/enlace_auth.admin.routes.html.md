@@ -21,6 +21,8 @@ Endpoints (all under `/_admin/api/`):
 - `POST   /handles/{email}`      — an admin rename, with explicit overrides
   (`skip_reserved`, `take_quarantined`, `block_old`) and a `reason`
 - `POST   /handles/{email}/release` — take the public name away (`block`)
+- `POST   /handles/{email}/approve` — publish a name held for review
+- `POST   /handles/{email}/reject` — refuse it (`block`, `reason`)
 - `POST   /handles/blocked` — block a name nobody holds publicly
 - `DELETE /handles/blocked/{handle}` — lift a block
 

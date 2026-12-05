@@ -41,7 +41,7 @@
   <link rel="preload" as="script" href="../../../_static/scripts/bootstrap.js?digest=75c7c72ae941e8b558d8" />
 <link rel="preload" as="script" href="../../../_static/scripts/pydata-sphinx-theme.js?digest=75c7c72ae941e8b558d8" />
 
-    <script src="../../../_static/documentation_options.js?v=0cd3b383"></script>
+    <script src="../../../_static/documentation_options.js?v=c75a234e"></script>
     <script src="../../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -411,7 +411,7 @@ window.runMermaid = runMermaid;</script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.1.73" />
+  <meta name="docsearch:version" content="0.1.74" />
   
     
     <script src="../../../_static/searchtools.js"></script>
@@ -734,6 +734,14 @@ window.runMermaid = runMermaid;</script>
 <span class="sd">  ``{"detail": {"code": "invalid", "message"}}`` when refused. ``GET /me`` also</span>
 <span class="sd">  returns ``"display_name"`` once the account has one (its own; others see it</span>
 <span class="sd">  only once its handle is public).</span>
+<span class="sd">- ``POST /me`` answers **409** ``{"detail": {"code": "review", "message",</span>
+<span class="sd">  "suggestions": [], "pending": {"handle", "at"}}}`` when the name is held for an</span>
+<span class="sd">  admin's review (it matched the offensive-words lists, or reads as the platform</span>
+<span class="sd">  speaking): an error status, so a client unaware of the code shows the message.</span>
+<span class="sd">  The account keeps its current name, nobody else can take the held one, and</span>
+<span class="sd">  ``GET /me`` carries ``"pending": {"handle", "at"}`` until an admin decides</span>
+<span class="sd">  (then a ``notice`` of kind ``approved`` or ``rejected``). The check answers</span>
+<span class="sd">  ``available: true, code: "review"`` and a ``note`` (``problem`` stays null).</span>
 <span class="sd">- ``GET /me`` also carries ``"notice"`` after an admin renamed the account or</span>
 <span class="sd">  took its name away: ``{"kind": "renamed" | "released", "from", "to", "at",</span>
 <span class="sd">  "reason"?}``; show it once, then ``DELETE /auth/handles/me/notice``.</span>
@@ -819,10 +827,12 @@ window.runMermaid = runMermaid;</script>
     <span class="k">def</span><span class="w"> </span><span class="nf">_with_name</span><span class="p">(</span><span class="n">account</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">record</span><span class="p">:</span> <span class="nb">dict</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">:</span>
         <span class="n">name</span> <span class="o">=</span> <span class="n">display_names</span><span class="o">.</span><span class="n">own</span><span class="p">(</span><span class="n">account</span><span class="p">)</span> <span class="k">if</span> <span class="n">display_names</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="k">else</span> <span class="kc">None</span>
         <span class="n">notice</span> <span class="o">=</span> <span class="n">registry</span><span class="o">.</span><span class="n">notice_of</span><span class="p">(</span><span class="n">account</span><span class="p">)</span>
+        <span class="n">pending</span> <span class="o">=</span> <span class="n">registry</span><span class="o">.</span><span class="n">pending_of</span><span class="p">(</span><span class="n">account</span><span class="p">)</span>
         <span class="k">return</span> <span class="p">{</span>
             <span class="o">**</span><span class="n">record</span><span class="p">,</span>
             <span class="o">**</span><span class="p">({</span><span class="s2">"display_name"</span><span class="p">:</span> <span class="n">name</span><span class="p">}</span> <span class="k">if</span> <span class="n">name</span> <span class="k">else</span> <span class="p">{}),</span>
             <span class="o">**</span><span class="p">({</span><span class="s2">"notice"</span><span class="p">:</span> <span class="n">notice</span><span class="p">}</span> <span class="k">if</span> <span class="n">notice</span> <span class="k">else</span> <span class="p">{}),</span>
+            <span class="o">**</span><span class="p">({</span><span class="s2">"pending"</span><span class="p">:</span> <span class="n">pending</span><span class="p">}</span> <span class="k">if</span> <span class="n">pending</span> <span class="k">else</span> <span class="p">{}),</span>
         <span class="p">}</span>
 
     <span class="nd">@router</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"/me"</span><span class="p">)</span>
@@ -861,6 +871,18 @@ window.runMermaid = runMermaid;</script>
         <span class="k">try</span><span class="p">:</span>
             <span class="k">return</span> <span class="n">registry</span><span class="o">.</span><span class="n">claim</span><span class="p">(</span><span class="n">account</span><span class="p">,</span> <span class="n">body</span><span class="o">.</span><span class="n">handle</span><span class="p">[:</span><span class="mi">200</span><span class="p">])</span>
         <span class="k">except</span> <span class="n">HandleError</span> <span class="k">as</span> <span class="n">err</span><span class="p">:</span>
+            <span class="k">if</span> <span class="n">err</span><span class="o">.</span><span class="n">code</span> <span class="o">==</span> <span class="s2">"review"</span><span class="p">:</span>
+                <span class="c1"># an error status on purpose: a client that does not know this</span>
+                <span class="c1"># code shows the server's words, never "saved as @&lt;old name&gt;"</span>
+                <span class="k">raise</span> <span class="n">HTTPException</span><span class="p">(</span>
+                    <span class="n">status_code</span><span class="o">=</span><span class="mi">409</span><span class="p">,</span>
+                    <span class="n">detail</span><span class="o">=</span><span class="p">{</span>
+                        <span class="s2">"code"</span><span class="p">:</span> <span class="s2">"review"</span><span class="p">,</span>
+                        <span class="s2">"message"</span><span class="p">:</span> <span class="n">err</span><span class="o">.</span><span class="n">message</span><span class="p">,</span>
+                        <span class="s2">"suggestions"</span><span class="p">:</span> <span class="p">[],</span>
+                        <span class="s2">"pending"</span><span class="p">:</span> <span class="n">registry</span><span class="o">.</span><span class="n">pending_of</span><span class="p">(</span><span class="n">account</span><span class="p">),</span>
+                    <span class="p">},</span>
+                <span class="p">)</span> <span class="kn">from</span><span class="w"> </span><span class="kc">None</span>
             <span class="k">raise</span> <span class="n">_refuse</span><span class="p">(</span><span class="n">err</span><span class="p">)</span> <span class="kn">from</span><span class="w"> </span><span class="kc">None</span>
 
     <span class="nd">@router</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"/check"</span><span class="p">)</span>

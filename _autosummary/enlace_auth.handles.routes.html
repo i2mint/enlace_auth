@@ -44,7 +44,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=75c7c72ae941e8b558d8" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=75c7c72ae941e8b558d8" />
 
-    <script src="../_static/documentation_options.js?v=0cd3b383"></script>
+    <script src="../_static/documentation_options.js?v=c75a234e"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -53,12 +53,12 @@
     <script>DOCUMENTATION_OPTIONS.search_as_you_type = false;</script>
     <link rel="index" title="Index" href="../genindex.html" />
     <link rel="search" title="Search" href="../search.html" />
-    <link rel="next" title="enlace_auth.oauth_rules" href="enlace_auth.oauth_rules.html" />
+    <link rel="next" title="enlace_auth.handles.screen" href="enlace_auth.handles.screen.html" />
     <link rel="prev" title="enlace_auth.handles.registry" href="enlace_auth.handles.registry.html" />
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.1.73" />
+  <meta name="docsearch:version" content="0.1.74" />
   
     
     <script src="../_static/searchtools.js"></script>
@@ -355,6 +355,7 @@
 <li class="toctree-l3"><a class="reference internal" href="enlace_auth.handles.display.html">enlace_auth.handles.display</a></li>
 <li class="toctree-l3"><a class="reference internal" href="enlace_auth.handles.registry.html">enlace_auth.handles.registry</a></li>
 <li class="toctree-l3 current active"><a aria-current="page" class="current reference internal" href="#">enlace_auth.handles.routes</a></li>
+<li class="toctree-l3"><a class="reference internal" href="enlace_auth.handles.screen.html">enlace_auth.handles.screen</a></li>
 </ul>
 </details></li>
 <li class="toctree-l2"><a class="reference internal" href="enlace_auth.oauth_rules.html">enlace_auth.oauth_rules</a></li>
@@ -474,6 +475,14 @@ has one; 404 when no account holds it publicly.</p></li>
 <code class="docutils literal notranslate"><span class="pre">{&quot;detail&quot;:</span> <span class="pre">{&quot;code&quot;:</span> <span class="pre">&quot;invalid&quot;,</span> <span class="pre">&quot;message&quot;}}</span></code> when refused. <code class="docutils literal notranslate"><span class="pre">GET</span> <span class="pre">/me</span></code> also
 returns <code class="docutils literal notranslate"><span class="pre">&quot;display_name&quot;</span></code> once the account has one (its own; others see it
 only once its handle is public).</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">POST</span> <span class="pre">/me</span></code> answers <strong>409</strong> <code class="docutils literal notranslate"><span class="pre">{&quot;detail&quot;:</span> <span class="pre">{&quot;code&quot;:</span> <span class="pre">&quot;review&quot;,</span> <span class="pre">&quot;message&quot;,</span>
+<span class="pre">&quot;suggestions&quot;:</span> <span class="pre">[],</span> <span class="pre">&quot;pending&quot;:</span> <span class="pre">{&quot;handle&quot;,</span> <span class="pre">&quot;at&quot;}}}</span></code> when the name is held for an
+admin’s review (it matched the offensive-words lists, or reads as the platform
+speaking): an error status, so a client unaware of the code shows the message.
+The account keeps its current name, nobody else can take the held one, and
+<code class="docutils literal notranslate"><span class="pre">GET</span> <span class="pre">/me</span></code> carries <code class="docutils literal notranslate"><span class="pre">&quot;pending&quot;:</span> <span class="pre">{&quot;handle&quot;,</span> <span class="pre">&quot;at&quot;}</span></code> until an admin decides
+(then a <code class="docutils literal notranslate"><span class="pre">notice</span></code> of kind <code class="docutils literal notranslate"><span class="pre">approved</span></code> or <code class="docutils literal notranslate"><span class="pre">rejected</span></code>). The check answers
+<code class="docutils literal notranslate"><span class="pre">available:</span> <span class="pre">true,</span> <span class="pre">code:</span> <span class="pre">&quot;review&quot;</span></code> and a <code class="docutils literal notranslate"><span class="pre">note</span></code> (<code class="docutils literal notranslate"><span class="pre">problem</span></code> stays null).</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">GET</span> <span class="pre">/me</span></code> also carries <code class="docutils literal notranslate"><span class="pre">&quot;notice&quot;</span></code> after an admin renamed the account or
 took its name away: <code class="docutils literal notranslate"><span class="pre">{&quot;kind&quot;:</span> <span class="pre">&quot;renamed&quot;</span> <span class="pre">|</span> <span class="pre">&quot;released&quot;,</span> <span class="pre">&quot;from&quot;,</span> <span class="pre">&quot;to&quot;,</span> <span class="pre">&quot;at&quot;,</span>
 <span class="pre">&quot;reason&quot;?}</span></code>; show it once, then <code class="docutils literal notranslate"><span class="pre">DELETE</span> <span class="pre">/auth/handles/me/notice</span></code>.</p></li>
@@ -527,11 +536,11 @@ check and the lookup to <em>check_limit</em> calls per account per
       </div>
     </a>
     <a class="right-next"
-       href="enlace_auth.oauth_rules.html"
+       href="enlace_auth.handles.screen.html"
        title="next page">
       <div class="prev-next-info">
         <p class="prev-next-subtitle">next</p>
-        <p class="prev-next-title">enlace_auth.oauth_rules</p>
+        <p class="prev-next-title">enlace_auth.handles.screen</p>
       </div>
       <i class="fa-solid fa-angle-right"></i>
     </a>

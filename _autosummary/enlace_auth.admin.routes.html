@@ -44,7 +44,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=75c7c72ae941e8b558d8" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=75c7c72ae941e8b558d8" />
 
-    <script src="../_static/documentation_options.js?v=0cd3b383"></script>
+    <script src="../_static/documentation_options.js?v=c75a234e"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -58,7 +58,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.1.73" />
+  <meta name="docsearch:version" content="0.1.74" />
   
     
     <script src="../_static/searchtools.js"></script>
@@ -355,6 +355,7 @@
 <li class="toctree-l3"><a class="reference internal" href="enlace_auth.handles.display.html">enlace_auth.handles.display</a></li>
 <li class="toctree-l3"><a class="reference internal" href="enlace_auth.handles.registry.html">enlace_auth.handles.registry</a></li>
 <li class="toctree-l3"><a class="reference internal" href="enlace_auth.handles.routes.html">enlace_auth.handles.routes</a></li>
+<li class="toctree-l3"><a class="reference internal" href="enlace_auth.handles.screen.html">enlace_auth.handles.screen</a></li>
 </ul>
 </details></li>
 <li class="toctree-l2"><a class="reference internal" href="enlace_auth.oauth_rules.html">enlace_auth.oauth_rules</a></li>
@@ -473,6 +474,8 @@ delivers the link by hand.</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">POST</span>&#160;&#160; <span class="pre">/handles/{email}</span></code>      — an admin rename, with explicit overrides
 (<code class="docutils literal notranslate"><span class="pre">skip_reserved</span></code>, <code class="docutils literal notranslate"><span class="pre">take_quarantined</span></code>, <code class="docutils literal notranslate"><span class="pre">block_old</span></code>) and a <code class="docutils literal notranslate"><span class="pre">reason</span></code></p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">POST</span>&#160;&#160; <span class="pre">/handles/{email}/release</span></code> — take the public name away (<code class="docutils literal notranslate"><span class="pre">block</span></code>)</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">POST</span>&#160;&#160; <span class="pre">/handles/{email}/approve</span></code> — publish a name held for review</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">POST</span>&#160;&#160; <span class="pre">/handles/{email}/reject</span></code> — refuse it (<code class="docutils literal notranslate"><span class="pre">block</span></code>, <code class="docutils literal notranslate"><span class="pre">reason</span></code>)</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">POST</span>&#160;&#160; <span class="pre">/handles/blocked</span></code> — block a name nobody holds publicly</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">DELETE</span> <span class="pre">/handles/blocked/{handle}</span></code> — lift a block</p></li>
 </ul>

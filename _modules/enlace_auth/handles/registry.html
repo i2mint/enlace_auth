@@ -41,7 +41,7 @@
   <link rel="preload" as="script" href="../../../_static/scripts/bootstrap.js?digest=75c7c72ae941e8b558d8" />
 <link rel="preload" as="script" href="../../../_static/scripts/pydata-sphinx-theme.js?digest=75c7c72ae941e8b558d8" />
 
-    <script src="../../../_static/documentation_options.js?v=0cd3b383"></script>
+    <script src="../../../_static/documentation_options.js?v=c75a234e"></script>
     <script src="../../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -411,7 +411,7 @@ window.runMermaid = runMermaid;</script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.1.73" />
+  <meta name="docsearch:version" content="0.1.74" />
   
     
     <script src="../../../_static/searchtools.js"></script>
@@ -860,6 +860,9 @@ window.runMermaid = runMermaid;</script>
 <span class="sd">    :param stale_grace_seconds: how long after first seeing it :meth:`sweep`</span>
 <span class="sd">        leaves an entry an interrupted claim left behind (so a retry, or a</span>
 <span class="sd">        repair of a damaged record, still finds it)</span>
+<span class="sd">    :param screen: ``handle -&gt; reason or None``; a claim the screen flags is held</span>
+<span class="sd">        for an admin's review instead of published (see</span>
+<span class="sd">        :mod:`~enlace_auth.handles.screen`). ``None`` screens nothing.</span>
 <span class="sd">    :param clock: the time, in epoch seconds</span>
 <span class="sd">    """</span>
 
@@ -874,6 +877,7 @@ window.runMermaid = runMermaid;</script>
         <span class="n">quarantine_seconds</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="mi">90</span> <span class="o">*</span> <span class="n">DAY</span><span class="p">,</span>
         <span class="n">rename_cooldown_seconds</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="mi">30</span> <span class="o">*</span> <span class="n">DAY</span><span class="p">,</span>
         <span class="n">stale_grace_seconds</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="n">DAY</span><span class="p">,</span>
+        <span class="n">screen</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">Callable</span><span class="p">[[</span><span class="nb">str</span><span class="p">],</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]]]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
         <span class="n">clock</span><span class="p">:</span> <span class="n">Callable</span><span class="p">[[],</span> <span class="nb">float</span><span class="p">]</span> <span class="o">=</span> <span class="n">time</span><span class="o">.</span><span class="n">time</span><span class="p">,</span>
     <span class="p">):</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">handles</span> <span class="o">=</span> <span class="n">handles</span>
@@ -884,6 +888,7 @@ window.runMermaid = runMermaid;</script>
         <span class="bp">self</span><span class="o">.</span><span class="n">quarantine_seconds</span> <span class="o">=</span> <span class="n">quarantine_seconds</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">rename_cooldown_seconds</span> <span class="o">=</span> <span class="n">rename_cooldown_seconds</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">stale_grace_seconds</span> <span class="o">=</span> <span class="n">stale_grace_seconds</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">screen</span> <span class="o">=</span> <span class="n">screen</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">_clock</span> <span class="o">=</span> <span class="n">clock</span>
 
     <span class="c1"># ------------------------------------------------------------------ reads</span>
@@ -931,10 +936,26 @@ window.runMermaid = runMermaid;</script>
         <span class="n">entry</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_entry</span><span class="p">(</span><span class="n">key</span><span class="p">)</span>
         <span class="k">if</span> <span class="n">entry</span> <span class="ow">and</span> <span class="n">_held_by_platform</span><span class="p">(</span><span class="n">entry</span><span class="p">):</span>
             <span class="k">return</span> <span class="s2">""</span>  <span class="c1"># an admin blocked it (a moderation rename): nobody's</span>
+        <span class="k">if</span> <span class="n">entry</span> <span class="ow">and</span> <span class="bp">self</span><span class="o">.</span><span class="n">_under_review</span><span class="p">(</span><span class="n">key</span><span class="p">,</span> <span class="n">entry</span><span class="p">):</span>
+            <span class="k">return</span> <span class="n">entry</span><span class="p">[</span><span class="s2">"account"</span><span class="p">]</span>
         <span class="n">start</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_quarantine_start</span><span class="p">(</span><span class="n">key</span><span class="p">,</span> <span class="n">entry</span><span class="p">)</span> <span class="k">if</span> <span class="n">entry</span> <span class="k">else</span> <span class="kc">None</span>
         <span class="k">if</span> <span class="n">start</span> <span class="ow">is</span> <span class="kc">None</span> <span class="ow">or</span> <span class="n">now</span> <span class="o">-</span> <span class="n">start</span> <span class="o">&gt;=</span> <span class="bp">self</span><span class="o">.</span><span class="n">quarantine_seconds</span><span class="p">:</span>
             <span class="k">return</span> <span class="kc">None</span>  <span class="c1"># free, a stale half-write, or a quarantine that is over</span>
         <span class="k">return</span> <span class="n">entry</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"account"</span><span class="p">)</span> <span class="ow">or</span> <span class="s2">""</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">_under_review</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">key</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">entry</span><span class="p">:</span> <span class="nb">dict</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Whether *key* is held for an admin's review: the entry says so AND its</span>
+<span class="sd">        account's record names it as pending (either half alone is a write that</span>
+<span class="sd">        was interrupted, and counts for nothing)."""</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="n">entry</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"review"</span><span class="p">)</span> <span class="ow">or</span> <span class="n">entry</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"released_at"</span><span class="p">)</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="k">return</span> <span class="kc">False</span>
+        <span class="n">pending</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_pending</span><span class="p">(</span><span class="n">entry</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"account"</span><span class="p">))</span>
+        <span class="k">return</span> <span class="n">pending</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">uniqueness_key</span><span class="p">(</span><span class="n">pending</span><span class="p">[</span><span class="s2">"handle"</span><span class="p">])</span> <span class="o">==</span> <span class="n">key</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">_pending</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">account</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">dict</span><span class="p">]:</span>
+        <span class="n">record</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_owner_record</span><span class="p">(</span><span class="n">account</span><span class="p">)</span>
+        <span class="n">pending</span> <span class="o">=</span> <span class="n">record</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"pending"</span><span class="p">)</span> <span class="k">if</span> <span class="n">record</span> <span class="k">else</span> <span class="kc">None</span>
+        <span class="k">return</span> <span class="n">pending</span> <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">pending</span><span class="p">,</span> <span class="nb">dict</span><span class="p">)</span> <span class="ow">and</span> <span class="n">pending</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"handle"</span><span class="p">)</span> <span class="k">else</span> <span class="kc">None</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">_quarantine_start</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">key</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">entry</span><span class="p">:</span> <span class="nb">dict</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">float</span><span class="p">]:</span>
 <span class="w">        </span><span class="sd">"""When *key*'s quarantine began, or ``None`` if it is not in one.</span>
@@ -1070,6 +1091,16 @@ window.runMermaid = runMermaid;</script>
             <span class="n">code</span> <span class="o">=</span> <span class="s2">"reserved"</span> <span class="k">if</span> <span class="n">problem</span><span class="o">.</span><span class="n">endswith</span><span class="p">(</span><span class="s2">"reserved."</span><span class="p">)</span> <span class="k">else</span> <span class="s2">"invalid"</span>
         <span class="k">elif</span> <span class="ow">not</span> <span class="bp">self</span><span class="o">.</span><span class="n">is_free</span><span class="p">(</span><span class="n">handle</span><span class="p">,</span> <span class="n">account</span><span class="o">=</span><span class="n">account</span><span class="p">):</span>
             <span class="n">problem</span><span class="p">,</span> <span class="n">code</span> <span class="o">=</span> <span class="s2">"This name is taken."</span><span class="p">,</span> <span class="s2">"taken"</span>
+        <span class="k">elif</span> <span class="bp">self</span><span class="o">.</span><span class="n">screen</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="bp">self</span><span class="o">.</span><span class="n">screen</span><span class="p">(</span><span class="n">handle</span><span class="p">):</span>
+            <span class="c1"># still available: the claim holds it for a moderator, not refuses</span>
+            <span class="k">return</span> <span class="p">{</span>
+                <span class="s2">"handle"</span><span class="p">:</span> <span class="n">handle</span><span class="p">,</span>
+                <span class="s2">"available"</span><span class="p">:</span> <span class="kc">True</span><span class="p">,</span>
+                <span class="s2">"problem"</span><span class="p">:</span> <span class="kc">None</span><span class="p">,</span>
+                <span class="s2">"code"</span><span class="p">:</span> <span class="s2">"review"</span><span class="p">,</span>
+                <span class="s2">"note"</span><span class="p">:</span> <span class="n">_CHECK_REVIEW_NOTE</span><span class="p">,</span>
+                <span class="s2">"suggestions"</span><span class="p">:</span> <span class="bp">self</span><span class="o">.</span><span class="n">_suggest</span><span class="p">(</span><span class="n">handle</span><span class="p">,</span> <span class="n">account</span><span class="p">),</span>
+            <span class="p">}</span>
         <span class="k">return</span> <span class="p">{</span>
             <span class="s2">"handle"</span><span class="p">:</span> <span class="n">handle</span><span class="p">,</span>
             <span class="s2">"available"</span><span class="p">:</span> <span class="n">problem</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">,</span>
@@ -1082,9 +1113,12 @@ window.runMermaid = runMermaid;</script>
 
 
     <span class="k">def</span><span class="w"> </span><span class="nf">_suggest</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">handle</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">account</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">:</span>
-        <span class="k">return</span> <span class="n">suggestions</span><span class="p">(</span>
-            <span class="n">handle</span><span class="p">,</span> <span class="k">lambda</span> <span class="n">h</span><span class="p">:</span> <span class="bp">self</span><span class="o">.</span><span class="n">is_free</span><span class="p">(</span><span class="n">h</span><span class="p">,</span> <span class="n">account</span><span class="o">=</span><span class="n">account</span><span class="p">),</span> <span class="n">policy</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">policy</span>
-        <span class="p">)</span>
+        <span class="k">def</span><span class="w"> </span><span class="nf">usable</span><span class="p">(</span><span class="n">h</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+            <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">is_free</span><span class="p">(</span><span class="n">h</span><span class="p">,</span> <span class="n">account</span><span class="o">=</span><span class="n">account</span><span class="p">)</span> <span class="ow">and</span> <span class="ow">not</span> <span class="p">(</span>
+                <span class="bp">self</span><span class="o">.</span><span class="n">screen</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="bp">self</span><span class="o">.</span><span class="n">screen</span><span class="p">(</span><span class="n">h</span><span class="p">)</span>
+            <span class="p">)</span>
+
+        <span class="k">return</span> <span class="n">suggestions</span><span class="p">(</span><span class="n">handle</span><span class="p">,</span> <span class="n">usable</span><span class="p">,</span> <span class="n">policy</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">policy</span><span class="p">)</span>
 
     <span class="k">def</span><span class="w"> </span><span class="fm">__iter__</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Iterator</span><span class="p">[</span><span class="nb">tuple</span><span class="p">]:</span>
 <span class="w">        </span><span class="sd">"""``(account, handle, chosen)`` for each account with a handle."""</span>
@@ -1138,7 +1172,7 @@ window.runMermaid = runMermaid;</script>
             <span class="n">previous</span> <span class="o">=</span> <span class="nb">list</span><span class="p">(</span><span class="n">record</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"previous"</span><span class="p">,</span> <span class="p">[]))</span> <span class="k">if</span> <span class="n">record</span> <span class="k">else</span> <span class="p">[]</span>
             <span class="n">handle</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_default_for</span><span class="p">(</span><span class="n">account</span><span class="p">,</span> <span class="n">now</span><span class="p">)</span>
             <span class="bp">self</span><span class="o">.</span><span class="n">owners</span><span class="p">[</span><span class="n">account</span><span class="p">]</span> <span class="o">=</span> <span class="p">{</span>
-                <span class="o">**</span><span class="n">_carried</span><span class="p">(</span><span class="n">record</span><span class="p">),</span>
+                <span class="o">**</span><span class="n">_carried</span><span class="p">(</span><span class="n">record</span><span class="p">,</span> <span class="n">also</span><span class="o">=</span><span class="p">(</span><span class="s2">"pending"</span><span class="p">,)),</span>
                 <span class="s2">"handle"</span><span class="p">:</span> <span class="n">handle</span><span class="p">,</span>
                 <span class="s2">"chosen"</span><span class="p">:</span> <span class="kc">False</span><span class="p">,</span>
                 <span class="s2">"at"</span><span class="p">:</span> <span class="n">record</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"at"</span><span class="p">,</span> <span class="n">now</span><span class="p">)</span> <span class="k">if</span> <span class="n">record</span> <span class="k">else</span> <span class="n">now</span><span class="p">,</span>
@@ -1275,6 +1309,16 @@ window.runMermaid = runMermaid;</script>
                             <span class="sa">f</span><span class="s2">"You can change it again in </span><span class="si">{</span><span class="n">days</span><span class="si">}</span><span class="s2"> "</span>
                             <span class="sa">f</span><span class="s2">"day</span><span class="si">{</span><span class="s1">'s'</span><span class="w"> </span><span class="o">*</span><span class="w"> </span><span class="p">(</span><span class="n">days</span><span class="w"> </span><span class="o">&gt;</span><span class="w"> </span><span class="mi">1</span><span class="p">)</span><span class="si">}</span><span class="s2">.</span><span class="si">{</span><span class="n">keep</span><span class="si">}</span><span class="s2">"</span><span class="p">,</span>
                         <span class="p">)</span>
+                <span class="c1"># a name the account already holds (public, or its own in</span>
+                <span class="c1"># quarantine) was public before: it is not screened again</span>
+                <span class="n">own</span> <span class="o">=</span> <span class="n">pending</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"account"</span><span class="p">)</span> <span class="o">==</span> <span class="n">account</span> <span class="ow">and</span> <span class="ow">not</span> <span class="bp">self</span><span class="o">.</span><span class="n">_is_held_entry</span><span class="p">(</span>
+                    <span class="n">key</span><span class="p">,</span> <span class="n">pending</span><span class="p">,</span> <span class="n">account</span>
+                <span class="p">)</span>
+                <span class="k">if</span> <span class="ow">not</span> <span class="n">admin</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">own</span> <span class="ow">and</span> <span class="bp">self</span><span class="o">.</span><span class="n">screen</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+                    <span class="n">flagged</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">screen</span><span class="p">(</span><span class="n">handle</span><span class="p">)</span>
+                    <span class="k">if</span> <span class="n">flagged</span><span class="p">:</span>
+                        <span class="bp">self</span><span class="o">.</span><span class="n">_hold_for_review</span><span class="p">(</span><span class="n">account</span><span class="p">,</span> <span class="n">handle</span><span class="p">,</span> <span class="n">current</span><span class="p">,</span> <span class="n">now</span><span class="p">,</span> <span class="n">flagged</span><span class="p">)</span>
+                        <span class="k">raise</span> <span class="n">HandleError</span><span class="p">(</span><span class="s2">"review"</span><span class="p">,</span> <span class="n">_REVIEW_MESSAGE</span><span class="p">)</span>
                 <span class="n">old</span> <span class="o">=</span> <span class="n">current</span><span class="p">[</span><span class="s2">"handle"</span><span class="p">]</span> <span class="k">if</span> <span class="n">public</span> <span class="k">else</span> <span class="kc">None</span>
                 <span class="k">if</span> <span class="n">admin</span> <span class="ow">and</span> <span class="n">old</span> <span class="ow">is</span> <span class="kc">None</span> <span class="ow">and</span> <span class="bp">self</span><span class="o">.</span><span class="n">_half_released</span><span class="p">(</span><span class="n">current</span><span class="p">,</span> <span class="n">key</span><span class="p">):</span>
                     <span class="n">old</span> <span class="o">=</span> <span class="n">current</span><span class="p">[</span><span class="s2">"handle"</span><span class="p">]</span>  <span class="c1"># a retry after step 2: name it</span>
@@ -1320,6 +1364,7 @@ window.runMermaid = runMermaid;</script>
         <span class="k">return</span> <span class="p">(</span>
             <span class="n">entry</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"released_at"</span><span class="p">)</span> <span class="ow">is</span> <span class="kc">None</span>
             <span class="ow">and</span> <span class="ow">not</span> <span class="n">_held_by_platform</span><span class="p">(</span><span class="n">entry</span><span class="p">)</span>
+            <span class="ow">and</span> <span class="ow">not</span> <span class="bp">self</span><span class="o">.</span><span class="n">_under_review</span><span class="p">(</span><span class="n">key</span><span class="p">,</span> <span class="n">entry</span><span class="p">)</span>
             <span class="ow">and</span> <span class="bp">self</span><span class="o">.</span><span class="n">_live_owner</span><span class="p">(</span><span class="n">key</span><span class="p">)</span> <span class="ow">is</span> <span class="kc">None</span>
         <span class="p">)</span>
 
@@ -1335,6 +1380,7 @@ window.runMermaid = runMermaid;</script>
         <span class="n">block_old</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span>
         <span class="n">block_reason</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">""</span><span class="p">,</span>
         <span class="n">notice</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">dict</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+        <span class="n">keep_review</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span>
     <span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">:</span>
 <span class="w">        </span><span class="sd">"""Write a public name. Under the lock; the order bounds a crash's harm.</span>
 
@@ -1352,6 +1398,8 @@ window.runMermaid = runMermaid;</script>
             <span class="c1"># lands, the name must stay held, not read as a free stale entry</span>
             <span class="n">resumed</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_quarantine_start</span><span class="p">(</span><span class="n">key</span><span class="p">,</span> <span class="n">existing</span><span class="p">)</span>
         <span class="n">entry</span> <span class="o">=</span> <span class="p">{</span><span class="s2">"handle"</span><span class="p">:</span> <span class="n">handle</span><span class="p">,</span> <span class="s2">"account"</span><span class="p">:</span> <span class="n">account</span><span class="p">,</span> <span class="s2">"at"</span><span class="p">:</span> <span class="n">now</span><span class="p">,</span> <span class="s2">"released_at"</span><span class="p">:</span> <span class="kc">None</span><span class="p">}</span>
+        <span class="k">if</span> <span class="n">keep_review</span><span class="p">:</span>
+            <span class="n">entry</span><span class="p">[</span><span class="s2">"review"</span><span class="p">]</span> <span class="o">=</span> <span class="kc">True</span>
         <span class="k">if</span> <span class="n">resumed</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
             <span class="n">entry</span><span class="p">[</span><span class="s2">"resumed_from"</span><span class="p">]</span> <span class="o">=</span> <span class="n">resumed</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">handles</span><span class="p">[</span><span class="n">key</span><span class="p">]</span> <span class="o">=</span> <span class="n">entry</span>
@@ -1388,6 +1436,7 @@ window.runMermaid = runMermaid;</script>
             <span class="s2">"previous"</span><span class="p">:</span> <span class="n">previous</span><span class="p">,</span>
             <span class="o">**</span><span class="p">({</span><span class="s2">"notice"</span><span class="p">:</span> <span class="n">notice</span><span class="p">}</span> <span class="k">if</span> <span class="n">notice</span> <span class="k">else</span> <span class="p">{}),</span>
         <span class="p">}</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_drop_held</span><span class="p">(</span><span class="n">account</span><span class="p">,</span> <span class="n">current</span><span class="p">,</span> <span class="n">keep</span><span class="o">=</span><span class="n">key</span><span class="p">)</span>
         <span class="k">return</span> <span class="p">{</span><span class="s2">"handle"</span><span class="p">:</span> <span class="n">handle</span><span class="p">,</span> <span class="s2">"chosen"</span><span class="p">:</span> <span class="kc">True</span><span class="p">}</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">_half_released</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">record</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">dict</span><span class="p">],</span> <span class="n">new_key</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
@@ -1398,6 +1447,163 @@ window.runMermaid = runMermaid;</script>
         <span class="n">key</span> <span class="o">=</span> <span class="n">uniqueness_key</span><span class="p">(</span><span class="n">record</span><span class="p">[</span><span class="s2">"handle"</span><span class="p">])</span>
         <span class="n">entry</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_entry</span><span class="p">(</span><span class="n">key</span><span class="p">)</span>
         <span class="k">return</span> <span class="n">key</span> <span class="o">!=</span> <span class="n">new_key</span> <span class="ow">and</span> <span class="nb">bool</span><span class="p">(</span><span class="n">entry</span><span class="p">)</span> <span class="ow">and</span> <span class="n">entry</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"account"</span><span class="p">)</span> <span class="ow">is</span> <span class="kc">None</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">_hold_for_review</span><span class="p">(</span>
+        <span class="bp">self</span><span class="p">,</span> <span class="n">account</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">handle</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">current</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">dict</span><span class="p">],</span> <span class="n">now</span><span class="p">,</span> <span class="n">reason</span><span class="p">:</span> <span class="nb">str</span>
+    <span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Hold *handle* for *account* until an admin approves or rejects it.</span>
+
+<span class="sd">        1. the held entry (alone, a stale half-write: reads ignore it);</span>
+<span class="sd">        2. the record's ``pending`` (now both halves agree: nobody else can take</span>
+<span class="sd">           it); the account keeps its current name meanwhile;</span>
+<span class="sd">        3. a name held earlier for review is let go.</span>
+<span class="sd">        """</span>
+        <span class="n">key</span> <span class="o">=</span> <span class="n">uniqueness_key</span><span class="p">(</span><span class="n">handle</span><span class="p">)</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">handles</span><span class="p">[</span><span class="n">key</span><span class="p">]</span> <span class="o">=</span> <span class="p">{</span>
+            <span class="s2">"handle"</span><span class="p">:</span> <span class="n">handle</span><span class="p">,</span>
+            <span class="s2">"account"</span><span class="p">:</span> <span class="n">account</span><span class="p">,</span>
+            <span class="s2">"at"</span><span class="p">:</span> <span class="n">now</span><span class="p">,</span>
+            <span class="s2">"released_at"</span><span class="p">:</span> <span class="kc">None</span><span class="p">,</span>
+            <span class="s2">"review"</span><span class="p">:</span> <span class="kc">True</span><span class="p">,</span>
+        <span class="p">}</span>
+        <span class="n">base</span> <span class="o">=</span> <span class="n">current</span> <span class="ow">or</span> <span class="p">{</span>
+            <span class="s2">"handle"</span><span class="p">:</span> <span class="bp">self</span><span class="o">.</span><span class="n">_default_for</span><span class="p">(</span><span class="n">account</span><span class="p">,</span> <span class="n">now</span><span class="p">),</span>
+            <span class="s2">"chosen"</span><span class="p">:</span> <span class="kc">False</span><span class="p">,</span>
+            <span class="s2">"at"</span><span class="p">:</span> <span class="n">now</span><span class="p">,</span>
+            <span class="s2">"changed_at"</span><span class="p">:</span> <span class="kc">None</span><span class="p">,</span>
+            <span class="s2">"previous"</span><span class="p">:</span> <span class="p">[],</span>
+        <span class="p">}</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">owners</span><span class="p">[</span><span class="n">account</span><span class="p">]</span> <span class="o">=</span> <span class="p">{</span>
+            <span class="o">**</span><span class="n">base</span><span class="p">,</span>
+            <span class="s2">"pending"</span><span class="p">:</span> <span class="p">{</span><span class="s2">"handle"</span><span class="p">:</span> <span class="n">handle</span><span class="p">,</span> <span class="s2">"at"</span><span class="p">:</span> <span class="n">now</span><span class="p">,</span> <span class="s2">"reason"</span><span class="p">:</span> <span class="n">reason</span><span class="p">},</span>
+        <span class="p">}</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_drop_held</span><span class="p">(</span><span class="n">account</span><span class="p">,</span> <span class="n">current</span><span class="p">,</span> <span class="n">keep</span><span class="o">=</span><span class="n">key</span><span class="p">)</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">_drop_held</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">account</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">before</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">dict</span><span class="p">],</span> <span class="o">*</span><span class="p">,</span> <span class="n">keep</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Delete the entry *before*'s pending review held, unless it is *keep*."""</span>
+        <span class="n">pending</span> <span class="o">=</span> <span class="p">(</span><span class="n">before</span> <span class="ow">or</span> <span class="p">{})</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"pending"</span><span class="p">)</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">pending</span><span class="p">,</span> <span class="nb">dict</span><span class="p">)</span> <span class="ow">or</span> <span class="ow">not</span> <span class="n">pending</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"handle"</span><span class="p">):</span>
+            <span class="k">return</span>
+        <span class="n">key</span> <span class="o">=</span> <span class="n">uniqueness_key</span><span class="p">(</span><span class="n">pending</span><span class="p">[</span><span class="s2">"handle"</span><span class="p">])</span>
+        <span class="n">entry</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_entry</span><span class="p">(</span><span class="n">key</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">key</span> <span class="o">!=</span> <span class="n">keep</span> <span class="ow">and</span> <span class="n">entry</span> <span class="ow">and</span> <span class="bp">self</span><span class="o">.</span><span class="n">_is_held_entry</span><span class="p">(</span><span class="n">key</span><span class="p">,</span> <span class="n">entry</span><span class="p">,</span> <span class="n">account</span><span class="p">):</span>
+            <span class="k">with</span> <span class="n">contextlib</span><span class="o">.</span><span class="n">suppress</span><span class="p">(</span><span class="ne">KeyError</span><span class="p">):</span>
+                <span class="k">del</span> <span class="bp">self</span><span class="o">.</span><span class="n">handles</span><span class="p">[</span><span class="n">key</span><span class="p">]</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">_is_held_entry</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">key</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">entry</span><span class="p">:</span> <span class="nb">dict</span><span class="p">,</span> <span class="n">account</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""A review hold of *account*'s, and nothing more: never a live or</span>
+<span class="sd">        quarantined name (deleting those would free them early)."""</span>
+        <span class="k">return</span> <span class="p">(</span>
+            <span class="nb">bool</span><span class="p">(</span><span class="n">entry</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"review"</span><span class="p">))</span>
+            <span class="ow">and</span> <span class="n">entry</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"account"</span><span class="p">)</span> <span class="o">==</span> <span class="n">account</span>
+            <span class="ow">and</span> <span class="n">entry</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"released_at"</span><span class="p">)</span> <span class="ow">is</span> <span class="kc">None</span>
+            <span class="ow">and</span> <span class="bp">self</span><span class="o">.</span><span class="n">_live_owner</span><span class="p">(</span><span class="n">key</span><span class="p">)</span> <span class="ow">is</span> <span class="kc">None</span>
+        <span class="p">)</span>
+
+<div class="viewcode-block" id="HandleRegistry.pending_of">
+<a class="viewcode-back" href="../../../_autosummary/enlace_auth.handles.registry.html#enlace_auth.handles.HandleRegistry.pending_of">[docs]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">pending_of</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">account</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">dict</span><span class="p">]:</span>
+<span class="w">        </span><span class="sd">"""The name *account* chose that waits for an admin's review:</span>
+<span class="sd">        ``{"handle", "at"}``, or ``None``. (The screen's reason is for admins.)"""</span>
+        <span class="n">pending</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_pending</span><span class="p">(</span><span class="n">account</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">pending</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="k">return</span> <span class="kc">None</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="bp">self</span><span class="o">.</span><span class="n">_under_review</span><span class="p">(</span>
+            <span class="n">uniqueness_key</span><span class="p">(</span><span class="n">pending</span><span class="p">[</span><span class="s2">"handle"</span><span class="p">]),</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">_entry</span><span class="p">(</span><span class="n">uniqueness_key</span><span class="p">(</span><span class="n">pending</span><span class="p">[</span><span class="s2">"handle"</span><span class="p">]))</span> <span class="ow">or</span> <span class="p">{},</span>
+        <span class="p">):</span>
+            <span class="k">return</span> <span class="kc">None</span>
+        <span class="k">return</span> <span class="p">{</span><span class="s2">"handle"</span><span class="p">:</span> <span class="n">pending</span><span class="p">[</span><span class="s2">"handle"</span><span class="p">],</span> <span class="s2">"at"</span><span class="p">:</span> <span class="n">pending</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"at"</span><span class="p">)}</span></div>
+
+
+<div class="viewcode-block" id="HandleRegistry.pending_reviews">
+<a class="viewcode-back" href="../../../_autosummary/enlace_auth.handles.registry.html#enlace_auth.handles.HandleRegistry.pending_reviews">[docs]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">pending_reviews</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""``[{"account", "handle", "at", "reason", "current"}]``: every name held</span>
+<span class="sd">        for review, oldest first."""</span>
+        <span class="n">out</span> <span class="o">=</span> <span class="p">[]</span>
+        <span class="k">for</span> <span class="n">account</span> <span class="ow">in</span> <span class="nb">list</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">owners</span><span class="p">):</span>
+            <span class="n">pending</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_pending</span><span class="p">(</span><span class="n">account</span><span class="p">)</span>
+            <span class="k">if</span> <span class="ow">not</span> <span class="n">pending</span><span class="p">:</span>
+                <span class="k">continue</span>
+            <span class="n">key</span> <span class="o">=</span> <span class="n">uniqueness_key</span><span class="p">(</span><span class="n">pending</span><span class="p">[</span><span class="s2">"handle"</span><span class="p">])</span>
+            <span class="k">if</span> <span class="ow">not</span> <span class="bp">self</span><span class="o">.</span><span class="n">_under_review</span><span class="p">(</span><span class="n">key</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">_entry</span><span class="p">(</span><span class="n">key</span><span class="p">)</span> <span class="ow">or</span> <span class="p">{}):</span>
+                <span class="k">continue</span>
+            <span class="n">out</span><span class="o">.</span><span class="n">append</span><span class="p">(</span>
+                <span class="p">{</span>
+                    <span class="s2">"account"</span><span class="p">:</span> <span class="n">account</span><span class="p">,</span>
+                    <span class="s2">"handle"</span><span class="p">:</span> <span class="n">pending</span><span class="p">[</span><span class="s2">"handle"</span><span class="p">],</span>
+                    <span class="s2">"at"</span><span class="p">:</span> <span class="n">pending</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"at"</span><span class="p">),</span>
+                    <span class="s2">"reason"</span><span class="p">:</span> <span class="n">pending</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"reason"</span><span class="p">),</span>
+                    <span class="s2">"current"</span><span class="p">:</span> <span class="bp">self</span><span class="o">.</span><span class="n">handle_of</span><span class="p">(</span><span class="n">account</span><span class="p">),</span>
+                <span class="p">}</span>
+            <span class="p">)</span>
+        <span class="k">return</span> <span class="nb">sorted</span><span class="p">(</span><span class="n">out</span><span class="p">,</span> <span class="n">key</span><span class="o">=</span><span class="k">lambda</span> <span class="n">r</span><span class="p">:</span> <span class="n">r</span><span class="p">[</span><span class="s2">"at"</span><span class="p">]</span> <span class="ow">or</span> <span class="mi">0</span><span class="p">)</span></div>
+
+
+<div class="viewcode-block" id="HandleRegistry.approve">
+<a class="viewcode-back" href="../../../_autosummary/enlace_auth.handles.registry.html#enlace_auth.handles.HandleRegistry.approve">[docs]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">approve</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">account</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Publish the name *account* chose and the screen held. The cooldown was</span>
+<span class="sd">        checked when it was chosen, so it is not checked again; the approval</span>
+<span class="sd">        counts as the account's own change. The account sees an ``approved``</span>
+<span class="sd">        notice. Raises :class:`HandleError` ``no-review``."""</span>
+        <span class="k">with</span> <span class="bp">self</span><span class="o">.</span><span class="n">_lock</span><span class="p">():</span>
+            <span class="n">current</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_owner_record</span><span class="p">(</span><span class="n">account</span><span class="p">)</span>
+            <span class="n">pending</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_pending</span><span class="p">(</span><span class="n">account</span><span class="p">)</span>
+            <span class="n">key</span> <span class="o">=</span> <span class="n">uniqueness_key</span><span class="p">(</span><span class="n">pending</span><span class="p">[</span><span class="s2">"handle"</span><span class="p">])</span> <span class="k">if</span> <span class="n">pending</span> <span class="k">else</span> <span class="kc">None</span>
+            <span class="k">if</span> <span class="ow">not</span> <span class="n">pending</span> <span class="ow">or</span> <span class="ow">not</span> <span class="bp">self</span><span class="o">.</span><span class="n">_under_review</span><span class="p">(</span><span class="n">key</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">_entry</span><span class="p">(</span><span class="n">key</span><span class="p">)</span> <span class="ow">or</span> <span class="p">{}):</span>
+                <span class="k">raise</span> <span class="n">HandleError</span><span class="p">(</span><span class="s2">"no-review"</span><span class="p">,</span> <span class="s2">"Nothing waits for review."</span><span class="p">)</span>
+            <span class="n">now</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_clock</span><span class="p">()</span>
+            <span class="n">public</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_is_public</span><span class="p">(</span><span class="n">account</span><span class="p">,</span> <span class="n">current</span><span class="p">)</span>
+            <span class="n">record</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_publish</span><span class="p">(</span>
+                <span class="n">account</span><span class="p">,</span>
+                <span class="n">pending</span><span class="p">[</span><span class="s2">"handle"</span><span class="p">],</span>
+                <span class="n">current</span><span class="p">,</span>
+                <span class="n">public</span><span class="p">,</span>
+                <span class="n">now</span><span class="p">,</span>
+                <span class="n">keep_review</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>  <span class="c1"># a crash after step 1 leaves it held</span>
+                <span class="n">notice</span><span class="o">=</span><span class="n">_notice</span><span class="p">(</span>
+                    <span class="s2">"approved"</span><span class="p">,</span>
+                    <span class="n">current</span><span class="p">[</span><span class="s2">"handle"</span><span class="p">]</span> <span class="k">if</span> <span class="n">public</span> <span class="k">else</span> <span class="kc">None</span><span class="p">,</span>
+                    <span class="n">pending</span><span class="p">[</span><span class="s2">"handle"</span><span class="p">],</span>
+                    <span class="n">now</span><span class="p">,</span>
+                    <span class="s2">""</span><span class="p">,</span>
+                <span class="p">),</span>
+            <span class="p">)</span>
+            <span class="n">entry</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_entry</span><span class="p">(</span><span class="n">key</span><span class="p">)</span>
+            <span class="k">if</span> <span class="n">entry</span> <span class="ow">and</span> <span class="n">entry</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"review"</span><span class="p">):</span>  <span class="c1"># now public: the mark is done</span>
+                <span class="bp">self</span><span class="o">.</span><span class="n">handles</span><span class="p">[</span><span class="n">key</span><span class="p">]</span> <span class="o">=</span> <span class="p">{</span><span class="n">k</span><span class="p">:</span> <span class="n">v</span> <span class="k">for</span> <span class="n">k</span><span class="p">,</span> <span class="n">v</span> <span class="ow">in</span> <span class="n">entry</span><span class="o">.</span><span class="n">items</span><span class="p">()</span> <span class="k">if</span> <span class="n">k</span> <span class="o">!=</span> <span class="s2">"review"</span><span class="p">}</span>
+            <span class="k">return</span> <span class="n">record</span></div>
+
+
+<div class="viewcode-block" id="HandleRegistry.reject">
+<a class="viewcode-back" href="../../../_autosummary/enlace_auth.handles.registry.html#enlace_auth.handles.HandleRegistry.reject">[docs]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">reject</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">account</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">reason</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">""</span><span class="p">,</span> <span class="n">block</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Refuse the name *account* chose and the screen held; return whether</span>
+<span class="sd">        there was one. It does not count against the account's cooldown. The</span>
+<span class="sd">        account sees a ``rejected`` notice; with *block* the name is blocked for</span>
+<span class="sd">        everyone, else it is free again."""</span>
+        <span class="k">with</span> <span class="bp">self</span><span class="o">.</span><span class="n">_lock</span><span class="p">():</span>
+            <span class="n">record</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_owner_record</span><span class="p">(</span><span class="n">account</span><span class="p">)</span>
+            <span class="n">pending</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_pending</span><span class="p">(</span><span class="n">account</span><span class="p">)</span>
+            <span class="n">key</span> <span class="o">=</span> <span class="n">uniqueness_key</span><span class="p">(</span><span class="n">pending</span><span class="p">[</span><span class="s2">"handle"</span><span class="p">])</span> <span class="k">if</span> <span class="n">pending</span> <span class="k">else</span> <span class="kc">None</span>
+            <span class="k">if</span> <span class="ow">not</span> <span class="n">pending</span> <span class="ow">or</span> <span class="ow">not</span> <span class="bp">self</span><span class="o">.</span><span class="n">_under_review</span><span class="p">(</span><span class="n">key</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">_entry</span><span class="p">(</span><span class="n">key</span><span class="p">)</span> <span class="ow">or</span> <span class="p">{}):</span>
+                <span class="k">return</span> <span class="kc">False</span>
+            <span class="n">now</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_clock</span><span class="p">()</span>
+            <span class="k">if</span> <span class="n">block</span><span class="p">:</span>  <span class="c1"># first: alone, it already keeps the name from everyone</span>
+                <span class="bp">self</span><span class="o">.</span><span class="n">handles</span><span class="p">[</span><span class="n">key</span><span class="p">]</span> <span class="o">=</span> <span class="n">_blocked_entry</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_entry</span><span class="p">(</span><span class="n">key</span><span class="p">),</span> <span class="n">key</span><span class="p">,</span> <span class="n">now</span><span class="p">,</span> <span class="n">reason</span><span class="p">)</span>
+            <span class="c1"># the record next: alone, a held entry is a stale half-write</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">owners</span><span class="p">[</span><span class="n">account</span><span class="p">]</span> <span class="o">=</span> <span class="p">{</span>
+                <span class="o">**</span><span class="p">{</span><span class="n">k</span><span class="p">:</span> <span class="n">v</span> <span class="k">for</span> <span class="n">k</span><span class="p">,</span> <span class="n">v</span> <span class="ow">in</span> <span class="n">record</span><span class="o">.</span><span class="n">items</span><span class="p">()</span> <span class="k">if</span> <span class="n">k</span> <span class="o">!=</span> <span class="s2">"pending"</span><span class="p">},</span>
+                <span class="s2">"notice"</span><span class="p">:</span> <span class="n">_notice</span><span class="p">(</span><span class="s2">"rejected"</span><span class="p">,</span> <span class="n">pending</span><span class="p">[</span><span class="s2">"handle"</span><span class="p">],</span> <span class="kc">None</span><span class="p">,</span> <span class="n">now</span><span class="p">,</span> <span class="n">reason</span><span class="p">),</span>
+            <span class="p">}</span>
+            <span class="n">entry</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_entry</span><span class="p">(</span><span class="n">key</span><span class="p">)</span>
+            <span class="k">if</span> <span class="ow">not</span> <span class="n">block</span> <span class="ow">and</span> <span class="n">entry</span> <span class="ow">and</span> <span class="bp">self</span><span class="o">.</span><span class="n">_is_held_entry</span><span class="p">(</span><span class="n">key</span><span class="p">,</span> <span class="n">entry</span><span class="p">,</span> <span class="n">account</span><span class="p">):</span>
+                <span class="k">with</span> <span class="n">contextlib</span><span class="o">.</span><span class="n">suppress</span><span class="p">(</span><span class="ne">KeyError</span><span class="p">):</span>
+                    <span class="k">del</span> <span class="bp">self</span><span class="o">.</span><span class="n">handles</span><span class="p">[</span><span class="n">key</span><span class="p">]</span>
+            <span class="k">return</span> <span class="kc">True</span></div>
+
 
 <div class="viewcode-block" id="HandleRegistry.block">
 <a class="viewcode-back" href="../../../_autosummary/enlace_auth.handles.registry.html#enlace_auth.handles.HandleRegistry.block">[docs]</a>
@@ -1468,7 +1674,7 @@ window.runMermaid = runMermaid;</script>
                 <span class="p">}</span>
             <span class="n">previous</span> <span class="o">=</span> <span class="p">[</span><span class="n">k</span> <span class="k">for</span> <span class="n">k</span> <span class="ow">in</span> <span class="n">record</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"previous"</span><span class="p">,</span> <span class="p">[])</span> <span class="k">if</span> <span class="n">k</span> <span class="o">!=</span> <span class="n">old_key</span><span class="p">]</span>
             <span class="bp">self</span><span class="o">.</span><span class="n">owners</span><span class="p">[</span><span class="n">account</span><span class="p">]</span> <span class="o">=</span> <span class="p">{</span>
-                <span class="o">**</span><span class="n">_carried</span><span class="p">(</span><span class="n">record</span><span class="p">),</span>
+                <span class="o">**</span><span class="n">_carried</span><span class="p">(</span><span class="n">record</span><span class="p">,</span> <span class="n">also</span><span class="o">=</span><span class="p">(</span><span class="s2">"pending"</span><span class="p">,)),</span>
                 <span class="s2">"handle"</span><span class="p">:</span> <span class="bp">self</span><span class="o">.</span><span class="n">_default_for</span><span class="p">(</span><span class="n">account</span><span class="p">,</span> <span class="n">now</span><span class="p">),</span>
                 <span class="s2">"chosen"</span><span class="p">:</span> <span class="kc">False</span><span class="p">,</span>
                 <span class="s2">"at"</span><span class="p">:</span> <span class="n">record</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"at"</span><span class="p">,</span> <span class="n">now</span><span class="p">),</span>
@@ -1611,11 +1817,17 @@ window.runMermaid = runMermaid;</script>
 <span class="n">_MAX_PREVIOUS</span> <span class="o">=</span> <span class="mi">20</span>
 <span class="c1">#: the fields of a record that survive its rewrite by a claim or a new default</span>
 <span class="n">_CARRIED_FIELDS</span> <span class="o">=</span> <span class="p">(</span><span class="s2">"notice"</span><span class="p">,)</span>
+<span class="n">_CHECK_REVIEW_NOTE</span> <span class="o">=</span> <span class="s2">"A moderator will look at this name before it is public."</span>
+<span class="n">_REVIEW_MESSAGE</span> <span class="o">=</span> <span class="p">(</span>
+    <span class="s2">"A moderator will look at this name before it is public; you will see the "</span>
+    <span class="s2">"answer here. Until then you keep your current name."</span>
+<span class="p">)</span>
 <span class="n">_BLOCK_FIELDS</span> <span class="o">=</span> <span class="p">(</span><span class="s2">"handle"</span><span class="p">,</span> <span class="s2">"at"</span><span class="p">,</span> <span class="s2">"reason"</span><span class="p">)</span>
 
 
-<span class="k">def</span><span class="w"> </span><span class="nf">_carried</span><span class="p">(</span><span class="n">record</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">dict</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">:</span>
-    <span class="k">return</span> <span class="p">{</span><span class="n">k</span><span class="p">:</span> <span class="n">record</span><span class="p">[</span><span class="n">k</span><span class="p">]</span> <span class="k">for</span> <span class="n">k</span> <span class="ow">in</span> <span class="n">_CARRIED_FIELDS</span> <span class="k">if</span> <span class="n">record</span> <span class="ow">and</span> <span class="n">k</span> <span class="ow">in</span> <span class="n">record</span><span class="p">}</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">_carried</span><span class="p">(</span><span class="n">record</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">dict</span><span class="p">],</span> <span class="o">*</span><span class="p">,</span> <span class="n">also</span><span class="p">:</span> <span class="nb">tuple</span> <span class="o">=</span> <span class="p">())</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">:</span>
+    <span class="n">fields</span> <span class="o">=</span> <span class="p">(</span><span class="o">*</span><span class="n">_CARRIED_FIELDS</span><span class="p">,</span> <span class="o">*</span><span class="n">also</span><span class="p">)</span>
+    <span class="k">return</span> <span class="p">{</span><span class="n">k</span><span class="p">:</span> <span class="n">record</span><span class="p">[</span><span class="n">k</span><span class="p">]</span> <span class="k">for</span> <span class="n">k</span> <span class="ow">in</span> <span class="n">fields</span> <span class="k">if</span> <span class="n">record</span> <span class="ow">and</span> <span class="n">k</span> <span class="ow">in</span> <span class="n">record</span><span class="p">}</span>
 
 
 <span class="k">def</span><span class="w"> </span><span class="nf">_held_by_platform</span><span class="p">(</span><span class="n">entry</span><span class="p">:</span> <span class="nb">dict</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
@@ -1680,8 +1892,22 @@ window.runMermaid = runMermaid;</script>
         <span class="n">account_exists</span><span class="o">=</span><span class="n">account_exists</span><span class="p">,</span>
         <span class="n">quarantine_seconds</span><span class="o">=</span><span class="n">handles_cfg</span><span class="o">.</span><span class="n">quarantine_days</span> <span class="o">*</span> <span class="n">DAY</span><span class="p">,</span>
         <span class="n">rename_cooldown_seconds</span><span class="o">=</span><span class="n">handles_cfg</span><span class="o">.</span><span class="n">rename_cooldown_days</span> <span class="o">*</span> <span class="n">DAY</span><span class="p">,</span>
+        <span class="n">screen</span><span class="o">=</span><span class="n">_screen_from</span><span class="p">(</span><span class="n">handles_cfg</span><span class="p">),</span>
     <span class="p">)</span></div>
 
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_screen_from</span><span class="p">(</span><span class="n">handles_cfg</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""The screen ``[auth.handles]`` asks for, or ``None`` (``screen = false``)."""</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">handles_cfg</span><span class="p">,</span> <span class="s2">"screen"</span><span class="p">,</span> <span class="kc">False</span><span class="p">):</span>
+        <span class="k">return</span> <span class="kc">None</span>
+    <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.handles.screen</span><span class="w"> </span><span class="kn">import</span> <span class="n">default_screen</span>
+
+    <span class="k">return</span> <span class="n">default_screen</span><span class="p">(</span>
+        <span class="n">extra_words</span><span class="o">=</span><span class="n">handles_cfg</span><span class="o">.</span><span class="n">screen_words</span><span class="p">,</span>
+        <span class="n">extra_substrings</span><span class="o">=</span><span class="n">handles_cfg</span><span class="o">.</span><span class="n">screen_substrings</span><span class="p">,</span>
+        <span class="n">extra_allow</span><span class="o">=</span><span class="n">handles_cfg</span><span class="o">.</span><span class="n">screen_allow</span><span class="p">,</span>
+    <span class="p">)</span>
 </pre></div>
 
                 </article>

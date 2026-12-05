@@ -37,6 +37,7 @@
 - [enlace_auth.handles.display](enlace_auth.handles.display.html.md): Display names: the free-form, non-unique name shown beside a handle.
 - [enlace_auth.handles.registry](enlace_auth.handles.registry.html.md): The handle registry: which account holds which handle, kept unique under a lock.
 - [enlace_auth.handles.routes](enlace_auth.handles.routes.html.md): &#96;/auth/handles/&#42;&#96;: the signed-in user’s handle, the availability check, lookups.
+- [enlace_auth.handles.screen](enlace_auth.handles.screen.html.md): Screening handles for offensive or misleading names: flag, never refuse.
 - [enlace_auth.oauth_rules](enlace_auth.oauth_rules.html.md): The stateless rules of the OAuth 2.1 authorization server, importable alone.
 - [enlace_auth.passkeys](enlace_auth.passkeys.html.md): Passkeys (WebAuthn): sign-in, a step-up confirmation, and a per-account requirement.
 - [enlace_auth.passkeys.core](enlace_auth.passkeys.core.html.md): Passkey ceremonies, the step-up proof, and the passkey-required policy.

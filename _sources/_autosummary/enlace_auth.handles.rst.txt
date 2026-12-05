@@ -10,6 +10,7 @@ enlace\_auth.handles
    
       base_from_email
       candidates
+      default_screen
       display_name_problem
       file_lock
       handle_problem
@@ -28,6 +29,7 @@ enlace\_auth.handles
       HandleDirectoryMiddleware
       HandlePolicy
       HandleRegistry
+      Screen
    
    .. rubric:: Exceptions
 
@@ -47,3 +49,4 @@ enlace\_auth.handles
    display
    registry
    routes
+   screen

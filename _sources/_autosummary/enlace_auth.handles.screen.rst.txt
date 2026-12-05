@@ -1,0 +1,27 @@
+enlace\_auth.handles.screen
+===========================
+
+.. automodule:: enlace_auth.handles.screen
+
+   
+   .. rubric:: Module Attributes
+
+   .. autosummary::
+   
+      DEFAULT_LANGUAGES
+      DEFAULT_SUBSTRINGS
+      DEFAULT_ALLOW
+   
+   .. rubric:: Functions
+
+   .. autosummary::
+   
+      default_screen
+      load_words
+   
+   .. rubric:: Classes
+
+   .. autosummary::
+   
+      Screen
+   

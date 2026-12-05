@@ -44,7 +44,7 @@
   <link rel="preload" as="script" href="_static/scripts/bootstrap.js?digest=75c7c72ae941e8b558d8" />
 <link rel="preload" as="script" href="_static/scripts/pydata-sphinx-theme.js?digest=75c7c72ae941e8b558d8" />
 
-    <script src="_static/documentation_options.js?v=0cd3b383"></script>
+    <script src="_static/documentation_options.js?v=c75a234e"></script>
     <script src="_static/doctools.js?v=fd6eb6e6"></script>
     <script src="_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="_static/clipboard.min.js?v=a7894cd8"></script>
@@ -57,7 +57,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.1.73" />
+  <meta name="docsearch:version" content="0.1.74" />
   
     
     <script src="_static/searchtools.js"></script>
@@ -438,7 +438,7 @@ skill<span class="w"> </span>link-skills<span class="w"> </span><span class="s2"
 <li><p><code class="docutils literal notranslate"><span class="pre">/auth/forgot-password</span></code>: self-service reset by emailed link</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">/_admin/api/*</span></code>: list, create and delete users, mint a password-reset link, set a password directly, view app policy, and <strong>grant or revoke per-app access at runtime</strong> (optional expiry). Gated by an admin allowlist.</p></li>
 <li><p>per-user data injection via <code class="docutils literal notranslate"><span class="pre">request.state.store</span></code> (the user’s own, which the browser reads and writes) and <code class="docutils literal notranslate"><span class="pre">request.state.server_store</span></code> (which only the backend can write)</p></li>
-<li><p>usernames (handles): a public, unique, case-insensitive name per account while the email stays private; <code class="docutils literal notranslate"><span class="pre">request.state.handles</span></code> for apps (“by &#64;name”), <code class="docutils literal notranslate"><span class="pre">/auth/handles/*</span></code> for a “choose your username” step, <code class="docutils literal notranslate"><span class="pre">enlace-auth</span> <span class="pre">set-handle</span></code> for admins. The default is the email’s local part plus a number and stays private until the person confirms it. A free-form display name (any script, not unique) can sit beside the handle. Details in the consumer skill; research in <code class="docutils literal notranslate"><span class="pre">misc/docs/research/general/usernames.md</span></code></p></li>
+<li><p>usernames (handles): a public, unique, case-insensitive name per account while the email stays private; <code class="docutils literal notranslate"><span class="pre">request.state.handles</span></code> for apps (“by &#64;name”), <code class="docutils literal notranslate"><span class="pre">/auth/handles/*</span></code> for a “choose your username” step, <code class="docutils literal notranslate"><span class="pre">enlace-auth</span> <span class="pre">set-handle</span></code> for admins. The default is the email’s local part plus a number and stays private until the person confirms it. A free-form display name (any script, not unique) can sit beside the handle. A chosen name that matches the offensive-words lists (LDNOOBW, CC-BY-4.0, see <code class="docutils literal notranslate"><span class="pre">enlace_auth/handles/data/offensive/NOTICE</span></code>) is held for an admin’s review rather than refused. Details in the consumer skill; research in <code class="docutils literal notranslate"><span class="pre">misc/docs/research/general/usernames.md</span></code></p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">PlatformAuthMiddleware</span></code> and <code class="docutils literal notranslate"><span class="pre">CSRFMiddleware</span></code></p></li>
 <li><p>optional OAuth2 / OIDC login via Authlib, and an OAuth 2.1 authorization server for MCP connectors</p></li>
 </ul>
@@ -750,7 +750,7 @@ python<span class="w"> </span>-m<span class="w"> </span>pytest<span class="w"> <
 <li><p><strong>Status.</strong> Extracted from <code class="docutils literal notranslate"><span class="pre">enlace</span></code> 0.0.11. The Python API is stable; an admin frontend ships separately as a normal enlaced app.</p></li>
 <li><p><strong>Contributing.</strong> Open an issue first for anything larger than a focused fix. A fix comes with a test that fails without it. CI formats the code and bumps the version, so leave <code class="docutils literal notranslate"><span class="pre">version</span></code> alone.</p></li>
 <li><p><strong>Questions and bugs.</strong> <a class="reference external" href="https://github.com/i2mint/enlace_auth/issues">GitHub issues</a>.</p></li>
-<li><p><strong>License.</strong> MIT.</p></li>
+<li><p><strong>License.</strong> MIT; the word lists in <code class="docutils literal notranslate"><span class="pre">enlace_auth/handles/data/offensive/</span></code> are CC BY 4.0, see the NOTICE there.</p></li>
 </ul>
 <p class="epythet-aggregates">This documentation as a single file: <a href="enlace_auth.md">enlace_auth.md</a> (Markdown, for agents).</p>
 <div class="toctree-wrapper compound">
@@ -758,7 +758,7 @@ python<span class="w"> </span>-m<span class="w"> </span>pytest<span class="w"> <
 </section>
 </section>
 
-<p class="epythet-provenance" style="font-size:.8em;opacity:.65;margin-top:2.5em;text-align:right">built 2026-12-05 01:46 UTC from <a href="https://github.com/i2mint/enlace_auth/commit/bd6319fa804854e0f0d2b1d082d1113827e23457">bd6319f</a> (main) · enlace_auth 0.1.73 · <a href="about-this-build.html">about this build</a></p>
+<p class="epythet-provenance" style="font-size:.8em;opacity:.65;margin-top:2.5em;text-align:right">built 2026-12-05 02:08 UTC from <a href="https://github.com/i2mint/enlace_auth/commit/dedebcb8f620290e8ffd6e54113a7d60dd67a621">dedebcb</a> (main) · enlace_auth 0.1.74 · <a href="about-this-build.html">about this build</a></p>
 
                 </article>
               
