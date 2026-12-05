@@ -41,7 +41,7 @@
   <link rel="preload" as="script" href="../../_static/scripts/bootstrap.js?digest=75c7c72ae941e8b558d8" />
 <link rel="preload" as="script" href="../../_static/scripts/pydata-sphinx-theme.js?digest=75c7c72ae941e8b558d8" />
 
-    <script src="../../_static/documentation_options.js?v=9f53bdf0"></script>
+    <script src="../../_static/documentation_options.js?v=a8ab379a"></script>
     <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -411,7 +411,7 @@ window.runMermaid = runMermaid;</script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.1.71" />
+  <meta name="docsearch:version" content="0.1.72" />
   
     
     <script src="../../_static/searchtools.js"></script>
@@ -1944,6 +1944,14 @@ window.runMermaid = runMermaid;</script>
         <span class="n">account_exists</span><span class="o">=</span><span class="k">lambda</span> <span class="n">account</span><span class="p">:</span> <span class="n">account</span> <span class="ow">in</span> <span class="n">user_backend</span><span class="p">,</span>
         <span class="n">groups</span><span class="o">=</span><span class="p">[</span><span class="o">*</span><span class="n">auth_cfg</span><span class="o">.</span><span class="n">groups</span><span class="p">,</span> <span class="s2">"admins"</span><span class="p">],</span>
     <span class="p">)</span>
+    <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.handles</span><span class="w"> </span><span class="kn">import</span> <span class="n">DisplayNames</span>
+
+    <span class="n">display_names</span> <span class="o">=</span> <span class="n">DisplayNames</span><span class="p">(</span>
+        <span class="n">platform_factory</span><span class="p">(</span><span class="s2">"handle_display_names"</span><span class="p">),</span>
+        <span class="n">registry</span><span class="o">=</span><span class="n">handles_registry</span><span class="p">,</span>
+        <span class="n">account_exists</span><span class="o">=</span><span class="k">lambda</span> <span class="n">account</span><span class="p">:</span> <span class="n">account</span> <span class="ow">in</span> <span class="n">user_backend</span><span class="p">,</span>
+        <span class="n">max_length</span><span class="o">=</span><span class="n">auth_cfg</span><span class="o">.</span><span class="n">handles</span><span class="o">.</span><span class="n">display_name_max_length</span><span class="p">,</span>
+    <span class="p">)</span>
     <span class="n">handles</span> <span class="o">=</span> <span class="n">handles_registry</span> <span class="k">if</span> <span class="n">auth_cfg</span><span class="o">.</span><span class="n">handles</span><span class="o">.</span><span class="n">enabled</span> <span class="k">else</span> <span class="kc">None</span>
     <span class="n">delete_account</span> <span class="o">=</span> <span class="n">make_account_deleter</span><span class="p">(</span>
         <span class="n">user_store</span><span class="o">=</span><span class="n">user_backend</span><span class="p">,</span>
@@ -1954,6 +1962,7 @@ window.runMermaid = runMermaid;</script>
         <span class="n">sign_ins</span><span class="o">=</span><span class="n">platform_factory</span><span class="p">(</span><span class="s2">"sign_ins"</span><span class="p">),</span>
         <span class="n">passkeys</span><span class="o">=</span><span class="n">passkeys</span><span class="p">[</span><span class="s2">"service"</span><span class="p">]</span> <span class="k">if</span> <span class="n">passkeys</span> <span class="k">else</span> <span class="kc">None</span><span class="p">,</span>
         <span class="n">handles</span><span class="o">=</span><span class="n">handles_registry</span><span class="p">,</span>
+        <span class="n">display_names</span><span class="o">=</span><span class="n">display_names</span><span class="p">,</span>
     <span class="p">)</span>
     <span class="k">if</span> <span class="n">handles</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
         <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.handles.routes</span><span class="w"> </span><span class="kn">import</span> <span class="n">make_handle_router</span>
@@ -1962,6 +1971,7 @@ window.runMermaid = runMermaid;</script>
         <span class="n">parent</span><span class="o">.</span><span class="n">include_router</span><span class="p">(</span>
             <span class="n">make_handle_router</span><span class="p">(</span>
                 <span class="n">registry</span><span class="o">=</span><span class="n">handles</span><span class="p">,</span>
+                <span class="n">display_names</span><span class="o">=</span><span class="n">display_names</span><span class="p">,</span>
                 <span class="n">rate_limiter</span><span class="o">=</span><span class="n">SlidingWindowLimiter</span><span class="p">(</span><span class="n">platform_factory</span><span class="p">(</span><span class="s2">"rate_limits"</span><span class="p">)),</span>
                 <span class="n">check_limit</span><span class="o">=</span><span class="n">auth_cfg</span><span class="o">.</span><span class="n">handles</span><span class="o">.</span><span class="n">check_per_minute</span><span class="p">,</span>
             <span class="p">)</span>
@@ -2245,7 +2255,8 @@ window.runMermaid = runMermaid;</script>
 
         <span class="c1"># request.state.handles: the read-only lookup every app uses for "by @name".</span>
         <span class="n">parent</span><span class="o">.</span><span class="n">add_middleware</span><span class="p">(</span>
-            <span class="n">HandleDirectoryMiddleware</span><span class="p">,</span> <span class="n">directory</span><span class="o">=</span><span class="n">HandleDirectory</span><span class="p">(</span><span class="n">handles</span><span class="p">)</span>
+            <span class="n">HandleDirectoryMiddleware</span><span class="p">,</span>
+            <span class="n">directory</span><span class="o">=</span><span class="n">HandleDirectory</span><span class="p">(</span><span class="n">handles</span><span class="p">,</span> <span class="n">display_names</span><span class="o">=</span><span class="n">display_names</span><span class="p">),</span>
         <span class="p">)</span>
     <span class="n">parent</span><span class="o">.</span><span class="n">add_middleware</span><span class="p">(</span>
         <span class="n">CSRFMiddleware</span><span class="p">,</span>

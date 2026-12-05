@@ -9,6 +9,8 @@ apps see (“by @thorwhalen”). Three layers, imported one way:
   names, the default from an email, suggestions). Pure; no web or storage imports.
 - [`registry`](enlace_auth.handles.registry.html.md#module-enlace_auth.handles.registry): [`HandleRegistry`](#enlace_auth.handles.HandleRegistry), which account holds
   which handle, over two `MutableMapping` s, unique under a lock.
+- [`display`](enlace_auth.handles.display.html.md#module-enlace_auth.handles.display): [`DisplayNames`](#enlace_auth.handles.DisplayNames), the free-form,
+  non-unique name shown beside a handle, and its rules.
 - [`directory`](enlace_auth.handles.directory.html.md#module-enlace_auth.handles.directory): [`HandleDirectory`](#enlace_auth.handles.HandleDirectory), the read-only
   view every app gets at `request.state.handles` (set by
   [`HandleDirectoryMiddleware`](#enlace_auth.handles.HandleDirectoryMiddleware)).
@@ -23,27 +25,117 @@ the browser. See `misc/docs/research/general/usernames.md` for the rules’ sour
 | [`base_from_email`](#enlace_auth.handles.base_from_email)(email, \*[, policy, ...])          | The base of a default handle: the email's local part, made into a handle.                                                                 |
 |-----------------------------------------------------------------------------------------------------|-------------------------------------------------------------------------------------------------------------------------------------------|
 | [`candidates`](#enlace_auth.handles.candidates)(base, \*[, policy, limit, rng, tries])  | Valid handles to try, in order: *base*, `base1` .                                                                                         |
+| [`display_name_problem`](#enlace_auth.handles.display_name_problem)(name, \*[, max_length])       | Why *name* (already normalised) cannot be a display name, or `None`.                                                                      |
 | [`file_lock`](#enlace_auth.handles.file_lock)(path)                                    | A lock factory over `flock` on *path*: exclusive across processes on a host.                                                              |
 | [`handle_problem`](#enlace_auth.handles.handle_problem)(handle, \*[, policy])               | Why *handle* (already normalised) cannot be a handle, or `None` if it can.                                                                |
 | [`make_handle_registry`](#enlace_auth.handles.make_handle_registry)(handles_cfg, \*, ...[, ...])  | The platform's registry, from `[auth.handles]` (a `HandlesConfig`).                                                                       |
 | [`normalize`](#enlace_auth.handles.normalize)(text)                                    | The stored form of what a person typed: NFKC, case-folded, trimmed, no `@`.                                                               |
+| [`normalize_display_name`](#enlace_auth.handles.normalize_display_name)(text)                       | Invisible characters dropped, spaces collapsed and trimmed, then NFC.                                                                     |
 | [`suggestions`](#enlace_auth.handles.suggestions)(wanted, is_free, \*[, policy, n, ...]) | Up to *n* free handles close to *wanted*, for a name that is taken or invalid.                                                            |
 | [`uniqueness_key`](#enlace_auth.handles.uniqueness_key)(handle)                             | The form two handles are compared by: normalised, without separators, with look-alike characters folded (`0` as `o`; `1` and `i` as `l`). |
 
 ### Classes
 
-| [`HandleDirectory`](#enlace_auth.handles.HandleDirectory)(registry)                          | Look handles up by account and accounts up by handle; nothing else.      |
-|-----------------------------------------------------------------------------------------------------|--------------------------------------------------------------------------|
-| [`HandleDirectoryMiddleware`](#enlace_auth.handles.HandleDirectoryMiddleware)(app, \*, directory)      | Pure-ASGI middleware that sets `request.state.handles` on every request. |
-| [`HandlePolicy`](#enlace_auth.handles.HandlePolicy)([min_length, max_length, ...])        | The knobs of the handle rules.                                           |
-| [`HandleRegistry`](#enlace_auth.handles.HandleRegistry)(handles, owners, \*[, policy, ...]) | Handles of accounts: assign defaults, claim, rename, release, look up.   |
+| [`DisplayNames`](#enlace_auth.handles.DisplayNames)(names, \*, registry[, ...])           | Account -> display name, over one mapping, shown only beside a public handle.   |
+|-----------------------------------------------------------------------------------------------------|---------------------------------------------------------------------------------|
+| [`HandleDirectory`](#enlace_auth.handles.HandleDirectory)(registry, \*[, display_names])     | Look handles up by account and accounts up by handle; nothing else.             |
+| [`HandleDirectoryMiddleware`](#enlace_auth.handles.HandleDirectoryMiddleware)(app, \*, directory)      | Pure-ASGI middleware that sets `request.state.handles` on every request.        |
+| [`HandlePolicy`](#enlace_auth.handles.HandlePolicy)([min_length, max_length, ...])        | The knobs of the handle rules.                                                  |
+| [`HandleRegistry`](#enlace_auth.handles.HandleRegistry)(handles, owners, \*[, policy, ...]) | Handles of accounts: assign defaults, claim, rename, release, look up.          |
 
 ### Exceptions
 
-| [`HandleError`](#enlace_auth.handles.HandleError)(code, message, \*[, suggestions])   | A handle could not be set.   |
-|--------------------------------------------------------------------------------------------------|------------------------------|
+| [`DisplayNameError`](#enlace_auth.handles.DisplayNameError)(message)                     | A display name was refused; `message` is for the person.   |
+|------------------------------------------------------------------------------------------------|------------------------------------------------------------|
+| [`HandleError`](#enlace_auth.handles.HandleError)(code, message, \*[, suggestions]) | A handle could not be set.                                 |
 
-### *class* enlace_auth.handles.HandleDirectory(registry)
+### *exception* enlace_auth.handles.DisplayNameError(message)
+
+Bases: [`ValueError`](https://docs.python.org/3/builtins/exceptions.html#ValueError)
+
+A display name was refused; `message` is for the person.
+
+### *class* enlace_auth.handles.DisplayNames(names, \*, registry, account_exists=<function DisplayNames.<lambda>>, max_length=50, clock=<built-in function time>)
+
+Bases: [`object`](https://docs.python.org/3/builtins/functions.html#object)
+
+Account -> display name, over one mapping, shown only beside a public handle.
+
+* **Parameters:**
+  * **names** ([`MutableMapping`](https://docs.python.org/3/library/collections.abc.html#collections.abc.MutableMapping)) – account -> `{"name", "at"}` (accounts lowercased)
+  * **registry** – the [`HandleRegistry`](enlace_auth.handles.registry.html.md#enlace_auth.handles.registry.HandleRegistry)
+    whose public handles decide who shows a name and which names would pose
+    as someone else
+  * **account_exists** ([`Callable`](https://docs.python.org/3/library/collections.abc.html#collections.abc.Callable)[[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str)], [`bool`](https://docs.python.org/3/builtins/functions.html#bool)]) – whether an account exists; a name is never stored for
+    one that does not (a request racing the account’s deletion)
+  * **max_length** ([`int`](https://docs.python.org/3/builtins/functions.html#int)) – the longest name, in code points
+  * **clock** ([`Callable`](https://docs.python.org/3/library/collections.abc.html#collections.abc.Callable)[[], [`float`](https://docs.python.org/3/builtins/functions.html#float)]) – the time, in epoch seconds
+
+```pycon
+>>> from enlace_auth.handles.registry import HandleRegistry
+>>> reg = HandleRegistry({}, {}, account_exists=lambda a: True)
+>>> _ = reg.claim("thor@example.com", "thorwhalen")
+>>> names = DisplayNames({}, registry=reg)
+>>> names.set("thor@example.com", " Thor  Whalen ")
+'Thor Whalen'
+>>> names.display_name_of("Thor@Example.com")
+'Thor Whalen'
+>>> _ = reg.ensure("ann@example.com")
+>>> names.set("ann@example.com", "ThorWhalen")   # exactly @thorwhalen
+Traceback (most recent call last):
+...
+enlace_auth.handles.display.DisplayNameError: That name is someone else's username.
+>>> names.set("ann@example.com", "Thor Whalen")  # a shared real name is fine
+'Thor Whalen'
+```
+
+#### display_name_of(account)
+
+The display name others see: `None` unless the handle is public, or
+if the name has since become someone else’s handle (checked when shown
+too, since that account may have confirmed it after this name was set).
+
+* **Return type:**
+  [`Optional`](https://docs.python.org/3/library/typing.html#typing.Optional)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str)]
+
+#### display_names_of(accounts)
+
+`{account: name}` for each of *accounts* that shows one.
+
+* **Return type:**
+  [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)
+
+#### own(account)
+
+*account*’s display name, for the account itself (public or not).
+
+* **Return type:**
+  [`Optional`](https://docs.python.org/3/library/typing.html#typing.Optional)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str)]
+
+#### problem(account, text)
+
+Why *account* cannot use *text* (normalised first), or `None`.
+
+* **Return type:**
+  [`Optional`](https://docs.python.org/3/library/typing.html#typing.Optional)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str)]
+
+#### release_account(account)
+
+Forget *account*’s display name (it is being deleted); return 1 or 0.
+
+* **Return type:**
+  [`int`](https://docs.python.org/3/builtins/functions.html#int)
+
+#### set(account, text)
+
+Set (or, with an empty *text*, clear) *account*’s display name.
+
+Returns the stored form. Raises [`DisplayNameError`](#enlace_auth.handles.DisplayNameError).
+
+* **Return type:**
+  [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)
+
+### *class* enlace_auth.handles.HandleDirectory(registry, , display_names=None)
 
 Bases: [`object`](https://docs.python.org/3/builtins/functions.html#object)
 
@@ -67,6 +159,23 @@ For server code only (filtering “everything by @x”); never send it on.
 
 * **Return type:**
   [`Optional`](https://docs.python.org/3/library/typing.html#typing.Optional)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str)]
+
+#### display_name_of(account)
+
+The display name of *account* (“Thor Whalen”), or `None`.
+
+Only beside a public handle; show both (“Thor Whalen @thorwhalen”), since
+display names are not unique.
+
+* **Return type:**
+  [`Optional`](https://docs.python.org/3/library/typing.html#typing.Optional)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str)]
+
+#### display_names_of(accounts)
+
+`{account: display name}` for many accounts at once.
+
+* **Return type:**
+  [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)
 
 #### handle_of(account)
 
@@ -145,7 +254,7 @@ True
 * **Return type:**
   [`HandlePolicy`](enlace_auth.handles.core.html.md#enlace_auth.handles.core.HandlePolicy)
 
-### *class* enlace_auth.handles.HandleRegistry(handles, owners, \*, policy=HandlePolicy(min_length=3, max_length=30, reserved=frozenset({'operator', 'owner', 'robots', 'help', 'localhost', 'noreply', 'hostmaster', 'blog', 'app', 'api', 'status', 'null', 'postmaster', 'security', 'mod', 'callback', 'administrator', 'undefined', 'wpad', 'webmaster', 'none', 'mailer-daemon', 'noc', 'removed', 'root', 'contact', 'auth', 'admin', 'account', 'team', 'staff', 'signout', 'signin', 'here', 'login', 'moderator', 'signup', 'sysadmin', 'store', 'system', 'oauth', 'superuser', 'search', 'autoconfig', 'mail', 'logout', 'you', 'abuse', 'about', 'terms', 'user', 'everyone', 'check', 'docs', 'new', 'support', 'guest', 'register', 'privacy', 'users', 'mods', 'deleted', 'csrf', 'official', 'autodiscover', 'favicon', 'true', 'false', 'dashboard', 'accounts', 'admins', 'all', 'www', 'unknown', 'well-known', 'test', 'settings', 'no-reply', 'me', 'apps', 'nobody', 'anonymous', 'static', 'info', 'xrpc', 'home'}), fallback_base='user', max_sequential=99, random_suffix_digits=6, random_tries=1000), lock=None, account_exists=<function HandleRegistry.<lambda>>, quarantine_seconds=7776000.0, rename_cooldown_seconds=2592000.0, stale_grace_seconds=86400.0, clock=<built-in function time>)
+### *class* enlace_auth.handles.HandleRegistry(handles, owners, \*, policy=HandlePolicy(min_length=3, max_length=30, reserved=frozenset({'guest', 'robots', 'team', 'xrpc', 'official', 'admins', 'help', 'status', 'all', 'www', 'postmaster', 'register', 'wpad', 'signout', 'account', 'everyone', 'static', 'noreply', 'security', 'signin', 'signup', 'new', 'favicon', 'removed', 'localhost', 'home', 'user', 'owner', 'moderator', 'privacy', 'system', 'abuse', 'info', 'oauth', 'support', 'terms', 'me', 'sysadmin', 'mailer-daemon', 'operator', 'users', 'csrf', 'logout', 'unknown', 'noc', 'api', 'about', 'accounts', 'false', 'well-known', 'autoconfig', 'null', 'superuser', 'apps', 'no-reply', 'nobody', 'search', 'store', 'undefined', 'anonymous', 'root', 'auth', 'docs', 'admin', 'webmaster', 'staff', 'mods', 'you', 'deleted', 'none', 'autodiscover', 'app', 'mail', 'dashboard', 'blog', 'login', 'hostmaster', 'administrator', 'test', 'check', 'contact', 'mod', 'settings', 'here', 'callback', 'true'}), fallback_base='user', max_sequential=99, random_suffix_digits=6, random_tries=1000), lock=None, account_exists=<function HandleRegistry.<lambda>>, quarantine_seconds=7776000.0, rename_cooldown_seconds=2592000.0, stale_grace_seconds=86400.0, clock=<built-in function time>)
 
 Bases: [`object`](https://docs.python.org/3/builtins/functions.html#object)
 
@@ -301,7 +410,7 @@ many were removed.
 * **Return type:**
   [`int`](https://docs.python.org/3/builtins/functions.html#int)
 
-### enlace_auth.handles.base_from_email(email, , policy=HandlePolicy(min_length=3, max_length=30, reserved=frozenset({'operator', 'owner', 'robots', 'help', 'localhost', 'noreply', 'hostmaster', 'blog', 'app', 'api', 'status', 'null', 'postmaster', 'security', 'mod', 'callback', 'administrator', 'undefined', 'wpad', 'webmaster', 'none', 'mailer-daemon', 'noc', 'removed', 'root', 'contact', 'auth', 'admin', 'account', 'team', 'staff', 'signout', 'signin', 'here', 'login', 'moderator', 'signup', 'sysadmin', 'store', 'system', 'oauth', 'superuser', 'search', 'autoconfig', 'mail', 'logout', 'you', 'abuse', 'about', 'terms', 'user', 'everyone', 'check', 'docs', 'new', 'support', 'guest', 'register', 'privacy', 'users', 'mods', 'deleted', 'csrf', 'official', 'autodiscover', 'favicon', 'true', 'false', 'dashboard', 'accounts', 'admins', 'all', 'www', 'unknown', 'well-known', 'test', 'settings', 'no-reply', 'me', 'apps', 'nobody', 'anonymous', 'static', 'info', 'xrpc', 'home'}), fallback_base='user', max_sequential=99, random_suffix_digits=6, random_tries=1000), transliterate=None)
+### enlace_auth.handles.base_from_email(email, , policy=HandlePolicy(min_length=3, max_length=30, reserved=frozenset({'guest', 'robots', 'team', 'xrpc', 'official', 'admins', 'help', 'status', 'all', 'www', 'postmaster', 'register', 'wpad', 'signout', 'account', 'everyone', 'static', 'noreply', 'security', 'signin', 'signup', 'new', 'favicon', 'removed', 'localhost', 'home', 'user', 'owner', 'moderator', 'privacy', 'system', 'abuse', 'info', 'oauth', 'support', 'terms', 'me', 'sysadmin', 'mailer-daemon', 'operator', 'users', 'csrf', 'logout', 'unknown', 'noc', 'api', 'about', 'accounts', 'false', 'well-known', 'autoconfig', 'null', 'superuser', 'apps', 'no-reply', 'nobody', 'search', 'store', 'undefined', 'anonymous', 'root', 'auth', 'docs', 'admin', 'webmaster', 'staff', 'mods', 'you', 'deleted', 'none', 'autodiscover', 'app', 'mail', 'dashboard', 'blog', 'login', 'hostmaster', 'administrator', 'test', 'check', 'contact', 'mod', 'settings', 'here', 'callback', 'true'}), fallback_base='user', max_sequential=99, random_suffix_digits=6, random_tries=1000), transliterate=None)
 
 The base of a default handle: the email’s local part, made into a handle.
 
@@ -332,7 +441,7 @@ other scripts into Latin before the fold:
 * **Return type:**
   [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)
 
-### enlace_auth.handles.candidates(base, , policy=HandlePolicy(min_length=3, max_length=30, reserved=frozenset({'operator', 'owner', 'robots', 'help', 'localhost', 'noreply', 'hostmaster', 'blog', 'app', 'api', 'status', 'null', 'postmaster', 'security', 'mod', 'callback', 'administrator', 'undefined', 'wpad', 'webmaster', 'none', 'mailer-daemon', 'noc', 'removed', 'root', 'contact', 'auth', 'admin', 'account', 'team', 'staff', 'signout', 'signin', 'here', 'login', 'moderator', 'signup', 'sysadmin', 'store', 'system', 'oauth', 'superuser', 'search', 'autoconfig', 'mail', 'logout', 'you', 'abuse', 'about', 'terms', 'user', 'everyone', 'check', 'docs', 'new', 'support', 'guest', 'register', 'privacy', 'users', 'mods', 'deleted', 'csrf', 'official', 'autodiscover', 'favicon', 'true', 'false', 'dashboard', 'accounts', 'admins', 'all', 'www', 'unknown', 'well-known', 'test', 'settings', 'no-reply', 'me', 'apps', 'nobody', 'anonymous', 'static', 'info', 'xrpc', 'home'}), fallback_base='user', max_sequential=99, random_suffix_digits=6, random_tries=1000), limit=None, rng=None, tries=None)
+### enlace_auth.handles.candidates(base, , policy=HandlePolicy(min_length=3, max_length=30, reserved=frozenset({'guest', 'robots', 'team', 'xrpc', 'official', 'admins', 'help', 'status', 'all', 'www', 'postmaster', 'register', 'wpad', 'signout', 'account', 'everyone', 'static', 'noreply', 'security', 'signin', 'signup', 'new', 'favicon', 'removed', 'localhost', 'home', 'user', 'owner', 'moderator', 'privacy', 'system', 'abuse', 'info', 'oauth', 'support', 'terms', 'me', 'sysadmin', 'mailer-daemon', 'operator', 'users', 'csrf', 'logout', 'unknown', 'noc', 'api', 'about', 'accounts', 'false', 'well-known', 'autoconfig', 'null', 'superuser', 'apps', 'no-reply', 'nobody', 'search', 'store', 'undefined', 'anonymous', 'root', 'auth', 'docs', 'admin', 'webmaster', 'staff', 'mods', 'you', 'deleted', 'none', 'autodiscover', 'app', 'mail', 'dashboard', 'blog', 'login', 'hostmaster', 'administrator', 'test', 'check', 'contact', 'mod', 'settings', 'here', 'callback', 'true'}), fallback_base='user', max_sequential=99, random_suffix_digits=6, random_tries=1000), limit=None, rng=None, tries=None)
 
 Valid handles to try, in order: *base*, `base1` .. `base<max_sequential>`,
 then `base` plus a random number of *policy.random_suffix_digits* digits.
@@ -357,6 +466,26 @@ base from costing a hundred lookups.
 * **Return type:**
   [`Iterator`](https://docs.python.org/3/library/collections.abc.html#collections.abc.Iterator)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str)]
 
+### enlace_auth.handles.display_name_problem(name, , max_length=50)
+
+Why *name* (already normalised) cannot be a display name, or `None`.
+
+The empty name is fine: it means none.
+
+```pycon
+>>> display_name_problem("a" * 51)
+'A display name has at most 50 characters.'
+>>> display_name_problem("e" + "́" * 5)
+'Too many accents on one letter.'
+>>> display_name_problem("Ann\nLee")
+'A display name cannot contain line breaks or control characters.'
+>>> display_name_problem("Official")
+'That name is reserved.'
+```
+
+* **Return type:**
+  [`Optional`](https://docs.python.org/3/library/typing.html#typing.Optional)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str)]
+
 ### enlace_auth.handles.file_lock(path)
 
 A lock factory over `flock` on *path*: exclusive across processes on a host.
@@ -367,7 +496,7 @@ back to a process-local lock.
 * **Return type:**
   [`Callable`](https://docs.python.org/3/library/collections.abc.html#collections.abc.Callable)[[], [`ContextManager`](https://docs.python.org/3/library/typing.html#typing.ContextManager)]
 
-### enlace_auth.handles.handle_problem(handle, , policy=HandlePolicy(min_length=3, max_length=30, reserved=frozenset({'operator', 'owner', 'robots', 'help', 'localhost', 'noreply', 'hostmaster', 'blog', 'app', 'api', 'status', 'null', 'postmaster', 'security', 'mod', 'callback', 'administrator', 'undefined', 'wpad', 'webmaster', 'none', 'mailer-daemon', 'noc', 'removed', 'root', 'contact', 'auth', 'admin', 'account', 'team', 'staff', 'signout', 'signin', 'here', 'login', 'moderator', 'signup', 'sysadmin', 'store', 'system', 'oauth', 'superuser', 'search', 'autoconfig', 'mail', 'logout', 'you', 'abuse', 'about', 'terms', 'user', 'everyone', 'check', 'docs', 'new', 'support', 'guest', 'register', 'privacy', 'users', 'mods', 'deleted', 'csrf', 'official', 'autodiscover', 'favicon', 'true', 'false', 'dashboard', 'accounts', 'admins', 'all', 'www', 'unknown', 'well-known', 'test', 'settings', 'no-reply', 'me', 'apps', 'nobody', 'anonymous', 'static', 'info', 'xrpc', 'home'}), fallback_base='user', max_sequential=99, random_suffix_digits=6, random_tries=1000))
+### enlace_auth.handles.handle_problem(handle, , policy=HandlePolicy(min_length=3, max_length=30, reserved=frozenset({'guest', 'robots', 'team', 'xrpc', 'official', 'admins', 'help', 'status', 'all', 'www', 'postmaster', 'register', 'wpad', 'signout', 'account', 'everyone', 'static', 'noreply', 'security', 'signin', 'signup', 'new', 'favicon', 'removed', 'localhost', 'home', 'user', 'owner', 'moderator', 'privacy', 'system', 'abuse', 'info', 'oauth', 'support', 'terms', 'me', 'sysadmin', 'mailer-daemon', 'operator', 'users', 'csrf', 'logout', 'unknown', 'noc', 'api', 'about', 'accounts', 'false', 'well-known', 'autoconfig', 'null', 'superuser', 'apps', 'no-reply', 'nobody', 'search', 'store', 'undefined', 'anonymous', 'root', 'auth', 'docs', 'admin', 'webmaster', 'staff', 'mods', 'you', 'deleted', 'none', 'autodiscover', 'app', 'mail', 'dashboard', 'blog', 'login', 'hostmaster', 'administrator', 'test', 'check', 'contact', 'mod', 'settings', 'here', 'callback', 'true'}), fallback_base='user', max_sequential=99, random_suffix_digits=6, random_tries=1000))
 
 Why *handle* (already normalised) cannot be a handle, or `None` if it can.
 
@@ -416,7 +545,26 @@ It does not validate: [`handle_problem()`](#enlace_auth.handles.handle_problem) 
 * **Return type:**
   [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)
 
-### enlace_auth.handles.suggestions(wanted, is_free, , policy=HandlePolicy(min_length=3, max_length=30, reserved=frozenset({'operator', 'owner', 'robots', 'help', 'localhost', 'noreply', 'hostmaster', 'blog', 'app', 'api', 'status', 'null', 'postmaster', 'security', 'mod', 'callback', 'administrator', 'undefined', 'wpad', 'webmaster', 'none', 'mailer-daemon', 'noc', 'removed', 'root', 'contact', 'auth', 'admin', 'account', 'team', 'staff', 'signout', 'signin', 'here', 'login', 'moderator', 'signup', 'sysadmin', 'store', 'system', 'oauth', 'superuser', 'search', 'autoconfig', 'mail', 'logout', 'you', 'abuse', 'about', 'terms', 'user', 'everyone', 'check', 'docs', 'new', 'support', 'guest', 'register', 'privacy', 'users', 'mods', 'deleted', 'csrf', 'official', 'autodiscover', 'favicon', 'true', 'false', 'dashboard', 'accounts', 'admins', 'all', 'www', 'unknown', 'well-known', 'test', 'settings', 'no-reply', 'me', 'apps', 'nobody', 'anonymous', 'static', 'info', 'xrpc', 'home'}), fallback_base='user', max_sequential=99, random_suffix_digits=6, random_tries=1000), n=3, max_tries=200)
+### enlace_auth.handles.normalize_display_name(text)
+
+Invisible characters dropped, spaces collapsed and trimmed, then NFC.
+
+It does not validate: [`display_name_problem()`](#enlace_auth.handles.display_name_problem) does, on this form. It is
+idempotent, and linear in the length of *text*.
+
+```pycon
+>>> normalize_display_name("Ann‮Lee​")   # bidi override, zero width
+'AnnLee'
+>>> normalize_display_name("a‍b") == "a‍b"   # a joiner between two
+True
+>>> normalize_display_name("e​́") == "é"   # NFC after the strip
+True
+```
+
+* **Return type:**
+  [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)
+
+### enlace_auth.handles.suggestions(wanted, is_free, , policy=HandlePolicy(min_length=3, max_length=30, reserved=frozenset({'guest', 'robots', 'team', 'xrpc', 'official', 'admins', 'help', 'status', 'all', 'www', 'postmaster', 'register', 'wpad', 'signout', 'account', 'everyone', 'static', 'noreply', 'security', 'signin', 'signup', 'new', 'favicon', 'removed', 'localhost', 'home', 'user', 'owner', 'moderator', 'privacy', 'system', 'abuse', 'info', 'oauth', 'support', 'terms', 'me', 'sysadmin', 'mailer-daemon', 'operator', 'users', 'csrf', 'logout', 'unknown', 'noc', 'api', 'about', 'accounts', 'false', 'well-known', 'autoconfig', 'null', 'superuser', 'apps', 'no-reply', 'nobody', 'search', 'store', 'undefined', 'anonymous', 'root', 'auth', 'docs', 'admin', 'webmaster', 'staff', 'mods', 'you', 'deleted', 'none', 'autodiscover', 'app', 'mail', 'dashboard', 'blog', 'login', 'hostmaster', 'administrator', 'test', 'check', 'contact', 'mod', 'settings', 'here', 'callback', 'true'}), fallback_base='user', max_sequential=99, random_suffix_digits=6, random_tries=1000), n=3, max_tries=200)
 
 Up to *n* free handles close to *wanted*, for a name that is taken or invalid.
 
@@ -454,5 +602,6 @@ True
 | [`core`](enlace_auth.handles.core.html.md#module-enlace_auth.handles.core)           | What a handle is: its normal form, its rules, and the default made from an email.   |
 |-------------------------------------------------------------------------------------------------|-------------------------------------------------------------------------------------|
 | [`directory`](enlace_auth.handles.directory.html.md#module-enlace_auth.handles.directory) | The read-only view of handles every app gets at `request.state.handles`.            |
+| [`display`](enlace_auth.handles.display.html.md#module-enlace_auth.handles.display)     | Display names: the free-form, non-unique name shown beside a handle.                |
 | [`registry`](enlace_auth.handles.registry.html.md#module-enlace_auth.handles.registry)   | The handle registry: which account holds which handle, kept unique under a lock.    |
 | [`routes`](enlace_auth.handles.routes.html.md#module-enlace_auth.handles.routes)       | `/auth/handles/*`: the signed-in user's handle, the availability check, lookups.    |

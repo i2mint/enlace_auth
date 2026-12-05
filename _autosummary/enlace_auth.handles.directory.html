@@ -44,7 +44,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=75c7c72ae941e8b558d8" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=75c7c72ae941e8b558d8" />
 
-    <script src="../_static/documentation_options.js?v=9f53bdf0"></script>
+    <script src="../_static/documentation_options.js?v=a8ab379a"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -53,12 +53,12 @@
     <script>DOCUMENTATION_OPTIONS.search_as_you_type = false;</script>
     <link rel="index" title="Index" href="../genindex.html" />
     <link rel="search" title="Search" href="../search.html" />
-    <link rel="next" title="enlace_auth.handles.registry" href="enlace_auth.handles.registry.html" />
+    <link rel="next" title="enlace_auth.handles.display" href="enlace_auth.handles.display.html" />
     <link rel="prev" title="enlace_auth.handles.core" href="enlace_auth.handles.core.html" />
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.1.71" />
+  <meta name="docsearch:version" content="0.1.72" />
   
     
     <script src="../_static/searchtools.js"></script>
@@ -352,6 +352,7 @@
 <li class="toctree-l2 current active has-children"><a class="reference internal" href="enlace_auth.handles.html">enlace_auth.handles</a><details open="open"><summary><span class="toctree-toggle" role="presentation"><i class="fa-solid fa-chevron-down"></i></span></summary><ul class="current">
 <li class="toctree-l3"><a class="reference internal" href="enlace_auth.handles.core.html">enlace_auth.handles.core</a></li>
 <li class="toctree-l3 current active"><a aria-current="page" class="current reference internal" href="#">enlace_auth.handles.directory</a></li>
+<li class="toctree-l3"><a class="reference internal" href="enlace_auth.handles.display.html">enlace_auth.handles.display</a></li>
 <li class="toctree-l3"><a class="reference internal" href="enlace_auth.handles.registry.html">enlace_auth.handles.registry</a></li>
 <li class="toctree-l3"><a class="reference internal" href="enlace_auth.handles.routes.html">enlace_auth.handles.routes</a></li>
 </ul>
@@ -474,7 +475,7 @@ shows it, so it never stores a stale one.</p>
 <p class="rubric">Classes</p>
 <div class="pst-scrollable-table-container"><table class="autosummary longtable table">
 <tbody>
-<tr class="row-odd"><td><p><a class="reference internal" href="#enlace_auth.handles.directory.HandleDirectory" title="enlace_auth.handles.directory.HandleDirectory"><code class="xref py py-obj docutils literal notranslate"><span class="pre">HandleDirectory</span></code></a>(registry)</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#enlace_auth.handles.directory.HandleDirectory" title="enlace_auth.handles.directory.HandleDirectory"><code class="xref py py-obj docutils literal notranslate"><span class="pre">HandleDirectory</span></code></a>(registry, *[, display_names])</p></td>
 <td><p>Look handles up by account and accounts up by handle; nothing else.</p></td>
 </tr>
 <tr class="row-even"><td><p><a class="reference internal" href="#enlace_auth.handles.directory.HandleDirectoryMiddleware" title="enlace_auth.handles.directory.HandleDirectoryMiddleware"><code class="xref py py-obj docutils literal notranslate"><span class="pre">HandleDirectoryMiddleware</span></code></a>(app, *, directory)</p></td>
@@ -485,7 +486,7 @@ shows it, so it never stores a stale one.</p>
 </div>
 <dl class="py class">
 <dt class="sig sig-object py" id="enlace_auth.handles.directory.HandleDirectory">
-<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">enlace_auth.handles.directory.</span></span><span class="sig-name descname"><span class="pre">HandleDirectory</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">registry</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/enlace_auth/handles/directory.html#HandleDirectory"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#enlace_auth.handles.directory.HandleDirectory" title="Link to this definition">#</a></dt>
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">enlace_auth.handles.directory.</span></span><span class="sig-name descname"><span class="pre">HandleDirectory</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">registry</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">display_names</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/enlace_auth/handles/directory.html#HandleDirectory"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#enlace_auth.handles.directory.HandleDirectory" title="Link to this definition">#</a></dt>
 <dd><p>Bases: <a class="reference external" href="https://docs.python.org/3/builtins/functions.html#object" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">object</span></code></a></p>
 <p>Look handles up by account and accounts up by handle; nothing else.</p>
 <p>Only confirmed handles: an account that has not yet confirmed its default (made
@@ -506,6 +507,30 @@ handles.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Return type<span class="colon">:</span></dt>
 <dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Optional" title="(in Python v3.15)"><code class="xref py py-data docutils literal notranslate"><span class="pre">Optional</span></code></a>[<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">str</span></code></a>]</span></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="enlace_auth.handles.directory.HandleDirectory.display_name_of">
+<span class="sig-name descname"><span class="pre">display_name_of</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">account</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/enlace_auth/handles/directory.html#HandleDirectory.display_name_of"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#enlace_auth.handles.directory.HandleDirectory.display_name_of" title="Link to this definition">#</a></dt>
+<dd><p>The display name of <em>account</em> (“Thor Whalen”), or <code class="docutils literal notranslate"><span class="pre">None</span></code>.</p>
+<p>Only beside a public handle; show both (“Thor Whalen &#64;thorwhalen”), since
+display names are not unique.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Optional" title="(in Python v3.15)"><code class="xref py py-data docutils literal notranslate"><span class="pre">Optional</span></code></a>[<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">str</span></code></a>]</span></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="enlace_auth.handles.directory.HandleDirectory.display_names_of">
+<span class="sig-name descname"><span class="pre">display_names_of</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">accounts</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/enlace_auth/handles/directory.html#HandleDirectory.display_names_of"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#enlace_auth.handles.directory.HandleDirectory.display_names_of" title="Link to this definition">#</a></dt>
+<dd><p><code class="docutils literal notranslate"><span class="pre">{account:</span> <span class="pre">display</span> <span class="pre">name}</span></code> for many accounts at once.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">dict</span></code></a></span></p>
 </dd>
 </dl>
 </dd></dl>
@@ -576,11 +601,11 @@ handles.</p>
       </div>
     </a>
     <a class="right-next"
-       href="enlace_auth.handles.registry.html"
+       href="enlace_auth.handles.display.html"
        title="next page">
       <div class="prev-next-info">
         <p class="prev-next-subtitle">next</p>
-        <p class="prev-next-title">enlace_auth.handles.registry</p>
+        <p class="prev-next-title">enlace_auth.handles.display</p>
       </div>
       <i class="fa-solid fa-angle-right"></i>
     </a>
@@ -605,6 +630,8 @@ handles.</p>
     <ul class="pst-show_toc_level nav section-nav flex-column">
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.handles.directory.HandleDirectory"><code class="docutils literal notranslate"><span class="pre">HandleDirectory</span></code></a><ul class="nav section-nav flex-column">
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.handles.directory.HandleDirectory.account_of"><code class="docutils literal notranslate"><span class="pre">HandleDirectory.account_of()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.handles.directory.HandleDirectory.display_name_of"><code class="docutils literal notranslate"><span class="pre">HandleDirectory.display_name_of()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.handles.directory.HandleDirectory.display_names_of"><code class="docutils literal notranslate"><span class="pre">HandleDirectory.display_names_of()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.handles.directory.HandleDirectory.handle_of"><code class="docutils literal notranslate"><span class="pre">HandleDirectory.handle_of()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.handles.directory.HandleDirectory.handles_of"><code class="docutils literal notranslate"><span class="pre">HandleDirectory.handles_of()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.handles.directory.HandleDirectory.resolve"><code class="docutils literal notranslate"><span class="pre">HandleDirectory.resolve()</span></code></a></li>

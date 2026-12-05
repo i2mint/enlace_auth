@@ -10,10 +10,12 @@ enlace\_auth.handles
    
       base_from_email
       candidates
+      display_name_problem
       file_lock
       handle_problem
       make_handle_registry
       normalize
+      normalize_display_name
       suggestions
       uniqueness_key
    
@@ -21,6 +23,7 @@ enlace\_auth.handles
 
    .. autosummary::
    
+      DisplayNames
       HandleDirectory
       HandleDirectoryMiddleware
       HandlePolicy
@@ -30,6 +33,7 @@ enlace\_auth.handles
 
    .. autosummary::
    
+      DisplayNameError
       HandleError
    
 .. rubric:: Modules
@@ -40,5 +44,6 @@ enlace\_auth.handles
 
    core
    directory
+   display
    registry
    routes

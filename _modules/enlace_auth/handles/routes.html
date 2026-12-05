@@ -41,7 +41,7 @@
   <link rel="preload" as="script" href="../../../_static/scripts/bootstrap.js?digest=75c7c72ae941e8b558d8" />
 <link rel="preload" as="script" href="../../../_static/scripts/pydata-sphinx-theme.js?digest=75c7c72ae941e8b558d8" />
 
-    <script src="../../../_static/documentation_options.js?v=9f53bdf0"></script>
+    <script src="../../../_static/documentation_options.js?v=a8ab379a"></script>
     <script src="../../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -411,7 +411,7 @@ window.runMermaid = runMermaid;</script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.1.71" />
+  <meta name="docsearch:version" content="0.1.72" />
   
     
     <script src="../../../_static/searchtools.js"></script>
@@ -727,7 +727,13 @@ window.runMermaid = runMermaid;</script>
 <span class="sd">  "suggestions"}}`` with 409 (taken), 429 (cooldown) or 422 (invalid, reserved).</span>
 <span class="sd">  Under ``/auth/``, so the platform's double-submit CSRF check covers it.</span>
 <span class="sd">- ``GET  /auth/handles/{handle}`` -&gt; ``{"handle"}`` or ``{"handle",</span>
-<span class="sd">  "renamed_from"}`` (a recent rename), 404 when no account holds it publicly.</span>
+<span class="sd">  "renamed_from"}`` (a recent rename), plus ``"display_name"`` when the account</span>
+<span class="sd">  has one; 404 when no account holds it publicly.</span>
+<span class="sd">- ``PUT  /auth/handles/me/display-name`` body ``{"display_name"}`` -&gt;</span>
+<span class="sd">  ``{"display_name"}`` (the stored form; empty clears it), 422 with</span>
+<span class="sd">  ``{"detail": {"code": "invalid", "message"}}`` when refused. ``GET /me`` also</span>
+<span class="sd">  returns ``"display_name"`` once the account has one (its own; others see it</span>
+<span class="sd">  only once its handle is public).</span>
 
 <span class="sd">Every route but ``GET /me`` is rate-limited per account (429): the check and the</span>
 <span class="sd">lookup at *check_limit* per *check_window_seconds*, a claim at *claim_limit*.</span>
@@ -738,8 +744,9 @@ window.runMermaid = runMermaid;</script>
 <span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Optional</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">fastapi</span><span class="w"> </span><span class="kn">import</span> <span class="n">APIRouter</span><span class="p">,</span> <span class="n">HTTPException</span><span class="p">,</span> <span class="n">Request</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">pydantic</span><span class="w"> </span><span class="kn">import</span> <span class="n">BaseModel</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">pydantic</span><span class="w"> </span><span class="kn">import</span> <span class="n">BaseModel</span><span class="p">,</span> <span class="n">Field</span>
 
+<span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.handles.display</span><span class="w"> </span><span class="kn">import</span> <span class="n">DisplayNameError</span><span class="p">,</span> <span class="n">DisplayNames</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.handles.registry</span><span class="w"> </span><span class="kn">import</span> <span class="n">HandleError</span><span class="p">,</span> <span class="n">HandleRegistry</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.ratelimit</span><span class="w"> </span><span class="kn">import</span> <span class="n">RateLimiter</span><span class="p">,</span> <span class="n">SlidingWindowLimiter</span>
 
@@ -758,11 +765,16 @@ window.runMermaid = runMermaid;</script>
     <span class="n">handle</span><span class="p">:</span> <span class="nb">str</span>
 
 
+<span class="k">class</span><span class="w"> </span><span class="nc">_DisplayNameBody</span><span class="p">(</span><span class="n">BaseModel</span><span class="p">):</span>
+    <span class="n">display_name</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">Field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">1000</span><span class="p">)</span>
+
+
 <div class="viewcode-block" id="make_handle_router">
 <a class="viewcode-back" href="../../../_autosummary/enlace_auth.handles.routes.html#enlace_auth.handles.routes.make_handle_router">[docs]</a>
 <span class="k">def</span><span class="w"> </span><span class="nf">make_handle_router</span><span class="p">(</span>
     <span class="o">*</span><span class="p">,</span>
     <span class="n">registry</span><span class="p">:</span> <span class="n">HandleRegistry</span><span class="p">,</span>
+    <span class="n">display_names</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">DisplayNames</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="n">rate_limiter</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">RateLimiter</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="n">check_limit</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="mi">120</span><span class="p">,</span>
     <span class="n">check_window_seconds</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="mf">60.0</span><span class="p">,</span>
@@ -772,8 +784,9 @@ window.runMermaid = runMermaid;</script>
 
 <span class="sd">    *rate_limiter* (``allow(key, *, limit, window)``) bounds the availability</span>
 <span class="sd">    check and the lookup to *check_limit* calls per account per</span>
-<span class="sd">    *check_window_seconds*, and claims to *claim_limit*; the default counts in</span>
-<span class="sd">    memory, per process.</span>
+<span class="sd">    *check_window_seconds*, and claims, and display-name changes, each to</span>
+<span class="sd">    *claim_limit*; the default counts in memory, per process. Without</span>
+<span class="sd">    *display_names* there is no display-name route and ``/me`` carries none.</span>
 <span class="sd">    """</span>
     <span class="n">router</span> <span class="o">=</span> <span class="n">APIRouter</span><span class="p">(</span><span class="n">prefix</span><span class="o">=</span><span class="s2">"/auth/handles"</span><span class="p">)</span>
     <span class="n">allow</span> <span class="o">=</span> <span class="n">rate_limiter</span> <span class="ow">or</span> <span class="n">SlidingWindowLimiter</span><span class="p">({})</span>
@@ -800,12 +813,32 @@ window.runMermaid = runMermaid;</script>
             <span class="p">},</span>
         <span class="p">)</span>
 
+    <span class="k">def</span><span class="w"> </span><span class="nf">_with_name</span><span class="p">(</span><span class="n">account</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">record</span><span class="p">:</span> <span class="nb">dict</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">:</span>
+        <span class="n">name</span> <span class="o">=</span> <span class="n">display_names</span><span class="o">.</span><span class="n">own</span><span class="p">(</span><span class="n">account</span><span class="p">)</span> <span class="k">if</span> <span class="n">display_names</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="k">else</span> <span class="kc">None</span>
+        <span class="k">return</span> <span class="p">{</span><span class="o">**</span><span class="n">record</span><span class="p">,</span> <span class="s2">"display_name"</span><span class="p">:</span> <span class="n">name</span><span class="p">}</span> <span class="k">if</span> <span class="n">name</span> <span class="k">else</span> <span class="n">record</span>
+
     <span class="nd">@router</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"/me"</span><span class="p">)</span>
     <span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">my_handle</span><span class="p">(</span><span class="n">request</span><span class="p">:</span> <span class="n">Request</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">:</span>
+        <span class="n">account</span> <span class="o">=</span> <span class="n">_me</span><span class="p">(</span><span class="n">request</span><span class="p">)</span>
         <span class="k">try</span><span class="p">:</span>
-            <span class="k">return</span> <span class="n">registry</span><span class="o">.</span><span class="n">ensure</span><span class="p">(</span><span class="n">_me</span><span class="p">(</span><span class="n">request</span><span class="p">))</span>
+            <span class="k">return</span> <span class="n">_with_name</span><span class="p">(</span><span class="n">account</span><span class="p">,</span> <span class="n">registry</span><span class="o">.</span><span class="n">ensure</span><span class="p">(</span><span class="n">account</span><span class="p">))</span>
         <span class="k">except</span> <span class="n">HandleError</span> <span class="k">as</span> <span class="n">err</span><span class="p">:</span>
             <span class="k">raise</span> <span class="n">_refuse</span><span class="p">(</span><span class="n">err</span><span class="p">)</span> <span class="kn">from</span><span class="w"> </span><span class="kc">None</span>
+
+    <span class="k">if</span> <span class="n">display_names</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+
+        <span class="nd">@router</span><span class="o">.</span><span class="n">put</span><span class="p">(</span><span class="s2">"/me/display-name"</span><span class="p">)</span>
+        <span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">set_my_display_name</span><span class="p">(</span><span class="n">body</span><span class="p">:</span> <span class="n">_DisplayNameBody</span><span class="p">,</span> <span class="n">request</span><span class="p">:</span> <span class="n">Request</span><span class="p">):</span>
+            <span class="n">account</span> <span class="o">=</span> <span class="n">_me</span><span class="p">(</span><span class="n">request</span><span class="p">)</span>
+            <span class="n">_limit</span><span class="p">(</span><span class="s2">"display-name"</span><span class="p">,</span> <span class="n">account</span><span class="p">,</span> <span class="n">claim_limit</span><span class="p">)</span>
+            <span class="k">try</span><span class="p">:</span>
+                <span class="n">name</span> <span class="o">=</span> <span class="n">display_names</span><span class="o">.</span><span class="n">set</span><span class="p">(</span><span class="n">account</span><span class="p">,</span> <span class="n">body</span><span class="o">.</span><span class="n">display_name</span><span class="p">)</span>
+            <span class="k">except</span> <span class="n">DisplayNameError</span> <span class="k">as</span> <span class="n">err</span><span class="p">:</span>
+                <span class="k">raise</span> <span class="n">HTTPException</span><span class="p">(</span>
+                    <span class="n">status_code</span><span class="o">=</span><span class="mi">422</span><span class="p">,</span>
+                    <span class="n">detail</span><span class="o">=</span><span class="p">{</span><span class="s2">"code"</span><span class="p">:</span> <span class="s2">"invalid"</span><span class="p">,</span> <span class="s2">"message"</span><span class="p">:</span> <span class="n">err</span><span class="o">.</span><span class="n">message</span><span class="p">},</span>
+                <span class="p">)</span> <span class="kn">from</span><span class="w"> </span><span class="kc">None</span>
+            <span class="k">return</span> <span class="p">{</span><span class="s2">"display_name"</span><span class="p">:</span> <span class="n">name</span><span class="p">}</span>
 
     <span class="nd">@router</span><span class="o">.</span><span class="n">post</span><span class="p">(</span><span class="s2">"/me"</span><span class="p">)</span>
     <span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">set_my_handle</span><span class="p">(</span><span class="n">body</span><span class="p">:</span> <span class="n">_ClaimBody</span><span class="p">,</span> <span class="n">request</span><span class="p">:</span> <span class="n">Request</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">:</span>
@@ -828,6 +861,12 @@ window.runMermaid = runMermaid;</script>
         <span class="n">found</span> <span class="o">=</span> <span class="n">registry</span><span class="o">.</span><span class="n">resolve</span><span class="p">(</span><span class="n">handle</span><span class="p">[:</span><span class="mi">200</span><span class="p">])</span>
         <span class="k">if</span> <span class="n">found</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
             <span class="k">raise</span> <span class="n">HTTPException</span><span class="p">(</span><span class="n">status_code</span><span class="o">=</span><span class="mi">404</span><span class="p">,</span> <span class="n">detail</span><span class="o">=</span><span class="s2">"No such username"</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">display_names</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="n">name</span> <span class="o">=</span> <span class="n">display_names</span><span class="o">.</span><span class="n">display_name_of</span><span class="p">(</span>
+                <span class="n">registry</span><span class="o">.</span><span class="n">account_of</span><span class="p">(</span><span class="n">found</span><span class="p">[</span><span class="s2">"handle"</span><span class="p">])</span> <span class="ow">or</span> <span class="s2">""</span>
+            <span class="p">)</span>
+            <span class="k">if</span> <span class="n">name</span><span class="p">:</span>
+                <span class="n">found</span> <span class="o">=</span> <span class="p">{</span><span class="o">**</span><span class="n">found</span><span class="p">,</span> <span class="s2">"display_name"</span><span class="p">:</span> <span class="n">name</span><span class="p">}</span>
         <span class="k">return</span> <span class="n">found</span>
 
     <span class="k">return</span> <span class="n">router</span></div>

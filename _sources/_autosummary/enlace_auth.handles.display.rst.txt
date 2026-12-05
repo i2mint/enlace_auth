@@ -1,0 +1,32 @@
+enlace\_auth.handles.display
+============================
+
+.. automodule:: enlace_auth.handles.display
+
+   
+   .. rubric:: Module Attributes
+
+   .. autosummary::
+   
+      DEFAULT_MAX_LENGTH
+      STAFF_WORDS
+   
+   .. rubric:: Functions
+
+   .. autosummary::
+   
+      display_name_problem
+      normalize_display_name
+   
+   .. rubric:: Classes
+
+   .. autosummary::
+   
+      DisplayNames
+   
+   .. rubric:: Exceptions
+
+   .. autosummary::
+   
+      DisplayNameError
+   

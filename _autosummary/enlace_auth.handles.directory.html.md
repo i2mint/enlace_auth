@@ -24,11 +24,11 @@ False
 
 ### Classes
 
-| [`HandleDirectory`](#enlace_auth.handles.directory.HandleDirectory)(registry)                     | Look handles up by account and accounts up by handle; nothing else.      |
-|------------------------------------------------------------------------------------------------|--------------------------------------------------------------------------|
-| [`HandleDirectoryMiddleware`](#enlace_auth.handles.directory.HandleDirectoryMiddleware)(app, \*, directory) | Pure-ASGI middleware that sets `request.state.handles` on every request. |
+| [`HandleDirectory`](#enlace_auth.handles.directory.HandleDirectory)(registry, \*[, display_names])   | Look handles up by account and accounts up by handle; nothing else.      |
+|---------------------------------------------------------------------------------------------------|--------------------------------------------------------------------------|
+| [`HandleDirectoryMiddleware`](#enlace_auth.handles.directory.HandleDirectoryMiddleware)(app, \*, directory)    | Pure-ASGI middleware that sets `request.state.handles` on every request. |
 
-### *class* enlace_auth.handles.directory.HandleDirectory(registry)
+### *class* enlace_auth.handles.directory.HandleDirectory(registry, , display_names=None)
 
 Bases: [`object`](https://docs.python.org/3/builtins/functions.html#object)
 
@@ -52,6 +52,23 @@ For server code only (filtering “everything by @x”); never send it on.
 
 * **Return type:**
   [`Optional`](https://docs.python.org/3/library/typing.html#typing.Optional)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str)]
+
+#### display_name_of(account)
+
+The display name of *account* (“Thor Whalen”), or `None`.
+
+Only beside a public handle; show both (“Thor Whalen @thorwhalen”), since
+display names are not unique.
+
+* **Return type:**
+  [`Optional`](https://docs.python.org/3/library/typing.html#typing.Optional)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str)]
+
+#### display_names_of(accounts)
+
+`{account: display name}` for many accounts at once.
+
+* **Return type:**
+  [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)
 
 #### handle_of(account)
 

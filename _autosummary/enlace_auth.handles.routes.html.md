@@ -15,7 +15,13 @@ not to the open web) and none of them ever returns an email.
   "suggestions"}}` with 409 (taken), 429 (cooldown) or 422 (invalid, reserved).
   Under `/auth/`, so the platform’s double-submit CSRF check covers it.
 - `GET  /auth/handles/{handle}` -> `{"handle"}` or `{"handle",
-  "renamed_from"}` (a recent rename), 404 when no account holds it publicly.
+  "renamed_from"}` (a recent rename), plus `"display_name"` when the account
+  has one; 404 when no account holds it publicly.
+- `PUT  /auth/handles/me/display-name` body `{"display_name"}` ->
+  `{"display_name"}` (the stored form; empty clears it), 422 with
+  `{"detail": {"code": "invalid", "message"}}` when refused. `GET /me` also
+  returns `"display_name"` once the account has one (its own; others see it
+  only once its handle is public).
 
 Every route but `GET /me` is rate-limited per account (429): the check and the
 lookup at *check_limit* per *check_window_seconds*, a claim at *claim_limit*.
@@ -25,14 +31,15 @@ lookup at *check_limit* per *check_window_seconds*, a claim at *claim_limit*.
 | [`make_handle_router`](#enlace_auth.handles.routes.make_handle_router)(\*, registry[, ...])   | Build the `/auth/handles` router over *registry*.   |
 |--------------------------------------------------------------------------------------------|-----------------------------------------------------|
 
-### enlace_auth.handles.routes.make_handle_router(, registry, rate_limiter=None, check_limit=120, check_window_seconds=60.0, claim_limit=20)
+### enlace_auth.handles.routes.make_handle_router(, registry, display_names=None, rate_limiter=None, check_limit=120, check_window_seconds=60.0, claim_limit=20)
 
 Build the `/auth/handles` router over *registry*.
 
 *rate_limiter* (`allow(key, *, limit, window)`) bounds the availability
 check and the lookup to *check_limit* calls per account per
-*check_window_seconds*, and claims to *claim_limit*; the default counts in
-memory, per process.
+*check_window_seconds*, and claims, and display-name changes, each to
+*claim_limit*; the default counts in memory, per process. Without
+*display_names* there is no display-name route and `/me` carries none.
 
 * **Return type:**
   `APIRouter`
