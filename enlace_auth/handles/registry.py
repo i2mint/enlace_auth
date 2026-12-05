@@ -207,6 +207,8 @@ class HandleRegistry:
         if live:
             return live
         entry = self._entry(key)
+        if entry and _held_by_platform(entry):
+            return ""  # an admin blocked it (a moderation rename): nobody's
         start = self._quarantine_start(key, entry) if entry else None
         if start is None or now - start >= self.quarantine_seconds:
             return None  # free, a stale half-write, or a quarantine that is over
@@ -391,6 +393,7 @@ class HandleRegistry:
             previous = list(record.get("previous", [])) if record else []
             handle = self._default_for(account, now)
             self.owners[account] = {
+                **_carried(record),
                 "handle": handle,
                 "chosen": False,
                 "at": record.get("at", now) if record else now,
@@ -404,13 +407,76 @@ class HandleRegistry:
 
         The first public name is free; changing it waits
         *rename_cooldown_seconds* after the last change, and the old name stays
-        with the account for the quarantine (it redirects). *force* (an admin)
-        skips the reserved list, the cooldown and a quarantine, never a public
-        owner. Raises :class:`HandleError`; a ``taken`` one carries suggestions.
+        with the account for the quarantine (it redirects). Raises
+        :class:`HandleError`; a ``taken`` one carries suggestions.
+
+        *force* is :meth:`admin_rename` with every override (reserved names,
+        quarantined names), kept for existing callers; an admin should name the
+        overrides it means.
         """
+        if force:
+            return self.admin_rename(
+                account, wanted, skip_reserved=True, take_quarantined=True
+            )
+        return self._claim(account, wanted)
+
+    def admin_rename(
+        self,
+        account: str,
+        wanted: str,
+        *,
+        skip_reserved: bool = False,
+        take_quarantined: bool = False,
+        block_old: bool = False,
+        reason: str = "",
+    ) -> dict:
+        """An admin gives *account* the public handle *wanted*.
+
+        Never subject to the cooldown, and it does not start one: the account can
+        still change the name itself as if the admin had not. Never takes a name
+        another account holds publicly. The account sees a notice (see
+        :meth:`notice_of`) naming the old and new names and *reason*.
+
+        :param skip_reserved: allow a reserved name (``admin``, a group's name)
+        :param take_quarantined: allow a name another account renamed away from,
+            or a deleted account's, while it is still in quarantine
+        :param block_old: a moderation rename: the old public name is blocked for
+            everyone (it neither redirects nor frees) until :meth:`unblock`
+        :param reason: shown to the account in the notice
+
+        >>> reg = HandleRegistry({}, {}, account_exists=lambda a: True)
+        >>> _ = reg.claim("a@example.com", "rude")
+        >>> reg.admin_rename("a@example.com", "polite", block_old=True)
+        {'handle': 'polite', 'chosen': True}
+        >>> reg.is_free("rude"), reg.resolve("rude")
+        (False, None)
+        >>> reg.notice_of("a@example.com")["kind"]
+        'renamed'
+        """
+        return self._claim(
+            account,
+            wanted,
+            admin=True,
+            skip_reserved=skip_reserved,
+            take_quarantined=take_quarantined,
+            block_old=block_old,
+            reason=reason,
+        )
+
+    def _claim(
+        self,
+        account: str,
+        wanted: str,
+        *,
+        admin: bool = False,
+        skip_reserved: bool = False,
+        take_quarantined: bool = False,
+        block_old: bool = False,
+        reason: str = "",
+    ) -> dict:
         handle = normalize(wanted)
         problem = handle_problem(handle, policy=self.policy)
-        if problem and not (force and problem.endswith("reserved.")):
+        if problem and not (skip_reserved and problem.endswith("reserved.")):
             code = "reserved" if problem.endswith("reserved.") else "invalid"
             raise HandleError(code, problem)
         key = uniqueness_key(handle)
@@ -422,10 +488,10 @@ class HandleRegistry:
             public = self._is_public(account, current)
             live = self._live_owner(key)
             holder = self._holder(key, now)
-            taken = (
-                live not in (None, account)
-                or holder not in (None, account)
-                and not force
+            entry = self._entry(key) or {}
+            taken = live not in (None, account) or (
+                holder not in (None, account)
+                and not (take_quarantined and not _held_by_platform(entry))
             )
             if not taken:
                 changing = bool(
@@ -440,12 +506,10 @@ class HandleRegistry:
                     pending.get("account") == account
                     and pending.get("released_at") is None
                 )
-                if changing and not in_flight and not force:
-                    wait = (
-                        self._last_change(account, current)
-                        + self.rename_cooldown_seconds
-                        - now
-                    )
+                last = self._last_change(account, current) if changing else 0
+                if changing and last and not in_flight and not admin:
+                    # (no last change: only admins have named it so far)
+                    wait = last + self.rename_cooldown_seconds - now
                     if wait > 0:
                         days = max(1, int(-(-wait // DAY)))
                         keep = (
@@ -459,7 +523,27 @@ class HandleRegistry:
                             f"You can change it again in {days} "
                             f"day{'s' * (days > 1)}.{keep}",
                         )
-                return self._publish(account, handle, current, public, now)
+                old = current["handle"] if public else None
+                if admin and old is None and self._half_released(current, key):
+                    old = current["handle"]  # a retry after step 2: name it
+                notice = _notice("renamed", old, handle, now, reason) if admin else None
+                return self._publish(
+                    account,
+                    handle,
+                    current,
+                    public,
+                    now,
+                    admin=admin,
+                    block_old=admin and block_old,
+                    block_reason=reason,
+                    notice=notice,
+                )
+        if admin and live in (None, account):
+            if _held_by_platform(entry):
+                raise HandleError("taken", "This name is blocked; unblock it first.")
+            raise HandleError(
+                "taken", "This name is in quarantine for another account."
+            )
         # computed outside the lock: up to a few hundred lookups
         raise HandleError(
             "taken", "This name is taken.", suggestions=self._suggest(handle, account)
@@ -481,18 +565,32 @@ class HandleRegistry:
     def _is_stale(self, key: str, entry: dict) -> bool:
         """A live entry its account's record does not agree with: a claim that
         died after step 1 of :meth:`_publish`. Reads already ignore it."""
-        return entry.get("released_at") is None and self._live_owner(key) is None
+        return (
+            entry.get("released_at") is None
+            and not _held_by_platform(entry)
+            and self._live_owner(key) is None
+        )
 
     def _publish(
-        self, account: str, handle: str, current: Optional[dict], public: bool, now
+        self,
+        account: str,
+        handle: str,
+        current: Optional[dict],
+        public: bool,
+        now,
+        *,
+        admin: bool = False,
+        block_old: bool = False,
+        block_reason: str = "",
+        notice: Optional[dict] = None,
     ) -> dict:
         """Write a public name. Under the lock; the order bounds a crash's harm.
 
         1. the new entry (alone, it is a stale half-write: reads ignore it);
         2. the old public name into quarantine, still the account's (alone, the
            account looks unconfirmed and confirms again; the name is never freed
-           early);
-        3. the account's record (now both halves agree).
+           early); with *block_old*, blocked for everyone in that same write;
+        3. the account's record, with *notice* (now both halves agree).
         """
         key = uniqueness_key(handle)
         existing = self._entry(key)
@@ -508,7 +606,11 @@ class HandleRegistry:
         previous = list(current.get("previous", [])) if current else []
         old_key = uniqueness_key(current["handle"]) if current else None
         old = self._entry(old_key) if old_key and old_key != key else None
-        if old and old.get("account") == account:
+        if old and old.get("account") == account and block_old and public:
+            # a moderation rename: the old name is nobody's, in one write
+            self.handles[old_key] = _blocked_entry(old, old_key, now, block_reason)
+            previous = [k for k in previous if k != old_key]
+        elif old and old.get("account") == account:
             # the old public name (or one a crash left quarantined) stays the
             # account's for the quarantine, and is remembered to release it
             if old.get("released_at") is None:
@@ -520,14 +622,142 @@ class HandleRegistry:
                 self.handles[dropped] = {**entry, "account": None}
         previous = previous[-_MAX_PREVIOUS:]
         same = public and old_key == key
+        # an admin's rename leaves the account's own cooldown where it was
+        if same or admin:
+            changed_at = current.get("changed_at") if current else None
+        else:
+            changed_at = now
         self.owners[account] = {
+            **_carried(current),
             "handle": handle,
             "chosen": True,
             "at": current.get("at", now) if current else now,
-            "changed_at": current.get("changed_at") if same else now,
+            "changed_at": changed_at,
             "previous": previous,
+            **({"notice": notice} if notice else {}),
         }
         return {"handle": handle, "chosen": True}
+
+    def _half_released(self, record: Optional[dict], new_key: Optional[str]) -> bool:
+        """Whether *record* still claims a name an interrupted admin change has
+        already taken from it (its entry names no account any more)."""
+        if not record or not record.get("chosen"):
+            return False
+        key = uniqueness_key(record["handle"])
+        entry = self._entry(key)
+        return key != new_key and bool(entry) and entry.get("account") is None
+
+    def block(self, handle: str, *, reason: str = "") -> bool:
+        """Block *handle* for everyone (no one can claim it, and it never frees)
+        until :meth:`unblock`; return whether it was newly blocked.
+
+        For a name nobody holds publicly: a free one, one in quarantine (its
+        account loses it), or one an interrupted moderation rename left
+        unblocked. A name someone holds publicly is refused: rename that
+        account first (:meth:`admin_rename` with *block_old*).
+        """
+        handle = normalize(handle)
+        if not is_well_formed(handle):
+            raise HandleError("invalid", "That is not a username.")
+        key = uniqueness_key(handle)
+        with self._lock():
+            if self._live_owner(key) is not None:
+                raise HandleError(
+                    "taken", "Someone holds this name publicly; rename them first."
+                )
+            entry = self._entry(key) or {"handle": handle}
+            if _held_by_platform(entry):
+                return False
+            self.handles[key] = _blocked_entry(entry, key, self._clock(), reason)
+            return True
+
+    def admin_release(
+        self, account: str, *, block: bool = False, reason: str = ""
+    ) -> Optional[dict]:
+        """An admin takes *account*'s public handle away: the account goes back to
+        a private default (which it can confirm, or replace, as on its first
+        visit; the cooldown does not apply to that choice).
+
+        The released name is held from everyone, the account included, for the
+        quarantine (it does not redirect), or with *block* until :meth:`unblock`.
+        The account sees a ``released`` notice. Returns the account's new record,
+        or ``None`` if it has no public handle. Raises :class:`HandleError`.
+
+        Order: the name stops being the account's first (alone, the account looks
+        unconfirmed and gets a new default on its next visit), then the record.
+        """
+        with self._lock():
+            if not self._account_exists(account):
+                raise HandleError("no-account", "There is no such account.")
+            now = self._clock()
+            record = self._owner_record(account)
+            if record is None:
+                return None
+            old = record["handle"]
+            old_key = uniqueness_key(old)
+            entry = self._entry(old_key)
+            if not self._is_public(account, record):
+                if not self._half_released(record, None):
+                    return None
+                # a retry after the first write landed: finish with the record
+            elif block:
+                self.handles[old_key] = _blocked_entry(entry, old_key, now, reason)
+            else:
+                self.handles[old_key] = {
+                    **entry,
+                    "account": None,
+                    "at": now,
+                    "released_at": now,
+                }
+            previous = [k for k in record.get("previous", []) if k != old_key]
+            self.owners[account] = {
+                **_carried(record),
+                "handle": self._default_for(account, now),
+                "chosen": False,
+                "at": record.get("at", now),
+                "changed_at": None,  # the next choice is a first choice
+                "previous": previous,
+                "notice": _notice("released", old, None, now, reason),
+            }
+        return self.record_of(account)
+
+    def unblock(self, handle: str) -> bool:
+        """Lift an admin's block on *handle* (it becomes free); return whether it
+        was blocked."""
+        key = uniqueness_key(normalize(handle))
+        with self._lock():
+            entry = self._entry(key)
+            if not entry or not _held_by_platform(entry):
+                return False
+            with contextlib.suppress(KeyError):
+                del self.handles[key]
+            return True
+
+    def blocked(self) -> list:
+        """``[{"handle", "at", "reason"?}]``: the names an admin blocked."""
+        out = []
+        for key in list(self.handles):
+            entry = self._entry(key)
+            if entry and _held_by_platform(entry):
+                out.append({k: v for k, v in entry.items() if k in _BLOCK_FIELDS})
+        return out
+
+    def notice_of(self, account: str) -> Optional[dict]:
+        """The last admin change to *account*'s handle, until the account
+        dismisses it: ``{"kind": "renamed" | "released", "from", "to", "at",
+        "reason"?}``."""
+        record = self._owner_record(account)
+        notice = record.get("notice") if record else None
+        return dict(notice) if isinstance(notice, dict) else None
+
+    def dismiss_notice(self, account: str) -> bool:
+        """Forget *account*'s notice (it has read it); return whether there was one."""
+        with self._lock():
+            record = self._owner_record(account)
+            if not record or "notice" not in record:
+                return False
+            self.owners[account] = {k: v for k, v in record.items() if k != "notice"}
+            return True
 
     def release_account(self, account: str) -> int:
         """Forget *account*'s handles (the account is being deleted); return 1 or 0.
@@ -602,6 +832,40 @@ class HandleRegistry:
 
 #: how many earlier public names an account's record remembers (to release them)
 _MAX_PREVIOUS = 20
+#: the fields of a record that survive its rewrite by a claim or a new default
+_CARRIED_FIELDS = ("notice",)
+_BLOCK_FIELDS = ("handle", "at", "reason")
+
+
+def _carried(record: Optional[dict]) -> dict:
+    return {k: record[k] for k in _CARRIED_FIELDS if record and k in record}
+
+
+def _held_by_platform(entry: dict) -> bool:
+    """Whether the platform, not an account, holds this name (an admin's block).
+    The one place to extend when another platform hold appears."""
+    return bool(entry.get("blocked"))
+
+
+def _blocked_entry(entry: Optional[dict], key: str, now: float, reason: str) -> dict:
+    return {
+        "handle": (entry or {}).get("handle", key),
+        "account": None,
+        "at": now,
+        "released_at": None,
+        "blocked": True,
+        **({"reason": reason} if reason else {}),
+    }
+
+
+def _notice(kind: str, old, new, now: float, reason: str) -> dict:
+    return {
+        "kind": kind,
+        "from": old,
+        "to": new,
+        "at": now,
+        **({"reason": reason} if reason else {}),
+    }
 
 
 def make_handle_registry(

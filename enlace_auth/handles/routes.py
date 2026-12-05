@@ -20,6 +20,9 @@ not to the open web) and none of them ever returns an email.
   ``{"detail": {"code": "invalid", "message"}}`` when refused. ``GET /me`` also
   returns ``"display_name"`` once the account has one (its own; others see it
   only once its handle is public).
+- ``GET /me`` also carries ``"notice"`` after an admin renamed the account or
+  took its name away: ``{"kind": "renamed" | "released", "from", "to", "at",
+  "reason"?}``; show it once, then ``DELETE /auth/handles/me/notice``.
 
 Every route but ``GET /me`` is rate-limited per account (429): the check and the
 lookup at *check_limit* per *check_window_seconds*, a claim at *claim_limit*.
@@ -99,7 +102,12 @@ def make_handle_router(
 
     def _with_name(account: str, record: dict) -> dict:
         name = display_names.own(account) if display_names is not None else None
-        return {**record, "display_name": name} if name else record
+        notice = registry.notice_of(account)
+        return {
+            **record,
+            **({"display_name": name} if name else {}),
+            **({"notice": notice} if notice else {}),
+        }
 
     @router.get("/me")
     async def my_handle(request: Request) -> dict:
@@ -108,6 +116,12 @@ def make_handle_router(
             return _with_name(account, registry.ensure(account))
         except HandleError as err:
             raise _refuse(err) from None
+
+    @router.delete("/me/notice")
+    async def dismiss_my_notice(request: Request) -> dict:
+        account = _me(request)
+        _limit("claim", account, claim_limit)
+        return {"dismissed": registry.dismiss_notice(account)}
 
     if display_names is not None:
 

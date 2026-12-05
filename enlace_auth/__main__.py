@@ -22,7 +22,12 @@ Usage::
     enlace-auth remove-passkey <email> [--passkey-id ID | --all]
     enlace-auth step-up-key <audience>
     enlace-auth list-handles [--json]
-    enlace-auth set-handle <email> <handle> [--force]
+    enlace-auth set-handle <email> <handle> [--skip-reserved] [--take-quarantined]
+                                            [--block-old] [--reason TEXT] [--force]
+    enlace-auth release-handle <email> [--block] [--reason TEXT]
+    enlace-auth block-handle <handle> [--reason TEXT]
+    enlace-auth unblock-handle <handle>
+    enlace-auth list-blocked-handles [--json]
     enlace-auth assign-handles
     enlace-auth sweep-handles
 """
@@ -1029,29 +1034,139 @@ def list_handles(*, json: bool = False, toml: str = "platform.toml"):
         print(f"@{r['handle']}  {r['account']}{mark}")
 
 
+def _handle_failure(e) -> None:
+    hint = f" Try: {', '.join(e.suggestions)}" if e.suggestions else ""
+    print(f"{e.message}{hint}", file=sys.stderr)
+    sys.exit(1)
+
+
 def set_handle(
-    email: str, handle: str, *, force: bool = False, toml: str = "platform.toml"
+    email: str,
+    handle: str,
+    *,
+    skip_reserved: bool = False,
+    take_quarantined: bool = False,
+    block_old: bool = False,
+    reason: str = "",
+    force: bool = False,
+    toml: str = "platform.toml",
 ):
-    """Give the account *email* the handle *handle* (marks it chosen).
+    """Give the account *email* the handle *handle*, as an admin (marks it chosen).
+
+    An admin's rename skips the account's rename cooldown and does not start one,
+    and the account sees a notice naming the old and new names (and *reason*).
+    A name another account holds publicly is never taken.
 
     Args:
         email: The account.
         handle: The new handle (``@`` optional; any case).
-        force: Allow a reserved name, skip the rename cooldown and a released
-            name's quarantine. A name another account holds is never taken.
+        skip_reserved: Allow a reserved name (a route, a role, a group's name).
+        take_quarantined: Allow a name another account renamed away from, or a
+            deleted account's, while it is still in quarantine.
+        block_old: A moderation rename: block the old name for everyone (no
+            redirect, never freed) until ``unblock-handle``.
+        reason: Shown to the account in the notice.
+        force: Shorthand for --skip-reserved --take-quarantined.
+        toml: Path to platform.toml (default: ./platform.toml).
+    """
+    from enlace_auth.handles import HandleError
+
+    account = email.strip().lower()
+    try:
+        record = _load_handles(Path(toml)).admin_rename(
+            account,
+            handle,
+            skip_reserved=skip_reserved or force,
+            take_quarantined=take_quarantined or force,
+            block_old=block_old,
+            reason=reason,
+        )
+    except HandleError as e:
+        _handle_failure(e)
+    print(f"{account} is now @{record['handle']}.")
+
+
+def release_handle(
+    email: str, *, block: bool = False, reason: str = "", toml: str = "platform.toml"
+):
+    """Take the account *email*'s public handle away (back to a private default).
+
+    The account chooses again on its next visit, without a cooldown. The old
+    name is held from everyone (the account too) for the quarantine, or with
+    *block* until ``unblock-handle``.
+
+    Args:
+        email: The account.
+        block: Block the old name for everyone until ``unblock-handle``.
+        reason: Shown to the account in the notice.
+        toml: Path to platform.toml (default: ./platform.toml).
+    """
+    from enlace_auth.handles import HandleError
+
+    account = email.strip().lower()
+    try:
+        record = _load_handles(Path(toml)).admin_release(
+            account, block=block, reason=reason
+        )
+    except HandleError as e:
+        _handle_failure(e)
+    if record is None:
+        print(f"{account} has no public handle.", file=sys.stderr)
+        sys.exit(1)
+    print(f"{account} is back to a private default (@{record['handle']}).")
+
+
+def block_handle(handle: str, *, reason: str = "", toml: str = "platform.toml"):
+    """Block *handle* for everyone until ``unblock-handle``.
+
+    For a name nobody holds publicly (free, in quarantine, or left unblocked by
+    an interrupted moderation rename). For a public name, use
+    ``set-handle --block-old`` on its account instead.
+
+    Args:
+        handle: The handle (``@`` optional; any case).
+        reason: Kept with the block (shown in the list).
         toml: Path to platform.toml (default: ./platform.toml).
     """
     from enlace_auth.handles import HandleError
 
     try:
-        record = _load_handles(Path(toml)).claim(
-            email.strip().lower(), handle, force=force
-        )
+        new = _load_handles(Path(toml)).block(handle, reason=reason)
     except HandleError as e:
-        hint = f" Try: {', '.join(e.suggestions)}" if e.suggestions else ""
-        print(f"{e.message}{hint}", file=sys.stderr)
+        _handle_failure(e)
+    name = handle.strip().lstrip("@")
+    print(f"@{name} is blocked." if new else f"@{name} was already blocked.")
+
+
+def unblock_handle(handle: str, *, toml: str = "platform.toml"):
+    """Lift an admin's block on *handle*: it becomes free for anyone.
+
+    Args:
+        handle: The blocked handle (``@`` optional; any case).
+        toml: Path to platform.toml (default: ./platform.toml).
+    """
+    if not _load_handles(Path(toml)).unblock(handle):
+        print(f"@{handle.lstrip('@')} is not blocked.", file=sys.stderr)
         sys.exit(1)
-    print(f"{email.strip().lower()} is now @{record['handle']}.")
+    print(f"@{handle.lstrip('@')} is free again.")
+
+
+def list_blocked_handles(*, json: bool = False, toml: str = "platform.toml"):
+    """List the handles an admin blocked (moderation renames and releases).
+
+    Args:
+        json: Print JSON instead of one line per name.
+        toml: Path to platform.toml (default: ./platform.toml).
+    """
+    rows = _load_handles(Path(toml)).blocked()
+    if json:
+        print(json_module.dumps(rows, indent=2))
+        return
+    if not rows:
+        print("No blocked handles.")
+    for r in rows:
+        reason = f"  ({r['reason']})" if r.get("reason") else ""
+        print(f"@{r['handle']}{reason}")
 
 
 def sweep_handles(*, toml: str = "platform.toml"):
@@ -1116,6 +1231,10 @@ COMMANDS = [
     step_up_key,
     list_handles,
     set_handle,
+    release_handle,
+    block_handle,
+    unblock_handle,
+    list_blocked_handles,
     assign_handles,
     sweep_handles,
 ]
