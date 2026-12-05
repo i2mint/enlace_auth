@@ -44,7 +44,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=75c7c72ae941e8b558d8" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=75c7c72ae941e8b558d8" />
 
-    <script src="../_static/documentation_options.js?v=ead104cf"></script>
+    <script src="../_static/documentation_options.js?v=dd298ea5"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -58,7 +58,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.1.81" />
+  <meta name="docsearch:version" content="0.1.82" />
   
     
     <script src="../_static/searchtools.js"></script>
@@ -477,7 +477,8 @@ stdlib implementation so the core package keeps working.</p>
 <p><code class="docutils literal notranslate"><span class="pre">factory(name)</span></code> returns a <code class="docutils literal notranslate"><span class="pre">MutableMapping</span></code> rooted at <code class="docutils literal notranslate"><span class="pre">root/name/</span></code>.</p>
 <p>Defaults to a small stdlib implementation that auto-creates parent
 directories on write. Pass <code class="docutils literal notranslate"><span class="pre">use_dol=True</span></code> to use <code class="docutils literal notranslate"><span class="pre">dol.Files</span></code> instead
-(pulls in the soft dep and expects flat keys).</p>
+(pulls in the soft dep). Both assume a case-sensitive POSIX filesystem (see
+<code class="docutils literal notranslate"><span class="pre">_FileDict</span></code>).</p>
 <dl class="field-list simple">
 <dt class="field-odd">Return type<span class="colon">:</span></dt>
 <dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Callable" title="(in Python v3.15)"><code class="xref py py-data docutils literal notranslate"><span class="pre">Callable</span></code></a>[[<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">str</span></code></a>], <a class="reference external" href="https://docs.python.org/3/library/collections.abc.html#collections.abc.MutableMapping" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">MutableMapping</span></code></a>]</span></p>

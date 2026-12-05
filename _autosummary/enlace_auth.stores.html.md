@@ -63,7 +63,8 @@ Return a `StoreFactory` backed by JSON files under `root`.
 
 Defaults to a small stdlib implementation that auto-creates parent
 directories on write. Pass `use_dol=True` to use `dol.Files` instead
-(pulls in the soft dep and expects flat keys).
+(pulls in the soft dep). Both assume a case-sensitive POSIX filesystem (see
+`_FileDict`).
 
 * **Return type:**
   [`Callable`](https://docs.python.org/3/library/typing.html#typing.Callable)[[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str)], [`MutableMapping`](https://docs.python.org/3/library/collections.abc.html#collections.abc.MutableMapping)]

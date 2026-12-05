@@ -41,7 +41,7 @@
   <link rel="preload" as="script" href="../../../_static/scripts/bootstrap.js?digest=75c7c72ae941e8b558d8" />
 <link rel="preload" as="script" href="../../../_static/scripts/pydata-sphinx-theme.js?digest=75c7c72ae941e8b558d8" />
 
-    <script src="../../../_static/documentation_options.js?v=ead104cf"></script>
+    <script src="../../../_static/documentation_options.js?v=dd298ea5"></script>
     <script src="../../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -411,7 +411,7 @@ window.runMermaid = runMermaid;</script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.1.81" />
+  <meta name="docsearch:version" content="0.1.82" />
   
     
     <script src="../../../_static/searchtools.js"></script>
@@ -738,7 +738,14 @@ window.runMermaid = runMermaid;</script>
 
 
 <span class="k">class</span><span class="w"> </span><span class="nc">_FileDict</span><span class="p">(</span><span class="n">MutableMapping</span><span class="p">):</span>
-<span class="w">    </span><span class="sd">"""Minimal JSON-file-per-key MutableMapping. Used when dol isn't available."""</span>
+<span class="w">    </span><span class="sd">"""Minimal JSON-file-per-key MutableMapping. Used when dol isn't available.</span>
+
+<span class="sd">    It assumes a case-sensitive POSIX filesystem (Linux ext4, xfs...), where one</span>
+<span class="sd">    key is one file. On a case-insensitive one (macOS, Windows by default)</span>
+<span class="sd">    ``Ann@x`` and ``ann@x`` would share a file, macOS stores names decomposed</span>
+<span class="sd">    (NFD), and Windows drops a trailing dot or space: run the data root on a</span>
+<span class="sd">    case-sensitive volume there.</span>
+<span class="sd">    """</span>
 
     <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">root</span><span class="p">:</span> <span class="n">Path</span><span class="p">):</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">_root</span> <span class="o">=</span> <span class="n">Path</span><span class="p">(</span><span class="n">root</span><span class="p">)</span>
@@ -872,7 +879,9 @@ window.runMermaid = runMermaid;</script>
 
     <span class="k">class</span><span class="w"> </span><span class="nc">_MkdirFiles</span><span class="p">(</span><span class="n">Files</span><span class="p">):</span>
         <span class="k">def</span><span class="w"> </span><span class="fm">__setitem__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">k</span><span class="p">,</span> <span class="n">v</span><span class="p">):</span>
-            <span class="n">Path</span><span class="p">(</span><span class="n">k</span><span class="p">)</span><span class="o">.</span><span class="n">parent</span><span class="o">.</span><span class="n">mkdir</span><span class="p">(</span><span class="n">parents</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">exist_ok</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+            <span class="c1"># ``k`` may be relative to the store: make the parent of the file it</span>
+            <span class="c1"># names under the root, never one relative to the process's cwd.</span>
+            <span class="n">Path</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_id_of_key</span><span class="p">(</span><span class="n">k</span><span class="p">))</span><span class="o">.</span><span class="n">parent</span><span class="o">.</span><span class="n">mkdir</span><span class="p">(</span><span class="n">parents</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">exist_ok</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
             <span class="nb">super</span><span class="p">()</span><span class="o">.</span><span class="fm">__setitem__</span><span class="p">(</span><span class="n">k</span><span class="p">,</span> <span class="n">v</span><span class="p">)</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">factory</span><span class="p">(</span><span class="n">name</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">MutableMapping</span><span class="p">:</span>
@@ -911,7 +920,8 @@ window.runMermaid = runMermaid;</script>
 
 <span class="sd">    Defaults to a small stdlib implementation that auto-creates parent</span>
 <span class="sd">    directories on write. Pass ``use_dol=True`` to use ``dol.Files`` instead</span>
-<span class="sd">    (pulls in the soft dep and expects flat keys).</span>
+<span class="sd">    (pulls in the soft dep). Both assume a case-sensitive POSIX filesystem (see</span>
+<span class="sd">    ``_FileDict``).</span>
 <span class="sd">    """</span>
     <span class="n">root_path</span> <span class="o">=</span> <span class="n">Path</span><span class="p">(</span><span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">expanduser</span><span class="p">(</span><span class="n">root</span><span class="p">))</span>
     <span class="k">if</span> <span class="n">use_dol</span><span class="p">:</span>
