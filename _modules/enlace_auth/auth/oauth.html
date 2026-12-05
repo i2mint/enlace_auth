@@ -41,7 +41,7 @@
   <link rel="preload" as="script" href="../../../_static/scripts/bootstrap.js?digest=75c7c72ae941e8b558d8" />
 <link rel="preload" as="script" href="../../../_static/scripts/pydata-sphinx-theme.js?digest=75c7c72ae941e8b558d8" />
 
-    <script src="../../../_static/documentation_options.js?v=f0a2a924"></script>
+    <script src="../../../_static/documentation_options.js?v=18b80ae6"></script>
     <script src="../../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -411,7 +411,7 @@ window.runMermaid = runMermaid;</script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.1.77" />
+  <meta name="docsearch:version" content="0.1.78" />
   
     
     <script src="../../../_static/searchtools.js"></script>
@@ -764,8 +764,13 @@ window.runMermaid = runMermaid;</script>
 <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.auth.pages</span><span class="w"> </span><span class="kn">import</span> <span class="n">safe_next</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.auth.sessions</span><span class="w"> </span><span class="kn">import</span> <span class="n">SessionStore</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.config</span><span class="w"> </span><span class="kn">import</span> <span class="n">OAuthProviderConfig</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.emails</span><span class="w"> </span><span class="kn">import</span> <span class="n">lowercase_changes_letter</span><span class="p">,</span> <span class="n">lowercase_folds_to_ascii</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.emails</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
+    <span class="n">is_canonical_key</span><span class="p">,</span>
+    <span class="n">lowercase_changes_letter</span><span class="p">,</span>
+    <span class="n">lowercase_folds_to_ascii</span><span class="p">,</span>
+<span class="p">)</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.signup.policy</span><span class="w"> </span><span class="kn">import</span> <span class="n">app_from_next</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.stores.validation</span><span class="w"> </span><span class="kn">import</span> <span class="n">sanitize_key</span>
 
 <span class="n">_logger</span> <span class="o">=</span> <span class="n">logging</span><span class="o">.</span><span class="n">getLogger</span><span class="p">(</span><span class="s2">"enlace_auth.oauth"</span><span class="p">)</span>
 
@@ -1226,6 +1231,23 @@ window.runMermaid = runMermaid;</script>
                         <span class="s2">"account can be made for it. Contact the platform admin."</span>
                     <span class="p">),</span>
                 <span class="p">)</span>
+            <span class="c1"># A new key must also be an address registration would accept, in a</span>
+            <span class="c1"># spelling registration would store (not one that only becomes valid</span>
+            <span class="c1"># by folding a look-alike), and one the store can hold: one validation</span>
+            <span class="c1"># path for every account key. Never folded: the key stays as the</span>
+            <span class="c1"># provider spelled it (see above).</span>
+            <span class="k">try</span><span class="p">:</span>
+                <span class="k">if</span> <span class="ow">not</span> <span class="n">is_canonical_key</span><span class="p">(</span><span class="n">raw_email</span><span class="p">):</span>
+                    <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="n">raw_email</span><span class="p">)</span>
+                <span class="n">sanitize_key</span><span class="p">(</span><span class="n">email</span><span class="p">)</span>
+            <span class="k">except</span> <span class="ne">ValueError</span><span class="p">:</span>
+                <span class="k">raise</span> <span class="n">HTTPException</span><span class="p">(</span>
+                    <span class="n">status_code</span><span class="o">=</span><span class="mi">403</span><span class="p">,</span>
+                    <span class="n">detail</span><span class="o">=</span><span class="p">(</span>
+                        <span class="s2">"The sign-in provider sent an address that is not a valid "</span>
+                        <span class="s2">"email address, so no account can be made for it."</span>
+                    <span class="p">),</span>
+                <span class="p">)</span> <span class="kn">from</span><span class="w"> </span><span class="kc">None</span>
             <span class="n">app</span> <span class="o">=</span> <span class="kc">None</span>
             <span class="k">if</span> <span class="n">email</span> <span class="ow">in</span> <span class="n">admins</span><span class="p">:</span>
                 <span class="c1"># A subject binds the account to THIS identity at the provider;</span>

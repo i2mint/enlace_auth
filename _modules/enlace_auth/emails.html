@@ -41,7 +41,7 @@
   <link rel="preload" as="script" href="../../_static/scripts/bootstrap.js?digest=75c7c72ae941e8b558d8" />
 <link rel="preload" as="script" href="../../_static/scripts/pydata-sphinx-theme.js?digest=75c7c72ae941e8b558d8" />
 
-    <script src="../../_static/documentation_options.js?v=f0a2a924"></script>
+    <script src="../../_static/documentation_options.js?v=18b80ae6"></script>
     <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -411,7 +411,7 @@ window.runMermaid = runMermaid;</script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.1.77" />
+  <meta name="docsearch:version" content="0.1.78" />
   
     
     <script src="../../_static/searchtools.js"></script>
@@ -963,6 +963,37 @@ window.runMermaid = runMermaid;</script>
         <span class="k">return</span> <span class="p">(</span><span class="n">written</span><span class="p">,)</span>
     <span class="k">return</span> <span class="n">_canonical_spellings</span><span class="p">(</span><span class="n">email</span><span class="o">.</span><span class="n">strip</span><span class="p">(),</span> <span class="n">written</span><span class="p">)</span></div>
 
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">is_canonical_key</span><span class="p">(</span><span class="n">email</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Whether *email*, lowercased, is an account key registration could make.</span>
+
+<span class="sd">    Valid by :func:`normalize_email`, and its lowercased form already one of the</span>
+<span class="sd">    two canonical spellings registration stores (Unicode or punycode domain): an</span>
+<span class="sd">    address that only becomes valid by folding (a fullwidth letter, a Roman</span>
+<span class="sd">    numeral, a decomposed accent) is not, nor one whose lowercasing differs from</span>
+<span class="sd">    IDNA's (a final capital sigma, which ``str.lower`` makes ``ς`` and IDNA</span>
+<span class="sd">    ``σ``: two DNS names). The address is validated as written, not lowercased.</span>
+
+<span class="sd">    &gt;&gt;&gt; is_canonical_key("Ann@Example.com")</span>
+<span class="sd">    True</span>
+<span class="sd">    &gt;&gt;&gt; is_canonical_key("ann@XN--BCHER-KVA.example")  # punycode is canonical</span>
+<span class="sd">    True</span>
+<span class="sd">    &gt;&gt;&gt; is_canonical_key("ann@\uff45xample.com")  # fullwidth e folds to e</span>
+<span class="sd">    False</span>
+<span class="sd">    &gt;&gt;&gt; is_canonical_key("ann@\u039a\u0391\u03a3-\u039a\u0391.gr")  # final sigma</span>
+<span class="sd">    False</span>
+<span class="sd">    &gt;&gt;&gt; is_canonical_key("kid@example.com/x")</span>
+<span class="sd">    False</span>
+<span class="sd">    """</span>
+    <span class="n">as_written</span> <span class="o">=</span> <span class="n">email</span><span class="o">.</span><span class="n">strip</span><span class="p">()</span>
+    <span class="k">try</span><span class="p">:</span>
+        <span class="n">unicode_form</span> <span class="o">=</span> <span class="n">normalize_email</span><span class="p">(</span><span class="n">as_written</span><span class="p">)</span>
+        <span class="n">local</span><span class="p">,</span> <span class="n">_</span><span class="p">,</span> <span class="n">domain</span> <span class="o">=</span> <span class="n">unicode_form</span><span class="o">.</span><span class="n">rpartition</span><span class="p">(</span><span class="s2">"@"</span><span class="p">)</span>
+        <span class="n">ascii_form</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">local</span><span class="si">}</span><span class="s2">@</span><span class="si">{</span><span class="n">_ascii_domain</span><span class="p">(</span><span class="n">domain</span><span class="p">)</span><span class="si">}</span><span class="s2">"</span>
+    <span class="k">except</span> <span class="ne">ValueError</span><span class="p">:</span>
+        <span class="k">return</span> <span class="kc">False</span>
+    <span class="k">return</span> <span class="n">as_written</span><span class="o">.</span><span class="n">lower</span><span class="p">()</span> <span class="ow">in</span> <span class="p">(</span><span class="n">unicode_form</span><span class="p">,</span> <span class="n">ascii_form</span><span class="p">)</span>
 
 
 <span class="nd">@lru_cache</span><span class="p">(</span><span class="n">maxsize</span><span class="o">=</span><span class="mi">4096</span><span class="p">)</span>
