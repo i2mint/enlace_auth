@@ -3,9 +3,18 @@
 ``StoreInjectionMiddleware`` runs after the auth middleware. It reads
 ``scope["state"]["user_id"]`` and ``scope["state"]["app_id"]`` (the latter set
 by the per-mount wrapper in ``enlace.compose``) and attaches a
-``PrefixedStore(base, f"{user_id}/{app_id}/")`` to ``scope["state"]["store"]``.
+``PrefixedStore(base, f"{user_id}/{app_id}/")`` to ``scope["state"]["store"]``,
+and ``PrefixedStore(base, f"{user_id}/_server/{app_id}/")`` to
+``scope["state"]["server_store"]``.
 
-If either id is missing, ``store`` is ``None`` — apps are expected to handle
+``store`` is the user's own data: the browser reads and writes it through the
+store router (``/api/{app_id}/store/{key}``), and so does anyone the user shares
+it with read-write. ``server_store`` is the backend's alone: no route builds its
+prefix, so values the backend must trust (quotas, ids it minted, records it
+witnessed) go there. Both live under ``{user_id}/``, so deleting the account
+deletes both.
+
+If either id is missing, both are ``None`` — apps are expected to handle
 that case gracefully (they do so naturally by providing a dict fallback in
 standalone mode).
 """
@@ -23,9 +32,32 @@ from fastapi.responses import JSONResponse
 from enlace_auth.stores.prefixed import PrefixedStore
 from enlace_auth.stores.validation import sanitize_key
 
+#: The path segment of the server-only stores: ``{user}/_server/{app}/``. The store
+#: router builds only ``{user}/{app}/`` and refuses an app of this name, and the
+#: plugin gives such an app no store, so no HTTP route ever reaches these keys.
+SERVER_STORE_SEGMENT = "_server"
+
+
+def user_store_prefix(user_id: str, app_id: str) -> str:
+    """The key prefix of *user_id*'s browser-writable store in *app_id*.
+
+    >>> user_store_prefix("ann@example.com", "notes")
+    'ann@example.com/notes/'
+    """
+    return f"{sanitize_key(str(user_id))}/{sanitize_key(app_id)}/"
+
+
+def server_store_prefix(user_id: str, app_id: str) -> str:
+    """The key prefix of the backend-only store of *user_id* in *app_id*.
+
+    >>> server_store_prefix("ann@example.com", "notes")
+    'ann@example.com/_server/notes/'
+    """
+    return user_store_prefix(user_id, f"{SERVER_STORE_SEGMENT}/{sanitize_key(app_id)}")
+
 
 class StoreInjectionMiddleware:
-    """Pure-ASGI middleware that injects ``request.state.store``."""
+    """Pure-ASGI middleware injecting ``request.state.store`` and ``server_store``."""
 
     def __init__(self, app, *, base_store: Optional[MutableMapping] = None):
         self.app = app
@@ -40,14 +72,17 @@ class StoreInjectionMiddleware:
         user_id = state.get("user_id")
         app_id = state.get("app_id")
 
-        if self._base is not None and user_id and app_id:
+        state["store"] = state["server_store"] = None
+        # An app named like the server segment would get a ``store`` spanning every
+        # app's server store; it gets neither (the plugin logs it at startup).
+        if self._base is not None and user_id and app_id != SERVER_STORE_SEGMENT:
             try:
-                prefix = f"{sanitize_key(str(user_id))}/{sanitize_key(app_id)}/"
-                state["store"] = PrefixedStore(self._base, prefix)
+                store = PrefixedStore(self._base, user_store_prefix(user_id, app_id))
+                server = PrefixedStore(self._base, server_store_prefix(user_id, app_id))
             except ValueError:
-                state["store"] = None
-        else:
-            state["store"] = None
+                pass
+            else:
+                state["store"], state["server_store"] = store, server
 
         await self.app(scope, receive, send)
 
@@ -114,7 +149,7 @@ def make_store_router(
         return set(protected_apps() if callable(protected_apps) else protected_apps)
 
     def _scoped_store(request: Request, app_id: str, *, write: bool) -> PrefixedStore:
-        if app_id not in _apps():
+        if app_id == SERVER_STORE_SEGMENT or app_id not in _apps():
             raise HTTPException(
                 status_code=404, detail=f"No user store for app '{app_id}'"
             )
@@ -137,7 +172,7 @@ def make_store_router(
         else:
             whose = me
         try:
-            prefix = f"{sanitize_key(whose)}/{sanitize_key(app_id)}/"
+            prefix = user_store_prefix(whose, app_id)
         except ValueError as e:
             raise HTTPException(status_code=400, detail=str(e)) from e
         return PrefixedStore(base, prefix)
