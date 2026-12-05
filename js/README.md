@@ -21,7 +21,7 @@ prefs.subscribe(() => render(prefs.get().value));
 - **No lost updates.** Changes are functions (`doc => doc`). When another tab or device saved first, the server answers 412 with its newer copy, and the same function is re-applied to that copy and saved again. No merge UI is needed.
 - **Optimistic, in order.** The page shows the confirmed copy with every pending change on top. Saves go one at a time, each starting from the copy the previous one confirmed. A failed save rolls the screen back and sets `error`.
 - **Never overwrites what it cannot read.** A stored document your schema rejects (written by a newer version of the page, or edited by hand) is shown as defaults, and the document goes `readOnly`: it is never saved over.
-- **Sign-out safe.** Each `load()` starts a new generation: saves queued under the previous account are dropped, never adopted.
+- **Sign-out safe.** Each `load()` starts a new generation: saves queued under the previous account are dropped, never adopted. A change made while a `load()` is in flight belongs to the new account: it stays on screen and is saved against the copy that load brings.
 - **A throwing change cannot wedge the queue.**
 
 The state (`get()`) is `{loaded, value, saving, error, readOnly}`, and `subscribe(listener)` returns an unsubscribe function: the pair React's `useSyncExternalStore` and zustand both consume.
@@ -41,11 +41,15 @@ await notes.update(id, { title: "edited" });          // If-Match; re-merged aft
 const { data, total } = await notes.getList({ search: "first", sort: [{ id: "title", desc: false }] });
 ```
 
-Listing reads the whole prefix in one request and filters, searches, sorts and pages in the browser with zodal's `applyQuery`. The ETag is exposed as zodal's version (`getVersioned`, `updateIfVersion`, `deleteIfVersion`), for callers who would rather get a `WriteConflict` than have their change re-applied. Items the schema rejects are left out of lists, and are never written over.
+Listing reads the whole prefix in one request and filters, searches, sorts and pages in the browser with zodal's `applyQuery`. When the server returns only part of the collection (its per-listing item cap), the provider warns on the console and calls `onTruncated`, and `total` counts only what came back. The ETag is exposed as zodal's version (`getVersioned`, `updateIfVersion`, `deleteIfVersion`), for callers who would rather get a `WriteConflict` than have their change re-applied. Items the schema rejects are left out of lists, and are never written over.
 
 ## The routes themselves
 
-`createStoreClient({ app })` is the layer both build on: `get(key)`, `put(key, value, { ifMatch | ifNoneMatch: "*" })`, `remove(key)` and `list(prefix)`. A lost conditional write rejects with `PreconditionFailed`, whose `current` holds the server's `{value, etag}`. Any other refusal rejects with `StoreError`, which carries the `status` and the server's `detail`.
+`createStoreClient({ app })` is the layer both build on: `get(key)`, `put(key, value, { ifMatch | ifNoneMatch: "*" })`, `remove(key)` and `list(prefix)`. A lost conditional write rejects with `PreconditionFailed`, whose `current` holds the server's `{value, etag}`. Any other refusal rejects with `StoreError`, which carries the `status` and the server's `detail`. Test for them with `isPreconditionFailed` and `isStoreError`, which also recognise errors from the CommonJS build of the other entry point.
+
+Keys are checked before any request is sent (`checkKey`), with the server's rules plus one more: no empty, `.` or `..` segment. Browsers resolve dot segments in a URL before sending it, so an unchecked `../other/store/k` would leave the store with the CSRF token attached. A key built from user input is therefore safe to pass.
+
+The version of a value is the `etag` in the response body, not the `ETag` header, because a compressing proxy may rewrite the header.
 
 ## Options every entry point shares
 

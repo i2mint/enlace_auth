@@ -25,6 +25,23 @@ function etagOf(value: Json): string {
   return `"${h.toString(16)}"`;
 }
 
+/** `enlace_auth/stores/validation.py::sanitize_key`: the reason it refuses `key`, or null. */
+function unsafeKey(key: string): string | null {
+  if (!key) return "key must be non-empty";
+  if (key.length > 1024) return "key is too long (max 1024 chars)";
+  const lowered = key.toLowerCase();
+  for (const marker of ["%2e", "%2f", "%5c", "%00", "%25"]) {
+    if (lowered.includes(marker)) return `key contains URL-encoded marker '${marker}'`;
+  }
+  if (/%[0-9a-fA-F]{2}/.test(key)) return "key contains percent-encoding";
+  for (const seg of ["..", "\\", "\u0000"]) {
+    if (key.includes(seg)) return `key contains disallowed substring '${seg}'`;
+  }
+  if (key.startsWith("/") || key.startsWith(".")) return "key must not start with '/' or '.'";
+  if (/[\u0000-\u001f\u007f]/.test(key)) return "key contains control character";
+  return null;
+}
+
 const json = (status: number, body: Json, headers: Record<string, string> = {}) =>
   new Response(JSON.stringify(body), {
     status,
@@ -45,7 +62,8 @@ export function fakeEnlace(options: FakeEnlaceOptions = {}) {
   const shares = options.shares ?? {};
   const maxItems = options.maxItems ?? 5000;
   const data = new Map<string, Json>(); // `${owner}\n${app}\n${key}` -> value
-  let user: string | null = options.user === undefined ? "ann@example.com" : options.user;
+  let user: string | null =
+    options.user === undefined ? "ann@example.com" : (options.user?.toLowerCase() ?? null);
   let csrf = "token-1";
   let failNext: number[] = [];
   const requests: { method: string; url: string; headers: Headers; body?: Json }[] = [];
@@ -70,11 +88,12 @@ export function fakeEnlace(options: FakeEnlaceOptions = {}) {
     const app = decodeURIComponent(m[1] ?? "");
     const key = m[2] ? m[2].split("/").map(decodeURIComponent).join("/") : "";
     const write = method !== "GET";
-    if (!apps.has(app)) return json(404, { detail: `No user store for app '${app}'` });
-    if (!user) return json(401, { detail: "Not authenticated" });
+    // The CSRF middleware runs before the route, so it answers first.
     if (write && headers.get("X-CSRF-Token") !== csrf) {
-      return json(403, { detail: "CSRF token missing or invalid" });
+      return json(403, { detail: "CSRF check failed" });
     }
+    if (!apps.has(app)) return json(404, { detail: `No user store for app '${app}'` });
+    if (!user || user === "shared") return json(401, { detail: "Not authenticated" });
     const owner = (url.searchParams.get("owner") ?? "").trim().toLowerCase();
     let whose = user;
     if (owner && owner !== user) {
@@ -85,6 +104,8 @@ export function fakeEnlace(options: FakeEnlaceOptions = {}) {
 
     if (method === "GET" && !key) {
       const prefix = url.searchParams.get("prefix") ?? "";
+      const bad = prefix ? unsafeKey(prefix) : null;
+      if (bad) return json(400, { detail: bad });
       const head = slot(whose, app, "");
       const keys = [...data.keys()]
         .filter((s) => s.startsWith(head) && s.slice(head.length).startsWith(prefix))
@@ -98,12 +119,16 @@ export function fakeEnlace(options: FakeEnlaceOptions = {}) {
       return json(200, { items, truncated: keys.length > maxItems });
     }
 
+    const bad = unsafeKey(key);
+    if (bad) return json(400, { detail: bad });
     const here = slot(whose, app, key);
     const exists = data.has(here);
     const current = exists ? data.get(here) : null;
     const currentTag = exists ? etagOf(current) : null;
     if (method === "GET") {
-      return exists ? json(200, { value: current }, { ETag: currentTag! }) : json(404, { detail: "no_key" });
+      return exists
+        ? json(200, { value: current, etag: currentTag }, { ETag: currentTag! })
+        : json(404, { detail: "no_key" });
     }
     const ifMatch = headers.get("If-Match");
     const ifNoneMatch = headers.get("If-None-Match");
@@ -147,7 +172,7 @@ export function fakeEnlace(options: FakeEnlaceOptions = {}) {
       data.delete(slot(owner, app, key));
     },
     signIn(email: string | null) {
-      user = email;
+      user = email?.toLowerCase() ?? null;
     },
     /** The server forgets the token (expiry, a new session): the next write gets 403. */
     rotateCsrf() {

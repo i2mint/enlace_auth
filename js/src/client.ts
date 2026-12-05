@@ -5,7 +5,7 @@
  * `user_store = true`, scoped to the signed-in user:
  *
  * - `GET  /api/{app}/store?prefix=p` -> `{items: {key: {value, etag}}, truncated}`
- * - `GET  /api/{app}/store/{key}`    -> `{value}` with an `ETag` header; 404 `no_key`
+ * - `GET  /api/{app}/store/{key}`    -> `{value, etag}` (and an `ETag` header); 404 `no_key`
  * - `PUT  /api/{app}/store/{key}`    -> conditional on `If-Match: <etag>` or
  *   `If-None-Match: *`; a failed condition is 412 with the current `{value, etag}`
  * - `DELETE /api/{app}/store/{key}`  -> `If-Match` likewise
@@ -15,7 +15,16 @@
  *
  * Writes carry the CSRF token enlace's double-submit check wants. The default
  * source fetches `/auth/csrf` once and refreshes it once when a write is refused
- * with 403 (the token expired, or the session changed under the page).
+ * as a failed CSRF check (the token expired, or the session changed under the page).
+ *
+ * The version of a value is the `etag` in the response BODY when there is one: a
+ * compressing proxy may rewrite the `ETag` header (weak `W/`, an encoding suffix),
+ * and a version sent back in `If-Match` must be the server's own.
+ *
+ * Keys are checked here before any request, by the server's rules plus one: no
+ * empty, `.` or `..` segment. The browser resolves dot segments in a URL before
+ * sending it, so `../other/store/k` would otherwise leave this store (with the
+ * CSRF token attached).
  */
 
 /** The transport: the browser's `fetch`, or a fake in tests. */
@@ -82,6 +91,53 @@ export class PreconditionFailed extends StoreError {
   }
 }
 
+/**
+ * Whether `error` is a {@link PreconditionFailed}, also from another copy of this
+ * package (the CommonJS build of each entry point carries its own classes).
+ */
+export function isPreconditionFailed(error: unknown): error is PreconditionFailed {
+  return (
+    error instanceof PreconditionFailed ||
+    (error instanceof Error && error.name === "PreconditionFailed" && "current" in error)
+  );
+}
+
+/** Whether `error` is a {@link StoreError} (or a subclass), also from another copy of this package. */
+export function isStoreError(error: unknown): error is StoreError {
+  return (
+    error instanceof StoreError ||
+    (error instanceof Error &&
+      (error.name === "StoreError" || error.name === "PreconditionFailed") &&
+      typeof (error as { status?: unknown }).status === "number")
+  );
+}
+
+/** The server's `detail` when a write fails its CSRF check (the one 403 worth a retry). */
+export const CSRF_FAILED = "CSRF check failed";
+
+/** The longest key the server accepts. */
+export const MAX_KEY_LENGTH = 1024;
+
+/**
+ * Throw a {@link StoreError} (400) for a key the server would refuse, or one the
+ * browser's URL parser would rewrite: empty, longer than {@link MAX_KEY_LENGTH},
+ * starting with `/` or `.`, holding `..`, `\\`, a control character or a
+ * percent-escape, or an empty or `.` segment.
+ */
+export function checkKey(key: string): string {
+  const refuse = (why: string): never => {
+    throw new StoreError(`Unsafe store key ${JSON.stringify(key)}: ${why}`, 400);
+  };
+  if (typeof key !== "string" || !key) refuse("it is empty");
+  if (key.length > MAX_KEY_LENGTH) refuse(`it is longer than ${MAX_KEY_LENGTH} characters`);
+  if (key.startsWith("/") || key.startsWith(".")) refuse("it starts with '/' or '.'");
+  if (key.includes("..") || key.includes("\\")) refuse("it holds '..' or a backslash");
+  if (/[\u0000-\u001f\u007f]/.test(key)) refuse("it holds a control character");
+  if (/%[0-9a-fA-F]{2}/.test(key)) refuse("it holds a percent-escape");
+  if (key.split("/").some((seg) => seg === "" || seg === ".")) refuse("it has an empty or '.' segment");
+  return key;
+}
+
 /** The server's `detail` for a missing key. */
 export const NO_KEY = "no_key";
 /** The server's `detail` for a share that does not (or no longer) exist. */
@@ -119,10 +175,9 @@ export function csrfFromEndpoint(
   };
 }
 
-/** The path of a key: each `/`-separated segment encoded on its own, so `/` stays a separator. */
+/** The path of a (checked) key: each segment encoded on its own, so `/` stays a separator. */
 function keyPath(key: string): string {
-  if (!key) throw new StoreError("A store key cannot be empty", 400);
-  return key.split("/").map(encodeURIComponent).join("/");
+  return checkKey(key).split("/").map(encodeURIComponent).join("/");
 }
 
 async function detailOf(res: Response): Promise<unknown> {
@@ -150,7 +205,7 @@ export function createStoreClient(options: StoreClientOptions): StoreClient {
     return qs ? `?${qs}` : "";
   };
 
-  /** A write with the CSRF header; one retry with a fresh token on 403. */
+  /** A write with the CSRF header; one retry with a fresh token when the CSRF check failed. */
   async function write(url: string, init: RequestInit): Promise<Response> {
     for (let attempt = 0; ; attempt++) {
       const token = await csrf({ refresh: attempt > 0 });
@@ -160,6 +215,7 @@ export function createStoreClient(options: StoreClientOptions): StoreClient {
         headers: { ...(init.headers as Record<string, string>), "X-CSRF-Token": token },
       });
       if (res.status !== 403 || attempt > 0) return res;
+      if ((await detailOf(res.clone())) !== CSRF_FAILED) return res; // refused for another reason
     }
   }
 
@@ -186,8 +242,8 @@ export function createStoreClient(options: StoreClientOptions): StoreClient {
         throw new StoreError(`Reading ${key} failed (404): ${String(detail)}`, 404, detail);
       }
       if (!res.ok) throw await refusal(res, `Reading ${key}`);
-      const body = (await res.json()) as { value: V };
-      return { value: body.value, etag: res.headers.get("ETag") ?? "" };
+      const body = (await res.json()) as { value: V; etag?: string };
+      return { value: body.value, etag: body.etag ?? res.headers.get("ETag") ?? "" };
     },
 
     async put(key, value, conditions) {
@@ -199,7 +255,7 @@ export function createStoreClient(options: StoreClientOptions): StoreClient {
       if (res.status === 412) throw await preconditionFailed(res);
       if (!res.ok) throw await refusal(res, `Saving ${key}`);
       const body = (await res.json().catch(() => ({}))) as { etag?: string };
-      return res.headers.get("ETag") ?? body.etag ?? "";
+      return body.etag ?? res.headers.get("ETag") ?? "";
     },
 
     async remove(key, conditions) {

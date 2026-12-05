@@ -16,7 +16,11 @@
  * rather see a `WriteConflict` than have their change re-applied.
  *
  * A stored value the optional `schema` rejects is left out of listings and is
- * never written over: reading or updating it rejects.
+ * never written over: reading, updating or upserting it rejects.
+ *
+ * A listing the server cut short (more than its item cap under the prefix) is
+ * reported on the console and through `onTruncated`; `total` then counts only
+ * what came back.
  *
  * Import it from `enlace-store/zodal`; it needs `@zodal/store` installed.
  */
@@ -36,7 +40,7 @@ import {
   type CsrfSource,
   createStoreClient,
   type FetchLike,
-  PreconditionFailed,
+  isPreconditionFailed,
   type StoreClient,
 } from "./client.js";
 import type { DocSchema } from "./userDoc.js";
@@ -62,6 +66,22 @@ export interface UserStoreProviderOptions<T> {
   csrf?: CsrfSource;
   /** How many times `update` re-merges after another device saved first. Default 3. */
   maxRebases?: number;
+  /** Called when the server returned only part of the collection (its item cap). */
+  onTruncated?: (info: { app: string; prefix: string; returned: number }) => void;
+}
+
+/**
+ * A random id: `crypto.randomUUID` where the page is a secure context, and the
+ * same v4 shape from `crypto.getRandomValues` where it is not (plain http).
+ */
+export function newId(): string {
+  const c = globalThis.crypto;
+  if (typeof c.randomUUID === "function") return c.randomUUID();
+  const b = c.getRandomValues(new Uint8Array(16));
+  b[6] = (b[6]! & 0x0f) | 0x40;
+  b[8] = (b[8]! & 0x3f) | 0x80;
+  const h = [...b].map((x) => x.toString(16).padStart(2, "0")).join("");
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
 }
 
 type Item = Record<string, unknown>;
@@ -74,7 +94,8 @@ export class ItemNotFound extends Error {
   }
 }
 
-export function createUserStoreProvider<T extends Item>(
+// zodal's own constraint (createInMemoryProvider's), so interface types fit too.
+export function createUserStoreProvider<T extends Record<string, any>>(
   options: UserStoreProviderOptions<T>,
 ): DataProvider<T> {
   const { prefix, idField = "id", schema, searchFields, maxRebases = 3 } = options;
@@ -137,7 +158,7 @@ export function createUserStoreProvider<T extends Item>(
       try {
         return (await mergeOnce(id, data, base)).item;
       } catch (e) {
-        if (!(e instanceof PreconditionFailed) || attempt >= maxRebases) throw e;
+        if (!(isPreconditionFailed(e)) || attempt >= maxRebases) throw e;
         // Another device saved first: merge the same fields into its copy.
         if (e.current.etag === null) throw new ItemNotFound(id);
         const theirs = toItem(id, e.current.value);
@@ -170,7 +191,9 @@ export function createUserStoreProvider<T extends Item>(
     async getList(params: GetListParams = {}): Promise<GetListResult<T>> {
       const { items, truncated } = await client.list(prefix);
       if (truncated) {
-        console.warn(`${client.app}/${prefix}: the store returned only part of the collection`);
+        const returned = Object.keys(items).length;
+        console.warn(`${client.app}/${prefix}: the store returned only ${returned} items of the collection`);
+        options.onTruncated?.({ app: client.app, prefix, returned });
       }
       const all: T[] = [];
       for (const [key, { value }] of Object.entries(items)) {
@@ -187,12 +210,12 @@ export function createUserStoreProvider<T extends Item>(
 
     async create(data) {
       const given = (data as Item)[idField];
-      const id = typeof given === "string" && given ? given : globalThis.crypto.randomUUID();
+      const id = typeof given === "string" && given ? given : newId();
       const item = checked(id, data as Item);
       try {
         await client.put(keyOf(id), item, { ifNoneMatch: "*" });
       } catch (e) {
-        if (e instanceof PreconditionFailed) throw new Error(`An item with id ${id} already exists`);
+        if (isPreconditionFailed(e)) throw new Error(`An item with id ${id} already exists`);
         throw e;
       }
       return item;
@@ -219,24 +242,43 @@ export function createUserStoreProvider<T extends Item>(
     },
 
     async upsert(data) {
-      const given = (data as Item)[idField];
-      if (typeof given !== "string" || !given) throw new Error(`upsert needs the item's ${idField}`);
-      const item = checked(given, data);
-      await client.put(keyOf(given), item);
-      return item;
+      const id = (data as Item)[idField];
+      if (typeof id !== "string" || !id) throw new Error(`upsert needs the item's ${idField}`);
+      const item = checked(id, data);
+      // Conditional on what was there, so an item this page cannot read is never replaced.
+      for (let attempt = 0; ; attempt++) {
+        const stored = await client.get(keyOf(id));
+        if (stored !== null && toItem(id, stored.value) === null) throw unreadable(id);
+        try {
+          await client.put(
+            keyOf(id),
+            item,
+            stored === null ? { ifNoneMatch: "*" } : { ifMatch: stored.etag },
+          );
+          return item;
+        } catch (e) {
+          if (!isPreconditionFailed(e) || attempt >= maxRebases) throw e;
+        }
+      }
     },
 
     getVersioned: read,
 
     async updateIfVersion(id: string, data: Partial<T>, expected: Version) {
-      const base = await read(id);
+      let base: Versioned<T>;
+      try {
+        base = await read(id);
+      } catch (e) {
+        if (e instanceof ItemNotFound) throw new WriteConflict(id, expected, undefined);
+        throw e;
+      }
       if (String(base.version) !== String(expected)) {
         throw new WriteConflict(id, expected, base.version);
       }
       try {
         return await mergeOnce(id, data, base);
       } catch (e) {
-        if (e instanceof PreconditionFailed) {
+        if (isPreconditionFailed(e)) {
           throw new WriteConflict(id, expected, e.current.etag ?? undefined);
         }
         throw e;
@@ -249,7 +291,7 @@ export function createUserStoreProvider<T extends Item>(
           throw new WriteConflict(id, expected, undefined);
         }
       } catch (e) {
-        if (e instanceof PreconditionFailed) {
+        if (isPreconditionFailed(e)) {
           throw new WriteConflict(id, expected, e.current.etag ?? undefined);
         }
         throw e;

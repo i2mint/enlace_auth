@@ -9,8 +9,13 @@
  *   one key prefix (needs `@zodal/store`).
  */
 export {
+  checkKey,
   createStoreClient,
+  CSRF_FAILED,
   csrfFromEndpoint,
+  isPreconditionFailed,
+  isStoreError,
+  MAX_KEY_LENGTH,
   NO_ACCESS,
   NO_KEY,
   PreconditionFailed,

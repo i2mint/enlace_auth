@@ -175,7 +175,8 @@ def make_store_router(
 
     - ``GET    /api/{app_id}/store?prefix=<p>``
       → ``{"items": {key: {"value", "etag"}}, "truncated"}``
-    - ``GET    /api/{app_id}/store/{key}`` → ``{"value": v}`` with an ``ETag`` header
+    - ``GET    /api/{app_id}/store/{key}`` → ``{"value": v, "etag": e}``, and an
+      ``ETag`` header (the body's copy survives a proxy that rewrites the header)
     - ``PUT    /api/{app_id}/store/{key}`` — conditional with ``If-Match: <etag>``
       or ``If-None-Match: *``
     - ``DELETE /api/{app_id}/store/{key}`` — ``If-Match`` likewise
@@ -290,7 +291,9 @@ def make_store_router(
         value, etag = _current(store, key)
         if etag is None:
             raise HTTPException(status_code=404, detail=NO_KEY)
-        return JSONResponse({"value": value}, headers={"ETag": etag})
+        # The etag in the body too: a compressing proxy may rewrite the ETag header
+        # (weak W/, an encoding suffix), and If-Match must send back this one.
+        return JSONResponse({"value": value, "etag": etag}, headers={"ETag": etag})
 
     @router.put("/api/{app_id}/store/{key:path}")
     async def put_value(app_id: str, key: str, request: Request):
