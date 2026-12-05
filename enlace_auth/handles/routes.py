@@ -81,6 +81,7 @@ def make_handle_router(
     check_limit: int = 120,
     check_window_seconds: float = 60.0,
     claim_limit: int = 20,
+    cookie_domain: Optional[str] = None,
 ) -> APIRouter:
     """Build the ``/auth/handles`` router over *registry*.
 
@@ -89,6 +90,8 @@ def make_handle_router(
     *check_window_seconds*, and claims, and display-name changes, each to
     *claim_limit*; the default counts in memory, per process. Without
     *display_names* there is no display-name route and ``/me`` carries none.
+    *cookie_domain* (``[auth] cookie_domain``) lets the choose page return to an
+    app on a sibling subdomain, as the other auth pages do.
     """
     router = APIRouter(prefix="/auth/handles")
     allow = rate_limiter or SlidingWindowLimiter({})
@@ -185,14 +188,15 @@ def make_handle_router(
     @router.get("/choose", response_class=HTMLResponse, include_in_schema=False)
     async def choose_page(request: Request, next: str = "/"):
         # before /{handle}, which would otherwise match it ("choose" is reserved)
-        safe = safe_next(next)
+        safe = safe_next(next, cookie_domain=cookie_domain)
         user = getattr(request.state, "user_id", None)
         if not user or user == "shared":
             here = "/auth/handles/choose?" + urlencode({"next": safe})
             return RedirectResponse(
                 "/auth/login?" + urlencode({"next": here}), status_code=303
             )
-        return HTMLResponse(render_choose_page(next_url=safe))
+        days = registry.rename_cooldown_seconds / 86400
+        return HTMLResponse(render_choose_page(next_url=safe, cooldown_days=days))
 
     @router.get("/{handle}")
     async def lookup(handle: str, request: Request) -> dict:

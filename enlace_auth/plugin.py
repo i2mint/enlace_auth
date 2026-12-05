@@ -1268,6 +1268,7 @@ def wire(parent: "FastAPI", config) -> None:
                 display_names=display_names,
                 rate_limiter=SlidingWindowLimiter(platform_factory("rate_limits")),
                 check_limit=auth_cfg.handles.check_per_minute,
+                cookie_domain=auth_cfg.cookie_domain,
             )
         )
     signup = _wire_signup(

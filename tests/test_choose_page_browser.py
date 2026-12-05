@@ -3,6 +3,8 @@
 Drives the page against a live gateway: the default is prefilled with where it
 came from, a taken name is said in words with suggestions that work, a free name
 is saved and the page returns to ``next``, and reopening it says "Keep @name".
+A slow reply for an older draft never arms the button, and a name held for
+review is said in the server's words.
 """
 
 from __future__ import annotations
@@ -68,6 +70,7 @@ def gateway(tmp_path, monkeypatch):
         if server.started:
             break
         time.sleep(0.05)
+    assert server.started, "the test gateway did not start"
     yield f"http://127.0.0.1:{port}"
     server.should_exit = True
     thread.join(timeout=5)
@@ -99,12 +102,16 @@ def _claim(page, handle: str) -> None:
     )
 
 
+def _browser(p):
+    try:
+        return p.chromium.launch(args=["--mute-audio"])
+    except Exception as e:  # no browser installed here
+        pytest.skip(f"no browser: {e}")
+
+
 def test_choosing_a_username_in_the_browser(gateway):
     with sync_api.sync_playwright() as p:
-        try:
-            browser = p.chromium.launch(args=["--mute-audio"])
-        except Exception as e:  # no browser installed here
-            pytest.skip(f"no browser: {e}")
+        browser = _browser(p)
         other = browser.new_context().new_page()
         _sign_in(other, gateway, "taken@example.com")
         _claim(other, "bob")
@@ -131,4 +138,64 @@ def test_choosing_a_username_in_the_browser(gateway):
         page.goto(f"{gateway}/auth/handles/choose")
         sync_api.expect(page.locator("#title")).to_have_text("Change your username")
         sync_api.expect(page.locator("#go")).to_have_text("Keep @ann.example")
+        sync_api.expect(page.locator("#skip")).to_have_text("Cancel")
+        sync_api.expect(page.locator("#rename")).to_contain_text("after 30 days")
+        browser.close()
+
+
+def test_a_slow_reply_for_an_older_draft_is_dropped(gateway):
+    with sync_api.sync_playwright() as p:
+        browser = _browser(p)
+        page = browser.new_context().new_page()
+        _sign_in(page, gateway, "ann@example.com")
+
+        def slow_check(route):
+            if "handle=zed" in route.request.url and "zedx" not in route.request.url:
+                time.sleep(1.5)  # the reply for "zed" lands after the next keystroke
+            route.continue_()
+
+        page.route("**/auth/handles/check?*", slow_check)
+        page.goto(f"{gateway}/auth/handles/choose")
+        field = page.locator("#h")
+        sync_api.expect(field).to_have_value("ann")
+        field.fill("zed")
+        page.wait_for_timeout(500)  # the check for "zed" is in flight
+        field.fill("zed!!")  # not a valid name
+        page.wait_for_timeout(2500)  # the old reply has arrived by now
+        sync_api.expect(page.locator("#go")).to_have_attribute("aria-disabled", "true")
+        assert "@zed" not in page.locator("#go").inner_text()
+        field.fill("ann")
+        sync_api.expect(page.locator("#go")).to_have_text("Continue as @ann")
+        browser.close()
+
+
+def test_a_name_held_for_review_says_so(gateway):
+    with sync_api.sync_playwright() as p:
+        browser = _browser(p)
+        page = browser.new_context().new_page()
+        _sign_in(page, gateway, "ann@example.com")
+        held = {
+            "detail": {
+                "code": "review",
+                "message": "A moderator will look at it.",
+                "suggestions": [],
+                "pending": {"handle": "zed"},
+            }
+        }
+        page.route(
+            "**/auth/handles/me",
+            lambda route: (
+                route.fulfill(status=409, json=held)
+                if route.request.method == "POST"
+                else route.continue_()
+            ),
+        )
+        page.goto(f"{gateway}/auth/handles/choose")
+        page.locator("#h").fill("zed")
+        sync_api.expect(page.locator("#go")).to_have_text("Continue as @zed")
+        page.locator("#go").click()
+        sync_api.expect(page.locator("#verdict")).to_have_text(
+            "A moderator will look at it."
+        )
+        sync_api.expect(page.locator("#skip")).to_have_text("Continue")
         browser.close()

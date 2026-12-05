@@ -53,14 +53,16 @@ _BODY = """<div class="card">
   <p id="verdict" class="verdict" role="status">Loading…</p>
   <div id="sugg" class="sugg"></div>
   <button id="go" type="submit" aria-disabled="true">Continue</button>
+  <p id="rename" class="muted" hidden></p>
 </form>
 <div class="nav"><a id="skip" href="/">Not now</a></div>
 </div>"""
 
 
-def render_choose_page(*, next_url: str = "/") -> str:
+def render_choose_page(*, next_url: str = "/", cooldown_days: float = 30) -> str:
     """The "choose your username" page; *next_url* (already made safe with
-    :func:`~enlace_auth.auth.pages.safe_next`) is where it returns to.
+    :func:`~enlace_auth.auth.pages.safe_next`) is where it returns to;
+    *cooldown_days* is said on the rename view.
 
     >>> html = render_choose_page(next_url="/app/?a=1&b=2")
     >>> '"/app/?a=1\\\\u0026b=2"' in html and 'role="status"' in html
@@ -76,6 +78,7 @@ def render_choose_page(*, next_url: str = "/") -> str:
             .replace("__NEXT__", _NEXT_JS)
             .replace("__NEXT_URL__", _js_string(next_url))
             .replace("__DEBOUNCE__", str(CHECK_DEBOUNCE_MS))
+            .replace("__COOLDOWN_DAYS__", str(max(0, round(cooldown_days))))
         )
         + "</script>"
     )
