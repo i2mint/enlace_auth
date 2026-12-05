@@ -40,7 +40,7 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass
-from typing import Callable, Iterable, Optional
+from typing import Callable, Iterable, Mapping, Optional
 from urllib.parse import unquote
 
 from enlace.access import granted_users, is_user_allowed
@@ -282,6 +282,34 @@ def _shared_redirect_target(
     return f"{prefix}{shared_login_path}{sep}app={quote(app_id, safe='')}&next={nxt}"
 
 
+def shared_cookie_name(app_id: str) -> str:
+    """The cookie a ``protected:shared`` app's password form sets."""
+    return f"shared_auth_{app_id}"
+
+
+def holds_shared_pass(
+    cookies: Mapping[str, str],
+    *,
+    app_id: str,
+    password_hash: Optional[str],
+    signing_key: str,
+    max_age: int,
+) -> bool:
+    """Whether *cookies* open the ``protected:shared`` app *app_id*: the gate's check.
+
+    The cookie must carry the fingerprint of the app's CURRENT shared password
+    hash: rotating the password ends every older cookie, and an app with no
+    configured password admits no cookie at all. The launcher asks the same
+    question (through ``enlace.access.SHARED_PASS_STATE_ATTR``) before it shows
+    when such an app was last deployed.
+    """
+    token = cookies.get(shared_cookie_name(app_id))
+    if not token:
+        return False
+    value = verify_cookie(token, signing_key, max_age=max_age, salt=f"shared:{app_id}")
+    return shared_cookie_valid(value, password_hash, signing_key)
+
+
 class PlatformAuthMiddleware:
     """Pure-ASGI auth middleware. See module docstring for behavior."""
 
@@ -400,23 +428,14 @@ class PlatformAuthMiddleware:
 
         if level == "protected:shared":
             app_id = rule.app_id if rule is not None else ""
-            name = f"shared_auth_{app_id}"
-            token = cookies.get(name)
-            # The cookie must carry the fingerprint of the app's CURRENT shared
-            # password hash: rotating the password ends every older cookie, and
-            # an app with no configured password admits no cookie at all.
-            value = (
-                verify_cookie(
-                    token,
-                    self._signing_key,
-                    max_age=self._max_age,
-                    salt=f"shared:{app_id}",
-                )
-                if token
-                else None
-            )
             expected_hash = rule.shared_password_hash if rule is not None else None
-            if not shared_cookie_valid(value, expected_hash, self._signing_key):
+            if not holds_shared_pass(
+                cookies,
+                app_id=app_id,
+                password_hash=expected_hash,
+                signing_key=self._signing_key,
+                max_age=self._max_age,
+            ):
                 return await self._deny(scope, send, "shared", app_id=app_id)
             state["user_id"] = "shared"
             await self.app(scope, receive, send)

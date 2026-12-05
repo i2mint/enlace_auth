@@ -307,3 +307,26 @@ def test_password_recovery_end_to_end(e2e_client, caplog):
         headers=headers,
     )
     assert good.status_code == 200
+
+
+def test_the_launcher_learns_who_holds_a_shared_pass(e2e_client):
+    """enlace's /_apps asks the gate's own check before showing a deploy time."""
+    import enlace.access
+
+    attr = getattr(enlace.access, "SHARED_PASS_STATE_ATTR", None)
+    if attr is None:
+        pytest.skip("this enlace does not read a shared-pass checker yet")
+    checker = getattr(e2e_client.app.state, attr)
+    assert checker("shared_app", dict(e2e_client.cookies)) is False
+    raw, _ = _csrf_pair(e2e_client)
+    r = e2e_client.post(
+        "/auth/shared-login",
+        json={"app": "shared_app", "password": "open-sesame-long-enough"},
+        headers={"X-CSRF-Token": raw},
+    )
+    assert r.status_code == 200
+    cookies = dict(e2e_client.cookies)
+    assert checker("shared_app", cookies) is True
+    assert checker("public_app", cookies) is False  # not a shared app at all
+    forged = {"shared_auth_shared_app": "forged"}
+    assert checker("shared_app", forged) is False
