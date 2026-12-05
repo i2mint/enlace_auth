@@ -17,11 +17,14 @@ Runs before any mounted sub-app. Responsibilities:
 
 Wherever ``user_email`` is set, ``user_groups`` is set beside it: a ``frozenset`` of the
 group names the account belongs to (``[auth.groups]``, plus ``"admins"``), from the
-``groups_of`` resolver. All three are assigned at the top of every request, never
-``setdefault``, so neither a client (headers are stripped, the session cookie is
-signed) nor another app's lifespan state can seed them; with no account they are empty.
-A ``protected:shared`` app reads no user session, so its ``user_groups`` is always
-empty (i2mint/enlace_auth#108).
+``groups_of`` resolver, and ``user_slug``: the account's per-user directory name,
+``enlace.identity.user_slug`` of the email (else the user id), injective where a
+readable transform is not (i2mint/enlace#109). All four are assigned at the top of
+every request, never ``setdefault``, so neither a client (headers are stripped, the
+session cookie is signed) nor another app's lifespan state can seed them; with no
+account they are empty. A ``protected:shared`` app reads no user session, so its
+``user_groups`` is always empty (i2mint/enlace_auth#108) and its ``user_slug`` is
+``None``: the shared password names no person.
 
 Browser vs. API deny behavior: GET/HEAD navigations that look like a browser
 (``Accept`` header contains ``text/html``) get a 303 redirect to the login
@@ -44,6 +47,7 @@ from typing import Callable, Iterable, Mapping, Optional
 from urllib.parse import unquote
 
 from enlace.access import granted_users, is_user_allowed
+from enlace.identity import user_slug_from_state
 
 from enlace_auth.auth.cookies import verify_cookie
 from enlace_auth.auth.revocation import shared_cookie_valid
@@ -62,6 +66,7 @@ _IDENTITY_HEADERS = (
     b"x-auth-user",
     b"x-user-groups",
     b"x-forwarded-groups",
+    b"x-user-slug",
 )
 
 # Traversal markers that should never appear in a normalized path. We reject
@@ -354,9 +359,16 @@ class PlatformAuthMiddleware:
         self._groups_of = groups_of
 
     def _set_identity(self, state, session) -> None:
-        """Copy the session's account into *state*, with its groups."""
+        """Copy the session's account into *state*, with its groups and slug."""
         state["user_id"] = session.get("user_id")
         state["user_email"] = session.get("email")
+        # The account's per-user directory name (enlace.identity.user_slug):
+        # injective, so apps need not invent a lossy one of their own.
+        try:
+            state["user_slug"] = user_slug_from_state(state)
+        except TypeError:  # a damaged session (non-str email): no slug, no 500
+            _logger.warning("session identity is not a string; user_slug unset")
+            state["user_slug"] = None
         if self._groups_of is not None:
             state["user_groups"] = frozenset(self._groups_of(state["user_email"]))
 
@@ -381,6 +393,7 @@ class PlatformAuthMiddleware:
         # would reach every request. Only _set_identity sets these (#108).
         state["user_id"] = None
         state["user_email"] = None
+        state["user_slug"] = None
         state["user_groups"] = frozenset()
 
         # /auth/* endpoints bypass the access-rule check (login/register/etc.
