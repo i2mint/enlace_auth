@@ -43,8 +43,9 @@ class HandleDirectory:
     handles.
     """
 
-    def __init__(self, registry: HandleRegistry):
+    def __init__(self, registry: HandleRegistry, *, display_names=None):
         self._registry = registry
+        self._names = display_names
 
     def handle_of(self, account: str) -> Optional[str]:
         """The public handle of *account* (a ``request.state.user_id``), or ``None``."""
@@ -62,6 +63,24 @@ class HandleDirectory:
         For server code only (filtering "everything by @x"); never send it on.
         """
         return self._registry.account_of(handle)
+
+    def display_name_of(self, account: str) -> Optional[str]:
+        """The display name of *account* ("Thor Whalen"), or ``None``.
+
+        Only beside a public handle; show both ("Thor Whalen @thorwhalen"), since
+        display names are not unique.
+        """
+        if self._names is None:
+            return None
+        return self._names.display_name_of(str(account).lower())
+
+    def display_names_of(self, accounts: Iterable[str]) -> dict:
+        """``{account: display name}`` for many accounts at once."""
+        if self._names is None:
+            return {}
+        accounts = list(accounts)
+        found = self._names.display_names_of(str(a).lower() for a in accounts)
+        return {a: found[str(a).lower()] for a in accounts if str(a).lower() in found}
 
     def resolve(self, handle: str) -> Optional[dict]:
         """``{"handle"}``, or ``{"handle", "renamed_from"}`` after a recent rename."""

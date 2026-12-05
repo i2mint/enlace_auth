@@ -427,6 +427,15 @@ class HandlesConfig(_StrictModel):
         ge=0,
         description="The least time between two renames (the first choice is free).",
     )
+    display_name_max_length: int = Field(
+        default=50,
+        ge=1,
+        le=200,
+        description=(
+            "Longest display name (the free-form name beside the handle), in "
+            "characters."
+        ),
+    )
     check_per_minute: int = Field(
         default=120,
         ge=1,

@@ -1225,6 +1225,13 @@ def wire(parent: "FastAPI", config) -> None:
         account_exists=lambda account: account in user_backend,
         groups=[*auth_cfg.groups, "admins"],
     )
+    from enlace_auth.handles import DisplayNames
+
+    display_names = DisplayNames(
+        platform_factory("handle_display_names"),
+        registry=handles_registry,
+        max_length=auth_cfg.handles.display_name_max_length,
+    )
     handles = handles_registry if auth_cfg.handles.enabled else None
     delete_account = make_account_deleter(
         user_store=user_backend,
@@ -1235,6 +1242,7 @@ def wire(parent: "FastAPI", config) -> None:
         sign_ins=platform_factory("sign_ins"),
         passkeys=passkeys["service"] if passkeys else None,
         handles=handles_registry,
+        display_names=display_names,
     )
     if handles is not None:
         from enlace_auth.handles.routes import make_handle_router
@@ -1243,6 +1251,7 @@ def wire(parent: "FastAPI", config) -> None:
         parent.include_router(
             make_handle_router(
                 registry=handles,
+                display_names=display_names,
                 rate_limiter=SlidingWindowLimiter(platform_factory("rate_limits")),
                 check_limit=auth_cfg.handles.check_per_minute,
             )
@@ -1526,7 +1535,8 @@ def wire(parent: "FastAPI", config) -> None:
 
         # request.state.handles: the read-only lookup every app uses for "by @name".
         parent.add_middleware(
-            HandleDirectoryMiddleware, directory=HandleDirectory(handles)
+            HandleDirectoryMiddleware,
+            directory=HandleDirectory(handles, display_names=display_names),
         )
     parent.add_middleware(
         CSRFMiddleware,
