@@ -227,3 +227,29 @@ def test_the_owner_guard_covers_delete_and_shares():
         == 200
     )
     assert "X-Store-Owner" in shared.headers["access-control-expose-headers"]
+
+
+def test_a_listing_prefix_may_end_in_one_slash_only():
+    base: dict = {}
+    app = FastAPI()
+
+    @app.middleware("http")
+    async def _fake_auth(request, call_next):
+        request.state.user_id = "ann@example.com"
+        return await call_next(request)
+
+    app.include_router(
+        make_store_router(base_store_getter=lambda: base, protected_apps={"chord"})
+    )
+    client = TestClient(app)
+    assert client.put("/api/chord/store/notes/1", json={"value": 1}).status_code == 200
+    listed = client.get("/api/chord/store", params={"prefix": "notes/"})
+    assert listed.status_code == 200 and list(listed.json()["items"]) == ["notes/1"]
+    assert (
+        client.get("/api/chord/store", params={"prefix": "notes//"}).status_code == 400
+    )
+    assert client.put("/api/chord/store/notes//1", json={"value": 2}).status_code in (
+        400,
+        404,
+    )
+    assert base == {"ann@example.com/chord/notes/1": 1}

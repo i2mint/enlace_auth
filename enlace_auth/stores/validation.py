@@ -12,6 +12,10 @@ from urllib.parse import unquote
 
 _BAD_SEGMENTS = ("..", "\\", "\x00")
 
+#: The longest path segment, in UTF-8 bytes, a filesystem holds (NAME_MAX on
+#: Linux): a longer one would make the file backend raise ENAMETOOLONG (a 500).
+MAX_SEGMENT_BYTES = 255
+
 # URL-encoded forms of ``..``, ``/``, ``\``, ``%`` that attackers use to slip
 # traversal past naive validators.
 _ENCODED_MARKERS = ("%2e", "%2f", "%5c", "%00", "%25")
@@ -75,6 +79,8 @@ def sanitize_key(key: str, *, prefix: bool = False) -> str:
             raise ValueError(
                 f"key has {what} path segment ({key!r} would alias another key)"
             )
+        if len(seg.encode("utf-8", "surrogatepass")) > MAX_SEGMENT_BYTES:
+            raise ValueError(f"key has a path segment over {MAX_SEGMENT_BYTES} bytes")
 
     for ch in key:
         code = ord(ch)

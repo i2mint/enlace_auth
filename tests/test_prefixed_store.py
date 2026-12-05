@@ -158,3 +158,13 @@ def test_a_listing_prefix_may_end_in_a_slash():
     assert list(store.keys_under("notes/")) == ["notes/1"]
     with pytest.raises(ValueError):
         list(store.keys_under("notes//"))
+
+
+def test_a_segment_too_long_for_the_filesystem_is_refused_not_a_crash(tmp_path):
+    from enlace_auth.stores.backends import make_file_store_factory
+
+    with pytest.raises(ValueError):
+        sanitize_key("a" * 256)
+    assert sanitize_key("a" * 255) == "a" * 255
+    codes = make_file_store_factory(str(tmp_path))("codes")
+    assert ("x" * 300) not in codes  # a miss, not ENAMETOOLONG
