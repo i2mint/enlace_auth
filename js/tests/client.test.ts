@@ -101,3 +101,24 @@ describe("createStoreClient", () => {
     await expect(noStore.get("k")).rejects.toMatchObject({ status: 404 });
   });
 });
+
+
+describe("a write over a store limit", () => {
+  it("is a StoreError carrying the server's words and its detail", async () => {
+    const fetch = async (url: string) =>
+      url.startsWith("/auth/csrf")
+        ? new Response(JSON.stringify({ csrf: "t" }), { status: 200 })
+        : new Response(
+            JSON.stringify({
+              detail: { code: "over_limit", limit: "max_keys", max: 2, message: "at most 2 keys" },
+            }),
+            { status: 413, headers: { "Content-Type": "application/json" } },
+          );
+    const client = createStoreClient({ app: "notes", fetch });
+    const error = await client.put("k", 1).catch((e) => e);
+    expect(error).toBeInstanceOf(StoreError);
+    expect(error.status).toBe(413);
+    expect(error.message).toMatch(/at most 2 keys/);
+    expect(error.detail).toMatchObject({ code: "over_limit", limit: "max_keys" });
+  });
+});

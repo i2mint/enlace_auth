@@ -142,6 +142,18 @@ class _FileDict(MutableMapping):
                 if key.startswith(prefix):
                     yield key
 
+    def usage_under(self, prefix: str) -> tuple[int, int]:
+        """``(keys, bytes)`` stored under ``prefix``, from file sizes (one ``stat``
+        per key, no reads): what a per-user cap counts."""
+        count = total = 0
+        for key in self.keys_under(prefix):
+            try:
+                total += self._path(key).stat().st_size
+            except (KeyError, OSError):
+                continue  # removed meanwhile
+            count += 1
+        return count, total
+
     def __contains__(self, key: object) -> bool:
         if not isinstance(key, str):
             return False

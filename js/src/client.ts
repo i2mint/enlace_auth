@@ -234,7 +234,10 @@ async function detailOf(res: Response): Promise<unknown> {
 
 async function refusal(res: Response, what: string): Promise<StoreError> {
   const detail = await detailOf(res);
-  const why = typeof detail === "string" ? `: ${detail}` : "";
+  // A structured refusal (a 413 over a store limit) carries its words in `message`.
+  const message = (detail as { message?: unknown } | null)?.message;
+  const said = typeof detail === "string" ? detail : typeof message === "string" ? message : "";
+  const why = said ? `: ${said}` : "";
   return new StoreError(`${what} failed (${res.status})${why}`, res.status, detail);
 }
 

@@ -253,3 +253,71 @@ def test_a_listing_prefix_may_end_in_one_slash_only():
         404,
     )
     assert base == {"ann@example.com/chord/notes/1": 1}
+
+
+def _capped_client(base, **limits):
+    app = FastAPI()
+
+    @app.middleware("http")
+    async def _fake_auth(request, call_next):
+        request.state.user_id = "ann@example.com"
+        return await call_next(request)
+
+    app.include_router(
+        make_store_router(
+            base_store_getter=lambda: base, protected_apps={"chord"}, **limits
+        )
+    )
+    return TestClient(app)
+
+
+def test_a_value_over_the_size_limit_is_413_naming_it():
+    client = _capped_client({}, max_value_bytes=10)
+    r = client.put("/api/chord/store/k", json={"value": "x" * 20})
+    assert r.status_code == 413
+    assert r.json()["detail"]["limit"] == "max_value_bytes"
+    assert client.put("/api/chord/store/k", json={"value": "ok"}).status_code == 200
+
+
+def test_the_key_count_limit_counts_new_keys_only():
+    base: dict = {}
+    client = _capped_client(base, max_keys=2)
+    for k in ("a", "b"):
+        assert client.put(f"/api/chord/store/{k}", json={"value": 1}).status_code == 200
+    r = client.put("/api/chord/store/c", json={"value": 1})
+    assert r.status_code == 413 and r.json()["detail"]["limit"] == "max_keys"
+    assert client.put("/api/chord/store/a", json={"value": 2}).status_code == 200
+
+
+def test_the_total_limit_credits_the_value_replaced():
+    client = _capped_client({}, max_total_bytes=30)
+    assert client.put("/api/chord/store/a", json={"value": "x" * 20}).status_code == 200
+    r = client.put("/api/chord/store/b", json={"value": "y" * 20})
+    assert r.status_code == 413 and r.json()["detail"]["limit"] == "max_total_bytes"
+    # replacing a's 22 bytes with 24 stays under 30
+    assert client.put("/api/chord/store/a", json={"value": "z" * 22}).status_code == 200
+
+
+def test_limits_count_per_user_and_app_on_the_file_backend(tmp_path):
+    from enlace_auth.stores.backends import make_file_store_factory
+
+    base = make_file_store_factory(str(tmp_path))("user_data")
+    base["bob@example.com/chord/big"] = "b" * 100  # another user's data
+    client = _capped_client(base, max_total_bytes=50)
+    assert client.put("/api/chord/store/a", json={"value": "x" * 20}).status_code == 200
+    r = client.put("/api/chord/store/b", json={"value": "y" * 40})
+    assert r.status_code == 413
+
+
+def test_none_lifts_a_limit_and_config_zero_means_none():
+    from enlace_auth.config import UserStoreLimits
+
+    client = _capped_client(
+        {}, max_value_bytes=None, max_keys=None, max_total_bytes=None
+    )
+    assert (
+        client.put("/api/chord/store/k", json={"value": "x" * 2_000_000}).status_code
+        == 200
+    )
+    kw = UserStoreLimits(max_keys=0).as_router_kwargs()
+    assert kw["max_keys"] is None and kw["max_value_bytes"] == 1_000_000
