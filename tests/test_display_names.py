@@ -28,6 +28,14 @@ from tests.test_handles import _no_email, _sign_in, platform  # noqa: F401
         ("‍Ann", "Ann"),  # ... and not at an edge
         ("❤️", "❤️"),  # an emoji presentation selector after one
         ("李雷", "李雷"),
+        ("e\u200b\u0301", "\u00e9"),  # NFC after the strip
+        ("\u1100\u200b\u1161", "\uac00"),  # ... jamo too
+        (
+            "\U0001f3f4\U000e0067\U000e0062\U000e0073\U000e0063\U000e0074\U000e007f",
+            "\U0001f3f4\U000e0067\U000e0062\U000e0073\U000e0063\U000e0074\U000e007f",
+        ),
+        ("\u845b\U000e0100", "\u845b\U000e0100"),  # an ideographic variation
+        ("\U00016fe4", ""),  # visually blank
     ],
 )
 def test_normalising(typed, stored):
@@ -38,7 +46,15 @@ def test_normalising(typed, stored):
 @pytest.mark.parametrize(
     "name, words",
     [
-        ("@thor", "start with @"),
+        ("@thor", "contain @"),
+        ("\uff20thor", "contain @"),  # fullwidth
+        ("Real Person @thor", "contain @"),
+        ("x\ufff9y", "formatting"),  # interlinear annotation
+        ("a" + "\u20dd" * 5, "accents"),  # enclosing marks count too
+        ("e" + "\u0301" * 4 + "\u20dd" + "\u0301" * 4, "accents"),
+        ("\u20dd\u20dd", "start with an accent"),
+        ("Official", "reserved"),
+        ("help  desk", "reserved"),
         ("Ann\tLee", "control"),
         ("Ann Lee", "line breaks"),
         ("", "control"),  # private use
@@ -51,7 +67,17 @@ def test_refused(name, words):
 
 
 def test_allowed():
-    for name in ("", "Thor Whalen", "Việt Nam", "O'Brien-Smith", "e" + "́" * 4):
+    for name in (
+        "",
+        "Thor Whalen",
+        "Việt Nam",
+        "O'Brien-Smith",
+        "e" + "\u0301" * 4,
+        "Ali",
+        "Me",
+        "Guest",
+        "Team Home",
+    ):
         assert display_name_problem(name) is None, name
 
 
@@ -74,21 +100,56 @@ def test_shown_only_beside_a_public_handle():
 
 
 @pytest.mark.parametrize(
-    "posing", ["thorwhalen", "Thor Whalen", "TH0R.WHALEN", "Admin"]
+    "posing", ["thorwhalen", "ThorWhalen", "\uff54\uff48\uff4f\uff52whalen", "Admin"]
 )
-def test_a_name_cannot_pose_as_a_public_handle_or_a_reserved_one(posing):
+def test_a_name_cannot_pose_as_a_public_handle_or_a_staff_word(posing):
     reg, names = _names()
     reg.ensure("ann@example.com")
     with pytest.raises(DisplayNameError):
         names.set("ann@example.com", posing)
 
 
+def test_a_shared_real_name_is_fine_beside_someone_s_handle():
+    reg, names = _names()
+    reg.ensure("ann@example.com")
+    assert names.set("ann@example.com", "Thor Whalen") == "Thor Whalen"
+
+
+def test_a_name_that_later_becomes_someone_s_handle_stops_showing():
+    reg, names = _names()
+    reg.claim("ann@example.com", "ann")
+    reg.ensure("bob.lee@example.com")  # private default "bob.lee"
+    names.set("ann@example.com", "bob.lee")
+    assert names.display_name_of("ann@example.com") == "bob.lee"
+    reg.claim("bob.lee@example.com", "bob.lee")  # Bob confirms it
+    assert names.display_name_of("ann@example.com") is None
+
+
+def test_accounts_are_case_blind_and_must_exist():
+    reg = HandleRegistry({}, {}, account_exists=lambda a: True)
+    names = DisplayNames({}, registry=reg, account_exists={"ann@x.io"}.__contains__)
+    assert names.set("Ann@X.io", "Ann") == "Ann"
+    assert names.own("ann@x.io") == "Ann"
+    assert names.release_account("ANN@x.io") == 1
+    with pytest.raises(DisplayNameError):
+        names.set("gone@x.io", "Ghost")
+    assert names.names == {}
+
+
+def test_normalising_is_linear():
+    import time
+
+    start = time.perf_counter()
+    normalize_display_name("\u200d" * 1000 + "a" + "\u200d" * 1000)
+    assert time.perf_counter() - start < 0.2
+
+
 def test_an_account_may_use_its_own_handle_and_a_private_default_is_not_leaked():
     reg, names = _names()
-    assert names.set("thor@example.com", "Thor Whalen") == "Thor Whalen"
+    assert names.set("thor@example.com", "thorwhalen") == "thorwhalen"
     reg.ensure("bob.lee@example.com")  # private default "bob.lee"
     # someone else may use those words: comparing with a private default would leak it
-    assert names.set("ann@example.com", "Bob Lee") == "Bob Lee"
+    assert names.set("ann@example.com", "bob.lee") == "bob.lee"
 
 
 def test_clearing_and_deleting():
@@ -120,6 +181,8 @@ def test_over_http(platform):  # noqa: F811
     assert client.get("/auth/handles/me").json()["display_name"] == "Ann Lee"
     bad = client.put(url, json={"display_name": "@bob"}, headers=csrf)
     assert bad.status_code == 422 and bad.json()["detail"]["code"] == "invalid"
+    long = client.put(url, json={"display_name": "x" * 1001}, headers=csrf)
+    assert long.status_code == 422
 
     other = platform()
     _sign_in(other, "bob@example.com")

@@ -1230,6 +1230,7 @@ def wire(parent: "FastAPI", config) -> None:
     display_names = DisplayNames(
         platform_factory("handle_display_names"),
         registry=handles_registry,
+        account_exists=lambda account: account in user_backend,
         max_length=auth_cfg.handles.display_name_max_length,
     )
     handles = handles_registry if auth_cfg.handles.enabled else None

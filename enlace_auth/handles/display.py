@@ -14,35 +14,40 @@ What the rules refuse, and why (see ``misc/docs/research/general/usernames.md``)
 
 - invisible and direction-changing characters (Unicode's default-ignorable code
   points: bidi controls, zero-width characters, the blank "letters" used for empty
-  names), except a zero-width joiner or non-joiner between two visible characters
-  (Persian, Indic scripts, emoji) and an emoji variation selector after one;
+  names) are dropped, except a zero-width joiner or non-joiner between two visible
+  characters (Persian, Indic scripts, emoji), and variation selectors and emoji tag
+  sequences after a visible character; any other format character is refused;
 - control, private-use, surrogate and unassigned characters, and line breaks;
-- a flood of combining marks on one character (Vietnamese needs two);
-- a leading ``@``, and a name that folds to a reserved handle or to another
-  account's public handle, so "@thorwhalen" or "Thor Whalen" cannot pose as
-  ``@thorwhalen`` (compared with public handles only: comparing with private
-  defaults would leak them). Look-alikes from other scripts (Cyrillic ``а``) are
-  not caught; show the handle beside the name wherever it appears.
+- a flood of combining marks on one character (Vietnamese needs two), and a name
+  that starts with one;
+- an ``@`` anywhere (in any width), so a display name never reads as a handle
+  reference;
+- a name that is exactly another account's public handle, or a staff word
+  (``admin``, ``support``, ``official`` ...). Only exact spellings: display names
+  are not unique, so a second "John Smith" beside ``@johnsmith`` is fine, and
+  "Ali" is not ``all``. Show the handle beside the name wherever it appears;
+  that, not this check, is what tells two people apart.
 
->>> normalize_display_name("  Thor\\u00a0\\u00a0Whalen ")
+>>> normalize_display_name("  Thor\u00a0\u00a0Whalen ")
 'Thor Whalen'
 >>> display_name_problem("Zoë")
 >>> display_name_problem("@thorwhalen")
-'A display name cannot start with @.'
+'A display name cannot contain @.'
 """
 
 from __future__ import annotations
 
-import re
+import bisect
 import time
 import unicodedata
 from collections.abc import Callable, MutableMapping
 from typing import Optional
 
-from enlace_auth.handles.core import _ascii_fold, uniqueness_key
+from enlace_auth.handles.core import normalize
 
 __all__ = [
     "DEFAULT_MAX_LENGTH",
+    "STAFF_WORDS",
     "DisplayNameError",
     "DisplayNames",
     "display_name_problem",
@@ -53,6 +58,23 @@ __all__ = [
 DEFAULT_MAX_LENGTH = 50
 #: Most combining marks on one base character.
 MAX_MARKS_PER_CHARACTER = 4
+#: Display names that would read as the platform speaking (exact, case-blind).
+STAFF_WORDS = frozenset(
+    {
+        "admin",
+        "administrator",
+        "moderator",
+        "mod",
+        "staff",
+        "support",
+        "official",
+        "system",
+        "root",
+        "security",
+        "help desk",
+        "helpdesk",
+    }
+)
 
 # Unicode's Default_Ignorable_Code_Point (DerivedCoreProperties.txt), as ranges.
 _DEFAULT_IGNORABLE = (
@@ -74,55 +96,90 @@ _DEFAULT_IGNORABLE = (
     (0x1D173, 0x1D17A),
     (0xE0000, 0xE0FFF),
 )
+_IGNORABLE_STARTS = [lo for lo, _ in _DEFAULT_IGNORABLE]
 # Shown as nothing, though not default-ignorable.
-_BLANK = frozenset({0x2800})
+_BLANK = frozenset({0x2800, 0x16FE4, 0x1D159})
 _JOINERS = frozenset({0x200C, 0x200D})  # kept between two visible characters
-_EMOJI_SELECTORS = frozenset({0xFE0E, 0xFE0F})  # kept after a visible character
+
+
+def _is_selector(cp: int) -> bool:  # variation selectors, kept after a visible one
+    return 0xFE00 <= cp <= 0xFE0F or 0xE0100 <= cp <= 0xE01EF
+
+
+def _is_tag(cp: int) -> bool:  # emoji tag sequences (subdivision flags)
+    return 0xE0020 <= cp <= 0xE007F
+
+
 _REFUSED_CATEGORIES = frozenset({"Cc", "Co", "Cs", "Cn", "Zl", "Zp"})
 
 
 def _ignorable(cp: int) -> bool:
-    return cp in _BLANK or any(lo <= cp <= hi for lo, hi in _DEFAULT_IGNORABLE)
+    if cp in _BLANK:
+        return True
+    i = bisect.bisect_right(_IGNORABLE_STARTS, cp) - 1
+    return i >= 0 and cp <= _DEFAULT_IGNORABLE[i][1]
+
+
+def _is_mark(ch: str) -> bool:
+    return unicodedata.category(ch)[0] == "M"
 
 
 def _visible(ch: str) -> bool:
-    cp = ord(ch)
-    return not (
-        _ignorable(cp)
-        or unicodedata.category(ch)[0] in "ZC"
-        or unicodedata.combining(ch)
-    )
+    return not (_ignorable(ord(ch)) or unicodedata.category(ch)[0] in "ZCM")
 
 
 def normalize_display_name(text: str) -> str:
-    """NFC, invisible characters dropped, spaces collapsed and trimmed.
+    """Invisible characters dropped, spaces collapsed and trimmed, then NFC.
 
-    It does not validate: :func:`display_name_problem` does, on this form.
+    It does not validate: :func:`display_name_problem` does, on this form. It is
+    idempotent, and linear in the length of *text*.
 
-    >>> normalize_display_name("Ann\\u202eLee\\u200b")   # bidi override, zero width
+    >>> normalize_display_name("Ann\u202eLee\u200b")   # bidi override, zero width
     'AnnLee'
-    >>> normalize_display_name("a\\u200db") == "a\\u200db"   # a joiner between two
+    >>> normalize_display_name("a\u200db") == "a\u200db"   # a joiner between two
+    True
+    >>> normalize_display_name("e\u200b\u0301") == "\u00e9"   # NFC after the strip
     True
     """
-    text = unicodedata.normalize("NFC", str(text))
-    chars = list(text)
-    kept = []
+    chars = unicodedata.normalize("NFC", str(text))
+    # the next character that is not dropped, for each position (one backward pass)
+    next_kept = [""] * (len(chars) + 1)
+    for i in range(len(chars) - 1, -1, -1):
+        cp = ord(chars[i])
+        dropped = _ignorable(cp) and cp not in _JOINERS
+        next_kept[i] = next_kept[i + 1] if dropped else chars[i]
+    kept: list = []
     for i, ch in enumerate(chars):
         cp = ord(ch)
+        last = kept[-1] if kept else ""
         if cp in _JOINERS:
-            before = kept[-1] if kept else ""
-            after = next((c for c in chars[i + 1 :] if not _ignorable(ord(c))), "")
-            if before and after and _visible(before) and _visible(after):
+            if (
+                last
+                and _visible(last)
+                and next_kept[i + 1]
+                and _visible(next_kept[i + 1])
+            ):
                 kept.append(ch)
             continue
-        if cp in _EMOJI_SELECTORS:
-            if kept and _visible(kept[-1]):
+        if _is_selector(cp):
+            if last and _visible(last):
+                kept.append(ch)
+            continue
+        if _is_tag(cp):
+            if last and (_visible(last) or _is_tag(ord(last))):
                 kept.append(ch)
             continue
         if _ignorable(cp):
             continue
         kept.append(" " if unicodedata.category(ch) == "Zs" else ch)
-    return " ".join(part for part in "".join(kept).split(" ") if part)
+    collapsed = " ".join(part for part in "".join(kept).split(" ") if part)
+    return unicodedata.normalize("NFC", collapsed)
+
+
+def _reads_as(name: str) -> str:
+    """The handle spelling *name* would be: NFKC, case-folded (a name with a space
+    is never one: "Thor Whalen" is a name, "ThorWhalen" reads as a handle)."""
+    return normalize(name)
 
 
 def display_name_problem(
@@ -134,33 +191,38 @@ def display_name_problem(
 
     >>> display_name_problem("a" * 51)
     'A display name has at most 50 characters.'
-    >>> display_name_problem("e" + "\\u0301" * 5)
+    >>> display_name_problem("e" + "\u0301" * 5)
     'Too many accents on one letter.'
     >>> display_name_problem("Ann\\nLee")
     'A display name cannot contain line breaks or control characters.'
+    >>> display_name_problem("Official")
+    'That name is reserved.'
     """
     if not name:
         return None
     if len(name) > max_length:
         return f"A display name has at most {max_length} characters."
-    if name.startswith("@"):
-        return "A display name cannot start with @."
-    if any(unicodedata.category(c) in _REFUSED_CATEGORIES for c in name):
-        return "A display name cannot contain line breaks or control characters."
+    if "@" in unicodedata.normalize("NFKC", name):
+        return "A display name cannot contain @."
+    for ch in name:
+        cp = ord(ch)
+        cat = unicodedata.category(ch)
+        if cat in _REFUSED_CATEGORIES:
+            return "A display name cannot contain line breaks or control characters."
+        if cat == "Cf" and not (cp in _JOINERS or _is_tag(cp)):
+            return "A display name cannot contain invisible formatting characters."
+    if _is_mark(name[0]):
+        return "A display name cannot start with an accent."
     marks = 0
     for ch in name:
-        marks = marks + 1 if unicodedata.combining(ch) else 0
+        marks = marks + 1 if _is_mark(ch) else 0
         if marks > MAX_MARKS_PER_CHARACTER:
             return "Too many accents on one letter."
     if not any(_visible(c) for c in name):
         return "A display name needs at least one visible character."
+    if " ".join(normalize(name).split()) in STAFF_WORDS:
+        return "That name is reserved."
     return None
-
-
-def _handle_key(name: str) -> str:
-    """The handle key *name* reads as: accents dropped, letters and digits only,
-    look-alikes folded (``"Thor Whalen"`` and ``"th0r.whalen"`` read as the same)."""
-    return uniqueness_key(re.sub(r"[^a-z0-9]", "", _ascii_fold(name.casefold())))
 
 
 class DisplayNameError(ValueError):
@@ -174,10 +236,12 @@ class DisplayNameError(ValueError):
 class DisplayNames:
     """Account -> display name, over one mapping, shown only beside a public handle.
 
-    :param names: account -> ``{"name", "at"}``
+    :param names: account -> ``{"name", "at"}`` (accounts lowercased)
     :param registry: the :class:`~enlace_auth.handles.registry.HandleRegistry`
         whose public handles decide who shows a name and which names would pose
         as someone else
+    :param account_exists: whether an account exists; a name is never stored for
+        one that does not (a request racing the account's deletion)
     :param max_length: the longest name, in code points
     :param clock: the time, in epoch seconds
 
@@ -187,13 +251,15 @@ class DisplayNames:
     >>> names = DisplayNames({}, registry=reg)
     >>> names.set("thor@example.com", " Thor  Whalen ")
     'Thor Whalen'
-    >>> names.display_name_of("thor@example.com")
+    >>> names.display_name_of("Thor@Example.com")
     'Thor Whalen'
     >>> _ = reg.ensure("ann@example.com")
-    >>> names.set("ann@example.com", "Thor.Whalen")   # poses as @thorwhalen
+    >>> names.set("ann@example.com", "ThorWhalen")   # exactly @thorwhalen
     Traceback (most recent call last):
     ...
     enlace_auth.handles.display.DisplayNameError: That name is someone else's username.
+    >>> names.set("ann@example.com", "Thor Whalen")  # a shared real name is fine
+    'Thor Whalen'
     """
 
     def __init__(
@@ -201,31 +267,48 @@ class DisplayNames:
         names: MutableMapping,
         *,
         registry,
+        account_exists: Callable[[str], bool] = lambda account: True,
         max_length: int = DEFAULT_MAX_LENGTH,
         clock: Callable[[], float] = time.time,
     ):
         self.names = names
         self._registry = registry
+        self._account_exists = account_exists
         self.max_length = max_length
         self._clock = clock
 
     def _stored(self, account: str) -> Optional[str]:
         try:
-            record = self.names[account]
+            record = self.names[str(account).lower()]
         except KeyError:
             return None
         name = record.get("name") if isinstance(record, dict) else None
         return name if isinstance(name, str) and name else None
+
+    def _poses_as_other(self, account: str, name: str) -> bool:
+        """Whether *name* is exactly another account's public handle."""
+        spelled = _reads_as(name)
+        holder = self._registry.account_of(spelled)
+        return (
+            holder not in (None, account)
+            and self._registry.handle_of(holder) == spelled
+        )
 
     def own(self, account: str) -> Optional[str]:
         """*account*'s display name, for the account itself (public or not)."""
         return self._stored(account)
 
     def display_name_of(self, account: str) -> Optional[str]:
-        """The display name others see: ``None`` unless the handle is public."""
+        """The display name others see: ``None`` unless the handle is public, or
+        if the name has since become someone else's handle (checked when shown
+        too, since that account may have confirmed it after this name was set)."""
+        account = str(account).lower()
         if not self._registry.handle_of(account):
             return None
-        return self._stored(account)
+        name = self._stored(account)
+        if name and self._poses_as_other(account, name):
+            return None
+        return name
 
     def display_names_of(self, accounts) -> dict:
         """``{account: name}`` for each of *accounts* that shows one."""
@@ -242,11 +325,7 @@ class DisplayNames:
         problem = display_name_problem(name, max_length=self.max_length)
         if problem or not name:
             return problem
-        key = _handle_key(name)
-        if key in self._registry.policy.reserved_keys:
-            return "That name is reserved."
-        holder = self._registry.account_of(key) if key else None
-        if holder not in (None, account):
+        if self._poses_as_other(str(account).lower(), name):
             return "That name is someone else's username."
         return None
 
@@ -255,6 +334,7 @@ class DisplayNames:
 
         Returns the stored form. Raises :class:`DisplayNameError`.
         """
+        account = str(account).lower()
         name = normalize_display_name(text)
         problem = self.problem(account, name)
         if problem:
@@ -262,13 +342,15 @@ class DisplayNames:
         if not name:
             self.release_account(account)
             return ""
+        if not self._account_exists(account):
+            raise DisplayNameError("There is no such account.")
         self.names[account] = {"name": name, "at": self._clock()}
         return name
 
     def release_account(self, account: str) -> int:
         """Forget *account*'s display name (it is being deleted); return 1 or 0."""
         try:
-            del self.names[account]
+            del self.names[str(account).lower()]
         except KeyError:
             return 0
         return 1

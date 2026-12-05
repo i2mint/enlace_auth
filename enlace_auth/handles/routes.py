@@ -30,7 +30,7 @@ from __future__ import annotations
 from typing import Optional
 
 from fastapi import APIRouter, HTTPException, Request
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from enlace_auth.handles.display import DisplayNameError, DisplayNames
 from enlace_auth.handles.registry import HandleError, HandleRegistry
@@ -52,7 +52,7 @@ class _ClaimBody(BaseModel):
 
 
 class _DisplayNameBody(BaseModel):
-    display_name: str
+    display_name: str = Field(max_length=1000)
 
 
 def make_handle_router(
@@ -68,7 +68,7 @@ def make_handle_router(
 
     *rate_limiter* (``allow(key, *, limit, window)``) bounds the availability
     check and the lookup to *check_limit* calls per account per
-    *check_window_seconds*, and claims (and display-name changes) to
+    *check_window_seconds*, and claims, and display-name changes, each to
     *claim_limit*; the default counts in memory, per process. Without
     *display_names* there is no display-name route and ``/me`` carries none.
     """
@@ -114,9 +114,9 @@ def make_handle_router(
         @router.put("/me/display-name")
         async def set_my_display_name(body: _DisplayNameBody, request: Request):
             account = _me(request)
-            _limit("claim", account, claim_limit)
+            _limit("display-name", account, claim_limit)
             try:
-                name = display_names.set(account, body.display_name[:1000])
+                name = display_names.set(account, body.display_name)
             except DisplayNameError as err:
                 raise HTTPException(
                     status_code=422,
