@@ -187,6 +187,7 @@ def test_verified_provider_email_signs_in():
         "ann@\uff45xample.com",  # fullwidth e: valid only once folded
         "ann@bu\u0308cher.example",  # decomposed u-umlaut
         "a%41@example.com",  # the store refuses percent-escapes
+        "ann@\u039a\u0391\u03a3-\u039a\u0391.gr",  # str.lower and IDNA disagree
     ],
 )
 def test_a_new_account_needs_an_address_registration_would_accept(email):
