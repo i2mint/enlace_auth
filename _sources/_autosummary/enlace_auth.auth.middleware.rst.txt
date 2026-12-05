@@ -4,6 +4,13 @@ enlace\_auth.auth.middleware
 .. automodule:: enlace_auth.auth.middleware
 
    
+   .. rubric:: Functions
+
+   .. autosummary::
+   
+      holds_shared_pass
+      shared_cookie_name
+   
    .. rubric:: Classes
 
    .. autosummary::

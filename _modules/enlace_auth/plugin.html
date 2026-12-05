@@ -41,7 +41,7 @@
   <link rel="preload" as="script" href="../../_static/scripts/bootstrap.js?digest=75c7c72ae941e8b558d8" />
 <link rel="preload" as="script" href="../../_static/scripts/pydata-sphinx-theme.js?digest=75c7c72ae941e8b558d8" />
 
-    <script src="../../_static/documentation_options.js?v=54da2d3d"></script>
+    <script src="../../_static/documentation_options.js?v=f0a2a924"></script>
     <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -411,7 +411,7 @@ window.runMermaid = runMermaid;</script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.1.76" />
+  <meta name="docsearch:version" content="0.1.77" />
   
     
     <script src="../../_static/searchtools.js"></script>
@@ -2191,6 +2191,12 @@ window.runMermaid = runMermaid;</script>
     <span class="c1"># The grants resolver the gate consults, handed to enlace core too, so the</span>
     <span class="c1"># /_apps launcher shows a granted user the apps they can open (enlace #35).</span>
     <span class="nb">setattr</span><span class="p">(</span><span class="n">parent</span><span class="o">.</span><span class="n">state</span><span class="p">,</span> <span class="n">GRANTS_STATE_ATTR</span><span class="p">,</span> <span class="n">grants_resolver</span><span class="p">)</span>
+    <span class="n">_install_shared_pass_checker</span><span class="p">(</span>
+        <span class="n">parent</span><span class="p">,</span>
+        <span class="n">access_rules</span><span class="p">,</span>
+        <span class="n">signing_key</span><span class="o">=</span><span class="n">signing_key</span><span class="p">,</span>
+        <span class="n">max_age</span><span class="o">=</span><span class="n">auth_cfg</span><span class="o">.</span><span class="n">session_max_age_seconds</span><span class="p">,</span>
+    <span class="p">)</span>
 
     <span class="n">parent</span><span class="o">.</span><span class="n">include_router</span><span class="p">(</span>
         <span class="n">make_appmeta_router</span><span class="p">(</span>
@@ -2311,6 +2317,43 @@ window.runMermaid = runMermaid;</script>
         <span class="n">groups_of</span><span class="o">=</span><span class="n">user_groups_resolver</span><span class="p">(</span><span class="n">auth_cfg</span><span class="o">.</span><span class="n">groups</span><span class="p">,</span> <span class="n">admin_emails</span><span class="p">),</span>
     <span class="p">)</span></div>
 
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_install_shared_pass_checker</span><span class="p">(</span>
+    <span class="n">parent</span><span class="p">:</span> <span class="s2">"FastAPI"</span><span class="p">,</span> <span class="n">access_rules</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">signing_key</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">max_age</span><span class="p">:</span> <span class="nb">int</span>
+<span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Tell enlace core whether a request holds a ``protected:shared`` app's pass.</span>
+
+<span class="sd">    The launcher (``/_apps``) lists such an app to everyone but gives its deploy</span>
+<span class="sd">    time only to a pass holder; the check is the gate's own</span>
+<span class="sd">    (:func:`enlace_auth.auth.middleware.holds_shared_pass`). An enlace too old to</span>
+<span class="sd">    read it (no ``SHARED_PASS_STATE_ATTR``) is left alone.</span>
+<span class="sd">    """</span>
+    <span class="kn">import</span><span class="w"> </span><span class="nn">enlace.access</span>
+
+    <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.auth.middleware</span><span class="w"> </span><span class="kn">import</span> <span class="n">holds_shared_pass</span>
+
+    <span class="n">attr</span> <span class="o">=</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">enlace</span><span class="o">.</span><span class="n">access</span><span class="p">,</span> <span class="s2">"SHARED_PASS_STATE_ATTR"</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">attr</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="k">return</span>
+    <span class="n">hashes</span> <span class="o">=</span> <span class="p">{</span>
+        <span class="n">rule</span><span class="o">.</span><span class="n">app_id</span><span class="p">:</span> <span class="n">rule</span><span class="o">.</span><span class="n">shared_password_hash</span>
+        <span class="k">for</span> <span class="n">rule</span> <span class="ow">in</span> <span class="n">access_rules</span>
+        <span class="k">if</span> <span class="n">rule</span><span class="o">.</span><span class="n">level</span> <span class="o">==</span> <span class="s2">"protected:shared"</span>
+    <span class="p">}</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">checker</span><span class="p">(</span><span class="n">app_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">cookies</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+        <span class="k">if</span> <span class="n">app_id</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">hashes</span><span class="p">:</span>
+            <span class="k">return</span> <span class="kc">False</span>
+        <span class="k">return</span> <span class="n">holds_shared_pass</span><span class="p">(</span>
+            <span class="n">cookies</span><span class="p">,</span>
+            <span class="n">app_id</span><span class="o">=</span><span class="n">app_id</span><span class="p">,</span>
+            <span class="n">password_hash</span><span class="o">=</span><span class="n">hashes</span><span class="p">[</span><span class="n">app_id</span><span class="p">],</span>
+            <span class="n">signing_key</span><span class="o">=</span><span class="n">signing_key</span><span class="p">,</span>
+            <span class="n">max_age</span><span class="o">=</span><span class="n">max_age</span><span class="p">,</span>
+        <span class="p">)</span>
+
+    <span class="nb">setattr</span><span class="p">(</span><span class="n">parent</span><span class="o">.</span><span class="n">state</span><span class="p">,</span> <span class="n">attr</span><span class="p">,</span> <span class="n">checker</span><span class="p">)</span>
 
 
 <span class="c1"># Plugin protocol: a plain callable. Re-exported for clarity.</span>

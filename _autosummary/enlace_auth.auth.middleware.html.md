@@ -38,6 +38,12 @@ Design notes:
   CLAUDE.md).
 - Exempts `/auth/*` from auth checks so login/register pages stay reachable.
 
+### Functions
+
+| [`holds_shared_pass`](#enlace_auth.auth.middleware.holds_shared_pass)(cookies, \*, app_id, ...)   | Whether *cookies* open the `protected:shared` app *app_id*: the gate's check.   |
+|------------------------------------------------------------------------------------------------|---------------------------------------------------------------------------------|
+| [`shared_cookie_name`](#enlace_auth.auth.middleware.shared_cookie_name)(app_id)                    | The cookie a `protected:shared` app's password form sets.                       |
+
 ### Classes
 
 | [`AccessRule`](#enlace_auth.auth.middleware.AccessRule)(prefix, level, app_id[, ...])           | Auth policy for a single mount prefix.                 |
@@ -80,3 +86,23 @@ the `/auth/csrf` double-submit flow. The auth endpoints themselves
 Bases: [`object`](https://docs.python.org/3/builtins/functions.html#object)
 
 Pure-ASGI auth middleware. See module docstring for behavior.
+
+### enlace_auth.auth.middleware.holds_shared_pass(cookies, , app_id, password_hash, signing_key, max_age)
+
+Whether *cookies* open the `protected:shared` app *app_id*: the gate’s check.
+
+The cookie must carry the fingerprint of the app’s CURRENT shared password
+hash: rotating the password ends every older cookie, and an app with no
+configured password admits no cookie at all. The launcher asks the same
+question (through `enlace.access.SHARED_PASS_STATE_ATTR`) before it shows
+when such an app was last deployed.
+
+* **Return type:**
+  [`bool`](https://docs.python.org/3/builtins/functions.html#bool)
+
+### enlace_auth.auth.middleware.shared_cookie_name(app_id)
+
+The cookie a `protected:shared` app’s password form sets.
+
+* **Return type:**
+  [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)

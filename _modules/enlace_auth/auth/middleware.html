@@ -41,7 +41,7 @@
   <link rel="preload" as="script" href="../../../_static/scripts/bootstrap.js?digest=75c7c72ae941e8b558d8" />
 <link rel="preload" as="script" href="../../../_static/scripts/pydata-sphinx-theme.js?digest=75c7c72ae941e8b558d8" />
 
-    <script src="../../../_static/documentation_options.js?v=54da2d3d"></script>
+    <script src="../../../_static/documentation_options.js?v=f0a2a924"></script>
     <script src="../../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -411,7 +411,7 @@ window.runMermaid = runMermaid;</script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.1.76" />
+  <meta name="docsearch:version" content="0.1.77" />
   
     
     <script src="../../../_static/searchtools.js"></script>
@@ -754,7 +754,7 @@ window.runMermaid = runMermaid;</script>
 
 <span class="kn">import</span><span class="w"> </span><span class="nn">logging</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">dataclasses</span><span class="w"> </span><span class="kn">import</span> <span class="n">dataclass</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Callable</span><span class="p">,</span> <span class="n">Iterable</span><span class="p">,</span> <span class="n">Optional</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Callable</span><span class="p">,</span> <span class="n">Iterable</span><span class="p">,</span> <span class="n">Mapping</span><span class="p">,</span> <span class="n">Optional</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">urllib.parse</span><span class="w"> </span><span class="kn">import</span> <span class="n">unquote</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">enlace.access</span><span class="w"> </span><span class="kn">import</span> <span class="n">granted_users</span><span class="p">,</span> <span class="n">is_user_allowed</span>
@@ -999,6 +999,40 @@ window.runMermaid = runMermaid;</script>
     <span class="k">return</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">prefix</span><span class="si">}{</span><span class="n">shared_login_path</span><span class="si">}{</span><span class="n">sep</span><span class="si">}</span><span class="s2">app=</span><span class="si">{</span><span class="n">quote</span><span class="p">(</span><span class="n">app_id</span><span class="p">,</span><span class="w"> </span><span class="n">safe</span><span class="o">=</span><span class="s1">''</span><span class="p">)</span><span class="si">}</span><span class="s2">&amp;next=</span><span class="si">{</span><span class="n">nxt</span><span class="si">}</span><span class="s2">"</span>
 
 
+<div class="viewcode-block" id="shared_cookie_name">
+<a class="viewcode-back" href="../../../_autosummary/enlace_auth.auth.middleware.html#enlace_auth.auth.shared_cookie_name">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">shared_cookie_name</span><span class="p">(</span><span class="n">app_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""The cookie a ``protected:shared`` app's password form sets."""</span>
+    <span class="k">return</span> <span class="sa">f</span><span class="s2">"shared_auth_</span><span class="si">{</span><span class="n">app_id</span><span class="si">}</span><span class="s2">"</span></div>
+
+
+
+<div class="viewcode-block" id="holds_shared_pass">
+<a class="viewcode-back" href="../../../_autosummary/enlace_auth.auth.middleware.html#enlace_auth.auth.holds_shared_pass">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">holds_shared_pass</span><span class="p">(</span>
+    <span class="n">cookies</span><span class="p">:</span> <span class="n">Mapping</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">str</span><span class="p">],</span>
+    <span class="o">*</span><span class="p">,</span>
+    <span class="n">app_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
+    <span class="n">password_hash</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">],</span>
+    <span class="n">signing_key</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
+    <span class="n">max_age</span><span class="p">:</span> <span class="nb">int</span><span class="p">,</span>
+<span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Whether *cookies* open the ``protected:shared`` app *app_id*: the gate's check.</span>
+
+<span class="sd">    The cookie must carry the fingerprint of the app's CURRENT shared password</span>
+<span class="sd">    hash: rotating the password ends every older cookie, and an app with no</span>
+<span class="sd">    configured password admits no cookie at all. The launcher asks the same</span>
+<span class="sd">    question (through ``enlace.access.SHARED_PASS_STATE_ATTR``) before it shows</span>
+<span class="sd">    when such an app was last deployed.</span>
+<span class="sd">    """</span>
+    <span class="n">token</span> <span class="o">=</span> <span class="n">cookies</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">shared_cookie_name</span><span class="p">(</span><span class="n">app_id</span><span class="p">))</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="n">token</span><span class="p">:</span>
+        <span class="k">return</span> <span class="kc">False</span>
+    <span class="n">value</span> <span class="o">=</span> <span class="n">verify_cookie</span><span class="p">(</span><span class="n">token</span><span class="p">,</span> <span class="n">signing_key</span><span class="p">,</span> <span class="n">max_age</span><span class="o">=</span><span class="n">max_age</span><span class="p">,</span> <span class="n">salt</span><span class="o">=</span><span class="sa">f</span><span class="s2">"shared:</span><span class="si">{</span><span class="n">app_id</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">shared_cookie_valid</span><span class="p">(</span><span class="n">value</span><span class="p">,</span> <span class="n">password_hash</span><span class="p">,</span> <span class="n">signing_key</span><span class="p">)</span></div>
+
+
+
 <div class="viewcode-block" id="PlatformAuthMiddleware">
 <a class="viewcode-back" href="../../../_autosummary/enlace_auth.auth.middleware.html#enlace_auth.auth.PlatformAuthMiddleware">[docs]</a>
 <span class="k">class</span><span class="w"> </span><span class="nc">PlatformAuthMiddleware</span><span class="p">:</span>
@@ -1119,23 +1153,14 @@ window.runMermaid = runMermaid;</script>
 
         <span class="k">if</span> <span class="n">level</span> <span class="o">==</span> <span class="s2">"protected:shared"</span><span class="p">:</span>
             <span class="n">app_id</span> <span class="o">=</span> <span class="n">rule</span><span class="o">.</span><span class="n">app_id</span> <span class="k">if</span> <span class="n">rule</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="k">else</span> <span class="s2">""</span>
-            <span class="n">name</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"shared_auth_</span><span class="si">{</span><span class="n">app_id</span><span class="si">}</span><span class="s2">"</span>
-            <span class="n">token</span> <span class="o">=</span> <span class="n">cookies</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">name</span><span class="p">)</span>
-            <span class="c1"># The cookie must carry the fingerprint of the app's CURRENT shared</span>
-            <span class="c1"># password hash: rotating the password ends every older cookie, and</span>
-            <span class="c1"># an app with no configured password admits no cookie at all.</span>
-            <span class="n">value</span> <span class="o">=</span> <span class="p">(</span>
-                <span class="n">verify_cookie</span><span class="p">(</span>
-                    <span class="n">token</span><span class="p">,</span>
-                    <span class="bp">self</span><span class="o">.</span><span class="n">_signing_key</span><span class="p">,</span>
-                    <span class="n">max_age</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">_max_age</span><span class="p">,</span>
-                    <span class="n">salt</span><span class="o">=</span><span class="sa">f</span><span class="s2">"shared:</span><span class="si">{</span><span class="n">app_id</span><span class="si">}</span><span class="s2">"</span><span class="p">,</span>
-                <span class="p">)</span>
-                <span class="k">if</span> <span class="n">token</span>
-                <span class="k">else</span> <span class="kc">None</span>
-            <span class="p">)</span>
             <span class="n">expected_hash</span> <span class="o">=</span> <span class="n">rule</span><span class="o">.</span><span class="n">shared_password_hash</span> <span class="k">if</span> <span class="n">rule</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="k">else</span> <span class="kc">None</span>
-            <span class="k">if</span> <span class="ow">not</span> <span class="n">shared_cookie_valid</span><span class="p">(</span><span class="n">value</span><span class="p">,</span> <span class="n">expected_hash</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">_signing_key</span><span class="p">):</span>
+            <span class="k">if</span> <span class="ow">not</span> <span class="n">holds_shared_pass</span><span class="p">(</span>
+                <span class="n">cookies</span><span class="p">,</span>
+                <span class="n">app_id</span><span class="o">=</span><span class="n">app_id</span><span class="p">,</span>
+                <span class="n">password_hash</span><span class="o">=</span><span class="n">expected_hash</span><span class="p">,</span>
+                <span class="n">signing_key</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">_signing_key</span><span class="p">,</span>
+                <span class="n">max_age</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">_max_age</span><span class="p">,</span>
+            <span class="p">):</span>
                 <span class="k">return</span> <span class="k">await</span> <span class="bp">self</span><span class="o">.</span><span class="n">_deny</span><span class="p">(</span><span class="n">scope</span><span class="p">,</span> <span class="n">send</span><span class="p">,</span> <span class="s2">"shared"</span><span class="p">,</span> <span class="n">app_id</span><span class="o">=</span><span class="n">app_id</span><span class="p">)</span>
             <span class="n">state</span><span class="p">[</span><span class="s2">"user_id"</span><span class="p">]</span> <span class="o">=</span> <span class="s2">"shared"</span>
             <span class="k">await</span> <span class="bp">self</span><span class="o">.</span><span class="n">app</span><span class="p">(</span><span class="n">scope</span><span class="p">,</span> <span class="n">receive</span><span class="p">,</span> <span class="n">send</span><span class="p">)</span>
