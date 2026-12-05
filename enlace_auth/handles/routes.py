@@ -6,6 +6,9 @@ not to the open web) and none of them ever returns an email.
 - ``GET  /auth/handles/me`` -> ``{"handle", "chosen"}``; assigns the default on
   first call. While ``chosen`` is false, a frontend offers its "choose your
   username" step.
+- ``GET  /auth/handles/choose?next=<path>`` -> the platform's "choose your
+  username" page (:mod:`~enlace_auth.handles.page`), for apps without their own
+  step; a signed-out visitor is sent to sign in first.
 - ``GET  /auth/handles/check?handle=<typed>`` -> ``{"handle", "available",
   "problem", "code", "suggestions"}``. Called as the person types.
 - ``POST /auth/handles/me`` body ``{"handle"}`` -> ``{"handle", "chosen"}``; posting
@@ -39,11 +42,15 @@ lookup at *check_limit* per *check_window_seconds*, a claim at *claim_limit*.
 from __future__ import annotations
 
 from typing import Optional
+from urllib.parse import urlencode
 
 from fastapi import APIRouter, HTTPException, Request
+from fastapi.responses import HTMLResponse, RedirectResponse
 from pydantic import BaseModel, Field
 
+from enlace_auth.auth.pages import safe_next
 from enlace_auth.handles.display import DisplayNameError, DisplayNames
+from enlace_auth.handles.page import render_choose_page
 from enlace_auth.handles.registry import HandleError, HandleRegistry
 from enlace_auth.ratelimit import RateLimiter, SlidingWindowLimiter
 
@@ -74,6 +81,7 @@ def make_handle_router(
     check_limit: int = 120,
     check_window_seconds: float = 60.0,
     claim_limit: int = 20,
+    cookie_domain: Optional[str] = None,
 ) -> APIRouter:
     """Build the ``/auth/handles`` router over *registry*.
 
@@ -82,6 +90,8 @@ def make_handle_router(
     *check_window_seconds*, and claims, and display-name changes, each to
     *claim_limit*; the default counts in memory, per process. Without
     *display_names* there is no display-name route and ``/me`` carries none.
+    *cookie_domain* (``[auth] cookie_domain``) lets the choose page return to an
+    app on a sibling subdomain, as the other auth pages do.
     """
     router = APIRouter(prefix="/auth/handles")
     allow = rate_limiter or SlidingWindowLimiter({})
@@ -174,6 +184,19 @@ def make_handle_router(
         account = _me(request)
         _limit("check", account, check_limit)
         return registry.check(handle[:200], account=account)
+
+    @router.get("/choose", response_class=HTMLResponse, include_in_schema=False)
+    async def choose_page(request: Request, next: str = "/"):
+        # before /{handle}, which would otherwise match it ("choose" is reserved)
+        safe = safe_next(next, cookie_domain=cookie_domain)
+        user = getattr(request.state, "user_id", None)
+        if not user or user == "shared":
+            here = "/auth/handles/choose?" + urlencode({"next": safe})
+            return RedirectResponse(
+                "/auth/login?" + urlencode({"next": here}), status_code=303
+            )
+        days = registry.rename_cooldown_seconds / 86400
+        return HTMLResponse(render_choose_page(next_url=safe, cooldown_days=days))
 
     @router.get("/{handle}")
     async def lookup(handle: str, request: Request) -> dict:

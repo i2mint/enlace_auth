@@ -176,6 +176,7 @@ Never store the handle itself (renames would leave it stale) and never send `use
 
 **In the browser** (signed-in only; no route returns an email):
 
+- **No step of your own?** Send the person to `/auth/handles/choose?next=<your path>`: the platform's own "choose your username" page (the default prefilled, the check as you type, suggestions, "Continue as @name"), which returns to `next` (a same-origin path). A signed-out visitor signs in first. `/auth/account` links to it for renames.
 - `GET /auth/handles/me` gives `{"handle", "chosen"}`. While `chosen` is false, show a "choose your username" step: the prefilled default, where it came from, and one button "Continue as @name". A 404 means the platform has no handles: skip the step.
 - `GET /auth/handles/check?handle=<typed>` gives `{"handle", "available", "problem", "code", "suggestions"}` (`handle` is the normalised preview, `code` is `invalid`, `reserved` or `taken`). Call it debounced (about 350 ms) and drop replies to older drafts; it is rate-limited per account.
 - `POST /auth/handles/me {"handle"}` with the CSRF pair sets it, or confirms the default when it is the same name (a private default can meanwhile have been taken by someone else: the confirmation then answers 409 with suggestions, and `GET /me` offers the next default). Refusals are `{"detail": {"code", "message", "suggestions"}}`: 409 taken, 422 invalid or reserved, 429 a rename inside the cooldown (30 days after the last change; the first choice is free).

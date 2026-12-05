@@ -990,6 +990,19 @@ def _passkey_page_extras(passkeys: Optional[dict], signup: dict) -> dict:
     }
 
 
+def _with_username_link(account_page_extras, *, enabled: bool):
+    """The account page's extras, plus a "Your username" link while handles are on."""
+    if not enabled:
+        return account_page_extras
+
+    def extras(request, email: str) -> dict:
+        out = dict(account_page_extras(request, email) if account_page_extras else {})
+        out["username_url"] = "/auth/handles/choose?next=%2Fauth%2Faccount"
+        return out
+
+    return extras
+
+
 def _host_of(origin: str) -> str:
     from urllib.parse import urlsplit
 
@@ -1255,6 +1268,7 @@ def wire(parent: "FastAPI", config) -> None:
                 display_names=display_names,
                 rate_limiter=SlidingWindowLimiter(platform_factory("rate_limits")),
                 check_limit=auth_cfg.handles.check_per_minute,
+                cookie_domain=auth_cfg.cookie_domain,
             )
         )
     signup = _wire_signup(
@@ -1285,7 +1299,9 @@ def wire(parent: "FastAPI", config) -> None:
         on_credentials_changed=on_credentials_changed,
         reset_allowed=signup["reset_allowed"],
         login_page_extras=passkey_pages["login_page_extras"],
-        account_page_extras=passkey_pages["account_page_extras"],
+        account_page_extras=_with_username_link(
+            passkey_pages["account_page_extras"], enabled=handles is not None
+        ),
     )
     parent.include_router(auth_router)
     if signup["router"] is not None:
