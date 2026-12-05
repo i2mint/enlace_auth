@@ -375,16 +375,18 @@ def make_store_router(
             )
         if max_keys is None and max_total_bytes is None:
             return
-        old, _ = _current(store, key)
-        is_new = old is None and key not in store
-        if not is_new and old is not None and size <= json_size(old):
+        # The stored size, not the decoded value: an entry that no longer
+        # decodes is still a key, and its bytes are still on disk.
+        old_size = store.stored_size(key)
+        is_new = old_size is None
+        if not is_new and size <= old_size:
             return  # does not grow the store
         keys, total = store.usage()
         if max_keys is not None and is_new and keys + 1 > max_keys:
             raise _over(
                 "max_keys", max_keys, f"This store may hold at most {max_keys} keys"
             )
-        after = total - (json_size(old) if old is not None else 0) + size
+        after = total - (old_size or 0) + size
         if max_total_bytes is not None and after > max_total_bytes:
             raise _over(
                 "max_total_bytes",

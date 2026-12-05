@@ -400,3 +400,18 @@ def test_concurrent_writes_respect_the_cap_and_if_match():
             assert codes.count(200) == 1 and codes.count(412) == 9
 
     asyncio.run(run())
+
+
+def test_an_unreadable_stored_value_is_a_key_with_its_size(tmp_path):
+    """Rewriting an entry that no longer decodes is not a new key, and its bytes
+    on disk are credited."""
+    from enlace_auth.stores.backends import make_file_store_factory
+
+    base = make_file_store_factory(str(tmp_path))("user_data")
+    base["ann@example.com/chord/a"] = "x" * 40
+    base["ann@example.com/chord/b"] = "y" * 40
+    broken = tmp_path / "user_data" / "ann@example.com" / "chord" / "b"
+    broken.write_text("{" * 42)  # same size, no longer JSON
+    client = _capped_client(base, max_keys=2, max_total_bytes=90)
+    assert client.put("/api/chord/store/b", json={"value": "z" * 40}).status_code == 200
+    assert base["ann@example.com/chord/b"] == "z" * 40

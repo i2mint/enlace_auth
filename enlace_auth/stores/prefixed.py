@@ -10,7 +10,7 @@ sanitized at construction (each slash-separated segment).
 
 import json
 from collections.abc import Iterator, MutableMapping
-from typing import Any
+from typing import Any, Optional
 
 from enlace_auth.stores.validation import sanitize_key
 
@@ -88,6 +88,22 @@ class PrefixedStore(MutableMapping):
         for k in keys:
             if k.startswith(full):
                 yield k[plen:]
+
+    def stored_size(self, key: str) -> Optional[int]:
+        """The stored size of *key* (as :func:`json_size` counts), or ``None``
+        when nothing is stored there.
+
+        Uses the base store's ``stored_size`` when it has one, so a value that
+        no longer decodes still counts as present, with its real size.
+        """
+        full = self._k(key)
+        fast = getattr(self._base, "stored_size", None)
+        if callable(fast):
+            return fast(full)
+        try:
+            return json_size(self._base[full])
+        except (KeyError, ValueError):
+            return None
 
     def usage(self) -> tuple[int, int]:
         """``(keys, bytes)`` held under this store's prefix.
