@@ -23,7 +23,7 @@
  * say), a write from a form drawn for the old one is refused with
  * {@link OwnerChanged} (exported here) instead of landing in the new account's
  * store, and so is a `getOne` or `getVersioned` that finds the new account's
- * store. To recover, list again (reload the view): `getList` reads the new
+ * store. To recover, call `getList` again: it reads the new
  * account's store, and writes follow it. A write made before any read is not
  * guarded: list first.
  *
@@ -160,6 +160,17 @@ export function createUserStoreProvider<T extends Record<string, any>>(
   const adopt = (seen: string | null | undefined) => {
     if (seen != null) owner = seen;
   };
+  /** A read inside a write: never adopts, and a different store is `OwnerChanged`. */
+  const sameStore = (seen: string | null | undefined) => {
+    if (owner !== null && seen != null && seen !== owner) throw new OwnerChanged(seen);
+  };
+  /** The stored value at `id`, read inside a write (see `sameStore`). */
+  async function getForWrite(id: string) {
+    const { stored, owner: seen } = await client.read(keyOf(id));
+    sameStore(seen);
+    return stored;
+  }
+
   /** A single-item read on the page's behalf: the same store, or `OwnerChanged`. */
   const expectSame = (seen: string | null | undefined) => {
     if (seen == null) return;
@@ -177,7 +188,7 @@ export function createUserStoreProvider<T extends Record<string, any>>(
   }
 
   async function read(id: string): Promise<Versioned<T>> {
-    return versioned(id, await client.get(keyOf(id)));
+    return versioned(id, await getForWrite(id));
   }
 
   function versioned(id: string, stored: { value: unknown; etag: string } | null): Versioned<T> {
@@ -218,7 +229,7 @@ export function createUserStoreProvider<T extends Record<string, any>>(
    */
   async function remove(id: string): Promise<void> {
     for (let attempt = 0; ; attempt++) {
-      const stored = await client.get(keyOf(id));
+      const stored = await getForWrite(id);
       if (stored === null) throw new ItemNotFound(id);
       if (toItem(id, stored.value) === null) throw unreadable(id);
       try {
@@ -312,7 +323,7 @@ export function createUserStoreProvider<T extends Record<string, any>>(
       const item = checked(id, data);
       // Conditional on what was there, so an item this page cannot read is never replaced.
       for (let attempt = 0; ; attempt++) {
-        const stored = await client.get(keyOf(id));
+        const stored = await getForWrite(id);
         if (stored !== null && toItem(id, stored.value) === null) throw unreadable(id);
         try {
           await client.put(

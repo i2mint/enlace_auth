@@ -177,6 +177,14 @@ describe("writes name the store the page last read", () => {
     expect(server.value("note/a")).toEqual({ text: "ann's" });
   });
 
+  it("a bulk delete of ids the new account lacks says so, not silent success", async () => {
+    const { server, notes } = setup();
+    await notes.getList({});
+    server.signIn("bob@example.com"); // bob has no note/a
+    await expect(notes.deleteMany(["a"])).rejects.toSatisfy(isOwnerChanged);
+    await expect(notes.updateMany(["a"], { text: "x" })).rejects.toSatisfy(isOwnerChanged);
+  });
+
   it("OwnerChanged is exported from the zodal entry", async () => {
     const zodal = await import("../src/zodal");
     expect(typeof zodal.isOwnerChanged).toBe("function");
