@@ -559,7 +559,9 @@ class HandleRegistry:
                         )
                 # a name the account already holds (public, or its own in
                 # quarantine) was public before: it is not screened again
-                own = pending.get("account") == account and not pending.get("review")
+                own = pending.get("account") == account and not self._is_held_entry(
+                    key, pending, account
+                )
                 if not admin and not own and self.screen is not None:
                     flagged = self.screen(handle)
                     if flagged:

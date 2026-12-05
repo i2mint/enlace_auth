@@ -76,8 +76,9 @@ def _fold(text: str) -> str:
     return re.sub(r"[^a-z0-9]", "", text).translate(_LOOKALIKES)
 
 
-#: The most pieces of a name joined when looking for a multi-word entry.
-_MAX_PIECES = 10
+#: The most adjacent pieces joined when looking for a multi-word entry (every
+#: piece is still checked on its own).
+_MAX_RUN = 4
 #: List entries shorter than this (folded) match only a whole name: as a token
 #: they hit too many real names (``sm.jones``, ``pd.james``).
 MIN_TOKEN_LENGTH = 3
@@ -88,8 +89,7 @@ def _pieces(handle: str) -> list:
     name = normalize(handle)
     out = []
     for pattern in (r"[._-]+", r"[._\-0-9]+"):
-        parts = [p for p in re.split(pattern, name) if p][:_MAX_PIECES]
-        out.append(parts)
+        out.append([p for p in re.split(pattern, name) if p])
     return out
 
 
@@ -100,7 +100,7 @@ def _tokens(handle: str) -> set:
     for parts in _pieces(handle):
         folded = [_fold(p) for p in parts]
         for i in range(len(folded)):
-            for j in range(i + 1, len(folded) + 1):
+            for j in range(i + 1, min(i + _MAX_RUN, len(folded)) + 1):
                 out.add("".join(folded[i:j]))
     out.add(_fold(handle))
     return {t for t in out if t}

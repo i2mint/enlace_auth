@@ -75,6 +75,19 @@ def test_accents_are_removed_not_dropped_and_short_entries_match_whole_names():
     assert s("etron")
     assert s("sm") and s("sm.jones") is None  # two letters: whole name only
     assert s("my.blow.job") and s("blowjob")  # multi-word: adjacent pieces
+    assert Screen(words={"badword"})("a.b.c.d.e.f.g.h.i.j.badword")  # no piece cap
+    assert Screen(words={"badword"})("a1b2c3d4e5f6g7h8i9j0k1badword")
+
+
+def test_a_leftover_review_mark_on_her_own_name_does_not_screen_it():
+    clock = Clock()
+    reg = _reg(clock)
+    reg.claim("ann@example.com", "badword", force=True)
+    reg.handles["badword"]["review"] = True  # an approve died before clearing it
+    clock.t += 31 * DAY
+    reg.claim("ann@example.com", "ann")
+    clock.t += 31 * DAY
+    assert reg.claim("ann@example.com", "badword")["handle"] == "badword"
 
 
 def test_staff_words_match_as_tokens_or_at_the_ends():
