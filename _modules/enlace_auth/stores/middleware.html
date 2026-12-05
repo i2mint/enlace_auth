@@ -41,7 +41,7 @@
   <link rel="preload" as="script" href="../../../_static/scripts/bootstrap.js?digest=75c7c72ae941e8b558d8" />
 <link rel="preload" as="script" href="../../../_static/scripts/pydata-sphinx-theme.js?digest=75c7c72ae941e8b558d8" />
 
-    <script src="../../../_static/documentation_options.js?v=dd298ea5"></script>
+    <script src="../../../_static/documentation_options.js?v=79510abc"></script>
     <script src="../../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -411,7 +411,7 @@ window.runMermaid = runMermaid;</script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.1.82" />
+  <meta name="docsearch:version" content="0.1.83" />
   
     
     <script src="../../../_static/searchtools.js"></script>
@@ -735,6 +735,7 @@ window.runMermaid = runMermaid;</script>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">__future__</span><span class="w"> </span><span class="kn">import</span> <span class="n">annotations</span>
 
+<span class="kn">import</span><span class="w"> </span><span class="nn">asyncio</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">hashlib</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">hmac</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">json</span>
@@ -744,8 +745,9 @@ window.runMermaid = runMermaid;</script>
 <span class="kn">from</span><span class="w"> </span><span class="nn">fastapi</span><span class="w"> </span><span class="kn">import</span> <span class="n">APIRouter</span><span class="p">,</span> <span class="n">HTTPException</span><span class="p">,</span> <span class="n">Request</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">fastapi.responses</span><span class="w"> </span><span class="kn">import</span> <span class="n">JSONResponse</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">fastapi.routing</span><span class="w"> </span><span class="kn">import</span> <span class="n">APIRoute</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">starlette.concurrency</span><span class="w"> </span><span class="kn">import</span> <span class="n">run_in_threadpool</span>
 
-<span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.stores.prefixed</span><span class="w"> </span><span class="kn">import</span> <span class="n">PrefixedStore</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.stores.prefixed</span><span class="w"> </span><span class="kn">import</span> <span class="n">PrefixedStore</span><span class="p">,</span> <span class="n">json_size</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.stores.validation</span><span class="w"> </span><span class="kn">import</span> <span class="n">sanitize_key</span>
 
 <span class="c1">#: The path segment of the server-only stores: ``{user}/_server/{app}/``. Both</span>
@@ -850,6 +852,16 @@ window.runMermaid = runMermaid;</script>
 <span class="c1">#: How many items the list route returns before it says ``"truncated": true``.</span>
 <span class="n">DEFAULT_MAX_ITEMS</span> <span class="o">=</span> <span class="mi">5000</span>
 
+<span class="c1">#: Per user and app: one value, the number of keys, and all values together.</span>
+<span class="c1">#: Generous for settings and small collections, and well short of filling a disk.</span>
+<span class="n">DEFAULT_MAX_VALUE_BYTES</span> <span class="o">=</span> <span class="mi">1_000_000</span>
+<span class="n">DEFAULT_MAX_KEYS</span> <span class="o">=</span> <span class="mi">10_000</span>
+<span class="n">DEFAULT_MAX_TOTAL_BYTES</span> <span class="o">=</span> <span class="mi">50_000_000</span>
+<span class="c1">#: How many locks the store's writes are spread over (see ``_lock_for``).</span>
+<span class="n">_LOCK_STRIPES</span> <span class="o">=</span> <span class="mi">64</span>
+<span class="c1">#: The ``detail.code`` of a write refused by one of those limits (413).</span>
+<span class="n">OVER_LIMIT</span> <span class="o">=</span> <span class="s2">"over_limit"</span>
+
 
 <span class="c1">#: Every store response, refusals included: per-user data no cache may keep or share.</span>
 <span class="c1">#: (A 412 carries the stored value, and a 404 says whether a key exists.)</span>
@@ -947,6 +959,9 @@ window.runMermaid = runMermaid;</script>
     <span class="n">share_access</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">Callable</span><span class="p">[[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">str</span><span class="p">,</span> <span class="nb">str</span><span class="p">],</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]]]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="n">max_items</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="n">DEFAULT_MAX_ITEMS</span><span class="p">,</span>
     <span class="n">owner_key</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="n">max_value_bytes</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">int</span><span class="p">]</span> <span class="o">=</span> <span class="n">DEFAULT_MAX_VALUE_BYTES</span><span class="p">,</span>
+    <span class="n">max_keys</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">int</span><span class="p">]</span> <span class="o">=</span> <span class="n">DEFAULT_MAX_KEYS</span><span class="p">,</span>
+    <span class="n">max_total_bytes</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">int</span><span class="p">]</span> <span class="o">=</span> <span class="n">DEFAULT_MAX_TOTAL_BYTES</span><span class="p">,</span>
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">APIRouter</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Return a router exposing the per-user store of each app that has one.</span>
 
@@ -966,6 +981,11 @@ window.runMermaid = runMermaid;</script>
 <span class="sd">    names whose store answered in ``X-Store-Owner`` (:func:`owner_tag`). A write</span>
 <span class="sd">    carrying ``X-Expect-Owner`` that no longer matches is **409** ``owner_changed``;</span>
 <span class="sd">    ``owner_key`` (the platform's signing key) makes that tag an HMAC.</span>
+
+<span class="sd">    A write past ``max_value_bytes`` (one value, as JSON), ``max_keys`` or</span>
+<span class="sd">    ``max_total_bytes`` (per user and app) is **413** with ``detail``</span>
+<span class="sd">    ``{"code": "over_limit", "limit": &lt;name&gt;, "max": &lt;n&gt;, "message"}``. ``None``</span>
+<span class="sd">    lifts a limit.</span>
 <span class="sd">    The browser client is the npm package ``enlace-store`` (this repo's ``js/``).</span>
 
 <span class="sd">    ``protected_apps`` names the apps with a per-user store: ``protected:user``</span>
@@ -1033,6 +1053,76 @@ window.runMermaid = runMermaid;</script>
         <span class="k">except</span> <span class="ne">ValueError</span> <span class="k">as</span> <span class="n">e</span><span class="p">:</span>
             <span class="k">raise</span> <span class="n">HTTPException</span><span class="p">(</span><span class="n">status_code</span><span class="o">=</span><span class="mi">400</span><span class="p">,</span> <span class="n">detail</span><span class="o">=</span><span class="nb">str</span><span class="p">(</span><span class="n">e</span><span class="p">))</span> <span class="kn">from</span><span class="w"> </span><span class="nn">e</span>
 
+    <span class="k">def</span><span class="w"> </span><span class="nf">_over</span><span class="p">(</span><span class="n">limit</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">most</span><span class="p">:</span> <span class="nb">int</span><span class="p">,</span> <span class="n">message</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">HTTPException</span><span class="p">:</span>
+        <span class="k">return</span> <span class="n">HTTPException</span><span class="p">(</span>
+            <span class="n">status_code</span><span class="o">=</span><span class="mi">413</span><span class="p">,</span>
+            <span class="n">detail</span><span class="o">=</span><span class="p">{</span>
+                <span class="s2">"code"</span><span class="p">:</span> <span class="n">OVER_LIMIT</span><span class="p">,</span>
+                <span class="s2">"limit"</span><span class="p">:</span> <span class="n">limit</span><span class="p">,</span>
+                <span class="s2">"max"</span><span class="p">:</span> <span class="n">most</span><span class="p">,</span>
+                <span class="s2">"message"</span><span class="p">:</span> <span class="n">message</span><span class="p">,</span>
+            <span class="p">},</span>
+        <span class="p">)</span>
+
+    <span class="c1">#: Room for the ``{"value": ...}`` wrapper around a value in a request body.</span>
+    <span class="n">body_slack</span> <span class="o">=</span> <span class="mi">1024</span>
+
+    <span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">_bounded_body</span><span class="p">(</span><span class="n">request</span><span class="p">:</span> <span class="n">Request</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bytes</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""The request body, refused (413) once it is longer than one value may</span>
+<span class="sd">        be, before it is all in memory."""</span>
+        <span class="k">if</span> <span class="n">max_value_bytes</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="k">return</span> <span class="k">await</span> <span class="n">request</span><span class="o">.</span><span class="n">body</span><span class="p">()</span>
+        <span class="n">most</span> <span class="o">=</span> <span class="n">max_value_bytes</span> <span class="o">+</span> <span class="n">body_slack</span>
+        <span class="n">too_big</span> <span class="o">=</span> <span class="n">_over</span><span class="p">(</span>
+            <span class="s2">"max_value_bytes"</span><span class="p">,</span>
+            <span class="n">max_value_bytes</span><span class="p">,</span>
+            <span class="sa">f</span><span class="s2">"A request body may be at most </span><span class="si">{</span><span class="n">most</span><span class="si">}</span><span class="s2"> bytes (a value at most "</span>
+            <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">max_value_bytes</span><span class="si">}</span><span class="s2">, sent as compact JSON)"</span><span class="p">,</span>
+        <span class="p">)</span>
+        <span class="n">declared</span> <span class="o">=</span> <span class="n">request</span><span class="o">.</span><span class="n">headers</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"content-length"</span><span class="p">,</span> <span class="s2">""</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">declared</span><span class="o">.</span><span class="n">isdigit</span><span class="p">()</span> <span class="ow">and</span> <span class="nb">int</span><span class="p">(</span><span class="n">declared</span><span class="p">)</span> <span class="o">&gt;</span> <span class="n">most</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="n">too_big</span>
+        <span class="n">chunks</span><span class="p">,</span> <span class="n">seen</span> <span class="o">=</span> <span class="p">[],</span> <span class="mi">0</span>
+        <span class="k">async</span> <span class="k">for</span> <span class="n">chunk</span> <span class="ow">in</span> <span class="n">request</span><span class="o">.</span><span class="n">stream</span><span class="p">():</span>
+            <span class="n">seen</span> <span class="o">+=</span> <span class="nb">len</span><span class="p">(</span><span class="n">chunk</span><span class="p">)</span>
+            <span class="k">if</span> <span class="n">seen</span> <span class="o">&gt;</span> <span class="n">most</span><span class="p">:</span>
+                <span class="k">raise</span> <span class="n">too_big</span>
+            <span class="n">chunks</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">chunk</span><span class="p">)</span>
+        <span class="k">return</span> <span class="sa">b</span><span class="s2">""</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">chunks</span><span class="p">)</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">_check_limits</span><span class="p">(</span><span class="n">store</span><span class="p">:</span> <span class="n">PrefixedStore</span><span class="p">,</span> <span class="n">key</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">value</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Refuse (413) a write that would pass a per-user limit.</span>
+
+<span class="sd">        Sizes are counted as stored (:func:`json_size`). A write that does not</span>
+<span class="sd">        grow the store (replacing a value with one no larger) always passes, so</span>
+<span class="sd">        a store already over a cap can still shrink.</span>
+<span class="sd">        """</span>
+        <span class="n">size</span> <span class="o">=</span> <span class="n">json_size</span><span class="p">(</span><span class="n">value</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">max_value_bytes</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">size</span> <span class="o">&gt;</span> <span class="n">max_value_bytes</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="n">_over</span><span class="p">(</span>
+                <span class="s2">"max_value_bytes"</span><span class="p">,</span>
+                <span class="n">max_value_bytes</span><span class="p">,</span>
+                <span class="sa">f</span><span class="s2">"A value may be at most </span><span class="si">{</span><span class="n">max_value_bytes</span><span class="si">}</span><span class="s2"> bytes; this one is </span><span class="si">{</span><span class="n">size</span><span class="si">}</span><span class="s2">"</span><span class="p">,</span>
+            <span class="p">)</span>
+        <span class="k">if</span> <span class="n">max_keys</span> <span class="ow">is</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">max_total_bytes</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="k">return</span>
+        <span class="n">old</span><span class="p">,</span> <span class="n">_</span> <span class="o">=</span> <span class="n">_current</span><span class="p">(</span><span class="n">store</span><span class="p">,</span> <span class="n">key</span><span class="p">)</span>
+        <span class="n">is_new</span> <span class="o">=</span> <span class="n">old</span> <span class="ow">is</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">key</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">store</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="n">is_new</span> <span class="ow">and</span> <span class="n">old</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">size</span> <span class="o">&lt;=</span> <span class="n">json_size</span><span class="p">(</span><span class="n">old</span><span class="p">):</span>
+            <span class="k">return</span>  <span class="c1"># does not grow the store</span>
+        <span class="n">keys</span><span class="p">,</span> <span class="n">total</span> <span class="o">=</span> <span class="n">store</span><span class="o">.</span><span class="n">usage</span><span class="p">()</span>
+        <span class="k">if</span> <span class="n">max_keys</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">is_new</span> <span class="ow">and</span> <span class="n">keys</span> <span class="o">+</span> <span class="mi">1</span> <span class="o">&gt;</span> <span class="n">max_keys</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="n">_over</span><span class="p">(</span>
+                <span class="s2">"max_keys"</span><span class="p">,</span> <span class="n">max_keys</span><span class="p">,</span> <span class="sa">f</span><span class="s2">"This store may hold at most </span><span class="si">{</span><span class="n">max_keys</span><span class="si">}</span><span class="s2"> keys"</span>
+            <span class="p">)</span>
+        <span class="n">after</span> <span class="o">=</span> <span class="n">total</span> <span class="o">-</span> <span class="p">(</span><span class="n">json_size</span><span class="p">(</span><span class="n">old</span><span class="p">)</span> <span class="k">if</span> <span class="n">old</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="k">else</span> <span class="mi">0</span><span class="p">)</span> <span class="o">+</span> <span class="n">size</span>
+        <span class="k">if</span> <span class="n">max_total_bytes</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">after</span> <span class="o">&gt;</span> <span class="n">max_total_bytes</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="n">_over</span><span class="p">(</span>
+                <span class="s2">"max_total_bytes"</span><span class="p">,</span>
+                <span class="n">max_total_bytes</span><span class="p">,</span>
+                <span class="sa">f</span><span class="s2">"This store may hold at most </span><span class="si">{</span><span class="n">max_total_bytes</span><span class="si">}</span><span class="s2"> bytes in all"</span><span class="p">,</span>
+            <span class="p">)</span>
+
     <span class="k">def</span><span class="w"> </span><span class="nf">_current</span><span class="p">(</span><span class="n">store</span><span class="p">:</span> <span class="n">PrefixedStore</span><span class="p">,</span> <span class="n">key</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">tuple</span><span class="p">[</span><span class="n">Any</span><span class="p">,</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]]:</span>
         <span class="k">try</span><span class="p">:</span>
             <span class="n">value</span> <span class="o">=</span> <span class="n">store</span><span class="p">[</span><span class="n">key</span><span class="p">]</span>
@@ -1041,6 +1131,14 @@ window.runMermaid = runMermaid;</script>
             <span class="c1"># rule tightened) reads as absent, not a 500 for the whole listing.</span>
             <span class="k">return</span> <span class="kc">None</span><span class="p">,</span> <span class="kc">None</span>
         <span class="k">return</span> <span class="n">value</span><span class="p">,</span> <span class="n">etag_of</span><span class="p">(</span><span class="n">value</span><span class="p">)</span>
+
+    <span class="c1"># Striped locks: a store's writes serialise on one of a fixed set, so memory</span>
+    <span class="c1"># stays bounded however many users write. Per process: across workers the</span>
+    <span class="c1"># overshoot is at most one value per extra worker.</span>
+    <span class="n">locks</span> <span class="o">=</span> <span class="p">[</span><span class="n">asyncio</span><span class="o">.</span><span class="n">Lock</span><span class="p">()</span> <span class="k">for</span> <span class="n">_</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="n">_LOCK_STRIPES</span><span class="p">)]</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">_lock_for</span><span class="p">(</span><span class="n">store</span><span class="p">:</span> <span class="n">PrefixedStore</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">asyncio</span><span class="o">.</span><span class="n">Lock</span><span class="p">:</span>
+        <span class="k">return</span> <span class="n">locks</span><span class="p">[</span><span class="nb">hash</span><span class="p">(</span><span class="n">store</span><span class="o">.</span><span class="n">prefix</span><span class="p">)</span> <span class="o">%</span> <span class="n">_LOCK_STRIPES</span><span class="p">]</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">_precondition</span><span class="p">(</span><span class="n">request</span><span class="p">:</span> <span class="n">Request</span><span class="p">,</span> <span class="n">store</span><span class="p">:</span> <span class="n">PrefixedStore</span><span class="p">,</span> <span class="n">key</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
 <span class="w">        </span><span class="sd">"""Raise 412 when ``If-Match`` / ``If-None-Match: *`` no longer hold."""</span>
@@ -1097,7 +1195,8 @@ window.runMermaid = runMermaid;</script>
         <span class="n">store</span> <span class="o">=</span> <span class="n">_scoped_store</span><span class="p">(</span><span class="n">request</span><span class="p">,</span> <span class="n">app_id</span><span class="p">,</span> <span class="n">write</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
         <span class="n">_check_key</span><span class="p">(</span><span class="n">key</span><span class="p">)</span>
         <span class="k">try</span><span class="p">:</span>
-            <span class="n">body</span> <span class="o">=</span> <span class="n">json</span><span class="o">.</span><span class="n">loads</span><span class="p">(</span><span class="k">await</span> <span class="n">request</span><span class="o">.</span><span class="n">body</span><span class="p">(),</span> <span class="n">parse_constant</span><span class="o">=</span><span class="n">_refuse_constant</span><span class="p">)</span>
+            <span class="n">raw</span> <span class="o">=</span> <span class="k">await</span> <span class="n">_bounded_body</span><span class="p">(</span><span class="n">request</span><span class="p">)</span>
+            <span class="n">body</span> <span class="o">=</span> <span class="n">json</span><span class="o">.</span><span class="n">loads</span><span class="p">(</span><span class="n">raw</span><span class="p">,</span> <span class="n">parse_constant</span><span class="o">=</span><span class="n">_refuse_constant</span><span class="p">)</span>
         <span class="k">except</span> <span class="ne">ValueError</span> <span class="k">as</span> <span class="n">e</span><span class="p">:</span>
             <span class="k">raise</span> <span class="n">HTTPException</span><span class="p">(</span>
                 <span class="n">status_code</span><span class="o">=</span><span class="mi">400</span><span class="p">,</span> <span class="n">detail</span><span class="o">=</span><span class="s2">"Body must be JSON (no NaN or Infinity)"</span>
@@ -1114,19 +1213,34 @@ window.runMermaid = runMermaid;</script>
                 <span class="n">status_code</span><span class="o">=</span><span class="mi">400</span><span class="p">,</span> <span class="n">detail</span><span class="o">=</span><span class="s2">"Body holds text that is not valid Unicode"</span>
             <span class="p">)</span> <span class="kn">from</span><span class="w"> </span><span class="nn">e</span>
         <span class="n">etag</span> <span class="o">=</span> <span class="n">etag_of</span><span class="p">(</span><span class="n">value</span><span class="p">)</span>
-        <span class="n">_precondition</span><span class="p">(</span><span class="n">request</span><span class="p">,</span> <span class="n">store</span><span class="p">,</span> <span class="n">key</span><span class="p">)</span>
-        <span class="n">store</span><span class="p">[</span><span class="n">key</span><span class="p">]</span> <span class="o">=</span> <span class="n">value</span>
+
+        <span class="k">def</span><span class="w"> </span><span class="nf">check_then_write</span><span class="p">()</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="n">_precondition</span><span class="p">(</span><span class="n">request</span><span class="p">,</span> <span class="n">store</span><span class="p">,</span> <span class="n">key</span><span class="p">)</span>
+            <span class="n">_check_limits</span><span class="p">(</span><span class="n">store</span><span class="p">,</span> <span class="n">key</span><span class="p">,</span> <span class="n">value</span><span class="p">)</span>
+            <span class="n">store</span><span class="p">[</span><span class="n">key</span><span class="p">]</span> <span class="o">=</span> <span class="n">value</span>
+
+        <span class="c1"># One unit under the store's lock: no other write to this store can land</span>
+        <span class="c1"># between the If-Match / cap checks and the write. The lock is awaited in</span>
+        <span class="c1"># the event loop, so a queue of writers holds no threads; the unit runs</span>
+        <span class="c1"># in a thread because counting walks the user's files.</span>
+        <span class="k">async</span> <span class="k">with</span> <span class="n">_lock_for</span><span class="p">(</span><span class="n">store</span><span class="p">):</span>
+            <span class="k">await</span> <span class="n">run_in_threadpool</span><span class="p">(</span><span class="n">check_then_write</span><span class="p">)</span>
         <span class="k">return</span> <span class="n">JSONResponse</span><span class="p">({</span><span class="s2">"ok"</span><span class="p">:</span> <span class="kc">True</span><span class="p">,</span> <span class="s2">"etag"</span><span class="p">:</span> <span class="n">etag</span><span class="p">},</span> <span class="n">headers</span><span class="o">=</span><span class="p">{</span><span class="s2">"ETag"</span><span class="p">:</span> <span class="n">etag</span><span class="p">})</span>
 
     <span class="nd">@router</span><span class="o">.</span><span class="n">delete</span><span class="p">(</span><span class="s2">"/api/</span><span class="si">{app_id}</span><span class="s2">/store/{key:path}"</span><span class="p">)</span>
     <span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">delete_value</span><span class="p">(</span><span class="n">app_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">key</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">request</span><span class="p">:</span> <span class="n">Request</span><span class="p">):</span>
         <span class="n">store</span> <span class="o">=</span> <span class="n">_scoped_store</span><span class="p">(</span><span class="n">request</span><span class="p">,</span> <span class="n">app_id</span><span class="p">,</span> <span class="n">write</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
         <span class="n">_check_key</span><span class="p">(</span><span class="n">key</span><span class="p">)</span>
-        <span class="n">_precondition</span><span class="p">(</span><span class="n">request</span><span class="p">,</span> <span class="n">store</span><span class="p">,</span> <span class="n">key</span><span class="p">)</span>
-        <span class="k">try</span><span class="p">:</span>
-            <span class="k">del</span> <span class="n">store</span><span class="p">[</span><span class="n">key</span><span class="p">]</span>
-        <span class="k">except</span> <span class="ne">KeyError</span><span class="p">:</span>
-            <span class="k">raise</span> <span class="n">HTTPException</span><span class="p">(</span><span class="n">status_code</span><span class="o">=</span><span class="mi">404</span><span class="p">,</span> <span class="n">detail</span><span class="o">=</span><span class="n">NO_KEY</span><span class="p">)</span>
+
+        <span class="k">def</span><span class="w"> </span><span class="nf">check_then_delete</span><span class="p">()</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="n">_precondition</span><span class="p">(</span><span class="n">request</span><span class="p">,</span> <span class="n">store</span><span class="p">,</span> <span class="n">key</span><span class="p">)</span>
+            <span class="k">try</span><span class="p">:</span>
+                <span class="k">del</span> <span class="n">store</span><span class="p">[</span><span class="n">key</span><span class="p">]</span>
+            <span class="k">except</span> <span class="ne">KeyError</span><span class="p">:</span>
+                <span class="k">raise</span> <span class="n">HTTPException</span><span class="p">(</span><span class="n">status_code</span><span class="o">=</span><span class="mi">404</span><span class="p">,</span> <span class="n">detail</span><span class="o">=</span><span class="n">NO_KEY</span><span class="p">)</span>
+
+        <span class="k">async</span> <span class="k">with</span> <span class="n">_lock_for</span><span class="p">(</span><span class="n">store</span><span class="p">):</span>  <span class="c1"># one unit with writes (see put_value)</span>
+            <span class="k">await</span> <span class="n">run_in_threadpool</span><span class="p">(</span><span class="n">check_then_delete</span><span class="p">)</span>
         <span class="k">return</span> <span class="p">{</span><span class="s2">"ok"</span><span class="p">:</span> <span class="kc">True</span><span class="p">}</span>
 
     <span class="k">return</span> <span class="n">router</span></div>

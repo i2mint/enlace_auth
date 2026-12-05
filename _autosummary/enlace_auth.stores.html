@@ -44,7 +44,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=75c7c72ae941e8b558d8" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=75c7c72ae941e8b558d8" />
 
-    <script src="../_static/documentation_options.js?v=dd298ea5"></script>
+    <script src="../_static/documentation_options.js?v=79510abc"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -58,7 +58,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.1.82" />
+  <meta name="docsearch:version" content="0.1.83" />
   
     
     <script src="../_static/searchtools.js"></script>
@@ -521,6 +521,19 @@ walks only the matching directory), else filters a full iteration.</p>
 </dl>
 </dd></dl>
 
+<dl class="py method">
+<dt class="sig sig-object py" id="enlace_auth.stores.PrefixedStore.usage">
+<span class="sig-name descname"><span class="pre">usage</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="reference internal" href="../_modules/enlace_auth/stores/prefixed.html#PrefixedStore.usage"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#enlace_auth.stores.PrefixedStore.usage" title="Link to this definition">#</a></dt>
+<dd><p><code class="docutils literal notranslate"><span class="pre">(keys,</span> <span class="pre">bytes)</span></code> held under this store’s prefix.</p>
+<p>Uses the base store’s <code class="docutils literal notranslate"><span class="pre">usage_under</span></code> when it has one (the file backend
+sums file sizes); otherwise reads each value and measures its JSON.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#tuple" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">tuple</span></code></a>[<a class="reference external" href="https://docs.python.org/3/builtins/functions.html#int" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">int</span></code></a>, <a class="reference external" href="https://docs.python.org/3/builtins/functions.html#int" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">int</span></code></a>]</span></p>
+</dd>
+</dl>
+</dd></dl>
+
 </dd></dl>
 
 <dl class="py class">
@@ -550,7 +563,7 @@ directories on write. Pass <code class="docutils literal notranslate"><span clas
 
 <dl class="py function">
 <dt class="sig sig-object py" id="enlace_auth.stores.make_store_router">
-<span class="sig-prename descclassname"><span class="pre">enlace_auth.stores.</span></span><span class="sig-name descname"><span class="pre">make_store_router</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">base_store_getter</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">protected_apps</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">share_access</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">max_items</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">5000</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">owner_key</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/enlace_auth/stores/middleware.html#make_store_router"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#enlace_auth.stores.make_store_router" title="Link to this definition">#</a></dt>
+<span class="sig-prename descclassname"><span class="pre">enlace_auth.stores.</span></span><span class="sig-name descname"><span class="pre">make_store_router</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">base_store_getter</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">protected_apps</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">share_access</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">max_items</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">5000</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">owner_key</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">max_value_bytes</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">1000000</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">max_keys</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">10000</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">max_total_bytes</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">50000000</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/enlace_auth/stores/middleware.html#make_store_router"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#enlace_auth.stores.make_store_router" title="Link to this definition">#</a></dt>
 <dd><p>Return a router exposing the per-user store of each app that has one.</p>
 <p>Routes:</p>
 <ul class="simple">
@@ -567,7 +580,11 @@ null when the key is absent), so the client can resolve and retry. Every
 response, refusals included, says <code class="docutils literal notranslate"><span class="pre">Cache-Control:</span> <span class="pre">no-store,</span> <span class="pre">private</span></code>, and
 names whose store answered in <code class="docutils literal notranslate"><span class="pre">X-Store-Owner</span></code> (<code class="xref py py-func docutils literal notranslate"><span class="pre">owner_tag()</span></code>). A write
 carrying <code class="docutils literal notranslate"><span class="pre">X-Expect-Owner</span></code> that no longer matches is <strong>409</strong> <code class="docutils literal notranslate"><span class="pre">owner_changed</span></code>;
-<code class="docutils literal notranslate"><span class="pre">owner_key</span></code> (the platform’s signing key) makes that tag an HMAC.
+<code class="docutils literal notranslate"><span class="pre">owner_key</span></code> (the platform’s signing key) makes that tag an HMAC.</p>
+<p>A write past <code class="docutils literal notranslate"><span class="pre">max_value_bytes</span></code> (one value, as JSON), <code class="docutils literal notranslate"><span class="pre">max_keys</span></code> or
+<code class="docutils literal notranslate"><span class="pre">max_total_bytes</span></code> (per user and app) is <strong>413</strong> with <code class="docutils literal notranslate"><span class="pre">detail</span></code>
+<code class="docutils literal notranslate"><span class="pre">{&quot;code&quot;:</span> <span class="pre">&quot;over_limit&quot;,</span> <span class="pre">&quot;limit&quot;:</span> <span class="pre">&lt;name&gt;,</span> <span class="pre">&quot;max&quot;:</span> <span class="pre">&lt;n&gt;,</span> <span class="pre">&quot;message&quot;}</span></code>. <code class="docutils literal notranslate"><span class="pre">None</span></code>
+lifts a limit.
 The browser client is the npm package <code class="docutils literal notranslate"><span class="pre">enlace-store</span></code> (this repo’s <code class="docutils literal notranslate"><span class="pre">js/</span></code>).</p>
 <p><code class="docutils literal notranslate"><span class="pre">protected_apps</span></code> names the apps with a per-user store: <code class="docutils literal notranslate"><span class="pre">protected:user</span></code>
 apps and those whose <code class="docutils literal notranslate"><span class="pre">app.toml</span></code> sets <code class="docutils literal notranslate"><span class="pre">user_store</span> <span class="pre">=</span> <span class="pre">true</span></code> (a callable is
@@ -719,6 +736,7 @@ key) one trailing <code class="docutils literal notranslate"><span class="pre">/
     <ul class="pst-show_toc_level nav section-nav flex-column">
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.stores.PrefixedStore"><code class="docutils literal notranslate"><span class="pre">PrefixedStore</span></code></a><ul class="nav section-nav flex-column">
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.stores.PrefixedStore.keys_under"><code class="docutils literal notranslate"><span class="pre">PrefixedStore.keys_under()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.stores.PrefixedStore.usage"><code class="docutils literal notranslate"><span class="pre">PrefixedStore.usage()</span></code></a></li>
 </ul>
 </li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.stores.StoreInjectionMiddleware"><code class="docutils literal notranslate"><span class="pre">StoreInjectionMiddleware</span></code></a></li>

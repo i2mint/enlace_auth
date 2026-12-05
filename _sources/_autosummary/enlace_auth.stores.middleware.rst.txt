@@ -11,6 +11,8 @@ enlace\_auth.stores.middleware
       SERVER_STORE_SEGMENT
       NO_ACCESS
       DEFAULT_MAX_ITEMS
+      DEFAULT_MAX_VALUE_BYTES
+      OVER_LIMIT
       PRIVATE_HEADERS
       OWNER_HEADER
       EXPECT_OWNER_HEADER

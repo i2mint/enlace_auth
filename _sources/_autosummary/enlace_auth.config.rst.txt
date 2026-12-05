@@ -29,4 +29,5 @@ enlace\_auth.config
       SignupConfig
       SignupLimitsConfig
       StoreBackendConfig
+      UserStoreLimits
    

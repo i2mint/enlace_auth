@@ -4,6 +4,12 @@ enlace\_auth.stores.prefixed
 .. automodule:: enlace_auth.stores.prefixed
 
    
+   .. rubric:: Functions
+
+   .. autosummary::
+   
+      json_size
+   
    .. rubric:: Classes
 
    .. autosummary::

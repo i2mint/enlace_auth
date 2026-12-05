@@ -22,13 +22,15 @@ standalone mode).
 
 ### Module Attributes
 
-| [`SERVER_STORE_SEGMENT`](#enlace_auth.stores.middleware.SERVER_STORE_SEGMENT)   | `{user}/_server/{app}/`.                                                                                                             |
-|-------------------------------------------------------------------------|--------------------------------------------------------------------------------------------------------------------------------------|
-| [`NO_ACCESS`](#enlace_auth.stores.middleware.NO_ACCESS)              | no (more) share for `?owner=`, or no such key.                                                                                       |
-| [`DEFAULT_MAX_ITEMS`](#enlace_auth.stores.middleware.DEFAULT_MAX_ITEMS)      | How many items the list route returns before it says `"truncated": true`.                                                            |
-| [`PRIVATE_HEADERS`](#enlace_auth.stores.middleware.PRIVATE_HEADERS)        | per-user data no cache may keep or share.                                                                                            |
-| [`OWNER_HEADER`](#enlace_auth.stores.middleware.OWNER_HEADER)           | Response header naming whose store answered (see [`owner_tag()`](#enlace_auth.stores.middleware.owner_tag)).                      |
-| [`EXPECT_OWNER_HEADER`](#enlace_auth.stores.middleware.EXPECT_OWNER_HEADER)    | refuse this write (409 `owner_changed`) unless the store's [`owner_tag()`](#enlace_auth.stores.middleware.owner_tag) is this one. |
+| [`SERVER_STORE_SEGMENT`](#enlace_auth.stores.middleware.SERVER_STORE_SEGMENT)    | `{user}/_server/{app}/`.                                                                                                             |
+|--------------------------------------------------------------------------|--------------------------------------------------------------------------------------------------------------------------------------|
+| [`NO_ACCESS`](#enlace_auth.stores.middleware.NO_ACCESS)               | no (more) share for `?owner=`, or no such key.                                                                                       |
+| [`DEFAULT_MAX_ITEMS`](#enlace_auth.stores.middleware.DEFAULT_MAX_ITEMS)       | How many items the list route returns before it says `"truncated": true`.                                                            |
+| [`DEFAULT_MAX_VALUE_BYTES`](#enlace_auth.stores.middleware.DEFAULT_MAX_VALUE_BYTES) | one value, the number of keys, and all values together.                                                                              |
+| [`OVER_LIMIT`](#enlace_auth.stores.middleware.OVER_LIMIT)              | The `detail.code` of a write refused by one of those limits (413).                                                                   |
+| [`PRIVATE_HEADERS`](#enlace_auth.stores.middleware.PRIVATE_HEADERS)         | per-user data no cache may keep or share.                                                                                            |
+| [`OWNER_HEADER`](#enlace_auth.stores.middleware.OWNER_HEADER)            | Response header naming whose store answered (see [`owner_tag()`](#enlace_auth.stores.middleware.owner_tag)).                      |
+| [`EXPECT_OWNER_HEADER`](#enlace_auth.stores.middleware.EXPECT_OWNER_HEADER)     | refuse this write (409 `owner_changed`) unless the store's [`owner_tag()`](#enlace_auth.stores.middleware.owner_tag) is this one. |
 
 ### Functions
 
@@ -48,6 +50,14 @@ standalone mode).
 
 How many items the list route returns before it says `"truncated": true`.
 
+### enlace_auth.stores.middleware.DEFAULT_MAX_VALUE_BYTES *= 1000000*
+
+one value, the number of keys, and all values together.
+Generous for settings and small collections, and well short of filling a disk.
+
+* **Type:**
+  Per user and app
+
 ### enlace_auth.stores.middleware.EXPECT_OWNER_HEADER *= 'X-Expect-Owner'*
 
 refuse this write (409 `owner_changed`) unless the store’s
@@ -62,6 +72,10 @@ no (more) share for `?owner=`, or no such key.
 
 * **Type:**
   The 404 details of the store routes
+
+### enlace_auth.stores.middleware.OVER_LIMIT *= 'over_limit'*
+
+The `detail.code` of a write refused by one of those limits (413).
 
 ### enlace_auth.stores.middleware.OWNER_HEADER *= 'X-Store-Owner'*
 
@@ -99,7 +113,7 @@ A strong ETag for a stored JSON value: a hash of its canonical serialisation.
 * **Return type:**
   [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)
 
-### enlace_auth.stores.middleware.make_store_router(, base_store_getter, protected_apps, share_access=None, max_items=5000, owner_key=None)
+### enlace_auth.stores.middleware.make_store_router(, base_store_getter, protected_apps, share_access=None, max_items=5000, owner_key=None, max_value_bytes=1000000, max_keys=10000, max_total_bytes=50000000)
 
 Return a router exposing the per-user store of each app that has one.
 
@@ -119,6 +133,11 @@ response, refusals included, says `Cache-Control: no-store, private`, and
 names whose store answered in `X-Store-Owner` ([`owner_tag()`](#enlace_auth.stores.middleware.owner_tag)). A write
 carrying `X-Expect-Owner` that no longer matches is **409** `owner_changed`;
 `owner_key` (the platform’s signing key) makes that tag an HMAC.
+
+A write past `max_value_bytes` (one value, as JSON), `max_keys` or
+`max_total_bytes` (per user and app) is **413** with `detail`
+`{"code": "over_limit", "limit": <name>, "max": <n>, "message"}`. `None`
+lifts a limit.
 The browser client is the npm package `enlace-store` (this repo’s `js/`).
 
 `protected_apps` names the apps with a per-user store: `protected:user`
