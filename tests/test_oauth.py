@@ -179,7 +179,15 @@ def test_verified_provider_email_signs_in():
 
 @pytest.mark.parametrize(
     "email",
-    ["kid@example.com/x", "kid@localhost", "ann <mallory@evil.com>", "kid@"],
+    [
+        "kid@example.com/x",
+        "kid@localhost",
+        "ann <mallory@evil.com>",
+        "kid@",
+        "ann@\uff45xample.com",  # fullwidth e: valid only once folded
+        "ann@bu\u0308cher.example",  # decomposed u-umlaut
+        "a%41@example.com",  # the store refuses percent-escapes
+    ],
 )
 def test_a_new_account_needs_an_address_registration_would_accept(email):
     """The provider's word is not enough to mint an account key that is no email."""
@@ -196,7 +204,7 @@ def test_a_new_account_needs_an_address_registration_would_accept(email):
         userinfo={"email": email, "email_verified": True},
     )
     r = TestClient(app).get("/auth/callback/google")
-    assert r.status_code in (401, 403), r.text
+    assert r.status_code == 403, r.text
     assert users == {}
 
 

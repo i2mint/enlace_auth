@@ -51,11 +51,12 @@ from enlace_auth.auth.pages import safe_next
 from enlace_auth.auth.sessions import SessionStore
 from enlace_auth.config import OAuthProviderConfig
 from enlace_auth.emails import (
+    is_canonical_key,
     lowercase_changes_letter,
     lowercase_folds_to_ascii,
-    normalize_email,
 )
 from enlace_auth.signup.policy import app_from_next
+from enlace_auth.stores.validation import sanitize_key
 
 _logger = logging.getLogger("enlace_auth.oauth")
 
@@ -514,11 +515,15 @@ def make_oauth_router(
                         "account can be made for it. Contact the platform admin."
                     ),
                 )
-            # A new key must also be an address registration would accept: one
-            # validation path for every account key. Validated only, never
-            # adopted: the key stays as the provider spelled it (see above).
+            # A new key must also be an address registration would accept, in a
+            # spelling registration would store (not one that only becomes valid
+            # by folding a look-alike), and one the store can hold: one validation
+            # path for every account key. Never folded: the key stays as the
+            # provider spelled it (see above).
             try:
-                normalize_email(raw_email)
+                if not is_canonical_key(raw_email):
+                    raise ValueError(raw_email)
+                sanitize_key(email)
             except ValueError:
                 raise HTTPException(
                     status_code=403,

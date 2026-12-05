@@ -237,6 +237,34 @@ def account_spellings(email: str) -> tuple[str, ...]:
 
 
 @lru_cache(maxsize=4096)
+def is_canonical_key(email: str) -> bool:
+    """Whether *email*, lowercased, is an account key registration could make.
+
+    Valid by :func:`normalize_email`, and already in one of its two canonical
+    spellings (Unicode or punycode domain): an address that only becomes valid by
+    folding (a fullwidth letter, a Roman numeral, a decomposed accent) is not.
+
+    >>> is_canonical_key("Ann@Example.com")
+    True
+    >>> is_canonical_key("ann@XN--BCHER-KVA.example")  # punycode is canonical
+    True
+    >>> is_canonical_key("ann@\uff45xample.com")  # fullwidth e folds to e
+    False
+    >>> is_canonical_key("kid@example.com/x")
+    False
+    """
+    written = email.strip().lower()
+    return len(_canonical_spellings(written, written)) > 1 or _plain_canonical(written)
+
+
+def _plain_canonical(written: str) -> bool:
+    """*written* is valid and normalizing leaves it as it is (no other spelling)."""
+    try:
+        return normalize_email(written) == written
+    except ValueError:
+        return False
+
+
 def _canonical_spellings(email: str, written: str) -> tuple[str, ...]:
     try:
         unicode_form = normalize_email(email)
