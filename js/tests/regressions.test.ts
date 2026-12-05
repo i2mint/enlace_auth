@@ -283,6 +283,21 @@ describe("createUserDoc after review", () => {
     warn.mockRestore();
   });
 
+  it("a reset frees the save queue from a request that never returns", async () => {
+    const server = fakeEnlace();
+    server.write("prefs", { n: 1 });
+    const doc = createUserDoc({ app: "notes", key: "prefs", schema: Schema, fetch: server.fetch });
+    await doc.load();
+    server.holdWith(({ method }) => (method === "GET" ? new Promise<void>(() => {}) : undefined));
+    void doc.load(); // a refresh whose GET hangs, holding the queue
+    await new Promise((r) => setTimeout(r, 5)); // its GET is on the wire
+    server.holdWith(null);
+    await doc.load({ reset: true });
+    await doc.change((d) => ({ n: d.n + 4 }));
+    expect(server.value("prefs")).toEqual({ n: 5 });
+    expect(doc.get()).toMatchObject({ value: { n: 5 }, saving: false });
+  });
+
   it("uses the body's etag, so a proxy rewriting the ETag header costs no 412s", async () => {
     const server = fakeEnlace();
     server.write("prefs", { n: 0 });

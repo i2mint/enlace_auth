@@ -293,7 +293,7 @@ export function createUserDoc<T>(options: UserDocOptions<T>): UserDoc<T> {
     else if (!warnedNoOwner) {
       // Keep the last tag we had: dropping it would silently turn the guard off.
       warnedNoOwner = true;
-      console.warn(`${where}: the store did not say whose it is (X-Store-Owner); writes are not guarded against an account change`);
+      console.warn(`${where}: the store did not say whose it is (X-Store-Owner); an account change is caught only by the tag of an earlier reply`);
     }
     const stored = read.stored;
     if (stored === null) {
@@ -313,7 +313,12 @@ export function createUserDoc<T>(options: UserDocOptions<T>): UserDoc<T> {
     load({ reset = false } = {}) {
       // A reset does not wait for the old identity's saves: their results are
       // dropped anyway. A refresh takes its turn after the saves already queued.
-      if (reset) return loadOnce(true);
+      if (reset) {
+        // The old identity's queue may hold a request that never returns: later
+        // saves must not wait behind it (its items skip themselves anyway).
+        queue = Promise.resolve();
+        return loadOnce(true);
+      }
       const run = queue.then(() => loadOnce(false));
       queue = run.then(
         () => undefined,

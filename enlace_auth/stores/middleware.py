@@ -158,7 +158,9 @@ def owner_tag(
 
     With *key* (the platform's signing key) it is an HMAC, so a tag that leaks (a
     saved network log) cannot be used to confirm a guessed email offline.
-    Rotating the key makes each open page's next write a 409, which reloads it.
+    Rotating the key changes every tag: each open page's next write is refused
+    (409) as if another account had signed in, and its unsaved changes are
+    dropped with that message. Rotate when few pages are open.
 
     >>> ann = owner_tag("ann@example.com", "ann@example.com", "notes")
     >>> ann == owner_tag("ann@example.com", "ann@example.com", "notes")
