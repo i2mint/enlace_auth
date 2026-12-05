@@ -23,7 +23,7 @@ Public helpers:
 | [`make_file_store_factory`](#enlace_auth.stores.make_file_store_factory)(root, \*[, use_dol])   | Return a `StoreFactory` backed by JSON files under `root`.            |
 |-------------------------------------------------------------------------------------------------|-----------------------------------------------------------------------|
 | [`make_store_router`](#enlace_auth.stores.make_store_router)(\*, base_store_getter, ...)  | Return a router exposing the per-user store of each app that has one. |
-| [`sanitize_key`](#enlace_auth.stores.sanitize_key)(key)                              | Return `key` unchanged if safe for use as a store path component.     |
+| [`sanitize_key`](#enlace_auth.stores.sanitize_key)(key, \*[, prefix])                | Return `key` unchanged if safe for use as a store path component.     |
 | [`server_store_prefix`](#enlace_auth.stores.server_store_prefix)(user_id, app_id)           | The key prefix of the backend-only store of *user_id* in *app_id*.    |
 | [`user_store_prefix`](#enlace_auth.stores.user_store_prefix)(user_id, app_id)             | The key prefix of *user_id*'s browser-writable store in *app_id*.     |
 
@@ -105,13 +105,28 @@ The router assumes `PlatformAuthMiddleware` has set `request.state.user_id`
 * **Return type:**
   `APIRouter`
 
-### enlace_auth.stores.sanitize_key(key)
+### enlace_auth.stores.sanitize_key(key, , prefix=False)
 
 Return `key` unchanged if safe for use as a store path component.
 
 Raises `ValueError` with a specific reason if the key is unsafe. The goal
 is fail-fast: we want the caller to see exactly why a key was rejected, not
 a silently rewritten value.
+
+No key may alias another: an empty or `.` segment is refused, since a
+filesystem path collapses it. With `prefix=True` (a listing prefix, never a
+key) one trailing `/` is allowed.
+
+```pycon
+>>> sanitize_key("notes/a")
+'notes/a'
+>>> sanitize_key("a//b")
+Traceback (most recent call last):
+...
+ValueError: key has an empty path segment ('a//b' would alias another key)
+>>> sanitize_key("notes/", prefix=True)
+'notes/'
+```
 
 * **Return type:**
   [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)

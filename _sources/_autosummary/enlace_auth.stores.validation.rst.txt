@@ -4,6 +4,12 @@ enlace\_auth.stores.validation
 .. automodule:: enlace_auth.stores.validation
 
    
+   .. rubric:: Module Attributes
+
+   .. autosummary::
+   
+      MAX_SEGMENT_BYTES
+   
    .. rubric:: Functions
 
    .. autosummary::

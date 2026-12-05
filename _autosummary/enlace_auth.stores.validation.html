@@ -44,7 +44,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=75c7c72ae941e8b558d8" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=75c7c72ae941e8b558d8" />
 
-    <script src="../_static/documentation_options.js?v=18b80ae6"></script>
+    <script src="../_static/documentation_options.js?v=bcc08eff"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -58,7 +58,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.1.78" />
+  <meta name="docsearch:version" content="0.1.79" />
   
     
     <script src="../_static/searchtools.js"></script>
@@ -457,25 +457,56 @@
 <span id="enlace-auth-stores-validation"></span><h1>enlace_auth.stores.validation<a class="headerlink" href="#module-enlace_auth.stores.validation" title="Link to this heading">#</a></h1>
 <p>Key sanitization for user-supplied store keys.</p>
 <p>Blocks the standard path-traversal attack surface: <code class="docutils literal notranslate"><span class="pre">..</span></code> segments, backslashes,
-null bytes, control characters, absolute paths, and URL-encoded variants. Keys
+null bytes, control characters, absolute paths, URL-encoded variants, and empty
+or <code class="docutils literal notranslate"><span class="pre">.</span></code> path segments (<code class="docutils literal notranslate"><span class="pre">a//b</span></code>, <code class="docutils literal notranslate"><span class="pre">a/./b</span></code> and <code class="docutils literal notranslate"><span class="pre">a/</span></code> all name <code class="docutils literal notranslate"><span class="pre">a/b</span></code>’s or
+<code class="docutils literal notranslate"><span class="pre">a</span></code>’s file once a filesystem path is built from them). Keys
 that survive sanitization are still filesystem-safe and can be composed into a
 prefix without risk of escaping the tenant namespace.</p>
+<p class="rubric">Module Attributes</p>
+<div class="pst-scrollable-table-container"><table class="autosummary longtable table">
+<tbody>
+<tr class="row-odd"><td><p><a class="reference internal" href="#enlace_auth.stores.validation.MAX_SEGMENT_BYTES" title="enlace_auth.stores.validation.MAX_SEGMENT_BYTES"><code class="xref py py-obj docutils literal notranslate"><span class="pre">MAX_SEGMENT_BYTES</span></code></a></p></td>
+<td><p>The longest path segment, in UTF-8 bytes, a filesystem holds (NAME_MAX on Linux): a longer one would make the file backend raise ENAMETOOLONG (a 500).</p></td>
+</tr>
+</tbody>
+</table>
+</div>
 <p class="rubric">Functions</p>
 <div class="pst-scrollable-table-container"><table class="autosummary longtable table">
 <tbody>
-<tr class="row-odd"><td><p><a class="reference internal" href="#enlace_auth.stores.validation.sanitize_key" title="enlace_auth.stores.validation.sanitize_key"><code class="xref py py-obj docutils literal notranslate"><span class="pre">sanitize_key</span></code></a>(key)</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#enlace_auth.stores.validation.sanitize_key" title="enlace_auth.stores.validation.sanitize_key"><code class="xref py py-obj docutils literal notranslate"><span class="pre">sanitize_key</span></code></a>(key, *[, prefix])</p></td>
 <td><p>Return <code class="docutils literal notranslate"><span class="pre">key</span></code> unchanged if safe for use as a store path component.</p></td>
 </tr>
 </tbody>
 </table>
 </div>
+<dl class="py data">
+<dt class="sig sig-object py" id="enlace_auth.stores.validation.MAX_SEGMENT_BYTES">
+<span class="sig-prename descclassname"><span class="pre">enlace_auth.stores.validation.</span></span><span class="sig-name descname"><span class="pre">MAX_SEGMENT_BYTES</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">255</span></span><a class="headerlink" href="#enlace_auth.stores.validation.MAX_SEGMENT_BYTES" title="Link to this definition">#</a></dt>
+<dd><p>The longest path segment, in UTF-8 bytes, a filesystem holds (NAME_MAX on
+Linux): a longer one would make the file backend raise ENAMETOOLONG (a 500).</p>
+</dd></dl>
+
 <dl class="py function">
 <dt class="sig sig-object py" id="enlace_auth.stores.validation.sanitize_key">
-<span class="sig-prename descclassname"><span class="pre">enlace_auth.stores.validation.</span></span><span class="sig-name descname"><span class="pre">sanitize_key</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">key</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/enlace_auth/stores/validation.html#sanitize_key"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#enlace_auth.stores.validation.sanitize_key" title="Link to this definition">#</a></dt>
+<span class="sig-prename descclassname"><span class="pre">enlace_auth.stores.validation.</span></span><span class="sig-name descname"><span class="pre">sanitize_key</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">key</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">prefix</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/enlace_auth/stores/validation.html#sanitize_key"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#enlace_auth.stores.validation.sanitize_key" title="Link to this definition">#</a></dt>
 <dd><p>Return <code class="docutils literal notranslate"><span class="pre">key</span></code> unchanged if safe for use as a store path component.</p>
 <p>Raises <code class="docutils literal notranslate"><span class="pre">ValueError</span></code> with a specific reason if the key is unsafe. The goal
 is fail-fast: we want the caller to see exactly why a key was rejected, not
 a silently rewritten value.</p>
+<p>No key may alias another: an empty or <code class="docutils literal notranslate"><span class="pre">.</span></code> segment is refused, since a
+filesystem path collapses it. With <code class="docutils literal notranslate"><span class="pre">prefix=True</span></code> (a listing prefix, never a
+key) one trailing <code class="docutils literal notranslate"><span class="pre">/</span></code> is allowed.</p>
+<div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="n">sanitize_key</span><span class="p">(</span><span class="s2">"notes/a"</span><span class="p">)</span>
+<span class="go">'notes/a'</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">sanitize_key</span><span class="p">(</span><span class="s2">"a//b"</span><span class="p">)</span>
+<span class="gt">Traceback (most recent call last):</span>
+<span class="c">...</span>
+<span class="gr">ValueError</span>: <span class="n">key has an empty path segment ('a//b' would alias another key)</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">sanitize_key</span><span class="p">(</span><span class="s2">"notes/"</span><span class="p">,</span> <span class="n">prefix</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+<span class="go">'notes/'</span>
+</pre></div>
+</div>
 <dl class="field-list simple">
 <dt class="field-odd">Return type<span class="colon">:</span></dt>
 <dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">str</span></code></a></span></p>
@@ -532,6 +563,7 @@ a silently rewritten value.</p>
   </div>
   <nav id="pst-page-toc-nav" class="page-toc" aria-labelledby="pst-page-navigation-heading-2">
     <ul class="pst-show_toc_level nav section-nav flex-column">
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.stores.validation.MAX_SEGMENT_BYTES"><code class="docutils literal notranslate"><span class="pre">MAX_SEGMENT_BYTES</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.stores.validation.sanitize_key"><code class="docutils literal notranslate"><span class="pre">sanitize_key()</span></code></a></li>
 </ul>
   </nav></div>

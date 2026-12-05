@@ -44,7 +44,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=75c7c72ae941e8b558d8" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=75c7c72ae941e8b558d8" />
 
-    <script src="../_static/documentation_options.js?v=18b80ae6"></script>
+    <script src="../_static/documentation_options.js?v=bcc08eff"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -58,7 +58,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.1.78" />
+  <meta name="docsearch:version" content="0.1.79" />
   
     
     <script src="../_static/searchtools.js"></script>
@@ -477,7 +477,7 @@ and <code class="docutils literal notranslate"><span class="pre">app_id</span></
 <tr class="row-even"><td><p><a class="reference internal" href="#enlace_auth.stores.make_store_router" title="enlace_auth.stores.make_store_router"><code class="xref py py-obj docutils literal notranslate"><span class="pre">make_store_router</span></code></a>(*, base_store_getter, ...)</p></td>
 <td><p>Return a router exposing the per-user store of each app that has one.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#enlace_auth.stores.sanitize_key" title="enlace_auth.stores.sanitize_key"><code class="xref py py-obj docutils literal notranslate"><span class="pre">sanitize_key</span></code></a>(key)</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#enlace_auth.stores.sanitize_key" title="enlace_auth.stores.sanitize_key"><code class="xref py py-obj docutils literal notranslate"><span class="pre">sanitize_key</span></code></a>(key, *[, prefix])</p></td>
 <td><p>Return <code class="docutils literal notranslate"><span class="pre">key</span></code> unchanged if safe for use as a store path component.</p></td>
 </tr>
 <tr class="row-even"><td><p><a class="reference internal" href="#enlace_auth.stores.server_store_prefix" title="enlace_auth.stores.server_store_prefix"><code class="xref py py-obj docutils literal notranslate"><span class="pre">server_store_prefix</span></code></a>(user_id, app_id)</p></td>
@@ -587,11 +587,24 @@ is 404. See <code class="docutils literal notranslate"><span class="pre">misc/do
 
 <dl class="py function">
 <dt class="sig sig-object py" id="enlace_auth.stores.sanitize_key">
-<span class="sig-prename descclassname"><span class="pre">enlace_auth.stores.</span></span><span class="sig-name descname"><span class="pre">sanitize_key</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">key</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/enlace_auth/stores/validation.html#sanitize_key"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#enlace_auth.stores.sanitize_key" title="Link to this definition">#</a></dt>
+<span class="sig-prename descclassname"><span class="pre">enlace_auth.stores.</span></span><span class="sig-name descname"><span class="pre">sanitize_key</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">key</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">prefix</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/enlace_auth/stores/validation.html#sanitize_key"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#enlace_auth.stores.sanitize_key" title="Link to this definition">#</a></dt>
 <dd><p>Return <code class="docutils literal notranslate"><span class="pre">key</span></code> unchanged if safe for use as a store path component.</p>
 <p>Raises <code class="docutils literal notranslate"><span class="pre">ValueError</span></code> with a specific reason if the key is unsafe. The goal
 is fail-fast: we want the caller to see exactly why a key was rejected, not
 a silently rewritten value.</p>
+<p>No key may alias another: an empty or <code class="docutils literal notranslate"><span class="pre">.</span></code> segment is refused, since a
+filesystem path collapses it. With <code class="docutils literal notranslate"><span class="pre">prefix=True</span></code> (a listing prefix, never a
+key) one trailing <code class="docutils literal notranslate"><span class="pre">/</span></code> is allowed.</p>
+<div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="n">sanitize_key</span><span class="p">(</span><span class="s2">"notes/a"</span><span class="p">)</span>
+<span class="go">'notes/a'</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">sanitize_key</span><span class="p">(</span><span class="s2">"a//b"</span><span class="p">)</span>
+<span class="gt">Traceback (most recent call last):</span>
+<span class="c">...</span>
+<span class="gr">ValueError</span>: <span class="n">key has an empty path segment ('a//b' would alias another key)</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">sanitize_key</span><span class="p">(</span><span class="s2">"notes/"</span><span class="p">,</span> <span class="n">prefix</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+<span class="go">'notes/'</span>
+</pre></div>
+</div>
 <dl class="field-list simple">
 <dt class="field-odd">Return type<span class="colon">:</span></dt>
 <dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">str</span></code></a></span></p>
