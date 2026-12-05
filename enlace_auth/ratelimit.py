@@ -29,7 +29,8 @@ import re
 import threading
 import time
 from collections.abc import Callable, MutableMapping
-from typing import Optional, Protocol
+from numbers import Real
+from typing import Any, Optional, Protocol
 
 from enlace.ratelimit import MappingSlidingWindowLimiter, Rate
 
@@ -46,13 +47,29 @@ class RateLimiter(Protocol):
         ...
 
 
+def _is_legacy_entry(key: Any, value: Any) -> bool:
+    """An entry the pre-enlace limiter wrote: a 64-hex key holding hit times."""
+    return (
+        isinstance(key, str)
+        and bool(_LEGACY_KEY.fullmatch(key))
+        and isinstance(value, list)
+        and all(isinstance(t, Real) and not isinstance(t, bool) for t in value)
+    )
+
+
 class SlidingWindowLimiter:
     """Allow at most *limit* hits per *window* seconds for each key, over *store*.
 
-    One :class:`~enlace.ratelimit.MappingSlidingWindowLimiter` per
-    ``(limit, window)``, all over the same store; *clock*, *sweep_every* and
-    *sweep_limit* are passed to each. On its first call it deletes the entries
-    left by the pre-enlace version of this class, which nothing reads any more.
+    One limiter per ``(limit, window)``, all over the same store, made by
+    *make_limiter* (``Rate -> limiter`` with an ``allow(key)`` method). The
+    default makes a :class:`~enlace.ratelimit.MappingSlidingWindowLimiter` over
+    *store*, passing it *clock*, *sweep_every* and *sweep_limit*; pass a factory
+    of ``enlace.ratelimit.RedisLimiter`` to count across hosts.
+
+    With ``drop_legacy=True``, the first call deletes the entries the pre-enlace
+    version of this class left in *store* (64-hex keys holding a list of hit
+    times), which nothing reads any more. Only for a store that held nothing but
+    that limiter's entries.
     """
 
     def __init__(
@@ -62,40 +79,51 @@ class SlidingWindowLimiter:
         clock: Callable[[], float] = time.time,
         sweep_every: int = 200,
         sweep_limit: int = 500,
+        make_limiter: Optional[Callable[[Rate], Any]] = None,
+        drop_legacy: bool = False,
     ):
         self.store = {} if store is None else store
-        self._options = dict(
-            clock=clock, sweep_every=sweep_every, sweep_limit=sweep_limit
-        )
-        self._limiters: dict[Rate, MappingSlidingWindowLimiter] = {}
-        self._lock = threading.Lock()
-        self._legacy_dropped = False
+        if make_limiter is None:
 
-    def limiter(self, limit: int, window: float) -> MappingSlidingWindowLimiter:
-        """The enlace limiter counting *limit* hits per *window* over the store."""
+            def make_limiter(rate: Rate) -> MappingSlidingWindowLimiter:
+                return MappingSlidingWindowLimiter(
+                    rate,
+                    self.store,
+                    clock=clock,
+                    sweep_every=sweep_every,
+                    sweep_limit=sweep_limit,
+                )
+
+        self._make_limiter = make_limiter
+        self._limiters: dict[Rate, Any] = {}
+        self._lock = threading.Lock()
+        self._legacy_pending = drop_legacy
+
+    def limiter(self, limit: int, window: float):
+        """The limiter counting *limit* hits per *window* (made once, then reused)."""
         rate = Rate(limit, window)
         with self._lock:
-            if not self._legacy_dropped:
-                self._legacy_dropped = True
-                self._drop_legacy_entries()
+            if self._legacy_pending:
+                self._legacy_pending = not self._drop_legacy_entries()
             found = self._limiters.get(rate)
             if found is None:
-                found = self._limiters[rate] = MappingSlidingWindowLimiter(
-                    rate, self.store, **self._options
-                )
+                found = self._limiters[rate] = self._make_limiter(rate)
             return found
 
     def __call__(self, key: str, *, limit: int, window: float) -> bool:
         """Record a hit on *key*; True while it is within *limit* per *window*."""
         return self.limiter(limit, window).allow(key)
 
-    def _drop_legacy_entries(self) -> None:
+    def _drop_legacy_entries(self) -> bool:
+        """Delete old-format entries; False when the store cannot be listed."""
         try:
-            legacy = [k for k in list(self.store) if _LEGACY_KEY.fullmatch(str(k))]
-        except Exception:  # noqa: BLE001 - an unlistable store: nothing to drop
-            return
-        for key in legacy:
+            keys = [k for k in list(self.store) if _LEGACY_KEY.fullmatch(str(k))]
+        except Exception:  # noqa: BLE001 - try again on the next call
+            return False
+        for key in keys:
             try:
-                del self.store[key]
+                if _is_legacy_entry(key, self.store[key]):
+                    del self.store[key]
             except Exception:  # noqa: BLE001 - raced or damaged: skip it
                 pass
+        return True

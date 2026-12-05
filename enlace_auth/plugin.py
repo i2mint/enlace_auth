@@ -755,7 +755,8 @@ def _wire_signup(
     cfg = auth_cfg.signup
     limits = cfg.limits.model_dump()
     # On the platform's disk, so every worker process counts against one budget.
-    limiter = SlidingWindowLimiter(platform_factory("rate_limits"))
+    # drop_legacy: the store holds only rate-limit entries; old-format ones go.
+    limiter = SlidingWindowLimiter(platform_factory("rate_limits"), drop_legacy=True)
     mail_allowed, _ = make_limit_gates(limiter, limits)
     client_ip = _make_client_ip(config)
 
@@ -1266,7 +1267,9 @@ def wire(parent: "FastAPI", config) -> None:
             make_handle_router(
                 registry=handles,
                 display_names=display_names,
-                rate_limiter=SlidingWindowLimiter(platform_factory("rate_limits")),
+                rate_limiter=SlidingWindowLimiter(
+                    platform_factory("rate_limits"), drop_legacy=True
+                ),
                 check_limit=auth_cfg.handles.check_per_minute,
                 cookie_domain=auth_cfg.cookie_domain,
             )
