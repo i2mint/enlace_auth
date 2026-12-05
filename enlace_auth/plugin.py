@@ -1030,7 +1030,11 @@ def wire(parent: "FastAPI", config) -> None:
     from enlace_auth.auth.middleware import AccessRule
     from enlace_auth.auth.share_routes import make_share_router
     from enlace_auth.auth.shares import ShareStore
-    from enlace_auth.stores import StoreInjectionMiddleware, make_file_store_factory
+    from enlace_auth.stores import (
+        SERVER_STORE_SEGMENT,
+        StoreInjectionMiddleware,
+        make_file_store_factory,
+    )
     from enlace_auth.stores.middleware import make_store_router
 
     platform_factory = make_file_store_factory(auth_cfg.stores.path)
@@ -1109,7 +1113,18 @@ def wire(parent: "FastAPI", config) -> None:
                 shared_hashes[app.name] = h
         if app.access == "protected:user":
             protected_user_apps.add(app.name)
-        if app.access == "protected:user" or getattr(app, "user_store", False) is True:
+        if app.name.casefold() == SERVER_STORE_SEGMENT:
+            # Its store prefix would be every app's server-store prefix. Fail
+            # closed for this one app (no store, no store routes) rather than
+            # refuse to start and take every other app down with it.
+            _logger.error(
+                "enlace_auth: app %r is named like the server-store segment; it "
+                "gets no per-user store. Rename it.",
+                app.name,
+            )
+        elif (
+            app.access == "protected:user" or getattr(app, "user_store", False) is True
+        ):
             # Apps with a per-user store: protected:user ones, and any app (public
             # included) that opts in with ``user_store = true``. Kept apart from
             # protected_user_apps, which the grants admin uses.

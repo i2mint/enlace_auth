@@ -93,7 +93,7 @@ print(client.get("/auth/whoami").json())
 - passkeys (WebAuthn): sign-in with autofill, a step-up confirmation that hands an app a single-use proof, and a per-account "passkey required" policy; see [Passkeys and step-up](#passkeys-and-step-up)
 - `/auth/forgot-password`: self-service reset by emailed link
 - `/_admin/api/*`: list, create and delete users, mint a password-reset link, set a password directly, view app policy, and **grant or revoke per-app access at runtime** (optional expiry). Gated by an admin allowlist.
-- per-user data injection via `request.state.store`
+- per-user data injection via `request.state.store` (the user's own, which the browser reads and writes) and `request.state.server_store` (which only the backend can write)
 - usernames (handles): a public, unique, case-insensitive name per account while the email stays private; `request.state.handles` for apps ("by @name"), `/auth/handles/*` for a "choose your username" step, `enlace-auth set-handle` for admins. The default is the email's local part plus a number and stays private until the person confirms it. Details in the consumer skill; research in `misc/docs/research/general/usernames.md`
 - `PlatformAuthMiddleware` and `CSRFMiddleware`
 - optional OAuth2 / OIDC login via Authlib, and an OAuth 2.1 authorization server for MCP connectors
@@ -398,6 +398,8 @@ A signed-in owner manages their own shares at `/auth/shares/{app}` (`GET`, `PUT 
 Upgrading: store writes (`PUT`/`DELETE /api/{app}/store/...`) now require the `X-CSRF-Token` header (from `GET /auth/csrf`), and `/api/{app}/store` is reserved for the platform. A share does not bypass an app's `allowed_users`.
 
 An app gets a per-user store when its `access` is `protected:user`, or when its `app.toml` sets `user_store = true` — which lets a **public** app keep data for the visitors who sign in while staying open to everyone else. The design and its review are in [`misc/docs/decisions/0001-owner-granted-data-shares.md`](misc/docs/decisions/0001-owner-granted-data-shares.md).
+
+The browser store is the user's to change, and so is everything in it. A value the app's backend must trust (a quota, an id it minted, a consent record it witnessed) goes in `request.state.server_store` instead: the same user and app, kept under `{user}/_server/{app}/`, a prefix no route builds, so neither the user nor a grantee can read or overwrite it. It is deleted with the account, like the rest of the user's data. On a `protected:shared` app every visitor is the one user `shared`, so both stores are shared by all of them.
 
 ## Doctor checks
 
