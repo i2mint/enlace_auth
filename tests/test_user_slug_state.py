@@ -77,3 +77,16 @@ def test_anonymous_gets_none(client):
 def test_a_forged_header_sets_nothing(client):
     r = client.get("/api/pub/me", headers={"X-User-Slug": "f" * 64})
     assert r.json() == {"slug": None}
+
+
+def test_a_session_with_a_non_string_email_gets_no_slug_and_no_500():
+    from enlace_auth.auth.middleware import PlatformAuthMiddleware
+
+    state = {}
+    session = {"user_id": "u1", "email": 123}
+    PlatformAuthMiddleware._set_identity(_NoGroups(), state, session)
+    assert state["user_slug"] is None
+
+
+class _NoGroups:
+    _groups_of = None

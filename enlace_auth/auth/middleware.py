@@ -66,6 +66,7 @@ _IDENTITY_HEADERS = (
     b"x-auth-user",
     b"x-user-groups",
     b"x-forwarded-groups",
+    b"x-user-slug",
 )
 
 # Traversal markers that should never appear in a normalized path. We reject
@@ -363,7 +364,11 @@ class PlatformAuthMiddleware:
         state["user_email"] = session.get("email")
         # The account's per-user directory name (enlace.identity.user_slug):
         # injective, so apps need not invent a lossy one of their own.
-        state["user_slug"] = user_slug_from_state(state)
+        try:
+            state["user_slug"] = user_slug_from_state(state)
+        except TypeError:  # a damaged session (non-str email): no slug, no 500
+            _logger.warning("session identity is not a string; user_slug unset")
+            state["user_slug"] = None
         if self._groups_of is not None:
             state["user_groups"] = frozenset(self._groups_of(state["user_email"]))
 
