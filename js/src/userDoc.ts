@@ -190,18 +190,23 @@ export function createUserDoc<T>(options: UserDocOptions<T>): UserDoc<T> {
   }
 
   /**
-   * The identity changed: forget the document and every change made under the old
-   * one. Returns the sentence that says what was dropped, if anything was.
+   * What the last identity change dropped, said in every state published until
+   * the user changes something again: a refresh must not erase it unread.
    */
-  function forget(why: string): string | null {
+  let notice: string | null = null;
+
+  /** The identity changed: forget the document and every change made under the old one. */
+  function forget(why: string) {
     const dropped = pending.length;
     generation += 1;
     confirmed = null;
     owner = null;
     readOnly = false;
     pending = [];
-    if (!dropped) return null;
-    return `${why}: ${dropped === 1 ? "one unsaved change was" : `${dropped} unsaved changes were`} not saved.`;
+    if (dropped) {
+      const what = dropped === 1 ? "one unsaved change was" : `${dropped} unsaved changes were`;
+      notice = `${why}: ${what} not saved.`;
+    }
   }
 
   /**
@@ -244,12 +249,16 @@ export function createUserDoc<T>(options: UserDocOptions<T>): UserDoc<T> {
     }
   }
 
+  /** Both sentences, when both are said (dropped changes, and a read-only document). */
+  const both = (...parts: (string | null)[]) => parts.filter(Boolean).join(" ") || null;
+  let warnedNoOwner = false;
+
+  /** Read the server's copy, keeping the current identity's unsaved changes on top. */
   async function loadOnce(reset: boolean): Promise<T | null> {
     const ticket = ++loadTicket;
-    let error: string | null = null;
     if (reset) {
-      error = forget("The account changed");
-      publish({ loaded: false, saving: false, error });
+      forget("The account changed");
+      publish({ loaded: false, saving: false, error: notice });
     }
     /** Settle this load: keep the current identity's changes on top, and publish. */
     const settle = (patch: Partial<UserDocState<T>>) => {
@@ -262,7 +271,7 @@ export function createUserDoc<T>(options: UserDocOptions<T>): UserDoc<T> {
     } catch (e) {
       if (ticket !== loadTicket) return state.value; // a newer load() superseded this one
       if (!isStoreError(e) || ![401, 404].includes(e.status)) {
-        settle({ error: (e as Error).message });
+        settle({ error: both(notice, (e as Error).message) });
         throw e;
       }
       // 401: signed out. 404 no_access: a share that was revoked. Any other 404:
@@ -270,17 +279,22 @@ export function createUserDoc<T>(options: UserDocOptions<T>): UserDoc<T> {
       if (e.status === 404 && e.detail !== NO_ACCESS) {
         console.error(`${where}: no per-user store (${String(e.detail)}); set user_store = true`);
       }
-      const dropped = forget(e.status === 401 ? "Signed out" : "No longer shared with you");
+      forget(e.status === 401 ? "Signed out" : "No longer shared with you");
       const noAccess = e.detail === NO_ACCESS ? "This document is no longer shared with you." : null;
-      settle({ error: dropped ?? error ?? noAccess });
+      settle({ error: both(notice, noAccess) });
       return null;
     }
     if (ticket !== loadTicket) return state.value;
     if (owner !== null && read.owner !== null && read.owner !== owner) {
       // Someone else signed in since the last read: their copy, none of our changes.
-      error = forget("Signed in as someone else");
+      forget("Signed in as someone else");
     }
-    owner = read.owner;
+    if (read.owner !== null) owner = read.owner;
+    else if (!warnedNoOwner) {
+      // Keep the last tag we had: dropping it would silently turn the guard off.
+      warnedNoOwner = true;
+      console.warn(`${where}: the store did not say whose it is (X-Store-Owner); writes are not guarded against an account change`);
+    }
     const stored = read.stored;
     if (stored === null) {
       readOnly = false;
@@ -291,7 +305,7 @@ export function createUserDoc<T>(options: UserDocOptions<T>): UserDoc<T> {
       confirmed = { value: value ?? schema.parse({}), etag: stored.etag };
     }
     if (readOnly) pending = [];
-    settle({ error: readOnly ? readOnlyMessage : error });
+    settle({ error: both(notice, readOnly ? readOnlyMessage : null) });
     return state.value;
   }
 
@@ -310,6 +324,7 @@ export function createUserDoc<T>(options: UserDocOptions<T>): UserDoc<T> {
 
     change(change) {
       if (!confirmed) return Promise.resolve(); // signed out, or not loaded yet
+      notice = null; // the user acts on what is on screen now: that notice was seen
       if (readOnly) {
         publish({ error: readOnlyMessage });
         return Promise.resolve();
@@ -334,12 +349,11 @@ export function createUserDoc<T>(options: UserDocOptions<T>): UserDoc<T> {
           } catch (e) {
             if (isOwnerChanged(e) && gen === generation) {
               // Another account signed in (another tab): nothing of ours is written
-              // into its store. Say what was dropped, and load the new account's copy.
-              const dropped = forget("Signed in as someone else");
-              publish({ loaded: false, saving: false, error: dropped });
-              void loadOnce(false)
-                .then(() => publish({ error: dropped }))
-                .catch(() => undefined);
+              // into its store. Say what was dropped, and load the new account's
+              // copy here, in the queue, so no refresh can race it or erase that.
+              forget("Signed in as someone else");
+              publish({ loaded: false, saving: false, error: notice });
+              await loadOnce(false).catch(() => undefined);
               return;
             }
             // Drop the change that could not be saved: the screen returns to what

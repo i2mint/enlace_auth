@@ -189,3 +189,41 @@ def test_a_write_expecting_another_owner_is_refused():
         headers={"X-Expect-Owner": r.headers["x-store-owner"]},
     )
     assert ok.status_code == 200
+
+
+def test_the_owner_guard_covers_delete_and_shares():
+    from enlace_auth.stores.middleware import owner_tag
+
+    base: dict = {}
+    who = {"user": "ann@example.com"}
+    app = FastAPI()
+
+    @app.middleware("http")
+    async def _fake_auth(request, call_next):
+        request.state.user_id = who["user"]
+        return await call_next(request)
+
+    app.include_router(
+        make_store_router(
+            base_store_getter=lambda: base,
+            protected_apps={"chord"},
+            share_access=lambda app_id, owner, grantee: "rw",
+            owner_key="k" * 32,
+        )
+    )
+    client = TestClient(app)
+    ann = client.put("/api/chord/store/k", json={"value": 1}).headers["x-store-owner"]
+    assert ann == owner_tag("ann@example.com", "ann@example.com", "chord", key="k" * 32)
+    assert ann != owner_tag("ann@example.com", "ann@example.com", "chord")  # keyed
+    who["user"] = "bob@example.com"
+    gone = client.delete("/api/chord/store/k", headers={"X-Expect-Owner": ann})
+    assert gone.status_code == 409 and gone.json()["detail"]["code"] == "owner_changed"
+    # Bob working on Ann's shared store is not Ann working on it: another tag.
+    shared = client.get("/api/chord/store/k", params={"owner": "ann@example.com"})
+    assert shared.status_code == 200 and shared.headers["x-store-owner"] != ann
+    who["user"] = "ann@example.com"
+    assert (
+        client.delete("/api/chord/store/k", headers={"X-Expect-Owner": ann}).status_code
+        == 200
+    )
+    assert "X-Store-Owner" in shared.headers["access-control-expose-headers"]

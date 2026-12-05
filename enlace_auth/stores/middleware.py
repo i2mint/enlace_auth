@@ -22,6 +22,7 @@ standalone mode).
 from __future__ import annotations
 
 import hashlib
+import hmac
 import json
 from collections.abc import Iterable, MutableMapping
 from typing import Any, Callable, Optional, Union
@@ -129,7 +130,11 @@ DEFAULT_MAX_ITEMS = 5000
 
 #: Every store response, refusals included: per-user data no cache may keep or share.
 #: (A 412 carries the stored value, and a 404 says whether a key exists.)
-PRIVATE_HEADERS = {"Cache-Control": "no-store, private"}
+PRIVATE_HEADERS = {
+    "Cache-Control": "no-store, private",
+    # A page on another origin (CORS) may read the version and the owner too.
+    "Access-Control-Expose-Headers": "ETag, X-Store-Owner",
+}
 
 
 #: Response header naming whose store answered (see :func:`owner_tag`).
@@ -140,7 +145,9 @@ EXPECT_OWNER_HEADER = "X-Expect-Owner"
 OWNER_CHANGED = "owner_changed"
 
 
-def owner_tag(caller: str, whose: str, app_id: str) -> str:
+def owner_tag(
+    caller: str, whose: str, app_id: str, *, key: Optional[str] = None
+) -> str:
     """An opaque name for "*caller* working on *whose* store in *app_id*".
 
     A page records it when it loads a document and sends it back with each write
@@ -149,6 +156,10 @@ def owner_tag(caller: str, whose: str, app_id: str) -> str:
     that account's store. ETags cannot do this: they hash content, and two
     accounts can hold the same content. Only the signed-in user sees the tag.
 
+    With *key* (the platform's signing key) it is an HMAC, so a tag that leaks (a
+    saved network log) cannot be used to confirm a guessed email offline.
+    Rotating the key makes each open page's next write a 409, which reloads it.
+
     >>> ann = owner_tag("ann@example.com", "ann@example.com", "notes")
     >>> ann == owner_tag("ann@example.com", "ann@example.com", "notes")
     True
@@ -156,6 +167,8 @@ def owner_tag(caller: str, whose: str, app_id: str) -> str:
     False
     """
     raw = f"enlace-store-owner\n{app_id}\n{caller}\n{whose}".encode()
+    if key:
+        return hmac.new(key.encode(), raw, hashlib.sha256).hexdigest()[:24]
     return hashlib.sha256(raw).hexdigest()[:24]
 
 
@@ -200,6 +213,7 @@ def make_store_router(
     protected_apps: Union[Iterable[str], Callable[[], Iterable[str]]],
     share_access: Optional[Callable[[str, str, str], Optional[str]]] = None,
     max_items: int = DEFAULT_MAX_ITEMS,
+    owner_key: Optional[str] = None,
 ) -> APIRouter:
     """Return a router exposing the per-user store of each app that has one.
 
@@ -217,7 +231,8 @@ def make_store_router(
     null when the key is absent), so the client can resolve and retry. Every
     response, refusals included, says ``Cache-Control: no-store, private``, and
     names whose store answered in ``X-Store-Owner`` (:func:`owner_tag`). A write
-    carrying ``X-Expect-Owner`` that no longer matches is **409** ``owner_changed``.
+    carrying ``X-Expect-Owner`` that no longer matches is **409** ``owner_changed``;
+    ``owner_key`` (the platform's signing key) makes that tag an HMAC.
     The browser client is the npm package ``enlace-store`` (this repo's ``js/``).
 
     ``protected_apps`` names the apps with a per-user store: ``protected:user``
@@ -264,7 +279,7 @@ def make_store_router(
             prefix = user_store_prefix(whose, app_id)
         except ValueError as e:
             raise HTTPException(status_code=400, detail=str(e)) from e
-        tag = owner_tag(me, whose, app_id)
+        tag = owner_tag(me, whose, app_id, key=owner_key)
         request.state.store_owner_tag = tag
         expected = request.headers.get(EXPECT_OWNER_HEADER.lower())
         if write and expected is not None and expected.strip() != tag:

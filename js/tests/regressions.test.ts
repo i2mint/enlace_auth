@@ -4,7 +4,7 @@
  */
 import { isWriteConflict } from "@zodal/store";
 import { type ContractRow, providerContract } from "@zodal/store/testing";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 
 import { createStoreClient, createUserDoc, type FetchLike, StoreError } from "../src/index";
@@ -227,6 +227,60 @@ describe("createUserDoc after review", () => {
     await a;
     expect(doc.get().value).toBeNull();
     expect(doc.get().error).toBe("The account changed: one unsaved change was not saved.");
+  });
+
+  it("a refresh right after a refused change does not erase what was dropped", async () => {
+    const server = fakeEnlace();
+    server.write("prefs", { n: 1 });
+    const doc = createUserDoc({ app: "notes", key: "prefs", schema: Schema, fetch: server.fetch });
+    await doc.load();
+    server.signIn("bob@example.com");
+    server.write("prefs", { n: 100 });
+    const changed = doc.change((d) => ({ n: d.n + 1 }));
+    const refreshed = doc.load(); // the tab regains focus in the same tick
+    await changed;
+    await refreshed;
+    expect(doc.get().value).toEqual({ n: 100 });
+    expect(doc.get().error).toMatch(/one unsaved change was not saved/);
+    await doc.load(); // and a later refresh still says it, until the user acts
+    expect(doc.get().error).toMatch(/one unsaved change was not saved/);
+    await doc.change((d) => ({ n: d.n + 5 })); // resolves once bob's copy is on screen
+    expect(server.value("prefs")).toEqual({ n: 105 });
+    expect(doc.get().error).toBeNull();
+  });
+
+  it("an owner change into an unreadable document says both things", async () => {
+    const server = fakeEnlace();
+    server.write("prefs", { n: 1 });
+    const doc = createUserDoc({ app: "notes", key: "prefs", schema: Schema, fetch: server.fetch });
+    await doc.load();
+    server.signIn("bob@example.com");
+    server.write("prefs", { n: "a newer shape" });
+    await doc.change((d) => ({ n: d.n + 1 }));
+    expect(doc.get().error).toMatch(/not saved\. .*newer version/);
+  });
+
+  it("a reply without the owner header keeps the guard on", async () => {
+    const server = fakeEnlace();
+    server.write("prefs", { n: 1 });
+    let strip = false;
+    const fetch = async (url: string, init?: RequestInit) => {
+      const res = await server.fetch(url, init);
+      if (!strip) return res;
+      const headers = new Headers(res.headers);
+      headers.delete("X-Store-Owner"); // a proxy dropped it
+      return new Response(await res.text(), { status: res.status, headers });
+    };
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const doc = createUserDoc({ app: "notes", key: "prefs", schema: Schema, fetch });
+    await doc.load();
+    strip = true;
+    await doc.load();
+    server.signIn("bob@example.com");
+    await doc.change((d) => ({ n: d.n + 1 }));
+    expect(server.value("prefs")).toBeUndefined(); // still refused: the old tag was kept
+    expect(warn).toHaveBeenCalledOnce();
+    warn.mockRestore();
   });
 
   it("uses the body's etag, so a proxy rewriting the ETag header costs no 412s", async () => {
