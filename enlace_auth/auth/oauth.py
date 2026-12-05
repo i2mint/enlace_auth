@@ -50,7 +50,11 @@ from enlace_auth.auth.cookies import sign_cookie, verify_cookie
 from enlace_auth.auth.pages import safe_next
 from enlace_auth.auth.sessions import SessionStore
 from enlace_auth.config import OAuthProviderConfig
-from enlace_auth.emails import lowercase_changes_letter, lowercase_folds_to_ascii
+from enlace_auth.emails import (
+    lowercase_changes_letter,
+    lowercase_folds_to_ascii,
+    normalize_email,
+)
 from enlace_auth.signup.policy import app_from_next
 
 _logger = logging.getLogger("enlace_auth.oauth")
@@ -510,6 +514,19 @@ def make_oauth_router(
                         "account can be made for it. Contact the platform admin."
                     ),
                 )
+            # A new key must also be an address registration would accept: one
+            # validation path for every account key. Validated only, never
+            # adopted: the key stays as the provider spelled it (see above).
+            try:
+                normalize_email(raw_email)
+            except ValueError:
+                raise HTTPException(
+                    status_code=403,
+                    detail=(
+                        "The sign-in provider sent an address that is not a valid "
+                        "email address, so no account can be made for it."
+                    ),
+                ) from None
             app = None
             if email in admins:
                 # A subject binds the account to THIS identity at the provider;
