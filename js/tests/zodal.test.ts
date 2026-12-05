@@ -154,6 +154,35 @@ describe("writes name the store the page last read", () => {
     expect(server.value("note/b")).toBeUndefined();
   });
 
+  it("the read-then-save flow is refused too (getVersioned, getOne)", async () => {
+    const { server, notes } = setup();
+    await notes.getList({});
+    server.signIn("bob@example.com");
+    server.write("note/a", { text: "bob's" });
+    await expect(notes.getVersioned!("a")).rejects.toSatisfy(isOwnerChanged);
+    await expect(notes.getOne("a")).rejects.toSatisfy(isOwnerChanged);
+    await expect(notes.update("a", { text: "ann's edit" })).rejects.toSatisfy(isOwnerChanged);
+    expect(server.value("note/a")).toEqual({ text: "bob's" });
+  });
+
+  it("updateIfVersion with a version read as the old account is refused", async () => {
+    const { server, notes } = setup();
+    await notes.getList({});
+    const { version } = await notes.getVersioned!("a"); // ann's copy
+    server.signIn("bob@example.com");
+    server.write("note/a", { text: "ann's" }); // same content: same version
+    await expect(notes.updateIfVersion!("a", { text: "x" }, version)).rejects.toSatisfy(
+      isOwnerChanged,
+    );
+    expect(server.value("note/a")).toEqual({ text: "ann's" });
+  });
+
+  it("OwnerChanged is exported from the zodal entry", async () => {
+    const zodal = await import("../src/zodal");
+    expect(typeof zodal.isOwnerChanged).toBe("function");
+    expect(new zodal.OwnerChanged(null)).toBeInstanceOf(Error);
+  });
+
   it("after reading the new account's store, writes follow it", async () => {
     const { server, notes } = setup();
     await notes.getList({});

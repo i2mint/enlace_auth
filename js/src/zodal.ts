@@ -18,11 +18,14 @@
  * A stored value the optional `schema` rejects is left out of listings and is
  * never written over: reading, updating, upserting or deleting it rejects.
  *
- * Writes also name the account whose store the page last listed or read (the
- * server's `X-Store-Owner`): when another account signed in meanwhile (in
- * another tab, say), a write from a form drawn for the old one is refused with
- * {@link OwnerChanged} instead of landing in the new account's store. The next
- * `getList` or `getOne` reads the new account's store, and writes follow it.
+ * Writes also name the account whose store the page last listed (the server's
+ * `X-Store-Owner`): when another account signed in meanwhile (in another tab,
+ * say), a write from a form drawn for the old one is refused with
+ * {@link OwnerChanged} (exported here) instead of landing in the new account's
+ * store, and so is a `getOne` or `getVersioned` that finds the new account's
+ * store. To recover, list again (reload the view): `getList` reads the new
+ * account's store, and writes follow it. A write made before any read is not
+ * guarded: list first.
  *
  * A listing the server cut short (more than its item cap under the prefix) is
  * reported on the console and through `onTruncated`; `total` then counts only
@@ -47,9 +50,13 @@ import {
   createStoreClient,
   type FetchLike,
   isPreconditionFailed,
+  OwnerChanged,
   type StoreClient,
 } from "./client.js";
 import type { DocSchema } from "./userDoc.js";
+
+// The error a write gets after another account signed in: catch it from here.
+export { isOwnerChanged, OwnerChanged } from "./client.js";
 
 export interface UserStoreProviderOptions<T> {
   /** The app whose per-user store holds the collection (`/api/{app}/store`). */
@@ -145,21 +152,27 @@ export function createUserStoreProvider<T extends Record<string, any>>(
   }
 
   /**
-   * Whose store the page last listed or read (the server's tag). Only those
-   * reads move it: a read made inside a write never does, so the write is
-   * refused rather than landing in another account's store.
+   * Whose store the page last listed (the server's tag). Only `getList` moves
+   * it, the view's reload; a single-item read compares (a save flow reads the
+   * item, then writes it), and a read made inside a write never looks.
    */
   let owner: string | null = null;
-  const adopt = (seen: string | null) => {
-    if (seen !== null) owner = seen;
+  const adopt = (seen: string | null | undefined) => {
+    if (seen != null) owner = seen;
+  };
+  /** A single-item read on the page's behalf: the same store, or `OwnerChanged`. */
+  const expectSame = (seen: string | null | undefined) => {
+    if (seen == null) return;
+    if (owner === null) owner = seen;
+    else if (seen !== owner) throw new OwnerChanged(seen);
   };
   /** The write condition naming that store, when known. */
   const guard = (): { owner?: string } => (owner !== null ? { owner } : {});
 
-  /** A read on the page's behalf (getOne, getVersioned): it names the store writes expect. */
+  /** A read on the page's behalf (getOne, getVersioned): refused if the store changed. */
   async function readForPage(id: string): Promise<Versioned<T>> {
     const { stored, owner: seen } = await client.read(keyOf(id));
-    adopt(seen);
+    expectSame(seen);
     return versioned(id, stored);
   }
 

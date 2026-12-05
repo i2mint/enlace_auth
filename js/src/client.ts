@@ -90,7 +90,7 @@ export interface StoreClient {
    */
   list<V = unknown>(
     prefix?: string,
-  ): Promise<{ items: Record<string, Stored<V>>; truncated: boolean; owner: string | null }>;
+  ): Promise<{ items: Record<string, Stored<V>>; truncated: boolean; owner?: string | null }>;
 }
 
 /** Any refusal from the store: `status` is the HTTP status, `detail` the server's. */
