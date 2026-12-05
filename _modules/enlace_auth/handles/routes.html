@@ -41,7 +41,7 @@
   <link rel="preload" as="script" href="../../../_static/scripts/bootstrap.js?digest=75c7c72ae941e8b558d8" />
 <link rel="preload" as="script" href="../../../_static/scripts/pydata-sphinx-theme.js?digest=75c7c72ae941e8b558d8" />
 
-    <script src="../../../_static/documentation_options.js?v=a8ab379a"></script>
+    <script src="../../../_static/documentation_options.js?v=0cd3b383"></script>
     <script src="../../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -411,7 +411,7 @@ window.runMermaid = runMermaid;</script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.1.72" />
+  <meta name="docsearch:version" content="0.1.73" />
   
     
     <script src="../../../_static/searchtools.js"></script>
@@ -734,6 +734,9 @@ window.runMermaid = runMermaid;</script>
 <span class="sd">  ``{"detail": {"code": "invalid", "message"}}`` when refused. ``GET /me`` also</span>
 <span class="sd">  returns ``"display_name"`` once the account has one (its own; others see it</span>
 <span class="sd">  only once its handle is public).</span>
+<span class="sd">- ``GET /me`` also carries ``"notice"`` after an admin renamed the account or</span>
+<span class="sd">  took its name away: ``{"kind": "renamed" | "released", "from", "to", "at",</span>
+<span class="sd">  "reason"?}``; show it once, then ``DELETE /auth/handles/me/notice``.</span>
 
 <span class="sd">Every route but ``GET /me`` is rate-limited per account (429): the check and the</span>
 <span class="sd">lookup at *check_limit* per *check_window_seconds*, a claim at *claim_limit*.</span>
@@ -815,7 +818,12 @@ window.runMermaid = runMermaid;</script>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">_with_name</span><span class="p">(</span><span class="n">account</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">record</span><span class="p">:</span> <span class="nb">dict</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">:</span>
         <span class="n">name</span> <span class="o">=</span> <span class="n">display_names</span><span class="o">.</span><span class="n">own</span><span class="p">(</span><span class="n">account</span><span class="p">)</span> <span class="k">if</span> <span class="n">display_names</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="k">else</span> <span class="kc">None</span>
-        <span class="k">return</span> <span class="p">{</span><span class="o">**</span><span class="n">record</span><span class="p">,</span> <span class="s2">"display_name"</span><span class="p">:</span> <span class="n">name</span><span class="p">}</span> <span class="k">if</span> <span class="n">name</span> <span class="k">else</span> <span class="n">record</span>
+        <span class="n">notice</span> <span class="o">=</span> <span class="n">registry</span><span class="o">.</span><span class="n">notice_of</span><span class="p">(</span><span class="n">account</span><span class="p">)</span>
+        <span class="k">return</span> <span class="p">{</span>
+            <span class="o">**</span><span class="n">record</span><span class="p">,</span>
+            <span class="o">**</span><span class="p">({</span><span class="s2">"display_name"</span><span class="p">:</span> <span class="n">name</span><span class="p">}</span> <span class="k">if</span> <span class="n">name</span> <span class="k">else</span> <span class="p">{}),</span>
+            <span class="o">**</span><span class="p">({</span><span class="s2">"notice"</span><span class="p">:</span> <span class="n">notice</span><span class="p">}</span> <span class="k">if</span> <span class="n">notice</span> <span class="k">else</span> <span class="p">{}),</span>
+        <span class="p">}</span>
 
     <span class="nd">@router</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"/me"</span><span class="p">)</span>
     <span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">my_handle</span><span class="p">(</span><span class="n">request</span><span class="p">:</span> <span class="n">Request</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">:</span>
@@ -824,6 +832,12 @@ window.runMermaid = runMermaid;</script>
             <span class="k">return</span> <span class="n">_with_name</span><span class="p">(</span><span class="n">account</span><span class="p">,</span> <span class="n">registry</span><span class="o">.</span><span class="n">ensure</span><span class="p">(</span><span class="n">account</span><span class="p">))</span>
         <span class="k">except</span> <span class="n">HandleError</span> <span class="k">as</span> <span class="n">err</span><span class="p">:</span>
             <span class="k">raise</span> <span class="n">_refuse</span><span class="p">(</span><span class="n">err</span><span class="p">)</span> <span class="kn">from</span><span class="w"> </span><span class="kc">None</span>
+
+    <span class="nd">@router</span><span class="o">.</span><span class="n">delete</span><span class="p">(</span><span class="s2">"/me/notice"</span><span class="p">)</span>
+    <span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">dismiss_my_notice</span><span class="p">(</span><span class="n">request</span><span class="p">:</span> <span class="n">Request</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">:</span>
+        <span class="n">account</span> <span class="o">=</span> <span class="n">_me</span><span class="p">(</span><span class="n">request</span><span class="p">)</span>
+        <span class="n">_limit</span><span class="p">(</span><span class="s2">"claim"</span><span class="p">,</span> <span class="n">account</span><span class="p">,</span> <span class="n">claim_limit</span><span class="p">)</span>
+        <span class="k">return</span> <span class="p">{</span><span class="s2">"dismissed"</span><span class="p">:</span> <span class="n">registry</span><span class="o">.</span><span class="n">dismiss_notice</span><span class="p">(</span><span class="n">account</span><span class="p">)}</span>
 
     <span class="k">if</span> <span class="n">display_names</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
 

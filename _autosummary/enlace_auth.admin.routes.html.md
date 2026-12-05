@@ -17,6 +17,12 @@ Endpoints (all under `/_admin/api/`):
   (for `protected:user` apps) their runtime grants
 - `POST   /grants`               — grant a user runtime access to an app
 - `DELETE /grants/{app_id}/{email}` — revoke a runtime grant
+- `GET    /handles`              — every account’s handle, and the blocked names
+- `POST   /handles/{email}`      — an admin rename, with explicit overrides
+  (`skip_reserved`, `take_quarantined`, `block_old`) and a `reason`
+- `POST   /handles/{email}/release` — take the public name away (`block`)
+- `POST   /handles/blocked` — block a name nobody holds publicly
+- `DELETE /handles/blocked/{handle}` — lift a block
 
 A minimal HTML dashboard is also mounted at `GET /_admin/` (and
 `/_admin/index.html`); it consumes the JSON endpoints above. The HTML
@@ -43,7 +49,7 @@ Runtime grants are ADDITIVE on top of each app’s static `app.toml`
 |-----------------------------------------------------------------------------------------------------|----------------------------------------------------------------|
 | [`make_admin_ui_router`](#enlace_auth.admin.routes.make_admin_ui_router)()                             | Build a FastAPI router that serves the bundled HTML dashboard. |
 
-### enlace_auth.admin.routes.make_admin_router(, user_store, session_store, admin_emails=(), apps=(), grant_store=None, protected_user_apps=(), share_store=None, store_apps=(), signing_key=None, reset_link_ttl=259200, resource_allowlist=None, oauth_server_enabled=False, public_base_url=None, on_credentials_changed=None, delete_account=None)
+### enlace_auth.admin.routes.make_admin_router(, user_store, session_store, admin_emails=(), apps=(), grant_store=None, protected_user_apps=(), share_store=None, store_apps=(), signing_key=None, reset_link_ttl=259200, resource_allowlist=None, oauth_server_enabled=False, public_base_url=None, on_credentials_changed=None, delete_account=None, handles=None)
 
 Build a FastAPI router exposing `/_admin/api/*` endpoints.
 

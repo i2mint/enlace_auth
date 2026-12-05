@@ -41,7 +41,7 @@
   <link rel="preload" as="script" href="../../../_static/scripts/bootstrap.js?digest=75c7c72ae941e8b558d8" />
 <link rel="preload" as="script" href="../../../_static/scripts/pydata-sphinx-theme.js?digest=75c7c72ae941e8b558d8" />
 
-    <script src="../../../_static/documentation_options.js?v=a8ab379a"></script>
+    <script src="../../../_static/documentation_options.js?v=0cd3b383"></script>
     <script src="../../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -411,7 +411,7 @@ window.runMermaid = runMermaid;</script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.1.72" />
+  <meta name="docsearch:version" content="0.1.73" />
   
     
     <script src="../../../_static/searchtools.js"></script>
@@ -729,6 +729,12 @@ window.runMermaid = runMermaid;</script>
 <span class="sd">  (for ``protected:user`` apps) their runtime grants</span>
 <span class="sd">- ``POST   /grants``               — grant a user runtime access to an app</span>
 <span class="sd">- ``DELETE /grants/{app_id}/{email}`` — revoke a runtime grant</span>
+<span class="sd">- ``GET    /handles``              — every account's handle, and the blocked names</span>
+<span class="sd">- ``POST   /handles/{email}``      — an admin rename, with explicit overrides</span>
+<span class="sd">  (``skip_reserved``, ``take_quarantined``, ``block_old``) and a ``reason``</span>
+<span class="sd">- ``POST   /handles/{email}/release`` — take the public name away (``block``)</span>
+<span class="sd">- ``POST   /handles/blocked`` — block a name nobody holds publicly</span>
+<span class="sd">- ``DELETE /handles/blocked/{handle}`` — lift a block</span>
 
 <span class="sd">A minimal HTML dashboard is also mounted at ``GET /_admin/`` (and</span>
 <span class="sd">``/_admin/index.html``); it consumes the JSON endpoints above. The HTML</span>
@@ -759,7 +765,7 @@ window.runMermaid = runMermaid;</script>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">fastapi</span><span class="w"> </span><span class="kn">import</span> <span class="n">APIRouter</span><span class="p">,</span> <span class="n">HTTPException</span><span class="p">,</span> <span class="n">Request</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">fastapi.responses</span><span class="w"> </span><span class="kn">import</span> <span class="n">HTMLResponse</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">pydantic</span><span class="w"> </span><span class="kn">import</span> <span class="n">BaseModel</span><span class="p">,</span> <span class="n">BeforeValidator</span><span class="p">,</span> <span class="n">EmailStr</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">pydantic</span><span class="w"> </span><span class="kn">import</span> <span class="n">BaseModel</span><span class="p">,</span> <span class="n">BeforeValidator</span><span class="p">,</span> <span class="n">EmailStr</span><span class="p">,</span> <span class="n">Field</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.auth.accounts</span><span class="w"> </span><span class="kn">import</span> <span class="n">DISABLED_KEY</span><span class="p">,</span> <span class="n">set_disabled</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.auth.grants</span><span class="w"> </span><span class="kn">import</span> <span class="n">GrantError</span><span class="p">,</span> <span class="n">parse_expires_at</span>
@@ -783,6 +789,24 @@ window.runMermaid = runMermaid;</script>
 
 <span class="c1">#: An address an admin names for a grant or share: ``EmailStr``, minus its fold.</span>
 <span class="n">_NamedAddress</span> <span class="o">=</span> <span class="n">Annotated</span><span class="p">[</span><span class="n">EmailStr</span><span class="p">,</span> <span class="n">BeforeValidator</span><span class="p">(</span><span class="n">_refuse_decomposed</span><span class="p">)]</span>
+
+
+<span class="k">class</span><span class="w"> </span><span class="nc">_AdminHandleBody</span><span class="p">(</span><span class="n">BaseModel</span><span class="p">):</span>
+    <span class="n">handle</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">Field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">200</span><span class="p">)</span>
+    <span class="n">skip_reserved</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span>
+    <span class="n">take_quarantined</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span>
+    <span class="n">block_old</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span>
+    <span class="n">reason</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">Field</span><span class="p">(</span><span class="n">default</span><span class="o">=</span><span class="s2">""</span><span class="p">,</span> <span class="n">max_length</span><span class="o">=</span><span class="mi">500</span><span class="p">)</span>
+
+
+<span class="k">class</span><span class="w"> </span><span class="nc">_BlockHandleBody</span><span class="p">(</span><span class="n">BaseModel</span><span class="p">):</span>
+    <span class="n">handle</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">Field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">200</span><span class="p">)</span>
+    <span class="n">reason</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">Field</span><span class="p">(</span><span class="n">default</span><span class="o">=</span><span class="s2">""</span><span class="p">,</span> <span class="n">max_length</span><span class="o">=</span><span class="mi">500</span><span class="p">)</span>
+
+
+<span class="k">class</span><span class="w"> </span><span class="nc">_ReleaseHandleBody</span><span class="p">(</span><span class="n">BaseModel</span><span class="p">):</span>
+    <span class="n">block</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span>
+    <span class="n">reason</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">Field</span><span class="p">(</span><span class="n">default</span><span class="o">=</span><span class="s2">""</span><span class="p">,</span> <span class="n">max_length</span><span class="o">=</span><span class="mi">500</span><span class="p">)</span>
 
 
 <span class="k">class</span><span class="w"> </span><span class="nc">_CreateUserBody</span><span class="p">(</span><span class="n">BaseModel</span><span class="p">):</span>
@@ -833,6 +857,7 @@ window.runMermaid = runMermaid;</script>
     <span class="n">public_base_url</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="n">on_credentials_changed</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>  <span class="c1"># CredentialsChanged; default: sessions only</span>
     <span class="n">delete_account</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>  <span class="c1"># delete(email) -&gt; {what: count}; default: built here</span>
+    <span class="n">handles</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>  <span class="c1"># HandleRegistry — optional; handle endpoints 503 without it</span>
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">APIRouter</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Build a FastAPI router exposing ``/_admin/api/*`` endpoints.</span>
 
@@ -1314,6 +1339,92 @@ window.runMermaid = runMermaid;</script>
             <span class="s2">"email"</span><span class="p">:</span> <span class="n">email</span><span class="o">.</span><span class="n">lower</span><span class="p">(),</span>
             <span class="s2">"removed"</span><span class="p">:</span> <span class="n">removed</span><span class="p">,</span>
         <span class="p">}</span>
+
+    <span class="c1"># ---------------------------------------------------------------- handles</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">_handles</span><span class="p">():</span>
+        <span class="k">if</span> <span class="n">handles</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="n">HTTPException</span><span class="p">(</span><span class="n">status_code</span><span class="o">=</span><span class="mi">503</span><span class="p">,</span> <span class="n">detail</span><span class="o">=</span><span class="s2">"Usernames are not enabled"</span><span class="p">)</span>
+        <span class="k">return</span> <span class="n">handles</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">_handle_refusal</span><span class="p">(</span><span class="n">err</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">HTTPException</span><span class="p">:</span>
+        <span class="n">status</span> <span class="o">=</span> <span class="p">{</span><span class="s2">"taken"</span><span class="p">:</span> <span class="mi">409</span><span class="p">,</span> <span class="s2">"no-account"</span><span class="p">:</span> <span class="mi">404</span><span class="p">}</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">err</span><span class="o">.</span><span class="n">code</span><span class="p">,</span> <span class="mi">422</span><span class="p">)</span>
+        <span class="k">return</span> <span class="n">HTTPException</span><span class="p">(</span>
+            <span class="n">status_code</span><span class="o">=</span><span class="n">status</span><span class="p">,</span>
+            <span class="n">detail</span><span class="o">=</span><span class="p">{</span><span class="s2">"code"</span><span class="p">:</span> <span class="n">err</span><span class="o">.</span><span class="n">code</span><span class="p">,</span> <span class="s2">"message"</span><span class="p">:</span> <span class="n">err</span><span class="o">.</span><span class="n">message</span><span class="p">},</span>
+        <span class="p">)</span>
+
+    <span class="nd">@router</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"/handles"</span><span class="p">)</span>
+    <span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">list_handles</span><span class="p">(</span><span class="n">request</span><span class="p">:</span> <span class="n">Request</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]:</span>
+        <span class="n">_require_admin</span><span class="p">(</span><span class="n">request</span><span class="p">)</span>
+        <span class="n">registry</span> <span class="o">=</span> <span class="n">_handles</span><span class="p">()</span>
+        <span class="k">return</span> <span class="p">{</span>
+            <span class="s2">"handles"</span><span class="p">:</span> <span class="p">[</span>
+                <span class="p">{</span><span class="s2">"email"</span><span class="p">:</span> <span class="n">account</span><span class="p">,</span> <span class="s2">"handle"</span><span class="p">:</span> <span class="n">handle</span><span class="p">,</span> <span class="s2">"chosen"</span><span class="p">:</span> <span class="n">chosen</span><span class="p">}</span>
+                <span class="k">for</span> <span class="n">account</span><span class="p">,</span> <span class="n">handle</span><span class="p">,</span> <span class="n">chosen</span> <span class="ow">in</span> <span class="n">registry</span>
+            <span class="p">],</span>
+            <span class="s2">"blocked"</span><span class="p">:</span> <span class="n">registry</span><span class="o">.</span><span class="n">blocked</span><span class="p">(),</span>
+        <span class="p">}</span>
+
+    <span class="c1"># before /handles/{email}, which would otherwise match it</span>
+    <span class="nd">@router</span><span class="o">.</span><span class="n">post</span><span class="p">(</span><span class="s2">"/handles/blocked"</span><span class="p">)</span>
+    <span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">block_handle</span><span class="p">(</span><span class="n">body</span><span class="p">:</span> <span class="n">_BlockHandleBody</span><span class="p">,</span> <span class="n">request</span><span class="p">:</span> <span class="n">Request</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]:</span>
+        <span class="n">_require_admin</span><span class="p">(</span><span class="n">request</span><span class="p">)</span>
+        <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.handles</span><span class="w"> </span><span class="kn">import</span> <span class="n">HandleError</span>
+
+        <span class="k">try</span><span class="p">:</span>
+            <span class="n">new</span> <span class="o">=</span> <span class="n">_handles</span><span class="p">()</span><span class="o">.</span><span class="n">block</span><span class="p">(</span><span class="n">body</span><span class="o">.</span><span class="n">handle</span><span class="p">,</span> <span class="n">reason</span><span class="o">=</span><span class="n">body</span><span class="o">.</span><span class="n">reason</span><span class="o">.</span><span class="n">strip</span><span class="p">())</span>
+        <span class="k">except</span> <span class="n">HandleError</span> <span class="k">as</span> <span class="n">err</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="n">_handle_refusal</span><span class="p">(</span><span class="n">err</span><span class="p">)</span> <span class="kn">from</span><span class="w"> </span><span class="kc">None</span>
+        <span class="k">return</span> <span class="p">{</span><span class="s2">"ok"</span><span class="p">:</span> <span class="kc">True</span><span class="p">,</span> <span class="s2">"blocked"</span><span class="p">:</span> <span class="n">new</span><span class="p">}</span>
+
+    <span class="nd">@router</span><span class="o">.</span><span class="n">post</span><span class="p">(</span><span class="s2">"/handles/</span><span class="si">{email}</span><span class="s2">"</span><span class="p">)</span>
+    <span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">set_handle</span><span class="p">(</span>
+        <span class="n">email</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">body</span><span class="p">:</span> <span class="n">_AdminHandleBody</span><span class="p">,</span> <span class="n">request</span><span class="p">:</span> <span class="n">Request</span>
+    <span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]:</span>
+        <span class="n">_require_admin</span><span class="p">(</span><span class="n">request</span><span class="p">)</span>
+        <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.handles</span><span class="w"> </span><span class="kn">import</span> <span class="n">HandleError</span>
+
+        <span class="n">target</span> <span class="o">=</span> <span class="n">_existing_account</span><span class="p">(</span><span class="n">email</span><span class="p">)</span>
+        <span class="k">try</span><span class="p">:</span>
+            <span class="n">record</span> <span class="o">=</span> <span class="n">_handles</span><span class="p">()</span><span class="o">.</span><span class="n">admin_rename</span><span class="p">(</span>
+                <span class="n">target</span><span class="p">,</span>
+                <span class="n">body</span><span class="o">.</span><span class="n">handle</span><span class="p">,</span>
+                <span class="n">skip_reserved</span><span class="o">=</span><span class="n">body</span><span class="o">.</span><span class="n">skip_reserved</span><span class="p">,</span>
+                <span class="n">take_quarantined</span><span class="o">=</span><span class="n">body</span><span class="o">.</span><span class="n">take_quarantined</span><span class="p">,</span>
+                <span class="n">block_old</span><span class="o">=</span><span class="n">body</span><span class="o">.</span><span class="n">block_old</span><span class="p">,</span>
+                <span class="n">reason</span><span class="o">=</span><span class="n">body</span><span class="o">.</span><span class="n">reason</span><span class="o">.</span><span class="n">strip</span><span class="p">(),</span>
+            <span class="p">)</span>
+        <span class="k">except</span> <span class="n">HandleError</span> <span class="k">as</span> <span class="n">err</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="n">_handle_refusal</span><span class="p">(</span><span class="n">err</span><span class="p">)</span> <span class="kn">from</span><span class="w"> </span><span class="kc">None</span>
+        <span class="k">return</span> <span class="p">{</span><span class="s2">"ok"</span><span class="p">:</span> <span class="kc">True</span><span class="p">,</span> <span class="s2">"email"</span><span class="p">:</span> <span class="n">target</span><span class="p">,</span> <span class="o">**</span><span class="n">record</span><span class="p">}</span>
+
+    <span class="nd">@router</span><span class="o">.</span><span class="n">post</span><span class="p">(</span><span class="s2">"/handles/</span><span class="si">{email}</span><span class="s2">/release"</span><span class="p">)</span>
+    <span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">release_handle</span><span class="p">(</span>
+        <span class="n">email</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">body</span><span class="p">:</span> <span class="n">_ReleaseHandleBody</span><span class="p">,</span> <span class="n">request</span><span class="p">:</span> <span class="n">Request</span>
+    <span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]:</span>
+        <span class="n">_require_admin</span><span class="p">(</span><span class="n">request</span><span class="p">)</span>
+        <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.handles</span><span class="w"> </span><span class="kn">import</span> <span class="n">HandleError</span>
+
+        <span class="n">target</span> <span class="o">=</span> <span class="n">_existing_account</span><span class="p">(</span><span class="n">email</span><span class="p">)</span>
+        <span class="k">try</span><span class="p">:</span>
+            <span class="n">record</span> <span class="o">=</span> <span class="n">_handles</span><span class="p">()</span><span class="o">.</span><span class="n">admin_release</span><span class="p">(</span>
+                <span class="n">target</span><span class="p">,</span> <span class="n">block</span><span class="o">=</span><span class="n">body</span><span class="o">.</span><span class="n">block</span><span class="p">,</span> <span class="n">reason</span><span class="o">=</span><span class="n">body</span><span class="o">.</span><span class="n">reason</span><span class="o">.</span><span class="n">strip</span><span class="p">()</span>
+            <span class="p">)</span>
+        <span class="k">except</span> <span class="n">HandleError</span> <span class="k">as</span> <span class="n">err</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="n">_handle_refusal</span><span class="p">(</span><span class="n">err</span><span class="p">)</span> <span class="kn">from</span><span class="w"> </span><span class="kc">None</span>
+        <span class="k">if</span> <span class="n">record</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="n">HTTPException</span><span class="p">(</span>
+                <span class="n">status_code</span><span class="o">=</span><span class="mi">404</span><span class="p">,</span> <span class="n">detail</span><span class="o">=</span><span class="s2">"The account has no public username"</span>
+            <span class="p">)</span>
+        <span class="k">return</span> <span class="p">{</span><span class="s2">"ok"</span><span class="p">:</span> <span class="kc">True</span><span class="p">,</span> <span class="s2">"email"</span><span class="p">:</span> <span class="n">target</span><span class="p">,</span> <span class="o">**</span><span class="n">record</span><span class="p">}</span>
+
+    <span class="nd">@router</span><span class="o">.</span><span class="n">delete</span><span class="p">(</span><span class="s2">"/handles/blocked/</span><span class="si">{handle}</span><span class="s2">"</span><span class="p">)</span>
+    <span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">unblock_handle</span><span class="p">(</span><span class="n">handle</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">request</span><span class="p">:</span> <span class="n">Request</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]:</span>
+        <span class="n">_require_admin</span><span class="p">(</span><span class="n">request</span><span class="p">)</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="n">_handles</span><span class="p">()</span><span class="o">.</span><span class="n">unblock</span><span class="p">(</span><span class="n">handle</span><span class="p">[:</span><span class="mi">200</span><span class="p">]):</span>
+            <span class="k">raise</span> <span class="n">HTTPException</span><span class="p">(</span><span class="n">status_code</span><span class="o">=</span><span class="mi">404</span><span class="p">,</span> <span class="n">detail</span><span class="o">=</span><span class="s2">"That name is not blocked"</span><span class="p">)</span>
+        <span class="k">return</span> <span class="p">{</span><span class="s2">"ok"</span><span class="p">:</span> <span class="kc">True</span><span class="p">}</span>
 
     <span class="k">return</span> <span class="n">router</span></div>
 

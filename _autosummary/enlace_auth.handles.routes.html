@@ -44,7 +44,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=75c7c72ae941e8b558d8" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=75c7c72ae941e8b558d8" />
 
-    <script src="../_static/documentation_options.js?v=a8ab379a"></script>
+    <script src="../_static/documentation_options.js?v=0cd3b383"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -58,7 +58,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.1.72" />
+  <meta name="docsearch:version" content="0.1.73" />
   
     
     <script src="../_static/searchtools.js"></script>
@@ -474,6 +474,9 @@ has one; 404 when no account holds it publicly.</p></li>
 <code class="docutils literal notranslate"><span class="pre">{&quot;detail&quot;:</span> <span class="pre">{&quot;code&quot;:</span> <span class="pre">&quot;invalid&quot;,</span> <span class="pre">&quot;message&quot;}}</span></code> when refused. <code class="docutils literal notranslate"><span class="pre">GET</span> <span class="pre">/me</span></code> also
 returns <code class="docutils literal notranslate"><span class="pre">&quot;display_name&quot;</span></code> once the account has one (its own; others see it
 only once its handle is public).</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">GET</span> <span class="pre">/me</span></code> also carries <code class="docutils literal notranslate"><span class="pre">&quot;notice&quot;</span></code> after an admin renamed the account or
+took its name away: <code class="docutils literal notranslate"><span class="pre">{&quot;kind&quot;:</span> <span class="pre">&quot;renamed&quot;</span> <span class="pre">|</span> <span class="pre">&quot;released&quot;,</span> <span class="pre">&quot;from&quot;,</span> <span class="pre">&quot;to&quot;,</span> <span class="pre">&quot;at&quot;,</span>
+<span class="pre">&quot;reason&quot;?}</span></code>; show it once, then <code class="docutils literal notranslate"><span class="pre">DELETE</span> <span class="pre">/auth/handles/me/notice</span></code>.</p></li>
 </ul>
 <p>Every route but <code class="docutils literal notranslate"><span class="pre">GET</span> <span class="pre">/me</span></code> is rate-limited per account (429): the check and the
 lookup at <em>check_limit</em> per <em>check_window_seconds</em>, a claim at <em>claim_limit</em>.</p>

@@ -22,6 +22,9 @@ not to the open web) and none of them ever returns an email.
   `{"detail": {"code": "invalid", "message"}}` when refused. `GET /me` also
   returns `"display_name"` once the account has one (its own; others see it
   only once its handle is public).
+- `GET /me` also carries `"notice"` after an admin renamed the account or
+  took its name away: `{"kind": "renamed" | "released", "from", "to", "at",
+  "reason"?}`; show it once, then `DELETE /auth/handles/me/notice`.
 
 Every route but `GET /me` is rate-limited per account (429): the check and the
 lookup at *check_limit* per *check_window_seconds*, a claim at *claim_limit*.

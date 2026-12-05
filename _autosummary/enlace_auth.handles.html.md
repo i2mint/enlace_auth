@@ -254,7 +254,7 @@ True
 * **Return type:**
   [`HandlePolicy`](enlace_auth.handles.core.html.md#enlace_auth.handles.core.HandlePolicy)
 
-### *class* enlace_auth.handles.HandleRegistry(handles, owners, \*, policy=HandlePolicy(min_length=3, max_length=30, reserved=frozenset({'guest', 'robots', 'team', 'xrpc', 'official', 'admins', 'help', 'status', 'all', 'www', 'postmaster', 'register', 'wpad', 'signout', 'account', 'everyone', 'static', 'noreply', 'security', 'signin', 'signup', 'new', 'favicon', 'removed', 'localhost', 'home', 'user', 'owner', 'moderator', 'privacy', 'system', 'abuse', 'info', 'oauth', 'support', 'terms', 'me', 'sysadmin', 'mailer-daemon', 'operator', 'users', 'csrf', 'logout', 'unknown', 'noc', 'api', 'about', 'accounts', 'false', 'well-known', 'autoconfig', 'null', 'superuser', 'apps', 'no-reply', 'nobody', 'search', 'store', 'undefined', 'anonymous', 'root', 'auth', 'docs', 'admin', 'webmaster', 'staff', 'mods', 'you', 'deleted', 'none', 'autodiscover', 'app', 'mail', 'dashboard', 'blog', 'login', 'hostmaster', 'administrator', 'test', 'check', 'contact', 'mod', 'settings', 'here', 'callback', 'true'}), fallback_base='user', max_sequential=99, random_suffix_digits=6, random_tries=1000), lock=None, account_exists=<function HandleRegistry.<lambda>>, quarantine_seconds=7776000.0, rename_cooldown_seconds=2592000.0, stale_grace_seconds=86400.0, clock=<built-in function time>)
+### *class* enlace_auth.handles.HandleRegistry(handles, owners, \*, policy=HandlePolicy(min_length=3, max_length=30, reserved=frozenset({'all', 'team', 'admin', 'autodiscover', 'mail', 'terms', 'signout', 'api', 'signin', 'moderator', 'callback', 'root', 'security', 'noreply', 'staff', 'nobody', 'mod', 'system', 'signup', 'test', 'anonymous', 'official', 'hostmaster', 'oauth', 'administrator', 'postmaster', 'blog', 'account', 'false', 'help', 'apps', 'app', 'logout', 'sysadmin', 'robots', 'check', 'operator', 'dashboard', 'mailer-daemon', 'me', 'register', 'auth', 'info', 'privacy', 'autoconfig', 'deleted', 'undefined', 'support', 'store', 'null', 'guest', 'accounts', 'new', 'xrpc', 'status', 'abuse', 'superuser', 'docs', 'true', 'localhost', 'unknown', 'removed', 'contact', 'mods', 'admins', 'wpad', 'about', 'search', 'www', 'static', 'settings', 'csrf', 'here', 'owner', 'home', 'favicon', 'login', 'well-known', 'webmaster', 'no-reply', 'user', 'you', 'everyone', 'noc', 'none', 'users'}), fallback_base='user', max_sequential=99, random_suffix_digits=6, random_tries=1000), lock=None, account_exists=<function HandleRegistry.<lambda>>, quarantine_seconds=7776000.0, rename_cooldown_seconds=2592000.0, stale_grace_seconds=86400.0, clock=<built-in function time>)
 
 Bases: [`object`](https://docs.python.org/3/builtins/functions.html#object)
 
@@ -292,6 +292,73 @@ The account holding *handle* publicly (any spelling of it), or `None`.
 * **Return type:**
   [`Optional`](https://docs.python.org/3/library/typing.html#typing.Optional)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str)]
 
+#### admin_release(account, , block=False, reason='')
+
+An admin takes *account*’s public handle away: the account goes back to
+a private default (which it can confirm, or replace, as on its first
+visit; the cooldown does not apply to that choice).
+
+The released name is held from everyone, the account included, for the
+quarantine (it does not redirect), or with *block* until [`unblock()`](#enlace_auth.handles.HandleRegistry.unblock).
+The account sees a `released` notice. Returns the account’s new record,
+or `None` if it has no public handle. Raises [`HandleError`](#enlace_auth.handles.HandleError).
+
+Order: the name stops being the account’s first (alone, the account looks
+unconfirmed and gets a new default on its next visit), then the record.
+
+* **Return type:**
+  [`Optional`](https://docs.python.org/3/library/typing.html#typing.Optional)[[`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)]
+
+#### admin_rename(account, wanted, , skip_reserved=False, take_quarantined=False, block_old=False, reason='')
+
+An admin gives *account* the public handle *wanted*.
+
+Never subject to the cooldown, and it does not start one: the account can
+still change the name itself as if the admin had not. Never takes a name
+another account holds publicly. The account sees a notice (see
+[`notice_of()`](#enlace_auth.handles.HandleRegistry.notice_of)) naming the old and new names and *reason*.
+
+* **Parameters:**
+  * **skip_reserved** ([`bool`](https://docs.python.org/3/builtins/functions.html#bool)) – allow a reserved name (`admin`, a group’s name)
+  * **take_quarantined** ([`bool`](https://docs.python.org/3/builtins/functions.html#bool)) – allow a name another account renamed away from,
+    or a deleted account’s, while it is still in quarantine
+  * **block_old** ([`bool`](https://docs.python.org/3/builtins/functions.html#bool)) – a moderation rename: the old public name is blocked for
+    everyone (it neither redirects nor frees) until [`unblock()`](#enlace_auth.handles.HandleRegistry.unblock)
+  * **reason** ([`str`](https://docs.python.org/3/builtins/stdtypes.html#str)) – shown to the account in the notice
+* **Return type:**
+  [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)
+
+```pycon
+>>> reg = HandleRegistry({}, {}, account_exists=lambda a: True)
+>>> _ = reg.claim("a@example.com", "rude")
+>>> reg.admin_rename("a@example.com", "polite", block_old=True)
+{'handle': 'polite', 'chosen': True}
+>>> reg.is_free("rude"), reg.resolve("rude")
+(False, None)
+>>> reg.notice_of("a@example.com")["kind"]
+'renamed'
+```
+
+#### block(handle, , reason='')
+
+Block *handle* for everyone (no one can claim it, and it never frees)
+until [`unblock()`](#enlace_auth.handles.HandleRegistry.unblock); return whether it was newly blocked.
+
+For a name nobody holds publicly: a free one, one in quarantine (its
+account loses it), or one an interrupted moderation rename left
+unblocked. A name someone holds publicly is refused: rename that
+account first ([`admin_rename()`](#enlace_auth.handles.HandleRegistry.admin_rename) with *block_old*).
+
+* **Return type:**
+  [`bool`](https://docs.python.org/3/builtins/functions.html#bool)
+
+#### blocked()
+
+`[{"handle", "at", "reason"?}]`: the names an admin blocked.
+
+* **Return type:**
+  [`list`](https://docs.python.org/3/builtins/stdtypes.html#list)
+
 #### check(wanted, , account=None)
 
 What a “choose your username” field shows while the person types.
@@ -316,12 +383,22 @@ Publish *wanted* as *account*’s handle (also: confirm its default).
 
 The first public name is free; changing it waits
 *rename_cooldown_seconds* after the last change, and the old name stays
-with the account for the quarantine (it redirects). *force* (an admin)
-skips the reserved list, the cooldown and a quarantine, never a public
-owner. Raises [`HandleError`](#enlace_auth.handles.HandleError); a `taken` one carries suggestions.
+with the account for the quarantine (it redirects). Raises
+[`HandleError`](#enlace_auth.handles.HandleError); a `taken` one carries suggestions.
+
+*force* is [`admin_rename()`](#enlace_auth.handles.HandleRegistry.admin_rename) with every override (reserved names,
+quarantined names), kept for existing callers; an admin should name the
+overrides it means.
 
 * **Return type:**
   [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)
+
+#### dismiss_notice(account)
+
+Forget *account*’s notice (it has read it); return whether there was one.
+
+* **Return type:**
+  [`bool`](https://docs.python.org/3/builtins/functions.html#bool)
 
 #### ensure(account, , missing_ok=False)
 
@@ -356,6 +433,15 @@ Whether *handle* could be claimed by *account* (by anyone, if `None`).
 
 * **Return type:**
   [`bool`](https://docs.python.org/3/builtins/functions.html#bool)
+
+#### notice_of(account)
+
+The last admin change to *account*’s handle, until the account
+dismisses it: `{"kind": "renamed" | "released", "from", "to", "at",
+"reason"?}`.
+
+* **Return type:**
+  [`Optional`](https://docs.python.org/3/library/typing.html#typing.Optional)[[`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)]
 
 #### record_of(account)
 
@@ -410,7 +496,15 @@ many were removed.
 * **Return type:**
   [`int`](https://docs.python.org/3/builtins/functions.html#int)
 
-### enlace_auth.handles.base_from_email(email, , policy=HandlePolicy(min_length=3, max_length=30, reserved=frozenset({'guest', 'robots', 'team', 'xrpc', 'official', 'admins', 'help', 'status', 'all', 'www', 'postmaster', 'register', 'wpad', 'signout', 'account', 'everyone', 'static', 'noreply', 'security', 'signin', 'signup', 'new', 'favicon', 'removed', 'localhost', 'home', 'user', 'owner', 'moderator', 'privacy', 'system', 'abuse', 'info', 'oauth', 'support', 'terms', 'me', 'sysadmin', 'mailer-daemon', 'operator', 'users', 'csrf', 'logout', 'unknown', 'noc', 'api', 'about', 'accounts', 'false', 'well-known', 'autoconfig', 'null', 'superuser', 'apps', 'no-reply', 'nobody', 'search', 'store', 'undefined', 'anonymous', 'root', 'auth', 'docs', 'admin', 'webmaster', 'staff', 'mods', 'you', 'deleted', 'none', 'autodiscover', 'app', 'mail', 'dashboard', 'blog', 'login', 'hostmaster', 'administrator', 'test', 'check', 'contact', 'mod', 'settings', 'here', 'callback', 'true'}), fallback_base='user', max_sequential=99, random_suffix_digits=6, random_tries=1000), transliterate=None)
+#### unblock(handle)
+
+Lift an admin’s block on *handle* (it becomes free); return whether it
+was blocked.
+
+* **Return type:**
+  [`bool`](https://docs.python.org/3/builtins/functions.html#bool)
+
+### enlace_auth.handles.base_from_email(email, , policy=HandlePolicy(min_length=3, max_length=30, reserved=frozenset({'all', 'team', 'admin', 'autodiscover', 'mail', 'terms', 'signout', 'api', 'signin', 'moderator', 'callback', 'root', 'security', 'noreply', 'staff', 'nobody', 'mod', 'system', 'signup', 'test', 'anonymous', 'official', 'hostmaster', 'oauth', 'administrator', 'postmaster', 'blog', 'account', 'false', 'help', 'apps', 'app', 'logout', 'sysadmin', 'robots', 'check', 'operator', 'dashboard', 'mailer-daemon', 'me', 'register', 'auth', 'info', 'privacy', 'autoconfig', 'deleted', 'undefined', 'support', 'store', 'null', 'guest', 'accounts', 'new', 'xrpc', 'status', 'abuse', 'superuser', 'docs', 'true', 'localhost', 'unknown', 'removed', 'contact', 'mods', 'admins', 'wpad', 'about', 'search', 'www', 'static', 'settings', 'csrf', 'here', 'owner', 'home', 'favicon', 'login', 'well-known', 'webmaster', 'no-reply', 'user', 'you', 'everyone', 'noc', 'none', 'users'}), fallback_base='user', max_sequential=99, random_suffix_digits=6, random_tries=1000), transliterate=None)
 
 The base of a default handle: the email’s local part, made into a handle.
 
@@ -441,7 +535,7 @@ other scripts into Latin before the fold:
 * **Return type:**
   [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)
 
-### enlace_auth.handles.candidates(base, , policy=HandlePolicy(min_length=3, max_length=30, reserved=frozenset({'guest', 'robots', 'team', 'xrpc', 'official', 'admins', 'help', 'status', 'all', 'www', 'postmaster', 'register', 'wpad', 'signout', 'account', 'everyone', 'static', 'noreply', 'security', 'signin', 'signup', 'new', 'favicon', 'removed', 'localhost', 'home', 'user', 'owner', 'moderator', 'privacy', 'system', 'abuse', 'info', 'oauth', 'support', 'terms', 'me', 'sysadmin', 'mailer-daemon', 'operator', 'users', 'csrf', 'logout', 'unknown', 'noc', 'api', 'about', 'accounts', 'false', 'well-known', 'autoconfig', 'null', 'superuser', 'apps', 'no-reply', 'nobody', 'search', 'store', 'undefined', 'anonymous', 'root', 'auth', 'docs', 'admin', 'webmaster', 'staff', 'mods', 'you', 'deleted', 'none', 'autodiscover', 'app', 'mail', 'dashboard', 'blog', 'login', 'hostmaster', 'administrator', 'test', 'check', 'contact', 'mod', 'settings', 'here', 'callback', 'true'}), fallback_base='user', max_sequential=99, random_suffix_digits=6, random_tries=1000), limit=None, rng=None, tries=None)
+### enlace_auth.handles.candidates(base, , policy=HandlePolicy(min_length=3, max_length=30, reserved=frozenset({'all', 'team', 'admin', 'autodiscover', 'mail', 'terms', 'signout', 'api', 'signin', 'moderator', 'callback', 'root', 'security', 'noreply', 'staff', 'nobody', 'mod', 'system', 'signup', 'test', 'anonymous', 'official', 'hostmaster', 'oauth', 'administrator', 'postmaster', 'blog', 'account', 'false', 'help', 'apps', 'app', 'logout', 'sysadmin', 'robots', 'check', 'operator', 'dashboard', 'mailer-daemon', 'me', 'register', 'auth', 'info', 'privacy', 'autoconfig', 'deleted', 'undefined', 'support', 'store', 'null', 'guest', 'accounts', 'new', 'xrpc', 'status', 'abuse', 'superuser', 'docs', 'true', 'localhost', 'unknown', 'removed', 'contact', 'mods', 'admins', 'wpad', 'about', 'search', 'www', 'static', 'settings', 'csrf', 'here', 'owner', 'home', 'favicon', 'login', 'well-known', 'webmaster', 'no-reply', 'user', 'you', 'everyone', 'noc', 'none', 'users'}), fallback_base='user', max_sequential=99, random_suffix_digits=6, random_tries=1000), limit=None, rng=None, tries=None)
 
 Valid handles to try, in order: *base*, `base1` .. `base<max_sequential>`,
 then `base` plus a random number of *policy.random_suffix_digits* digits.
@@ -496,7 +590,7 @@ back to a process-local lock.
 * **Return type:**
   [`Callable`](https://docs.python.org/3/library/collections.abc.html#collections.abc.Callable)[[], [`ContextManager`](https://docs.python.org/3/library/typing.html#typing.ContextManager)]
 
-### enlace_auth.handles.handle_problem(handle, , policy=HandlePolicy(min_length=3, max_length=30, reserved=frozenset({'guest', 'robots', 'team', 'xrpc', 'official', 'admins', 'help', 'status', 'all', 'www', 'postmaster', 'register', 'wpad', 'signout', 'account', 'everyone', 'static', 'noreply', 'security', 'signin', 'signup', 'new', 'favicon', 'removed', 'localhost', 'home', 'user', 'owner', 'moderator', 'privacy', 'system', 'abuse', 'info', 'oauth', 'support', 'terms', 'me', 'sysadmin', 'mailer-daemon', 'operator', 'users', 'csrf', 'logout', 'unknown', 'noc', 'api', 'about', 'accounts', 'false', 'well-known', 'autoconfig', 'null', 'superuser', 'apps', 'no-reply', 'nobody', 'search', 'store', 'undefined', 'anonymous', 'root', 'auth', 'docs', 'admin', 'webmaster', 'staff', 'mods', 'you', 'deleted', 'none', 'autodiscover', 'app', 'mail', 'dashboard', 'blog', 'login', 'hostmaster', 'administrator', 'test', 'check', 'contact', 'mod', 'settings', 'here', 'callback', 'true'}), fallback_base='user', max_sequential=99, random_suffix_digits=6, random_tries=1000))
+### enlace_auth.handles.handle_problem(handle, , policy=HandlePolicy(min_length=3, max_length=30, reserved=frozenset({'all', 'team', 'admin', 'autodiscover', 'mail', 'terms', 'signout', 'api', 'signin', 'moderator', 'callback', 'root', 'security', 'noreply', 'staff', 'nobody', 'mod', 'system', 'signup', 'test', 'anonymous', 'official', 'hostmaster', 'oauth', 'administrator', 'postmaster', 'blog', 'account', 'false', 'help', 'apps', 'app', 'logout', 'sysadmin', 'robots', 'check', 'operator', 'dashboard', 'mailer-daemon', 'me', 'register', 'auth', 'info', 'privacy', 'autoconfig', 'deleted', 'undefined', 'support', 'store', 'null', 'guest', 'accounts', 'new', 'xrpc', 'status', 'abuse', 'superuser', 'docs', 'true', 'localhost', 'unknown', 'removed', 'contact', 'mods', 'admins', 'wpad', 'about', 'search', 'www', 'static', 'settings', 'csrf', 'here', 'owner', 'home', 'favicon', 'login', 'well-known', 'webmaster', 'no-reply', 'user', 'you', 'everyone', 'noc', 'none', 'users'}), fallback_base='user', max_sequential=99, random_suffix_digits=6, random_tries=1000))
 
 Why *handle* (already normalised) cannot be a handle, or `None` if it can.
 
@@ -564,7 +658,7 @@ True
 * **Return type:**
   [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)
 
-### enlace_auth.handles.suggestions(wanted, is_free, , policy=HandlePolicy(min_length=3, max_length=30, reserved=frozenset({'guest', 'robots', 'team', 'xrpc', 'official', 'admins', 'help', 'status', 'all', 'www', 'postmaster', 'register', 'wpad', 'signout', 'account', 'everyone', 'static', 'noreply', 'security', 'signin', 'signup', 'new', 'favicon', 'removed', 'localhost', 'home', 'user', 'owner', 'moderator', 'privacy', 'system', 'abuse', 'info', 'oauth', 'support', 'terms', 'me', 'sysadmin', 'mailer-daemon', 'operator', 'users', 'csrf', 'logout', 'unknown', 'noc', 'api', 'about', 'accounts', 'false', 'well-known', 'autoconfig', 'null', 'superuser', 'apps', 'no-reply', 'nobody', 'search', 'store', 'undefined', 'anonymous', 'root', 'auth', 'docs', 'admin', 'webmaster', 'staff', 'mods', 'you', 'deleted', 'none', 'autodiscover', 'app', 'mail', 'dashboard', 'blog', 'login', 'hostmaster', 'administrator', 'test', 'check', 'contact', 'mod', 'settings', 'here', 'callback', 'true'}), fallback_base='user', max_sequential=99, random_suffix_digits=6, random_tries=1000), n=3, max_tries=200)
+### enlace_auth.handles.suggestions(wanted, is_free, , policy=HandlePolicy(min_length=3, max_length=30, reserved=frozenset({'all', 'team', 'admin', 'autodiscover', 'mail', 'terms', 'signout', 'api', 'signin', 'moderator', 'callback', 'root', 'security', 'noreply', 'staff', 'nobody', 'mod', 'system', 'signup', 'test', 'anonymous', 'official', 'hostmaster', 'oauth', 'administrator', 'postmaster', 'blog', 'account', 'false', 'help', 'apps', 'app', 'logout', 'sysadmin', 'robots', 'check', 'operator', 'dashboard', 'mailer-daemon', 'me', 'register', 'auth', 'info', 'privacy', 'autoconfig', 'deleted', 'undefined', 'support', 'store', 'null', 'guest', 'accounts', 'new', 'xrpc', 'status', 'abuse', 'superuser', 'docs', 'true', 'localhost', 'unknown', 'removed', 'contact', 'mods', 'admins', 'wpad', 'about', 'search', 'www', 'static', 'settings', 'csrf', 'here', 'owner', 'home', 'favicon', 'login', 'well-known', 'webmaster', 'no-reply', 'user', 'you', 'everyone', 'noc', 'none', 'users'}), fallback_base='user', max_sequential=99, random_suffix_digits=6, random_tries=1000), n=3, max_tries=200)
 
 Up to *n* free handles close to *wanted*, for a name that is taken or invalid.
 
