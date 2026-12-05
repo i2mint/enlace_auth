@@ -106,6 +106,14 @@ class _FileDict(MutableMapping):
         except KeyError:  # an unsafe key names nothing
             return False
 
+    def stored_size(self, key: str):
+        """Bytes on disk for *key*, readable or not; ``None`` when nothing is
+        stored there. What a per-user cap credits when a value is replaced."""
+        try:
+            return self._path(key).stat().st_size
+        except (KeyError, OSError):
+            return None
+
     def __delitem__(self, key: str) -> None:
         try:
             self._path(key).unlink()
