@@ -524,6 +524,8 @@ class HandleRegistry:
                             f"day{'s' * (days > 1)}.{keep}",
                         )
                 old = current["handle"] if public else None
+                if admin and old is None and self._half_released(current, key):
+                    old = current["handle"]  # a retry after step 2: name it
                 notice = _notice("renamed", old, handle, now, reason) if admin else None
                 return self._publish(
                     account,
@@ -636,6 +638,15 @@ class HandleRegistry:
         }
         return {"handle": handle, "chosen": True}
 
+    def _half_released(self, record: Optional[dict], new_key: Optional[str]) -> bool:
+        """Whether *record* still claims a name an interrupted admin change has
+        already taken from it (its entry names no account any more)."""
+        if not record or not record.get("chosen"):
+            return False
+        key = uniqueness_key(record["handle"])
+        entry = self._entry(key)
+        return key != new_key and bool(entry) and entry.get("account") is None
+
     def block(self, handle: str, *, reason: str = "") -> bool:
         """Block *handle* for everyone (no one can claim it, and it never frees)
         until :meth:`unblock`; return whether it was newly blocked.
@@ -646,6 +657,8 @@ class HandleRegistry:
         account first (:meth:`admin_rename` with *block_old*).
         """
         handle = normalize(handle)
+        if not is_well_formed(handle):
+            raise HandleError("invalid", "That is not a username.")
         key = uniqueness_key(handle)
         with self._lock():
             if self._live_owner(key) is not None:
@@ -678,12 +691,16 @@ class HandleRegistry:
                 raise HandleError("no-account", "There is no such account.")
             now = self._clock()
             record = self._owner_record(account)
-            if record is None or not self._is_public(account, record):
+            if record is None:
                 return None
             old = record["handle"]
             old_key = uniqueness_key(old)
             entry = self._entry(old_key)
-            if block:
+            if not self._is_public(account, record):
+                if not self._half_released(record, None):
+                    return None
+                # a retry after the first write landed: finish with the record
+            elif block:
                 self.handles[old_key] = _blocked_entry(entry, old_key, now, reason)
             else:
                 self.handles[old_key] = {

@@ -840,8 +840,10 @@ def test_a_moderation_rename_that_died_never_leaves_the_old_name_claimable(where
     with pytest.raises(HandleError):
         after.claim("ann@example.com", "rude")
     assert not after.is_free("rude")
-    after.admin_rename("ann@example.com", "polite", block_old=True)  # retry ends it
+    if where == "owners":
+        after.admin_rename("ann@example.com", "polite", block_old=True)  # retry ends it
     assert after.handle_of("ann@example.com") == "polite"
+    assert after.notice_of("ann@example.com")["from"] == "rude"
     assert [b["handle"] for b in after.blocked()] == ["rude"]
 
 
@@ -857,12 +859,18 @@ def test_a_release_that_died_never_leaves_the_name_to_its_account(block):
     assert after.handle_of("ann@example.com") is None
     with pytest.raises(HandleError):
         after.claim("ann@example.com", "rude")
-    assert after.ensure("ann@example.com")["chosen"] is False  # a new default
+    # the admin's retry finishes it: a notice, and her next choice is a first one
+    assert after.admin_release("ann@example.com", block=block)["chosen"] is False
+    assert after.notice_of("ann@example.com")["from"] == "rude"
+    assert after.claim("ann@example.com", "fresh")["handle"] == "fresh"
 
 
 def test_an_admin_can_block_a_name_nobody_holds():
     reg, clock = _admin_reg()
     assert reg.block("@Spam", reason="Reserved") and not reg.block("spam")
+    for junk in ("", "!!"):
+        with pytest.raises(HandleError):
+            reg.block(junk)
     assert not reg.is_free("spam")
     reg.claim("ann@example.com", "first")
     with pytest.raises(HandleError):
