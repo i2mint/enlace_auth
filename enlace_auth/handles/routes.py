@@ -119,7 +119,9 @@ def make_handle_router(
 
     @router.delete("/me/notice")
     async def dismiss_my_notice(request: Request) -> dict:
-        return {"dismissed": registry.dismiss_notice(_me(request))}
+        account = _me(request)
+        _limit("claim", account, claim_limit)
+        return {"dismissed": registry.dismiss_notice(account)}
 
     if display_names is not None:
 

@@ -311,6 +311,10 @@ def test_the_admin_handle_verbs(tmp_path, monkeypatch, capsys):
     set_handle("ann@example.com", "admin", skip_reserved=True, toml=str(toml))
     release_handle("ann@example.com", toml=str(toml))
     assert _load_handles(toml).handle_of("ann@example.com") is None
+    from enlace_auth.__main__ import block_handle
+
+    block_handle("spam", reason="x", toml=str(toml))
+    assert not _load_handles(toml).is_free("spam")
     unblock_handle("@rude", toml=str(toml))
     assert _load_handles(toml).is_free("rude")
     with pytest.raises(SystemExit):

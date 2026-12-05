@@ -789,6 +789,8 @@ def test_an_admin_release_returns_the_account_to_a_private_default():
     assert reg.handle_of("ann@example.com") is None
     assert reg.resolve("rude") is None and not reg.is_free("rude")  # quarantined
     assert reg.notice_of("ann@example.com")["kind"] == "released"
+    with pytest.raises(HandleError):
+        reg.claim("ann@example.com", "rude")  # held from her too
     assert reg.claim("ann@example.com", "fresh")["handle"] == "fresh"  # no cooldown
     clock.t += 91 * DAY
     reg.sweep()
@@ -803,3 +805,70 @@ def test_an_admin_release_can_block_the_name():
     reg.sweep()
     assert not reg.is_free("rude")
     assert reg.admin_release("nobody@example.com") is None
+    reg.ensure("bob@example.com")
+    assert reg.admin_release("bob@example.com") is None  # no public name
+    assert reg.notice_of("bob@example.com") is None
+
+
+def _crash_admin(clock, action, where, at):
+    """``ann`` holds ``rude``; *action* dies at write *at* of mapping *where*."""
+    reg = _registry(clock)
+    reg.claim("ann@example.com", "rude")
+    crashing = _CrashOn(at)
+    crashing.update(getattr(reg, where))
+    crashing.writes = 0
+    setattr(reg, where, crashing)
+    with pytest.raises(_Crash):
+        action(reg)
+    return HandleRegistry(
+        dict(reg.handles), dict(reg.owners), account_exists=lambda a: True, clock=clock
+    )
+
+
+@pytest.mark.parametrize("where, at", [("handles", 2), ("owners", 1)])
+def test_a_moderation_rename_that_died_never_leaves_the_old_name_claimable(where, at):
+    clock = Clock()
+    after = _crash_admin(
+        clock,
+        lambda r: r.admin_rename("ann@example.com", "polite", block_old=True),
+        where,
+        at,
+    )
+    if where == "handles":  # died before the block: nothing changed publicly
+        assert after.handle_of("ann@example.com") == "rude"
+        after.admin_rename("ann@example.com", "polite", block_old=True)  # retry
+    with pytest.raises(HandleError):
+        after.claim("ann@example.com", "rude")
+    assert not after.is_free("rude")
+    after.admin_rename("ann@example.com", "polite", block_old=True)  # retry ends it
+    assert after.handle_of("ann@example.com") == "polite"
+    assert [b["handle"] for b in after.blocked()] == ["rude"]
+
+
+@pytest.mark.parametrize("block", [True, False])
+def test_a_release_that_died_never_leaves_the_name_to_its_account(block):
+    clock = Clock()
+    after = _crash_admin(
+        clock,
+        lambda r: r.admin_release("ann@example.com", block=block),
+        "owners",
+        1,
+    )
+    assert after.handle_of("ann@example.com") is None
+    with pytest.raises(HandleError):
+        after.claim("ann@example.com", "rude")
+    assert after.ensure("ann@example.com")["chosen"] is False  # a new default
+
+
+def test_an_admin_can_block_a_name_nobody_holds():
+    reg, clock = _admin_reg()
+    assert reg.block("@Spam", reason="Reserved") and not reg.block("spam")
+    assert not reg.is_free("spam")
+    reg.claim("ann@example.com", "first")
+    with pytest.raises(HandleError):
+        reg.block("first")  # held publicly: rename first
+    clock.t += 31 * DAY
+    reg.claim("ann@example.com", "second")
+    assert reg.block("first")  # her quarantined name: she loses it
+    with pytest.raises(HandleError):
+        reg.claim("ann@example.com", "first")

@@ -25,6 +25,7 @@ Usage::
     enlace-auth set-handle <email> <handle> [--skip-reserved] [--take-quarantined]
                                             [--block-old] [--reason TEXT] [--force]
     enlace-auth release-handle <email> [--block] [--reason TEXT]
+    enlace-auth block-handle <handle> [--reason TEXT]
     enlace-auth unblock-handle <handle>
     enlace-auth list-blocked-handles [--json]
     enlace-auth assign-handles
@@ -1091,7 +1092,8 @@ def release_handle(
     """Take the account *email*'s public handle away (back to a private default).
 
     The account chooses again on its next visit, without a cooldown. The old
-    name is held for the quarantine, or with *block* blocked for everyone.
+    name is held from everyone (the account too) for the quarantine, or with
+    *block* until ``unblock-handle``.
 
     Args:
         email: The account.
@@ -1099,14 +1101,41 @@ def release_handle(
         reason: Shown to the account in the notice.
         toml: Path to platform.toml (default: ./platform.toml).
     """
+    from enlace_auth.handles import HandleError
+
     account = email.strip().lower()
-    record = _load_handles(Path(toml)).admin_release(
-        account, block=block, reason=reason
-    )
+    try:
+        record = _load_handles(Path(toml)).admin_release(
+            account, block=block, reason=reason
+        )
+    except HandleError as e:
+        _handle_failure(e)
     if record is None:
-        print(f"{account} has no handle.", file=sys.stderr)
+        print(f"{account} has no public handle.", file=sys.stderr)
         sys.exit(1)
     print(f"{account} is back to a private default (@{record['handle']}).")
+
+
+def block_handle(handle: str, *, reason: str = "", toml: str = "platform.toml"):
+    """Block *handle* for everyone until ``unblock-handle``.
+
+    For a name nobody holds publicly (free, in quarantine, or left unblocked by
+    an interrupted moderation rename). For a public name, use
+    ``set-handle --block-old`` on its account instead.
+
+    Args:
+        handle: The handle (``@`` optional; any case).
+        reason: Kept with the block (shown in the list).
+        toml: Path to platform.toml (default: ./platform.toml).
+    """
+    from enlace_auth.handles import HandleError
+
+    try:
+        new = _load_handles(Path(toml)).block(handle, reason=reason)
+    except HandleError as e:
+        _handle_failure(e)
+    name = handle.strip().lstrip("@")
+    print(f"@{name} is blocked." if new else f"@{name} was already blocked.")
 
 
 def unblock_handle(handle: str, *, toml: str = "platform.toml"):
@@ -1203,6 +1232,7 @@ COMMANDS = [
     list_handles,
     set_handle,
     release_handle,
+    block_handle,
     unblock_handle,
     list_blocked_handles,
     assign_handles,

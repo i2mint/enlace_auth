@@ -149,6 +149,11 @@
     <tbody></tbody>
   </table>
   <h3>Blocked names</h3>
+  <div class="row">
+    <input id="b-handle" type="text" placeholder="username to block" autocomplete="off" />
+    <input id="b-reason" type="text" placeholder="reason" autocomplete="off" />
+    <button id="b-block">Block</button>
+  </div>
   <table id="blocked">
     <thead><tr><th>Username</th><th>Since</th><th>Reason</th><th class="actions">Actions</th></tr></thead>
     <tbody></tbody>
@@ -580,8 +585,8 @@ document.querySelector("#handles").addEventListener("click", async (ev) => {
     document.getElementById("h-email").value = email;
     document.getElementById("h-handle").focus();
   } else if (btn.dataset.act === "release") {
-    if (!confirm(`Take ${email}'s username away? They go back to a private default and choose again.`)) return;
-    const block = confirm("Also block the old name for everyone (moderation)? Cancel keeps it in quarantine instead.");
+    if (!confirm(`Take ${email}'s username away? They go back to a private default and choose a new name.`)) return;
+    const block = confirm("Block the old name until someone unblocks it? Cancel holds it from everyone (them too) for the quarantine, then frees it.");
     const reason = prompt("Reason (shown to them; optional):", "") || "";
     try {
       await api("POST", `/handles/${encodeURIComponent(email)}/release`, { block, reason });
@@ -590,6 +595,24 @@ document.querySelector("#handles").addEventListener("click", async (ev) => {
     } catch (e) {
       flash("Take away failed: " + e.message, false);
     }
+  }
+});
+
+document.getElementById("b-block").addEventListener("click", async () => {
+  const handle = document.getElementById("b-handle").value.trim();
+  if (!handle) {
+    flash("Username to block required.", false);
+    return;
+  }
+  try {
+    const r = await api("POST", "/handles/blocked", {
+      handle, reason: document.getElementById("b-reason").value.trim(),
+    });
+    flash(r.blocked ? `Blocked @${handle.replace(/^@/, "")}.` : "It was already blocked.");
+    for (const id of ["b-handle", "b-reason"]) document.getElementById(id).value = "";
+    loadHandles();
+  } catch (e) {
+    flash("Block failed: " + e.message, false);
   }
 });
 

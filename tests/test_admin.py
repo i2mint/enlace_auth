@@ -15,12 +15,12 @@ from enlace.compose import build_backend
 from enlace.discover import discover_apps
 from starlette.testclient import TestClient
 
-from tests.signup_helpers import sign_up
 from enlace_auth import plugin as auth_plugin
 from enlace_auth.auth.accounts import is_disabled
 from enlace_auth.auth.passwords import hash_password
 from enlace_auth.plugin import _make_is_active, read_email_list
 from enlace_auth.stores import make_file_store_factory
+from tests.signup_helpers import sign_up
 
 _SIGNING_KEY = "admin-test-key-thirtytwobyteslong!!"
 
@@ -1168,6 +1168,15 @@ def test_admin_handle_endpoints_and_the_users_notice(admin_client):
     assert r.status_code == 200 and r.json()["chosen"] is False
     assert ann.get("/auth/handles/me").json()["notice"]["kind"] == "released"
 
+    assert (
+        admin_client.post(
+            f"{base}/ann@example.com/release", json={}, headers=csrf
+        ).status_code
+        == 404
+    )  # no public name any more
+    r = admin_client.post(f"{base}/blocked", json={"handle": "spam"}, headers=csrf)
+    assert r.json() == {"ok": True, "blocked": True}
+    assert admin_client.delete(f"{base}/blocked/spam", headers=csrf).status_code == 200
     assert admin_client.delete(f"{base}/blocked/rude", headers=csrf).status_code == 200
     assert admin_client.delete(f"{base}/blocked/rude", headers=csrf).status_code == 404
     assert admin_client.get(base).json()["blocked"] == []

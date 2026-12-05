@@ -19,6 +19,7 @@ Endpoints (all under ``/_admin/api/``):
 - ``POST   /handles/{email}``      — an admin rename, with explicit overrides
   (``skip_reserved``, ``take_quarantined``, ``block_old``) and a ``reason``
 - ``POST   /handles/{email}/release`` — take the public name away (``block``)
+- ``POST   /handles/blocked`` — block a name nobody holds publicly
 - ``DELETE /handles/blocked/{handle}`` — lift a block
 
 A minimal HTML dashboard is also mounted at ``GET /_admin/`` (and
@@ -81,6 +82,11 @@ class _AdminHandleBody(BaseModel):
     skip_reserved: bool = False
     take_quarantined: bool = False
     block_old: bool = False
+    reason: str = Field(default="", max_length=500)
+
+
+class _BlockHandleBody(BaseModel):
+    handle: str = Field(max_length=200)
     reason: str = Field(default="", max_length=500)
 
 
@@ -644,6 +650,18 @@ def make_admin_router(
             "blocked": registry.blocked(),
         }
 
+    # before /handles/{email}, which would otherwise match it
+    @router.post("/handles/blocked")
+    async def block_handle(body: _BlockHandleBody, request: Request) -> dict[str, Any]:
+        _require_admin(request)
+        from enlace_auth.handles import HandleError
+
+        try:
+            new = _handles().block(body.handle, reason=body.reason.strip())
+        except HandleError as err:
+            raise _handle_refusal(err) from None
+        return {"ok": True, "blocked": new}
+
     @router.post("/handles/{email}")
     async def set_handle(
         email: str, body: _AdminHandleBody, request: Request
@@ -670,12 +688,19 @@ def make_admin_router(
         email: str, body: _ReleaseHandleBody, request: Request
     ) -> dict[str, Any]:
         _require_admin(request)
+        from enlace_auth.handles import HandleError
+
         target = _existing_account(email)
-        record = _handles().admin_release(
-            target, block=body.block, reason=body.reason.strip()
-        )
+        try:
+            record = _handles().admin_release(
+                target, block=body.block, reason=body.reason.strip()
+            )
+        except HandleError as err:
+            raise _handle_refusal(err) from None
         if record is None:
-            raise HTTPException(status_code=404, detail="The account has no handle")
+            raise HTTPException(
+                status_code=404, detail="The account has no public username"
+            )
         return {"ok": True, "email": target, **record}
 
     @router.delete("/handles/blocked/{handle}")
