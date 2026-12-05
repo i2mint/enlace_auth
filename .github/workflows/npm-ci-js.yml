@@ -1,0 +1,27 @@
+# npm auth: trusted publishing (OIDC) only. Never add an NPM_TOKEN secret.
+# npmjs.com -> enlace-store -> Settings -> Trusted Publisher -> GitHub Actions:
+#   owner/repo = i2mint/enlace_auth, workflow filename = npm-ci-js.yml, no environment.
+# wads NPM CI for the browser client in js/ (the npm package enlace-store).
+#
+# All configuration lives in js/package.json under the "wads" key. This workflow
+# runs only when js/ changes, so it never collides with the Python ci.yml.
+# Publishing is opt-in: the commit message must carry "[publish-npm]". The very
+# first publish of the package name is done locally by the owner.
+name: NPM CI (js)
+on:
+  push:
+    paths:
+      - "js/**"
+      - ".github/workflows/npm-ci-js.yml"
+  pull_request:
+    paths:
+      - "js/**"
+      - ".github/workflows/npm-ci-js.yml"
+jobs:
+  npm-ci:
+    uses: i2mint/wads/.github/workflows/npm-ci.yml@master
+    permissions:
+      contents: read
+      id-token: write # npm provenance / OIDC trusted publishing
+    with:
+      package-dir: js

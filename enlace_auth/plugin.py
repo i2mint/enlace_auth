@@ -1440,6 +1440,7 @@ def wire(parent: "FastAPI", config) -> None:
         share_access=lambda app_id, owner, grantee: share_store.access(
             app_id, owner, grantee
         ),
+        owner_key=signing_key,
     )
     parent.include_router(store_router)
     parent.include_router(

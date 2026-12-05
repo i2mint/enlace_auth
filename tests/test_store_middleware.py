@@ -121,3 +121,109 @@ def test_store_router_roundtrip():
     r = client.get("/api/chord/store/..")
     # FastAPI path matching may decode differently — accept either 400 or 404.
     assert r.status_code in (400, 404)
+
+
+def test_every_store_response_says_no_store_private():
+    """Per-user data, refusals included (a 412 carries the stored value)."""
+    base: dict = {}
+    app = FastAPI()
+
+    @app.middleware("http")
+    async def _fake_auth(request, call_next):
+        request.state.user_id = "alice"
+        return await call_next(request)
+
+    app.include_router(
+        make_store_router(base_store_getter=lambda: base, protected_apps={"chord"})
+    )
+    client = TestClient(app)
+    put = client.put("/api/chord/store/k", json={"value": 1})
+    stale = client.put(
+        "/api/chord/store/k", json={"value": 2}, headers={"If-Match": '"x"'}
+    )
+    assert stale.status_code == 412 and stale.json()["detail"]["value"] == 1
+    responses = [
+        put,
+        stale,
+        client.get("/api/chord/store/k"),
+        client.get("/api/chord/store"),
+        client.get("/api/chord/store/missing"),
+        client.get("/api/unknown/store/k"),
+        client.delete("/api/chord/store/k"),
+    ]
+    assert stale.headers.get("etag") is None  # a refusal adds nothing else
+    for r in responses:
+        assert r.headers["cache-control"] == "no-store, private", (r.status_code, r.url)
+
+
+def test_a_write_expecting_another_owner_is_refused():
+    """A page loaded as Ann must not write into Bob's store after Bob signs in."""
+    base: dict = {}
+    who = {"user": "ann@example.com"}
+    app = FastAPI()
+
+    @app.middleware("http")
+    async def _fake_auth(request, call_next):
+        request.state.user_id = who["user"]
+        return await call_next(request)
+
+    app.include_router(
+        make_store_router(base_store_getter=lambda: base, protected_apps={"chord"})
+    )
+    client = TestClient(app)
+    missing = client.get("/api/chord/store/prefs")
+    ann = missing.headers["x-store-owner"]
+    assert missing.status_code == 404 and ann
+    who["user"] = "bob@example.com"  # another tab signs in as Bob
+    r = client.put(
+        "/api/chord/store/prefs",
+        json={"value": {"n": 1}},
+        headers={"If-None-Match": "*", "X-Expect-Owner": ann},
+    )
+    assert r.status_code == 409 and r.json()["detail"]["code"] == "owner_changed"
+    assert r.headers["x-store-owner"] != ann
+    assert base == {}  # nothing landed in Bob's store
+    ok = client.put(
+        "/api/chord/store/prefs",
+        json={"value": {"n": 1}},
+        headers={"X-Expect-Owner": r.headers["x-store-owner"]},
+    )
+    assert ok.status_code == 200
+
+
+def test_the_owner_guard_covers_delete_and_shares():
+    from enlace_auth.stores.middleware import owner_tag
+
+    base: dict = {}
+    who = {"user": "ann@example.com"}
+    app = FastAPI()
+
+    @app.middleware("http")
+    async def _fake_auth(request, call_next):
+        request.state.user_id = who["user"]
+        return await call_next(request)
+
+    app.include_router(
+        make_store_router(
+            base_store_getter=lambda: base,
+            protected_apps={"chord"},
+            share_access=lambda app_id, owner, grantee: "rw",
+            owner_key="k" * 32,
+        )
+    )
+    client = TestClient(app)
+    ann = client.put("/api/chord/store/k", json={"value": 1}).headers["x-store-owner"]
+    assert ann == owner_tag("ann@example.com", "ann@example.com", "chord", key="k" * 32)
+    assert ann != owner_tag("ann@example.com", "ann@example.com", "chord")  # keyed
+    who["user"] = "bob@example.com"
+    gone = client.delete("/api/chord/store/k", headers={"X-Expect-Owner": ann})
+    assert gone.status_code == 409 and gone.json()["detail"]["code"] == "owner_changed"
+    # Bob working on Ann's shared store is not Ann working on it: another tag.
+    shared = client.get("/api/chord/store/k", params={"owner": "ann@example.com"})
+    assert shared.status_code == 200 and shared.headers["x-store-owner"] != ann
+    who["user"] = "ann@example.com"
+    assert (
+        client.delete("/api/chord/store/k", headers={"X-Expect-Owner": ann}).status_code
+        == 200
+    )
+    assert "X-Store-Owner" in shared.headers["access-control-expose-headers"]
