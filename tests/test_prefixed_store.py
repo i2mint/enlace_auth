@@ -19,6 +19,11 @@ from enlace_auth.stores import PrefixedStore, sanitize_key
         "%2e%2e",
         "a%2fb",
         "",
+        "a//b",
+        "a/./b",
+        "a/.",
+        "a/",
+        "kid//x@example.com",
     ],
 )
 def test_sanitize_key_rejects_attacks(key):
@@ -127,3 +132,39 @@ def test_a_concurrent_delete_reads_as_a_miss_not_a_crash(tmp_path):
         store["gone"]
     with pytest.raises(KeyError):
         del store["gone"]
+
+
+def test_no_two_keys_reach_one_file(tmp_path):
+    """``a//b`` and ``a/./b`` must not read or write ``a/b``'s file."""
+    from enlace_auth.stores.backends import make_file_store_factory
+
+    users = make_file_store_factory(str(tmp_path))("users")
+    users["a/b@x.com"] = {"who": "victim"}
+    for alias in ("a//b@x.com", "a/./b@x.com"):
+        assert alias not in users
+        with pytest.raises(KeyError):
+            users[alias]
+
+
+def test_a_prefix_with_an_empty_segment_is_refused_not_collapsed():
+    with pytest.raises(ValueError):
+        PrefixedStore({}, "a//b/")
+    assert PrefixedStore({}, "a/b").prefix == "a/b/"
+
+
+def test_a_listing_prefix_may_end_in_a_slash():
+    store = PrefixedStore({}, "user/app/")
+    store["notes/1"] = 1
+    assert list(store.keys_under("notes/")) == ["notes/1"]
+    with pytest.raises(ValueError):
+        list(store.keys_under("notes//"))
+
+
+def test_a_segment_too_long_for_the_filesystem_is_refused_not_a_crash(tmp_path):
+    from enlace_auth.stores.backends import make_file_store_factory
+
+    with pytest.raises(ValueError):
+        sanitize_key("a" * 256)
+    assert sanitize_key("a" * 255) == "a" * 255
+    codes = make_file_store_factory(str(tmp_path))("codes")
+    assert ("x" * 300) not in codes  # a miss, not ENAMETOOLONG
