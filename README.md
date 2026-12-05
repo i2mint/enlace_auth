@@ -399,7 +399,7 @@ Upgrading: store writes (`PUT`/`DELETE /api/{app}/store/...`) now require the `X
 
 An app gets a per-user store when its `access` is `protected:user`, or when its `app.toml` sets `user_store = true` — which lets a **public** app keep data for the visitors who sign in while staying open to everyone else. The design and its review are in [`misc/docs/decisions/0001-owner-granted-data-shares.md`](misc/docs/decisions/0001-owner-granted-data-shares.md).
 
-The browser store is the user's to change, and so is everything in it. A value the app's backend must trust (a quota, an id it minted, a consent record it witnessed) goes in `request.state.server_store` instead: the same user and app, kept under `{user}/_server/{app}/`, a prefix no route builds, so neither the user nor a grantee can read or overwrite it. It is deleted with the account, like the rest of the user's data.
+The browser store is the user's to change, and so is everything in it. A value the app's backend must trust (a quota, an id it minted, a consent record it witnessed) goes in `request.state.server_store` instead: the same user and app, kept under `{user}/_server/{app}/`, a prefix no route builds, so neither the user nor a grantee can read or overwrite it. It is deleted with the account, like the rest of the user's data. On a `protected:shared` app every visitor is the one user `shared`, so both stores are shared by all of them.
 
 ## Doctor checks
 

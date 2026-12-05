@@ -64,6 +64,10 @@ def test_server_store_is_injected_beside_store_under_its_own_prefix():
         {"user_id": "ann@example.com"},
         {"user_id": "../x", "app_id": "notes"},
         {"user_id": "ann@example.com", "app_id": SERVER_STORE_SEGMENT},
+        {"user_id": "ann@example.com", "app_id": "_SERVER"},
+        {"user_id": "ann@example.com", "app_id": "_server/notes"},
+        {"user_id": "ann@example.com/_server", "app_id": "notes"},
+        {"user_id": "ann@example.com/_Server/x", "app_id": "notes"},
     ],
 )
 def test_no_server_store_without_a_safe_user_and_app(state):
@@ -71,31 +75,42 @@ def test_no_server_store_without_a_safe_user_and_app(state):
     assert seen["store"] is None and seen["server_store"] is None
 
 
-def test_the_router_refuses_the_segment_even_when_told_it_is_an_app():
-    base = {"ann@example.com/_server/notes/quota": 10}
+def _router(base, *, user, apps=("notes",)):
     app = FastAPI()
 
     @app.middleware("http")
     async def _fake_auth(request, call_next):
-        request.state.user_id = "ann@example.com"
+        request.state.user_id = user
         return await call_next(request)
 
     app.include_router(
-        make_store_router(
-            base_store_getter=lambda: base,
-            protected_apps={"notes", SERVER_STORE_SEGMENT},
-        )
+        make_store_router(base_store_getter=lambda: base, protected_apps=set(apps))
     )
-    client = TestClient(app)
-    seg = SERVER_STORE_SEGMENT
-    assert client.get(f"/api/{seg}/store/notes/quota").status_code == 404
-    assert client.get(f"/api/{seg}/store?prefix=notes/").status_code == 404
-    assert (
-        client.put(f"/api/{seg}/store/notes/quota", json={"value": 0}).status_code
-        == 404
-    )
-    assert client.delete(f"/api/{seg}/store/notes/quota").status_code == 404
+    return TestClient(app)
+
+
+def _every_route(client, app, key):
+    return [
+        client.get(f"/api/{app}/store/{key}").status_code,
+        client.get(f"/api/{app}/store?prefix={key.split('/')[0]}/").status_code,
+        client.put(f"/api/{app}/store/{key}", json={"value": 0}).status_code,
+        client.delete(f"/api/{app}/store/{key}").status_code,
+    ]
+
+
+def test_the_router_refuses_the_segment_even_when_told_it_is_an_app():
+    base = {"ann@example.com/_server/notes/quota": 10}
+    client = _router(base, user="ann@example.com", apps={"notes", SERVER_STORE_SEGMENT})
+    assert _every_route(client, SERVER_STORE_SEGMENT, "notes/quota") == [400] * 4
     assert base == {"ann@example.com/_server/notes/quota": 10}
+
+
+def test_a_user_id_with_a_server_segment_reaches_no_server_store():
+    """``{u}/_server`` + ``/notes/`` would otherwise be ``u``'s server prefix."""
+    base = {"kid@example.com/_server/notes/quota": 10}
+    client = _router(base, user="kid@example.com/_server")
+    assert _every_route(client, "notes", "quota") == [400] * 4
+    assert base == {"kid@example.com/_server/notes/quota": 10}
 
 
 # --- end to end, through the real plugin --------------------------------------------
@@ -155,15 +170,17 @@ def test_no_store_route_reaches_the_server_store(platform):
     # The browser cannot read it, list it or overwrite it, under any spelling.
     assert kid.get("/api/practice/store/quota").status_code == 404
     assert kid.get("/api/practice/store").json()["items"] == {}
-    for key in ("quota", "_server/practice/quota", "../_server/practice/quota"):
-        kid.put(f"/api/practice/store/{key}", json={"value": 999_999})
-        kid.delete(f"/api/practice/store/{key}")
+    # A key that spells the segment lands in the browser store, nowhere else.
+    put = kid.put("/api/practice/store/_server/practice/quota", json={"value": 1})
+    assert put.status_code == 200
     for path in (
         f"/api/{SERVER_STORE_SEGMENT}/store/practice/quota",
         f"/api/{SERVER_STORE_SEGMENT}/store?prefix=practice/",
     ):
-        assert kid.get(path).status_code in (401, 404), path
-    kid.put("/api/practice/store/quota", json={"value": 999_999})
+        assert kid.get(path).status_code == 404, path  # not a store app
+    assert (
+        kid.put("/api/practice/store/quota", json={"value": 999_999}).status_code == 200
+    )
     assert kid.get("/api/practice/quota").json() == {"server": 10, "browser": 999_999}
 
 

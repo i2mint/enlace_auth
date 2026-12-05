@@ -1113,7 +1113,7 @@ def wire(parent: "FastAPI", config) -> None:
                 shared_hashes[app.name] = h
         if app.access == "protected:user":
             protected_user_apps.add(app.name)
-        if app.name == SERVER_STORE_SEGMENT:
+        if app.name.casefold() == SERVER_STORE_SEGMENT:
             # Its store prefix would be every app's server-store prefix. Fail
             # closed for this one app (no store, no store routes) rather than
             # refuse to start and take every other app down with it.

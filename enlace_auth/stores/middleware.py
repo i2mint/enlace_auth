@@ -32,10 +32,28 @@ from fastapi.responses import JSONResponse
 from enlace_auth.stores.prefixed import PrefixedStore
 from enlace_auth.stores.validation import sanitize_key
 
-#: The path segment of the server-only stores: ``{user}/_server/{app}/``. The store
-#: router builds only ``{user}/{app}/`` and refuses an app of this name, and the
-#: plugin gives such an app no store, so no HTTP route ever reaches these keys.
+#: The path segment of the server-only stores: ``{user}/_server/{app}/``. Both
+#: prefix helpers refuse a user id or app id that would make a ``{user}/{app}/``
+#: prefix land there (an app id with a ``/`` or named like the segment, a user id
+#: with a segment named like it, in any case), so no route that builds its prefix
+#: with :func:`user_store_prefix` can reach these keys.
 SERVER_STORE_SEGMENT = "_server"
+
+
+def _user_part(user_id: str) -> str:
+    user = sanitize_key(str(user_id))
+    if any(part.casefold() == SERVER_STORE_SEGMENT for part in user.split("/")):
+        raise ValueError(f"user id has a reserved {SERVER_STORE_SEGMENT!r} segment")
+    return user
+
+
+def _app_part(app_id: str) -> str:
+    app = sanitize_key(app_id)
+    if "/" in app:
+        raise ValueError("app id must be a single path segment")
+    if app.casefold() == SERVER_STORE_SEGMENT:
+        raise ValueError(f"app id {app!r} is reserved")
+    return app
 
 
 def user_store_prefix(user_id: str, app_id: str) -> str:
@@ -43,8 +61,15 @@ def user_store_prefix(user_id: str, app_id: str) -> str:
 
     >>> user_store_prefix("ann@example.com", "notes")
     'ann@example.com/notes/'
+
+    ``ValueError`` for ids that could reach a server store:
+
+    >>> user_store_prefix("ann@example.com/_server", "notes")
+    Traceback (most recent call last):
+    ...
+    ValueError: user id has a reserved '_server' segment
     """
-    return f"{sanitize_key(str(user_id))}/{sanitize_key(app_id)}/"
+    return f"{_user_part(user_id)}/{_app_part(app_id)}/"
 
 
 def server_store_prefix(user_id: str, app_id: str) -> str:
@@ -53,7 +78,7 @@ def server_store_prefix(user_id: str, app_id: str) -> str:
     >>> server_store_prefix("ann@example.com", "notes")
     'ann@example.com/_server/notes/'
     """
-    return user_store_prefix(user_id, f"{SERVER_STORE_SEGMENT}/{sanitize_key(app_id)}")
+    return f"{_user_part(user_id)}/{SERVER_STORE_SEGMENT}/{_app_part(app_id)}/"
 
 
 class StoreInjectionMiddleware:
@@ -73,9 +98,9 @@ class StoreInjectionMiddleware:
         app_id = state.get("app_id")
 
         state["store"] = state["server_store"] = None
-        # An app named like the server segment would get a ``store`` spanning every
-        # app's server store; it gets neither (the plugin logs it at startup).
-        if self._base is not None and user_id and app_id != SERVER_STORE_SEGMENT:
+        # Ids the prefix helpers refuse (unsafe, or able to reach a server store,
+        # such as an app named like the segment) get neither store.
+        if self._base is not None and user_id and app_id:
             try:
                 store = PrefixedStore(self._base, user_store_prefix(user_id, app_id))
                 server = PrefixedStore(self._base, server_store_prefix(user_id, app_id))
@@ -149,7 +174,7 @@ def make_store_router(
         return set(protected_apps() if callable(protected_apps) else protected_apps)
 
     def _scoped_store(request: Request, app_id: str, *, write: bool) -> PrefixedStore:
-        if app_id == SERVER_STORE_SEGMENT or app_id not in _apps():
+        if app_id not in _apps():
             raise HTTPException(
                 status_code=404, detail=f"No user store for app '{app_id}'"
             )
