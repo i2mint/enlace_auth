@@ -68,10 +68,92 @@ def test_a_flagged_name_is_held_not_refused_and_not_published():
     assert row["account"] == "ann@example.com" and row["current"] == "ann"
 
 
+def test_accents_are_removed_not_dropped_and_short_entries_match_whole_names():
+    s = Screen(words={"coño", "s&m", "étron", "blow job"})
+    assert s("cono") and s("big.cono")  # as people type it
+    assert s("tron.fan") is None  # not a leftover of "étron"
+    assert s("etron")
+    assert s("sm") and s("sm.jones") is None  # two letters: whole name only
+    assert s("my.blow.job") and s("blowjob")  # multi-word: adjacent pieces
+
+
+def test_staff_words_match_as_tokens_or_at_the_ends():
+    s = Screen(substrings={"admin", "official"})
+    assert s("official.thor") and s("officialthor") and s("thor_admin")
+    assert s("badminton") is None
+
+
+def test_a_name_the_account_already_holds_is_not_screened():
+    clock = Clock()
+    reg = _reg(clock, screen=Screen(words={"staff"}))
+    reg.admin_rename("bob@example.com", "bob.staff")  # public before screening
+    assert reg.claim("bob@example.com", "Bob.Staff")["handle"] == "bob.staff"
+    clock.t += 31 * DAY
+    reg.claim("bob@example.com", "robert")
+    clock.t += 31 * DAY  # taking back his quarantined name: not screened either
+    assert reg.claim("bob@example.com", "bob.staff")["handle"] == "bob.staff"
+
+
+def test_rejecting_or_replacing_never_frees_a_live_or_quarantined_name():
+    clock = Clock()
+    reg = _reg(clock)
+    reg.claim("ann@example.com", "annie")
+    clock.t += 31 * DAY
+    reg.claim("ann@example.com", "ann")  # "annie" quarantined, hers
+    clock.t += 31 * DAY
+    with pytest.raises(HandleError):
+        reg.claim("ann@example.com", "badword")
+    reg.reject("ann@example.com")
+    assert reg.handle_of("ann@example.com") == "ann"
+    assert not reg.is_free("annie") and not reg.is_free("ann")
+    assert reg.resolve("annie") == {"handle": "ann", "renamed_from": "annie"}
+
+
+def test_an_approve_that_died_after_its_first_write_keeps_the_name_held():
+    reg = _reg()
+    reg.ensure("ann@example.com")
+    with pytest.raises(HandleError):
+        reg.claim("ann@example.com", "badword")
+    real = reg.owners
+
+    class Dies(dict):
+        def __setitem__(self, k, v):
+            raise RuntimeError("killed")
+
+    reg.owners = Dies(real)
+    with pytest.raises(RuntimeError):
+        reg.approve("ann@example.com")
+    reg.owners = real
+    assert not reg.is_free("badword")  # still held for her
+    assert reg.pending_of("ann@example.com")["handle"] == "badword"
+    assert reg.approve("ann@example.com")["handle"] == "badword"  # the retry works
+    assert "review" not in reg.handles["badword"]
+
+
+def test_a_blocking_reject_writes_the_block_first():
+    reg = _reg()
+    reg.ensure("ann@example.com")
+    with pytest.raises(HandleError):
+        reg.claim("ann@example.com", "badword")
+    real = reg.owners
+
+    class Dies(dict):
+        def __setitem__(self, k, v):
+            raise RuntimeError("killed")
+
+    reg.owners = Dies(real)
+    with pytest.raises(RuntimeError):
+        reg.reject("ann@example.com", block=True)
+    reg.owners = real
+    assert not reg.is_free("badword")
+    assert not reg.is_free("badword", account="ann@example.com")
+
+
 def test_the_check_says_review_and_suggestions_skip_flagged_names():
     reg = _reg(screen=Screen(words={"badword"}, substrings={"zz"}))
     c = reg.check("badword")
     assert c["available"] and c["code"] == "review"
+    assert c["problem"] is None and c["note"]
     assert c["suggestions"] == []  # badword1 ... hold the same token
     c = reg.check("zzz")  # a substring hit: its suggestions are flagged too
     assert c["code"] == "review" and c["suggestions"] == []

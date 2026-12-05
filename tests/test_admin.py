@@ -1195,18 +1195,19 @@ def test_a_flagged_name_waits_for_an_admin(admin_client):
         == 200
     )
     check = ann.get("/auth/handles/check", params={"handle": "official.ann"}).json()
-    assert check["available"] and check["code"] == "review"
+    assert check["available"] and check["code"] == "review" and check["problem"] is None
     r = ann.post("/auth/handles/me", json={"handle": "official.ann"}, headers=ann_csrf)
-    assert r.status_code == 202, r.text
-    body = r.json()
-    assert body["code"] == "review" and body["pending"]["handle"] == "official.ann"
-    assert body["chosen"] is False  # she keeps her private default
+    assert r.status_code == 409, r.text
+    detail = r.json()["detail"]
+    assert detail["code"] == "review" and detail["pending"]["handle"] == "official.ann"
     me = ann.get("/auth/handles/me").json()
+    assert me["chosen"] is False  # she keeps her private default
     assert me["pending"]["handle"] == "official.ann" and "reason" not in me["pending"]
 
     base = "/_admin/api/handles"
     [row] = admin_client.get(base).json()["pending"]
     assert row["email"] == "ann@example.com" and row["handle"] == "official.ann"
+    assert "account" not in row
     r = admin_client.post(
         f"{base}/ann@example.com/reject", json={"reason": "Staff-like"}, headers=csrf
     )

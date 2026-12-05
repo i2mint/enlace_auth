@@ -651,7 +651,11 @@ def make_admin_router(
             ],
             "blocked": registry.blocked(),
             "pending": [
-                {**r, "email": r.pop("account")} for r in registry.pending_reviews()
+                {
+                    "email": r["account"],
+                    **{k: v for k, v in r.items() if k != "account"},
+                }
+                for r in registry.pending_reviews()
             ],
         }
 

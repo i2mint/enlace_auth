@@ -354,8 +354,9 @@ class HandleRegistry:
             return {
                 "handle": handle,
                 "available": True,
-                "problem": _REVIEW_MESSAGE,
+                "problem": None,
                 "code": "review",
+                "note": _CHECK_REVIEW_NOTE,
                 "suggestions": self._suggest(handle, account),
             }
         return {
@@ -556,7 +557,10 @@ class HandleRegistry:
                             f"You can change it again in {days} "
                             f"day{'s' * (days > 1)}.{keep}",
                         )
-                if not admin and self.screen is not None:
+                # a name the account already holds (public, or its own in
+                # quarantine) was public before: it is not screened again
+                own = pending.get("account") == account and not pending.get("review")
+                if not admin and not own and self.screen is not None:
                     flagged = self.screen(handle)
                     if flagged:
                         self._hold_for_review(account, handle, current, now, flagged)
@@ -622,6 +626,7 @@ class HandleRegistry:
         block_old: bool = False,
         block_reason: str = "",
         notice: Optional[dict] = None,
+        keep_review: bool = False,
     ) -> dict:
         """Write a public name. Under the lock; the order bounds a crash's harm.
 
@@ -639,6 +644,8 @@ class HandleRegistry:
             # lands, the name must stay held, not read as a free stale entry
             resumed = self._quarantine_start(key, existing)
         entry = {"handle": handle, "account": account, "at": now, "released_at": None}
+        if keep_review:
+            entry["review"] = True
         if resumed is not None:
             entry["resumed_from"] = resumed
         self.handles[key] = entry
@@ -725,14 +732,19 @@ class HandleRegistry:
             return
         key = uniqueness_key(pending["handle"])
         entry = self._entry(key)
-        if (
-            key != keep
-            and entry
-            and entry.get("review")
-            and entry.get("account") == account
-        ):
+        if key != keep and entry and self._is_held_entry(key, entry, account):
             with contextlib.suppress(KeyError):
                 del self.handles[key]
+
+    def _is_held_entry(self, key: str, entry: dict, account: str) -> bool:
+        """A review hold of *account*'s, and nothing more: never a live or
+        quarantined name (deleting those would free them early)."""
+        return (
+            bool(entry.get("review"))
+            and entry.get("account") == account
+            and entry.get("released_at") is None
+            and self._live_owner(key) is None
+        )
 
     def pending_of(self, account: str) -> Optional[dict]:
         """The name *account* chose that waits for an admin's review:
@@ -782,12 +794,13 @@ class HandleRegistry:
                 raise HandleError("no-review", "Nothing waits for review.")
             now = self._clock()
             public = self._is_public(account, current)
-            return self._publish(
+            record = self._publish(
                 account,
                 pending["handle"],
                 current,
                 public,
                 now,
+                keep_review=True,  # a crash after step 1 leaves it held
                 notice=_notice(
                     "approved",
                     current["handle"] if public else None,
@@ -796,6 +809,10 @@ class HandleRegistry:
                     "",
                 ),
             )
+            entry = self._entry(key)
+            if entry and entry.get("review"):  # now public: the mark is done
+                self.handles[key] = {k: v for k, v in entry.items() if k != "review"}
+            return record
 
     def reject(self, account: str, *, reason: str = "", block: bool = False) -> bool:
         """Refuse the name *account* chose and the screen held; return whether
@@ -809,14 +826,15 @@ class HandleRegistry:
             if not pending or not self._under_review(key, self._entry(key) or {}):
                 return False
             now = self._clock()
-            # the record first: alone, the held entry is a stale half-write
+            if block:  # first: alone, it already keeps the name from everyone
+                self.handles[key] = _blocked_entry(self._entry(key), key, now, reason)
+            # the record next: alone, a held entry is a stale half-write
             self.owners[account] = {
                 **{k: v for k, v in record.items() if k != "pending"},
                 "notice": _notice("rejected", pending["handle"], None, now, reason),
             }
-            if block:
-                self.handles[key] = _blocked_entry(self._entry(key), key, now, reason)
-            else:
+            entry = self._entry(key)
+            if not block and entry and self._is_held_entry(key, entry, account):
                 with contextlib.suppress(KeyError):
                     del self.handles[key]
             return True
@@ -1008,6 +1026,7 @@ class HandleRegistry:
 _MAX_PREVIOUS = 20
 #: the fields of a record that survive its rewrite by a claim or a new default
 _CARRIED_FIELDS = ("notice",)
+_CHECK_REVIEW_NOTE = "A moderator will look at this name before it is public."
 _REVIEW_MESSAGE = (
     "A moderator will look at this name before it is public; you will see the "
     "answer here. Until then you keep your current name."
