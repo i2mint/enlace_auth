@@ -1472,6 +1472,12 @@ def wire(parent: "FastAPI", config) -> None:
     # The grants resolver the gate consults, handed to enlace core too, so the
     # /_apps launcher shows a granted user the apps they can open (enlace #35).
     setattr(parent.state, GRANTS_STATE_ATTR, grants_resolver)
+    _install_shared_pass_checker(
+        parent,
+        access_rules,
+        signing_key=signing_key,
+        max_age=auth_cfg.session_max_age_seconds,
+    )
 
     parent.include_router(
         make_appmeta_router(
@@ -1591,6 +1597,43 @@ def wire(parent: "FastAPI", config) -> None:
         # request.state.user_groups: [auth.groups] names + "admins" (#108).
         groups_of=user_groups_resolver(auth_cfg.groups, admin_emails),
     )
+
+
+def _install_shared_pass_checker(
+    parent: "FastAPI", access_rules, *, signing_key: str, max_age: int
+) -> None:
+    """Tell enlace core whether a request holds a ``protected:shared`` app's pass.
+
+    The launcher (``/_apps``) lists such an app to everyone but gives its deploy
+    time only to a pass holder; the check is the gate's own
+    (:func:`enlace_auth.auth.middleware.holds_shared_pass`). An enlace too old to
+    read it (no ``SHARED_PASS_STATE_ATTR``) is left alone.
+    """
+    import enlace.access
+
+    from enlace_auth.auth.middleware import holds_shared_pass
+
+    attr = getattr(enlace.access, "SHARED_PASS_STATE_ATTR", None)
+    if attr is None:
+        return
+    hashes = {
+        rule.app_id: rule.shared_password_hash
+        for rule in access_rules
+        if rule.level == "protected:shared"
+    }
+
+    def checker(app_id: str, cookies) -> bool:
+        if app_id not in hashes:
+            return False
+        return holds_shared_pass(
+            cookies,
+            app_id=app_id,
+            password_hash=hashes[app_id],
+            signing_key=signing_key,
+            max_age=max_age,
+        )
+
+    setattr(parent.state, attr, checker)
 
 
 # Plugin protocol: a plain callable. Re-exported for clarity.
