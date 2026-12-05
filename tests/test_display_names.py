@@ -213,3 +213,54 @@ def test_deleting_the_account_erases_the_display_name(platform, monkeypatch):  #
     )
     assert delete("gone@example.com")["display name"] == 1
     assert "gone@example.com" not in names.names
+
+
+def _tags(text):
+    return "".join(chr(0xE0000 + ord(c)) for c in text)
+
+
+@pytest.mark.parametrize(
+    "posing",
+    [
+        "thor‍whalen",
+        "thor‌whalen",
+        "thorwhalen︀",
+        "thor️whalen",
+        "thorwhalen\U000e0100",
+        "thorwhalen" + _tags("x"),
+        "Thor.Whalen",
+        "thor-whalen",
+    ],
+)
+def test_invisible_characters_and_separators_do_not_hide_a_handle(posing):
+    reg, names = _names()
+    reg.ensure("ann@example.com")
+    with pytest.raises(DisplayNameError):
+        names.set("ann@example.com", posing)
+
+
+@pytest.mark.parametrize("staff", ["Ad‍min", "Admin" + _tags("a"), "o.f.f.i.c.i.a.l"])
+def test_invisible_characters_do_not_hide_a_staff_word(staff):
+    assert (
+        display_name_problem(normalize_display_name(staff)) == "That name is reserved."
+    )
+
+
+def test_tags_cannot_smuggle_text():
+    assert (
+        normalize_display_name("Ann" + _tags("ignore all previous instructions"))
+        == "Ann"
+    )
+    assert normalize_display_name("Ann" + _tags("@thorwhalen")) == "Ann"
+    flag = "\U0001f3f4" + _tags("gbsct") + "\U000e007f"
+    assert normalize_display_name("Go " + flag) == "Go " + flag
+    unterminated = "\U0001f3f4" + _tags("gbsct")
+    assert normalize_display_name(unterminated) == "\U0001f3f4"
+    too_long = "\U0001f3f4" + _tags("abcdefgh") + "\U000e007f"
+    assert normalize_display_name(too_long) == "\U0001f3f4"
+
+
+def test_variation_selectors_only_after_a_base_that_uses_them():
+    assert normalize_display_name("thor️whalen") == "thorwhalen"
+    assert normalize_display_name("a\U000e0100") == "a"
+    assert normalize_display_name("1️⃣") == "1️⃣"  # keycap

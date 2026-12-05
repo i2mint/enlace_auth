@@ -15,15 +15,17 @@ What the rules refuse, and why (see ``misc/docs/research/general/usernames.md``)
 - invisible and direction-changing characters (Unicode's default-ignorable code
   points: bidi controls, zero-width characters, the blank "letters" used for empty
   names) are dropped, except a zero-width joiner or non-joiner between two visible
-  characters (Persian, Indic scripts, emoji), and variation selectors and emoji tag
-  sequences after a visible character; any other format character is refused;
+  characters (Persian, Indic scripts, emoji), a variation selector after a base
+  that uses it, and the tags of a well-formed subdivision flag; any other format
+  character is refused;
 - control, private-use, surrogate and unassigned characters, and line breaks;
 - a flood of combining marks on one character (Vietnamese needs two), and a name
   that starts with one;
 - an ``@`` anywhere (in any width), so a display name never reads as a handle
   reference;
-- a name that is exactly another account's public handle, or a staff word
-  (``admin``, ``support``, ``official`` ...). Only exact spellings: display names
+- a name whose visible characters spell another account's public handle
+  (separators aside), or a staff word (``admin``, ``support``, ``official``
+  ...). Look-alikes are not folded: display names
   are not unique, so a second "John Smith" beside ``@johnsmith`` is fine, and
   "Ali" is not ``all``. Show the handle beside the name wherever it appears;
   that, not this check, is what tells two people apart.
@@ -38,6 +40,7 @@ What the rules refuse, and why (see ``misc/docs/research/general/usernames.md``)
 from __future__ import annotations
 
 import bisect
+import re
 import time
 import unicodedata
 from collections.abc import Callable, MutableMapping
@@ -76,6 +79,8 @@ STAFF_WORDS = frozenset(
     }
 )
 
+_STAFF_SKELETONS = frozenset(re.sub(r"[._-]", "", w) for w in STAFF_WORDS)
+
 # Unicode's Default_Ignorable_Code_Point (DerivedCoreProperties.txt), as ranges.
 _DEFAULT_IGNORABLE = (
     (0x00AD, 0x00AD),
@@ -102,12 +107,65 @@ _BLANK = frozenset({0x2800, 0x16FE4, 0x1D159})
 _JOINERS = frozenset({0x200C, 0x200D})  # kept between two visible characters
 
 
-def _is_selector(cp: int) -> bool:  # variation selectors, kept after a visible one
-    return 0xFE00 <= cp <= 0xFE0F or 0xE0100 <= cp <= 0xE01EF
-
-
-def _is_tag(cp: int) -> bool:  # emoji tag sequences (subdivision flags)
+def _is_tag(cp: int) -> bool:
     return 0xE0020 <= cp <= 0xE007F
+
+
+_BLACK_FLAG, _CANCEL_TAG = 0x1F3F4, 0xE007F
+_MAX_FLAG_TAGS = 6  # gbsct, usca ...
+
+
+def _flag_tag_spans(chars: str) -> set:
+    """Indices of the tag characters of well-formed subdivision flags (black flag,
+    up to 6 tag digits or lowercase letters, cancel tag). Every other tag is
+    dropped: tags render as nothing, so they could hide text in a name."""
+    keep: set = set()
+    for i, ch in enumerate(chars):
+        if ord(ch) != _BLACK_FLAG:
+            continue
+        j = i + 1
+        while (
+            j < len(chars)
+            and j - i <= _MAX_FLAG_TAGS
+            and (
+                0xE0030 <= ord(chars[j]) <= 0xE0039
+                or 0xE0061 <= ord(chars[j]) <= 0xE007A
+            )
+        ):
+            j += 1
+        if j > i + 1 and j < len(chars) and ord(chars[j]) == _CANCEL_TAG:
+            keep.update(range(i + 1, j + 1))
+    return keep
+
+
+def _is_cjk(ch: str) -> bool:
+    cp = ord(ch)
+    return (
+        0x3400 <= cp <= 0x4DBF
+        or 0x4E00 <= cp <= 0x9FFF
+        or 0xF900 <= cp <= 0xFAFF
+        or 0x20000 <= cp <= 0x3134F
+    )
+
+
+def _keeps_selector(cp: int, base: str) -> bool:
+    """Whether variation selector *cp* belongs after *base*: the emoji and text
+    presentation selectors after a symbol or keycap digit, the others after a
+    CJK ideograph or a math symbol (where variants are registered)."""
+    if not base:
+        return False
+    cat = unicodedata.category(base)
+    if cp in (0xFE0E, 0xFE0F):
+        return cat in ("So", "Sm", "Nd") or base in "#*"
+    if 0xFE00 <= cp <= 0xFE0D:
+        return _is_cjk(base) or cat == "Sm"
+    if 0xE0100 <= cp <= 0xE01EF:
+        return _is_cjk(base)
+    return False
+
+
+def _is_selector(cp: int) -> bool:
+    return 0xFE00 <= cp <= 0xFE0F or 0xE0100 <= cp <= 0xE01EF
 
 
 _REFUSED_CATEGORIES = frozenset({"Cc", "Co", "Cs", "Cn", "Zl", "Zp"})
@@ -148,6 +206,7 @@ def normalize_display_name(text: str) -> str:
         cp = ord(chars[i])
         dropped = _ignorable(cp) and cp not in _JOINERS
         next_kept[i] = next_kept[i + 1] if dropped else chars[i]
+    flag_tags = _flag_tag_spans(chars)
     kept: list = []
     for i, ch in enumerate(chars):
         cp = ord(ch)
@@ -162,11 +221,11 @@ def normalize_display_name(text: str) -> str:
                 kept.append(ch)
             continue
         if _is_selector(cp):
-            if last and _visible(last):
+            if _keeps_selector(cp, last):
                 kept.append(ch)
             continue
         if _is_tag(cp):
-            if last and (_visible(last) or _is_tag(ord(last))):
+            if i in flag_tags:
                 kept.append(ch)
             continue
         if _ignorable(cp):
@@ -176,10 +235,13 @@ def normalize_display_name(text: str) -> str:
     return unicodedata.normalize("NFC", collapsed)
 
 
-def _reads_as(name: str) -> str:
-    """The handle spelling *name* would be: NFKC, case-folded (a name with a space
-    is never one: "Thor Whalen" is a name, "ThorWhalen" reads as a handle)."""
-    return normalize(name)
+def _skeleton(name: str) -> str:
+    """What *name* reads as: only its visible characters and spaces (joiners,
+    selectors and tags show as nothing), NFKC, case-folded, without handle
+    separators. "Thor Whalen" keeps its space, so it never reads as a handle;
+    "Thor.Whalen" and "thor\u200dwhalen" both read as ``thorwhalen``."""
+    shown = "".join(c for c in name if c == " " or _visible(c))
+    return re.sub(r"[._-]", "", " ".join(normalize(shown).split()))
 
 
 def display_name_problem(
@@ -220,7 +282,7 @@ def display_name_problem(
             return "Too many accents on one letter."
     if not any(_visible(c) for c in name):
         return "A display name needs at least one visible character."
-    if " ".join(normalize(name).split()) in STAFF_WORDS:
+    if _skeleton(name) in _STAFF_SKELETONS:
         return "That name is reserved."
     return None
 
@@ -286,12 +348,17 @@ class DisplayNames:
         return name if isinstance(name, str) and name else None
 
     def _poses_as_other(self, account: str, name: str) -> bool:
-        """Whether *name* is exactly another account's public handle."""
-        spelled = _reads_as(name)
-        holder = self._registry.account_of(spelled)
+        """Whether *name* reads as another account's public handle (its visible
+        characters spell it, separators aside; look-alikes are not folded)."""
+        skeleton = _skeleton(name)
+        if not skeleton or " " in skeleton:
+            return False
+        holder = self._registry.account_of(skeleton)
+        handle = self._registry.handle_of(holder) if holder else None
         return (
             holder not in (None, account)
-            and self._registry.handle_of(holder) == spelled
+            and handle is not None
+            and re.sub(r"[._-]", "", handle) == skeleton
         )
 
     def own(self, account: str) -> Optional[str]:
