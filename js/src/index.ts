@@ -13,10 +13,13 @@ export {
   createStoreClient,
   CSRF_FAILED,
   csrfFromEndpoint,
+  isOwnerChanged,
   isPreconditionFailed,
   isStoreError,
   MAX_KEY_LENGTH,
   NO_ACCESS,
+  OWNER_HEADER,
+  OwnerChanged,
   NO_KEY,
   PreconditionFailed,
   StoreError,
@@ -24,10 +27,18 @@ export {
 export type {
   CsrfSource,
   FetchLike,
+  Read,
   StoreClient,
   StoreClientOptions,
   Stored,
   WriteConditions,
 } from "./client.js";
 export { createUserDoc, DEFAULT_READ_ONLY_MESSAGE } from "./userDoc.js";
-export type { Change, DocSchema, UserDoc, UserDocOptions, UserDocState } from "./userDoc.js";
+export type {
+  Change,
+  DocSchema,
+  LoadOptions,
+  UserDoc,
+  UserDocOptions,
+  UserDocState,
+} from "./userDoc.js";

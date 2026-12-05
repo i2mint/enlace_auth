@@ -145,6 +145,90 @@ describe("createUserDoc after review", () => {
     expect(doc.get()).toMatchObject({ value: { n: 1 }, saving: false });
   });
 
+  it("another account signing in (another tab) never gets this page's change", async () => {
+    const server = fakeEnlace();
+    server.write("prefs", { n: 1 }); // ann's
+    const doc = createUserDoc({ app: "notes", key: "prefs", schema: Schema, fetch: server.fetch });
+    await doc.load();
+    server.signIn("bob@example.com"); // in another tab: this one is not told
+    server.write("prefs", { n: 100 }); // bob's
+    await doc.change((d) => ({ n: d.n + 1 }));
+    await new Promise((r) => setTimeout(r, 10)); // the reload as bob
+    expect(server.value("prefs")).toEqual({ n: 100 }); // bob's store untouched
+    expect(server.value("prefs", { owner: "ann@example.com" })).toEqual({ n: 1 });
+    expect(doc.get()).toMatchObject({ value: { n: 100 }, saving: false, loaded: true });
+    expect(doc.get().error).toMatch(/someone else: one unsaved change was not saved/);
+  });
+
+  it("nor is a document created in the other account's store", async () => {
+    const server = fakeEnlace();
+    const doc = createUserDoc({ app: "notes", key: "prefs", schema: Schema, fetch: server.fetch });
+    await doc.load(); // ann has none
+    server.signIn("bob@example.com"); // nor has bob
+    await doc.change((d) => ({ n: d.n + 1 }));
+    expect(server.value("prefs")).toBeUndefined();
+  });
+
+  it("a plain refresh that finds another account drops this account's unsaved changes", async () => {
+    const server = fakeEnlace();
+    server.write("prefs", { n: 1 });
+    const doc = createUserDoc({ app: "notes", key: "prefs", schema: Schema, fetch: server.fetch });
+    await doc.load();
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    server.holdWith(async ({ method }) => {
+      if (method === "PUT") await gate;
+    });
+    const a = doc.change((d) => ({ n: d.n + 1 })); // on the wire, lands for ann
+    const b = doc.change((d) => ({ n: d.n + 10 })); // queued
+    await new Promise((r) => setTimeout(r, 5));
+    server.holdWith(null);
+    release();
+    await a;
+    server.signIn("bob@example.com");
+    server.write("prefs", { n: 100 });
+    // b is refused (409) as bob is now signed in; nothing of ann's reaches bob
+    await doc.load();
+    await b;
+    expect(server.value("prefs")).toEqual({ n: 100 });
+    expect(server.value("prefs", { owner: "ann@example.com" })).toEqual({ n: 2 });
+    expect(doc.get().value).toEqual({ n: 100 });
+  });
+
+  it("two refreshes around a queued change never show a copy older than the save", async () => {
+    const server = fakeEnlace();
+    server.write("prefs", { n: 1 });
+    const doc = createUserDoc({ app: "notes", key: "prefs", schema: Schema, fetch: server.fetch });
+    await doc.load();
+    const first = doc.load();
+    const changed = doc.change((d) => ({ n: d.n + 1 }));
+    const second = doc.load();
+    await Promise.all([first, changed, second]);
+    const order = server.requests.filter((r) => !r.url.startsWith("/auth/csrf")).map((r) => r.method);
+    expect(order).toEqual(["GET", "GET", "PUT", "GET"]); // strictly in turn
+    expect(doc.get()).toMatchObject({ value: { n: 2 }, saving: false });
+  });
+
+  it("a sign-out that drops unsaved changes says so", async () => {
+    const server = fakeEnlace();
+    server.write("prefs", { n: 1 });
+    const doc = createUserDoc({ app: "notes", key: "prefs", schema: Schema, fetch: server.fetch });
+    await doc.load();
+    server.signIn(null);
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    server.holdWith(async ({ method }) => {
+      if (method === "PUT") await gate;
+    });
+    const a = doc.change((d) => ({ n: d.n + 1 })); // still on the wire...
+    const loaded = doc.load({ reset: true }); // ...when the page learns it is signed out
+    release();
+    await loaded;
+    await a;
+    expect(doc.get().value).toBeNull();
+    expect(doc.get().error).toBe("The account changed: one unsaved change was not saved.");
+  });
+
   it("uses the body's etag, so a proxy rewriting the ETag header costs no 412s", async () => {
     const server = fakeEnlace();
     server.write("prefs", { n: 0 });

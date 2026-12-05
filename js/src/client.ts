@@ -13,6 +13,12 @@
  * `?owner=<email>` reaches a store someone shared with the signed-in user; a
  * share that was revoked or never granted answers 404 `no_access`.
  *
+ * Every reply names whose store answered (`X-Store-Owner`, an opaque tag of "this
+ * user, that store"). A write may name the store it expects (`owner` in
+ * {@link WriteConditions}); when another account has signed in since (in another
+ * tab, say), the server refuses it with 409 `owner_changed` ({@link OwnerChanged})
+ * instead of writing into that account's store.
+ *
  * Writes carry the CSRF token enlace's double-submit check wants. The default
  * source fetches `/auth/csrf` once and refreshes it once when a write is refused
  * as a failed CSRF check (the token expired, or the session changed under the page).
@@ -55,13 +61,26 @@ export interface WriteConditions {
   ifMatch?: string;
   /** `"*"`: write only if there is no value yet. */
   ifNoneMatch?: "*";
+  /** Write only if the store is still this one (the `owner` a read returned). */
+  owner?: string;
+}
+
+/** A read: the value (`null`: none) and whose store answered (`null`: not said). */
+export interface Read<V = unknown> {
+  stored: Stored<V> | null;
+  owner: string | null;
 }
 
 export interface StoreClient {
   readonly app: string;
   /** The value at `key`, or `null` when there is none. */
   get<V = unknown>(key: string): Promise<Stored<V> | null>;
-  /** Write `value` at `key`; resolves to its new ETag. Rejects with {@link PreconditionFailed}. */
+  /** Like `get`, and says whose store answered, also when there is no value. */
+  read<V = unknown>(key: string): Promise<Read<V>>;
+  /**
+   * Write `value` at `key`; resolves to its new ETag. Rejects with
+   * {@link PreconditionFailed} or {@link OwnerChanged} when a condition fails.
+   */
   put(key: string, value: unknown, conditions?: WriteConditions): Promise<string>;
   /** Delete `key`; `false` when there was nothing to delete. */
   remove(key: string, conditions?: Pick<WriteConditions, "ifMatch">): Promise<boolean>;
@@ -107,10 +126,28 @@ export function isStoreError(error: unknown): error is StoreError {
   return (
     error instanceof StoreError ||
     (error instanceof Error &&
-      (error.name === "StoreError" || error.name === "PreconditionFailed") &&
+      ["StoreError", "PreconditionFailed", "OwnerChanged"].includes(error.name) &&
       typeof (error as { status?: unknown }).status === "number")
   );
 }
+
+/** A write expected another store: someone else has signed in since it was read. */
+export class OwnerChanged extends StoreError {
+  constructor(readonly owner: string | null) {
+    super("Signed in as someone else since this was read", 409, "owner_changed");
+    this.name = "OwnerChanged";
+  }
+}
+
+/** Whether `error` is an {@link OwnerChanged}, also from another copy of this package. */
+export function isOwnerChanged(error: unknown): error is OwnerChanged {
+  return (
+    error instanceof OwnerChanged || (error instanceof Error && error.name === "OwnerChanged")
+  );
+}
+
+/** The response header naming whose store answered. */
+export const OWNER_HEADER = "X-Store-Owner";
 
 /** The server's `detail` when a write fails its CSRF check (the one 403 worth a retry). */
 export const CSRF_FAILED = "CSRF check failed";
@@ -227,7 +264,18 @@ export function createStoreClient(options: StoreClientOptions): StoreClient {
     const h: Record<string, string> = {};
     if (c.ifMatch !== undefined) h["If-Match"] = c.ifMatch;
     if (c.ifNoneMatch !== undefined) h["If-None-Match"] = c.ifNoneMatch;
+    if (c.owner !== undefined) h["X-Expect-Owner"] = c.owner;
     return h;
+  }
+
+  /** The refusal a failed write condition gets, or null when it is not one. */
+  async function conditionFailed(res: Response): Promise<StoreError | null> {
+    if (res.status === 412) return preconditionFailed(res);
+    if (res.status === 409) {
+      const detail = (await detailOf(res.clone())) as { code?: unknown } | undefined;
+      if (detail?.code === "owner_changed") return new OwnerChanged(res.headers.get(OWNER_HEADER));
+    }
+    return null;
   }
 
   async function preconditionFailed(res: Response): Promise<PreconditionFailed> {
@@ -235,19 +283,27 @@ export function createStoreClient(options: StoreClientOptions): StoreClient {
     return new PreconditionFailed({ value: detail?.value ?? null, etag: detail?.etag ?? null });
   }
 
-  return {
+  const api: StoreClient = {
     app,
 
-    async get<V>(key: string) {
+    async read<V>(key: string) {
       const res = await http(`${base}/${keyPath(key)}${query({})}`, { credentials: "include" });
+      const owner = res.headers.get(OWNER_HEADER);
       if (res.status === 404) {
         const detail = await detailOf(res);
-        if (detail === NO_KEY) return null;
+        if (detail === NO_KEY) return { stored: null, owner };
         throw new StoreError(`Reading ${key} failed (404): ${String(detail)}`, 404, detail);
       }
       if (!res.ok) throw await refusal(res, `Reading ${key}`);
       const body = (await res.json()) as { value: V; etag?: string };
-      return { value: body.value, etag: body.etag ?? res.headers.get("ETag") ?? "" };
+      return {
+        stored: { value: body.value, etag: body.etag ?? res.headers.get("ETag") ?? "" },
+        owner,
+      };
+    },
+
+    async get<V>(key: string) {
+      return (await api.read<V>(key)).stored; // not `this`: the methods may be passed around alone
     },
 
     async put(key, value, conditions) {
@@ -256,7 +312,8 @@ export function createStoreClient(options: StoreClientOptions): StoreClient {
         headers: { "Content-Type": "application/json", ...conditionHeaders(conditions) },
         body: JSON.stringify({ value }),
       });
-      if (res.status === 412) throw await preconditionFailed(res);
+      const failed = await conditionFailed(res);
+      if (failed) throw failed;
       if (!res.ok) throw await refusal(res, `Saving ${key}`);
       const body = (await res.json().catch(() => ({}))) as { etag?: string };
       return body.etag ?? res.headers.get("ETag") ?? "";
@@ -267,7 +324,8 @@ export function createStoreClient(options: StoreClientOptions): StoreClient {
         method: "DELETE",
         headers: conditionHeaders(conditions),
       });
-      if (res.status === 412) throw await preconditionFailed(res);
+      const failed = await conditionFailed(res);
+      if (failed) throw failed;
       if (res.status === 404) {
         const detail = await detailOf(res);
         if (detail === NO_KEY) return false;
@@ -289,4 +347,5 @@ export function createStoreClient(options: StoreClientOptions): StoreClient {
       return { items: body.items ?? {}, truncated: Boolean(body.truncated) };
     },
   };
+  return api;
 }

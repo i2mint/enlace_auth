@@ -101,11 +101,21 @@ export function fakeEnlace(options: FakeEnlaceOptions = {}) {
       if (!granted || (write && granted !== "rw")) return json(404, { detail: "no_access" });
       whose = owner;
     }
+    // Whose store answered, as the server's owner_tag: this user, that store, this app.
+    const tag = etagOf(`${user}\n${whose}\n${app}`).slice(1, -1);
+    const reply = (status: number, body: Json, extra: Record<string, string> = {}) =>
+      json(status, body, { ...extra, "X-Store-Owner": tag });
+    const expected = headers.get("X-Expect-Owner");
+    if (write && expected !== null && expected.trim() !== tag) {
+      return reply(409, {
+        detail: { code: "owner_changed", message: "Signed in as someone else since this page loaded" },
+      });
+    }
 
     if (method === "GET" && !key) {
       const prefix = url.searchParams.get("prefix") ?? "";
       const bad = prefix ? unsafeKey(prefix) : null;
-      if (bad) return json(400, { detail: bad });
+      if (bad) return reply(400, { detail: bad });
       const head = slot(whose, app, "");
       const keys = [...data.keys()]
         .filter((s) => s.startsWith(head) && s.slice(head.length).startsWith(prefix))
@@ -116,19 +126,19 @@ export function fakeEnlace(options: FakeEnlaceOptions = {}) {
         const value = data.get(slot(whose, app, k));
         items[k] = { value, etag: etagOf(value) };
       }
-      return json(200, { items, truncated: keys.length > maxItems });
+      return reply(200, { items, truncated: keys.length > maxItems });
     }
 
     const bad = unsafeKey(key);
-    if (bad) return json(400, { detail: bad });
+    if (bad) return reply(400, { detail: bad });
     const here = slot(whose, app, key);
     const exists = data.has(here);
     const current = exists ? data.get(here) : null;
     const currentTag = exists ? etagOf(current) : null;
     if (method === "GET") {
       return exists
-        ? json(200, { value: current, etag: currentTag }, { ETag: currentTag! })
-        : json(404, { detail: "no_key" });
+        ? reply(200, { value: current, etag: currentTag }, { ETag: currentTag! })
+        : reply(404, { detail: "no_key" });
     }
     const ifMatch = headers.get("If-Match");
     const ifNoneMatch = headers.get("If-None-Match");
@@ -136,22 +146,22 @@ export function fakeEnlace(options: FakeEnlaceOptions = {}) {
       (ifNoneMatch?.trim() === "*" && currentTag !== null) ||
       (ifMatch !== null &&
         (currentTag === null || (ifMatch.trim() !== "*" && ifMatch.trim() !== currentTag)));
-    if (failed) return json(412, { detail: { value: current, etag: currentTag } });
+    if (failed) return reply(412, { detail: { value: current, etag: currentTag } });
     if (method === "PUT") {
       const value =
         body !== null && typeof body === "object" && !Array.isArray(body) && "value" in body
           ? (body as { value: Json }).value
           : body;
       data.set(here, value);
-      const tag = etagOf(value);
-      return json(200, { ok: true, etag: tag }, { ETag: tag });
+      const etag = etagOf(value);
+      return reply(200, { ok: true, etag }, { ETag: etag });
     }
     if (method === "DELETE") {
-      if (!exists) return json(404, { detail: "no_key" });
+      if (!exists) return reply(404, { detail: "no_key" });
       data.delete(here);
-      return json(200, { ok: true });
+      return reply(200, { ok: true });
     }
-    return json(405, { detail: "Method Not Allowed" });
+    return reply(405, { detail: "Method Not Allowed" });
   }
 
   return {

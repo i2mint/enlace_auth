@@ -1,6 +1,6 @@
 """Serve a throwaway enlace gateway for ``tests/live.test.ts`` (the contract test).
 
-One app, ``notes``, with ``user_store = true``, and one account, all in a fresh
+One app, ``notes``, with ``user_store = true``, and two accounts, all in a fresh
 temporary folder. It prints the URL, then serves until stopped::
 
     python js/scripts/live_server.py            # prints http://127.0.0.1:<port>
@@ -19,6 +19,7 @@ import time
 from pathlib import Path
 
 EMAIL = "live@example.com"
+OTHER_EMAIL = "other@example.com"  # for the "another account signed in" test
 PASSWORD = "live-test-password-long-enough"
 
 
@@ -57,10 +58,12 @@ def main() -> None:
         stores={"user_data": {"backend": "file", "path": str(root / "user_data")}},
     )
     app = build_backend(discover_apps(config), plugins=[auth_plugin])
-    make_file_store_factory(str(platform_store))("users")[EMAIL] = {
-        "password_hash": hash_password(PASSWORD),
-        "created_at": time.time(),
-    }
+    users = make_file_store_factory(str(platform_store))("users")
+    for email in (EMAIL, OTHER_EMAIL):
+        users[email] = {
+            "password_hash": hash_password(PASSWORD),
+            "created_at": time.time(),
+        }
     port = _free_port()
     print(f"http://127.0.0.1:{port}", flush=True)
     uvicorn.run(app, host="127.0.0.1", port=port, log_level="warning")

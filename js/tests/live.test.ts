@@ -31,13 +31,12 @@ function browserLikeFetch(): FetchLike {
   };
 }
 
-async function signedIn(): Promise<FetchLike> {
-  const http = browserLikeFetch();
+async function signedIn(http: FetchLike = browserLikeFetch(), email = EMAIL): Promise<FetchLike> {
   const { csrf } = (await (await http("/auth/csrf")).json()) as { csrf: string };
   const res = await http("/auth/login", {
     method: "POST",
     headers: { "Content-Type": "application/json", "X-CSRF-Token": csrf },
-    body: JSON.stringify({ email: EMAIL, password: PASSWORD }),
+    body: JSON.stringify({ email, password: PASSWORD }),
   });
   if (!res.ok) throw new Error(`sign-in failed: ${res.status}`);
   return http;
@@ -79,6 +78,22 @@ describe.skipIf(!BASE)("against a live enlace gateway", () => {
     await other.put(key, { tags: [...now.value.tags, "phone"] }, { ifMatch: now.etag });
     await doc.change((d) => ({ tags: [...d.tags, "laptop-2"] }));
     expect((await other.get(key))?.value).toEqual({ tags: ["laptop", "phone", "laptop-2"] });
+  });
+
+  it("a change made after another account signed in (same browser) is refused", async () => {
+    const http = await signedIn();
+    const Schema = z.object({ n: z.number().default(0) });
+    const key = `${run}/owned`;
+    const doc = createUserDoc({ app: "notes", key, schema: Schema, fetch: http });
+    await doc.load();
+    await doc.change((d) => ({ n: d.n + 1 }));
+    await signedIn(http, "other@example.com"); // another tab signs in: same cookie jar
+    await doc.change((d) => ({ n: d.n + 1 }));
+    await new Promise((r) => setTimeout(r, 200)); // the reload as the other account
+    const other = createStoreClient({ app: "notes", fetch: http });
+    expect(await other.get(key)).toBeNull(); // nothing landed in the other account's store
+    expect(doc.get().error).toMatch(/someone else/);
+    expect(doc.get().value).toEqual({ n: 0 }); // the other account's (empty) document
   });
 
   it("the zodal provider creates, lists and updates over a prefix", async () => {

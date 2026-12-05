@@ -21,8 +21,8 @@ prefs.subscribe(() => render(prefs.get().value));
 - **No lost updates.** Changes are functions (`doc => doc`). When another tab or device saved first, the server answers 412 with its newer copy, and the same function is re-applied to that copy and saved again. No merge UI is needed.
 - **Optimistic, in order.** The page shows the confirmed copy with every pending change on top. Saves go one at a time, each starting from the copy the previous one confirmed. A failed save rolls the screen back and sets `error`.
 - **Never overwrites what it cannot read.** A stored document your schema rejects (written by a newer version of the page, or edited by hand) is shown as defaults, and the document goes `readOnly`: it is never saved over.
-- **Refresh without losing anything.** `load()` again waits for the save on the wire, reads the server's copy, and keeps every unsaved change on top of it (they re-apply).
-- **Sign-out safe.** When someone else signs in, call `load({ reset: true })`. The old document leaves the screen at once, and changes made under the previous account are dropped, never adopted. A 401 (signed out) does the same on its own.
+- **Refresh without losing anything.** `load()` again takes its turn after the saves already queued, reads the server's copy, and keeps every unsaved change on top of it (they re-apply).
+- **One account's change never reaches another.** The server names whose store each reply comes from, and every write says which store it expects. When another account signs in (in another tab, say), this page's next write is refused instead of landing in that account's store. The page then reloads as the new account, and `error` says how many unsaved changes were dropped. A refresh that finds a new account, and a sign-out, do the same. When the page itself knows the account changed, `load({ reset: true })` clears the old document from the screen at once.
 - **A throwing change cannot wedge the queue.**
 
 The state (`get()`) is `{loaded, value, saving, error, readOnly}`, and `subscribe(listener)` returns an unsubscribe function: the pair React's `useSyncExternalStore` and zustand both consume.
@@ -63,4 +63,4 @@ The version of a value is the `etag` in the response body, not the `ETag` header
 
 ## Testing
 
-`npm test` runs the unit tests against an in-memory copy of the server's routes. To run the same client against a real enlace gateway, start one with `python js/scripts/live_server.py` (from the repo root, with `enlace_auth` installed) and set `ENLACE_STORE_LIVE_URL` to the URL it prints.
+`npm test` runs the unit tests against an in-memory copy of the server's routes, plus zodal's own `providerContract` cases for the provider. To run the same client against a real enlace gateway, start one with `python js/scripts/live_server.py` (from the repo root, with `enlace_auth` installed) and set `ENLACE_STORE_LIVE_URL` to the URL it prints.

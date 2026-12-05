@@ -154,3 +154,38 @@ def test_every_store_response_says_no_store_private():
     assert stale.headers.get("etag") is None  # a refusal adds nothing else
     for r in responses:
         assert r.headers["cache-control"] == "no-store, private", (r.status_code, r.url)
+
+
+def test_a_write_expecting_another_owner_is_refused():
+    """A page loaded as Ann must not write into Bob's store after Bob signs in."""
+    base: dict = {}
+    who = {"user": "ann@example.com"}
+    app = FastAPI()
+
+    @app.middleware("http")
+    async def _fake_auth(request, call_next):
+        request.state.user_id = who["user"]
+        return await call_next(request)
+
+    app.include_router(
+        make_store_router(base_store_getter=lambda: base, protected_apps={"chord"})
+    )
+    client = TestClient(app)
+    missing = client.get("/api/chord/store/prefs")
+    ann = missing.headers["x-store-owner"]
+    assert missing.status_code == 404 and ann
+    who["user"] = "bob@example.com"  # another tab signs in as Bob
+    r = client.put(
+        "/api/chord/store/prefs",
+        json={"value": {"n": 1}},
+        headers={"If-None-Match": "*", "X-Expect-Owner": ann},
+    )
+    assert r.status_code == 409 and r.json()["detail"]["code"] == "owner_changed"
+    assert r.headers["x-store-owner"] != ann
+    assert base == {}  # nothing landed in Bob's store
+    ok = client.put(
+        "/api/chord/store/prefs",
+        json={"value": {"n": 1}},
+        headers={"X-Expect-Owner": r.headers["x-store-owner"]},
+    )
+    assert ok.status_code == 200

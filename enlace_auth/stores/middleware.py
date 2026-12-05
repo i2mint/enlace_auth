@@ -132,11 +132,43 @@ DEFAULT_MAX_ITEMS = 5000
 PRIVATE_HEADERS = {"Cache-Control": "no-store, private"}
 
 
+#: Response header naming whose store answered (see :func:`owner_tag`).
+OWNER_HEADER = "X-Store-Owner"
+#: Request header: refuse this write (409 ``owner_changed``) unless the store's
+#: :func:`owner_tag` is this one.
+EXPECT_OWNER_HEADER = "X-Expect-Owner"
+OWNER_CHANGED = "owner_changed"
+
+
+def owner_tag(caller: str, whose: str, app_id: str) -> str:
+    """An opaque name for "*caller* working on *whose* store in *app_id*".
+
+    A page records it when it loads a document and sends it back with each write
+    (``X-Expect-Owner``): when another account signed in meanwhile (in another
+    tab, say), the tag differs and the write is refused instead of landing in
+    that account's store. ETags cannot do this: they hash content, and two
+    accounts can hold the same content. Only the signed-in user sees the tag.
+
+    >>> ann = owner_tag("ann@example.com", "ann@example.com", "notes")
+    >>> ann == owner_tag("ann@example.com", "ann@example.com", "notes")
+    True
+    >>> ann == owner_tag("bob@example.com", "bob@example.com", "notes")
+    False
+    """
+    raw = f"enlace-store-owner\n{app_id}\n{caller}\n{whose}".encode()
+    return hashlib.sha256(raw).hexdigest()[:24]
+
+
 class _PrivateRoute(APIRoute):
-    r"""A route whose responses, and ``HTTPException``\s, carry ``PRIVATE_HEADERS``."""
+    """A store route: every response and refusal carries ``PRIVATE_HEADERS``, and
+    ``X-Store-Owner`` once the request's store is known."""
 
     def get_route_handler(self) -> Callable:
         handler = super().get_route_handler()
+
+        def extra(request: Request) -> dict:
+            tag = getattr(request.state, "store_owner_tag", None)
+            return {**PRIVATE_HEADERS, **({OWNER_HEADER: tag} if tag else {})}
 
         async def private(request: Request):
             try:
@@ -145,9 +177,9 @@ class _PrivateRoute(APIRoute):
                 raise HTTPException(
                     status_code=e.status_code,
                     detail=e.detail,
-                    headers={**(e.headers or {}), **PRIVATE_HEADERS},
+                    headers={**(e.headers or {}), **extra(request)},
                 ) from e
-            response.headers.update(PRIVATE_HEADERS)
+            response.headers.update(extra(request))
             return response
 
         return private
@@ -183,7 +215,9 @@ def make_store_router(
 
     A failed precondition is **412** with the current ``{"value", "etag"}`` (``value``
     null when the key is absent), so the client can resolve and retry. Every
-    response, refusals included, says ``Cache-Control: no-store, private``.
+    response, refusals included, says ``Cache-Control: no-store, private``, and
+    names whose store answered in ``X-Store-Owner`` (:func:`owner_tag`). A write
+    carrying ``X-Expect-Owner`` that no longer matches is **409** ``owner_changed``.
     The browser client is the npm package ``enlace-store`` (this repo's ``js/``).
 
     ``protected_apps`` names the apps with a per-user store: ``protected:user``
@@ -230,6 +264,19 @@ def make_store_router(
             prefix = user_store_prefix(whose, app_id)
         except ValueError as e:
             raise HTTPException(status_code=400, detail=str(e)) from e
+        tag = owner_tag(me, whose, app_id)
+        request.state.store_owner_tag = tag
+        expected = request.headers.get(EXPECT_OWNER_HEADER.lower())
+        if write and expected is not None and expected.strip() != tag:
+            # The page loaded this document as someone else (another account signed
+            # in, in another tab): refuse, rather than write into this one's store.
+            raise HTTPException(
+                status_code=409,
+                detail={
+                    "code": OWNER_CHANGED,
+                    "message": "Signed in as someone else since this page loaded",
+                },
+            )
         return PrefixedStore(base, prefix)
 
     def _check_key(key: str) -> None:
