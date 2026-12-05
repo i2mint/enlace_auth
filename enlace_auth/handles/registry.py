@@ -135,9 +135,9 @@ class HandleRegistry:
         reach (a renamed one redirects meanwhile)
     :param rename_cooldown_seconds: the least time between two public names (the
         first choice is free)
-    :param stale_grace_seconds: how long :meth:`sweep` leaves an entry an
-        interrupted claim left behind (so a retry, or a repair of a damaged
-        record, still finds it)
+    :param stale_grace_seconds: how long after first seeing it :meth:`sweep`
+        leaves an entry an interrupted claim left behind (so a retry, or a
+        repair of a damaged record, still finds it)
     :param clock: the time, in epoch seconds
     """
 
@@ -223,7 +223,17 @@ class HandleRegistry:
         if released is not None:
             return float(released)
         resumed = entry.get("resumed_from")
-        if resumed is not None and self._live_owner(key) is None:
+        if resumed is None or self._live_owner(key) is not None:
+            return None
+        # Only in the shape such a crash leaves: the account still remembers the
+        # name as an earlier one and holds another. (A take-back that published
+        # keeps the field; a damaged record then takes the stale-entry path.)
+        record = self._owner_record(entry.get("account"))
+        if (
+            record
+            and key in record.get("previous", [])
+            and uniqueness_key(record["handle"]) != key
+        ):
             return float(resumed)
         return None
 
@@ -285,11 +295,8 @@ class HandleRegistry:
         if live:
             return {"handle": self._owner_record(live)["handle"]}
         entry = self._entry(key)
-        if (
-            entry
-            and entry.get("released_at") is not None
-            and self._clock() - float(entry["released_at"]) < self.quarantine_seconds
-        ):
+        start = self._quarantine_start(key, entry) if entry else None
+        if start is not None and self._clock() - start < self.quarantine_seconds:
             current = self.handle_of(entry.get("account") or "")
             if current:
                 return {"handle": current, "renamed_from": entry["handle"]}
@@ -441,11 +448,16 @@ class HandleRegistry:
                     )
                     if wait > 0:
                         days = max(1, int(-(-wait // DAY)))
+                        keep = (
+                            ""
+                            if public
+                            else f" Until then you can keep @{current['handle']}."
+                        )
                         raise HandleError(
                             "cooldown",
                             "You changed your username recently. "
                             f"You can change it again in {days} "
-                            f"day{'s' * (days > 1)}.",
+                            f"day{'s' * (days > 1)}.{keep}",
                         )
                 return self._publish(account, handle, current, public, now)
         # computed outside the lock: up to a few hundred lookups
@@ -556,7 +568,8 @@ class HandleRegistry:
     def sweep(self) -> int:
         """Remove released entries whose quarantine is over, and entries an
         interrupted claim left behind (which name an account but were never
-        public) once they are older than *stale_grace_seconds*; return how many."""
+        public) *stale_grace_seconds* after a sweep first saw them; return how
+        many were removed."""
         now, gone = self._clock(), 0
         with self._lock():
             for key in list(self.handles):
@@ -566,12 +579,20 @@ class HandleRegistry:
                 start = self._quarantine_start(key, entry)
                 if start is not None:
                     expired = now - start >= self.quarantine_seconds
+                elif self._is_stale(key, entry):
+                    # marked on the first sweep that sees it, removed on one a
+                    # grace period later: a retry or a repair has that long
+                    since = entry.get("stale_since")
+                    if since is None:
+                        self.handles[key] = {**entry, "stale_since": now}
+                        continue
+                    expired = now - float(since) >= self.stale_grace_seconds
                 else:
-                    expired = (
-                        self._is_stale(key, entry)
-                        and now - float(entry.get("at") or 0)
-                        >= self.stale_grace_seconds
-                    )
+                    if "stale_since" in entry:  # it agrees again (repaired)
+                        self.handles[key] = {
+                            k: v for k, v in entry.items() if k != "stale_since"
+                        }
+                    continue
                 if expired:
                     with contextlib.suppress(KeyError):
                         del self.handles[key]
