@@ -1104,3 +1104,70 @@ def test_the_admin_403_page_cannot_be_framed(admin_client):
     assert r.status_code == 403
     assert r.headers["x-frame-options"] == "DENY"
     assert "frame-ancestors 'none'" in r.headers["content-security-policy"]
+
+
+def test_admin_handle_endpoints_and_the_users_notice(admin_client):
+    csrf = _csrf(admin_client)
+    _register(admin_client, "boss@example.com", "bosspw1!-long-enough", csrf)
+    _seed_account(
+        admin_client.user_store_root, "ann@example.com", "annpw1!-long-enough"
+    )
+    base = "/_admin/api/handles"
+
+    r = admin_client.post(
+        f"{base}/ann@example.com", json={"handle": "rude"}, headers=csrf
+    )
+    assert r.status_code == 200 and r.json()["handle"] == "rude", r.text
+    r = admin_client.post(
+        f"{base}/Ann@Example.com",
+        json={"handle": "polite", "block_old": True, "reason": "Name policy"},
+        headers=csrf,
+    )
+    assert r.status_code == 200 and r.json()["email"] == "ann@example.com"
+    listing = admin_client.get(base).json()
+    assert {"email": "ann@example.com", "handle": "polite", "chosen": True} in listing[
+        "handles"
+    ]
+    assert [b["handle"] for b in listing["blocked"]] == ["rude"]
+
+    refused = admin_client.post(
+        f"{base}/ann@example.com", json={"handle": "admin"}, headers=csrf
+    )
+    assert refused.status_code == 422 and refused.json()["detail"]["code"] == "reserved"
+    blocked = admin_client.post(
+        f"{base}/boss@example.com", json={"handle": "rude"}, headers=csrf
+    )
+    assert blocked.status_code == 409
+    assert (
+        admin_client.post(
+            f"{base}/nobody@example.com", json={"handle": "x1x"}, headers=csrf
+        ).status_code
+        == 404
+    )
+
+    # the user sees the notice on /me, and dismisses it
+    ann = TestClient(admin_client.app)
+    ann_csrf = _csrf(ann)
+    assert (
+        _login(ann, "ann@example.com", "annpw1!-long-enough", ann_csrf).status_code
+        == 200
+    )
+    me = ann.get("/auth/handles/me").json()
+    assert me["handle"] == "polite"
+    assert me["notice"]["kind"] == "renamed" and me["notice"]["reason"] == "Name policy"
+    assert ann.delete("/auth/handles/me/notice", headers=ann_csrf).json() == {
+        "dismissed": True
+    }
+    assert "notice" not in ann.get("/auth/handles/me").json()
+    # the user is not an admin
+    assert ann.get(base).status_code in (302, 401, 403)
+
+    r = admin_client.post(
+        f"{base}/ann@example.com/release", json={"block": False}, headers=csrf
+    )
+    assert r.status_code == 200 and r.json()["chosen"] is False
+    assert ann.get("/auth/handles/me").json()["notice"]["kind"] == "released"
+
+    assert admin_client.delete(f"{base}/blocked/rude", headers=csrf).status_code == 200
+    assert admin_client.delete(f"{base}/blocked/rude", headers=csrf).status_code == 404
+    assert admin_client.get(base).json()["blocked"] == []

@@ -129,6 +129,32 @@
   </div>
 </section>
 
+<section id="handles-section" hidden>
+  <h2>Usernames</h2>
+  <div class="row">
+    <input id="h-email" type="email" placeholder="account email" autocomplete="off" />
+    <input id="h-handle" type="text" placeholder="new username" autocomplete="off" />
+    <input id="h-reason" type="text" placeholder="reason (shown to them)" autocomplete="off" />
+    <button id="h-rename">Rename</button>
+  </div>
+  <div class="row muted-line">
+    <label><input id="h-skip-reserved" type="checkbox" /> allow a reserved name</label>
+    <label><input id="h-take-quarantined" type="checkbox" /> take a name in quarantine</label>
+    <label><input id="h-block-old" type="checkbox" /> block the old name (moderation)</label>
+  </div>
+  <table id="handles">
+    <thead>
+      <tr><th>Username</th><th>Email</th><th>Status</th><th class="actions">Actions</th></tr>
+    </thead>
+    <tbody></tbody>
+  </table>
+  <h3>Blocked names</h3>
+  <table id="blocked">
+    <thead><tr><th>Username</th><th>Since</th><th>Reason</th><th class="actions">Actions</th></tr></thead>
+    <tbody></tbody>
+  </table>
+</section>
+
 <section>
   <h2>Apps</h2>
   <div id="oauth-policy" class="muted-line"></div>
@@ -177,6 +203,8 @@ async function api(method, path, body) {
         // {loc, msg, type} objects — stringify each so the user sees what
         // failed (e.g. "value is not a valid email") instead of "[object Object]".
         msg = j.detail.map(d => d && d.msg ? d.msg : JSON.stringify(d)).join('; ');
+      } else if (j.detail && j.detail.message) {
+        msg = j.detail.message;
       } else if (j.detail) {
         msg = typeof j.detail === 'string' ? j.detail : JSON.stringify(j.detail);
       }
@@ -473,8 +501,115 @@ document.getElementById("create-btn").addEventListener("click", async () => {
   }
 });
 
+async function loadHandles() {
+  const section = document.getElementById("handles-section");
+  let data;
+  try {
+    data = await api("GET", "/handles");
+  } catch (e) {
+    section.hidden = true;  // usernames are off on this platform (503)
+    return;
+  }
+  section.hidden = false;
+  const tbody = document.querySelector("#handles tbody");
+  tbody.innerHTML = "";
+  if (!data.handles.length) {
+    tbody.innerHTML = `<tr><td colspan="4" style="color:var(--muted)">No usernames yet.</td></tr>`;
+  }
+  for (const h of data.handles) {
+    const tr = document.createElement("tr");
+    const email = escapeHtml(h.email);
+    tr.innerHTML = `
+      <td><code>@${escapeHtml(h.handle)}</code></td>
+      <td><code>${email}</code></td>
+      <td>${h.chosen ? '<span class="badge active">public</span>' : '<span class="badge">private default</span>'}</td>
+      <td class="actions">
+        <button class="ghost" data-act="pick" data-email="${email}">Rename…</button>
+        ${h.chosen ? `<button class="danger" data-act="release" data-email="${email}">Take away</button>` : ""}
+      </td>`;
+    tbody.appendChild(tr);
+  }
+  const btbody = document.querySelector("#blocked tbody");
+  btbody.innerHTML = "";
+  if (!data.blocked.length) {
+    btbody.innerHTML = `<tr><td colspan="4" style="color:var(--muted)">None.</td></tr>`;
+  }
+  for (const b of data.blocked) {
+    const tr = document.createElement("tr");
+    const handle = escapeHtml(b.handle);
+    tr.innerHTML = `
+      <td><code>@${handle}</code></td>
+      <td>${fmtTime(b.at)}</td>
+      <td>${escapeHtml(b.reason || "")}</td>
+      <td class="actions"><button class="ghost" data-act="unblock" data-handle="${handle}">Unblock</button></td>`;
+    btbody.appendChild(tr);
+  }
+}
+
+document.getElementById("h-rename").addEventListener("click", async () => {
+  const email = document.getElementById("h-email").value.trim();
+  const handle = document.getElementById("h-handle").value.trim();
+  if (!email || !handle) {
+    flash("Account email and new username required.", false);
+    return;
+  }
+  try {
+    const r = await api("POST", `/handles/${encodeURIComponent(email)}`, {
+      handle,
+      reason: document.getElementById("h-reason").value.trim(),
+      skip_reserved: document.getElementById("h-skip-reserved").checked,
+      take_quarantined: document.getElementById("h-take-quarantined").checked,
+      block_old: document.getElementById("h-block-old").checked,
+    });
+    flash(`${r.email} is now @${r.handle}. They will see a notice.`);
+    for (const id of ["h-handle", "h-reason"]) document.getElementById(id).value = "";
+    for (const id of ["h-skip-reserved", "h-take-quarantined", "h-block-old"]) {
+      document.getElementById(id).checked = false;
+    }
+    loadHandles();
+  } catch (e) {
+    flash("Rename failed: " + e.message, false);
+  }
+});
+
+document.querySelector("#handles").addEventListener("click", async (ev) => {
+  const btn = ev.target.closest("button[data-act]");
+  if (!btn) return;
+  const email = btn.dataset.email;
+  if (btn.dataset.act === "pick") {
+    document.getElementById("h-email").value = email;
+    document.getElementById("h-handle").focus();
+  } else if (btn.dataset.act === "release") {
+    if (!confirm(`Take ${email}'s username away? They go back to a private default and choose again.`)) return;
+    const block = confirm("Also block the old name for everyone (moderation)? Cancel keeps it in quarantine instead.");
+    const reason = prompt("Reason (shown to them; optional):", "") || "";
+    try {
+      await api("POST", `/handles/${encodeURIComponent(email)}/release`, { block, reason });
+      flash(`Took ${email}'s username away.`);
+      loadHandles();
+    } catch (e) {
+      flash("Take away failed: " + e.message, false);
+    }
+  }
+});
+
+document.querySelector("#blocked").addEventListener("click", async (ev) => {
+  const btn = ev.target.closest("button[data-act=unblock]");
+  if (!btn) return;
+  const handle = btn.dataset.handle;
+  if (!confirm(`Unblock @${handle}? Anyone can then take it.`)) return;
+  try {
+    await api("DELETE", `/handles/blocked/${encodeURIComponent(handle)}`);
+    flash(`@${handle} is free again.`);
+    loadHandles();
+  } catch (e) {
+    flash("Unblock failed: " + e.message, false);
+  }
+});
+
 loadWhoami();
 loadUsers();
+loadHandles();
 loadApps();
 </script>
 </body>

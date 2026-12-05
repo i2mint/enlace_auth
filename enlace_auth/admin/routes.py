@@ -15,6 +15,11 @@ Endpoints (all under ``/_admin/api/``):
   (for ``protected:user`` apps) their runtime grants
 - ``POST   /grants``               — grant a user runtime access to an app
 - ``DELETE /grants/{app_id}/{email}`` — revoke a runtime grant
+- ``GET    /handles``              — every account's handle, and the blocked names
+- ``POST   /handles/{email}``      — an admin rename, with explicit overrides
+  (``skip_reserved``, ``take_quarantined``, ``block_old``) and a ``reason``
+- ``POST   /handles/{email}/release`` — take the public name away (``block``)
+- ``DELETE /handles/blocked/{handle}`` — lift a block
 
 A minimal HTML dashboard is also mounted at ``GET /_admin/`` (and
 ``/_admin/index.html``); it consumes the JSON endpoints above. The HTML
@@ -45,7 +50,7 @@ from typing import Annotated, Any, Optional
 
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import HTMLResponse
-from pydantic import BaseModel, BeforeValidator, EmailStr
+from pydantic import BaseModel, BeforeValidator, EmailStr, Field
 
 from enlace_auth.auth.accounts import DISABLED_KEY, set_disabled
 from enlace_auth.auth.grants import GrantError, parse_expires_at
@@ -69,6 +74,19 @@ def _refuse_decomposed(value):
 
 #: An address an admin names for a grant or share: ``EmailStr``, minus its fold.
 _NamedAddress = Annotated[EmailStr, BeforeValidator(_refuse_decomposed)]
+
+
+class _AdminHandleBody(BaseModel):
+    handle: str = Field(max_length=200)
+    skip_reserved: bool = False
+    take_quarantined: bool = False
+    block_old: bool = False
+    reason: str = Field(default="", max_length=500)
+
+
+class _ReleaseHandleBody(BaseModel):
+    block: bool = False
+    reason: str = Field(default="", max_length=500)
 
 
 class _CreateUserBody(BaseModel):
@@ -117,6 +135,7 @@ def make_admin_router(
     public_base_url: Optional[str] = None,
     on_credentials_changed=None,  # CredentialsChanged; default: sessions only
     delete_account=None,  # delete(email) -> {what: count}; default: built here
+    handles=None,  # HandleRegistry — optional; handle endpoints 503 without it
 ) -> APIRouter:
     """Build a FastAPI router exposing ``/_admin/api/*`` endpoints.
 
@@ -598,6 +617,73 @@ def make_admin_router(
             "email": email.lower(),
             "removed": removed,
         }
+
+    # ---------------------------------------------------------------- handles
+
+    def _handles():
+        if handles is None:
+            raise HTTPException(status_code=503, detail="Usernames are not enabled")
+        return handles
+
+    def _handle_refusal(err) -> HTTPException:
+        status = {"taken": 409, "no-account": 404}.get(err.code, 422)
+        return HTTPException(
+            status_code=status,
+            detail={"code": err.code, "message": err.message},
+        )
+
+    @router.get("/handles")
+    async def list_handles(request: Request) -> dict[str, Any]:
+        _require_admin(request)
+        registry = _handles()
+        return {
+            "handles": [
+                {"email": account, "handle": handle, "chosen": chosen}
+                for account, handle, chosen in registry
+            ],
+            "blocked": registry.blocked(),
+        }
+
+    @router.post("/handles/{email}")
+    async def set_handle(
+        email: str, body: _AdminHandleBody, request: Request
+    ) -> dict[str, Any]:
+        _require_admin(request)
+        from enlace_auth.handles import HandleError
+
+        target = _existing_account(email)
+        try:
+            record = _handles().admin_rename(
+                target,
+                body.handle,
+                skip_reserved=body.skip_reserved,
+                take_quarantined=body.take_quarantined,
+                block_old=body.block_old,
+                reason=body.reason.strip(),
+            )
+        except HandleError as err:
+            raise _handle_refusal(err) from None
+        return {"ok": True, "email": target, **record}
+
+    @router.post("/handles/{email}/release")
+    async def release_handle(
+        email: str, body: _ReleaseHandleBody, request: Request
+    ) -> dict[str, Any]:
+        _require_admin(request)
+        target = _existing_account(email)
+        record = _handles().admin_release(
+            target, block=body.block, reason=body.reason.strip()
+        )
+        if record is None:
+            raise HTTPException(status_code=404, detail="The account has no handle")
+        return {"ok": True, "email": target, **record}
+
+    @router.delete("/handles/blocked/{handle}")
+    async def unblock_handle(handle: str, request: Request) -> dict[str, Any]:
+        _require_admin(request)
+        if not _handles().unblock(handle[:200]):
+            raise HTTPException(status_code=404, detail="That name is not blocked")
+        return {"ok": True}
 
     return router
 

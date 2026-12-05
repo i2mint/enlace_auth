@@ -679,3 +679,127 @@ def test_a_published_take_back_with_a_damaged_record_gets_the_stale_grace():
     clock.t += 2 * DAY
     reg.sweep()
     assert reg.handle_of("ann@example.com") == "first"
+
+
+# ---------------------------------------------------------------- admin changes
+
+
+def _admin_reg():
+    clock = Clock()
+    return _registry(clock), clock
+
+
+def test_an_admin_rename_skips_the_cooldown_and_does_not_start_one():
+    reg, clock = _admin_reg()
+    reg.claim("ann@example.com", "first")
+    clock.t += 31 * DAY
+    reg.claim("ann@example.com", "second")  # her own change: cooldown starts
+    clock.t += DAY
+    reg.admin_rename("ann@example.com", "third")  # within her cooldown: fine
+    with pytest.raises(HandleError) as err:
+        reg.claim("ann@example.com", "fourth")  # her cooldown is the one she started
+    assert err.value.code == "cooldown"
+    clock.t += 30 * DAY
+    assert reg.claim("ann@example.com", "fourth")["handle"] == "fourth"
+
+
+def test_an_admin_rename_of_a_first_choice_leaves_her_own_choice_free():
+    reg, clock = _admin_reg()
+    reg.ensure("ann@example.com")
+    reg.admin_rename("ann@example.com", "given")
+    assert reg.claim("ann@example.com", "mine")["handle"] == "mine"
+
+
+def test_admin_overrides_are_separate():
+    reg, clock = _admin_reg()
+    with pytest.raises(HandleError) as err:
+        reg.admin_rename("ann@example.com", "admin")
+    assert err.value.code == "reserved"
+    assert reg.admin_rename("ann@example.com", "admin", skip_reserved=True)
+    reg.claim("bob@example.com", "bob")
+    clock.t += DAY
+    reg.admin_rename("bob@example.com", "robert")  # "bob" is quarantined for bob
+    with pytest.raises(HandleError) as err:
+        reg.admin_rename("cy@example.com", "bob")
+    assert err.value.code == "taken"
+    assert reg.admin_rename("cy@example.com", "bob", take_quarantined=True)
+    with pytest.raises(HandleError):  # never a public owner's name
+        reg.admin_rename("cy@example.com", "robert", take_quarantined=True)
+
+
+def test_force_still_means_every_override():
+    reg, clock = _admin_reg()
+    reg.claim("ann@example.com", "first")
+    clock.t += DAY
+    reg.claim("ann@example.com", "second", force=True)
+    assert reg.claim("cy@example.com", "first", force=True)["handle"] == "first"
+    assert reg.claim("cy@example.com", "root", force=True)["handle"] == "root"
+
+
+def test_a_moderation_rename_blocks_the_old_name_until_unblocked():
+    reg, clock = _admin_reg()
+    reg.claim("ann@example.com", "rude")
+    reg.admin_rename("ann@example.com", "polite", block_old=True, reason="Name policy")
+    assert reg.resolve("rude") is None  # no redirect to her new name
+    assert not reg.is_free("rude")
+    assert reg.check("rude")["available"] is False
+    clock.t += 1000 * DAY
+    reg.sweep()
+    assert not reg.is_free("rude")  # never freed by time
+    with pytest.raises(HandleError):
+        reg.claim("ann@example.com", "rude")  # not even for her
+    with pytest.raises(HandleError):
+        reg.admin_rename("bob@example.com", "rude", take_quarantined=True)
+    assert reg.blocked() == [
+        {"handle": "rude", "at": clock.t - 1000 * DAY, "reason": "Name policy"}
+    ]
+    reg.release_account("ann@example.com")
+    assert not reg.is_free("rude")  # the block outlives the account
+    assert reg.unblock("RUDE") and reg.is_free("rude") and not reg.unblock("rude")
+
+
+def test_an_admin_change_leaves_a_notice_until_dismissed():
+    reg, clock = _admin_reg()
+    reg.claim("ann@example.com", "rude")
+    assert reg.notice_of("ann@example.com") is None
+    reg.admin_rename("ann@example.com", "polite", reason="Name policy")
+    notice = reg.notice_of("ann@example.com")
+    assert notice == {
+        "kind": "renamed",
+        "from": "rude",
+        "to": "polite",
+        "at": clock.t,
+        "reason": "Name policy",
+    }
+    clock.t += 31 * DAY
+    reg.claim("ann@example.com", "kind")  # her own change keeps it
+    assert reg.notice_of("ann@example.com")["to"] == "polite"
+    assert reg.dismiss_notice("ann@example.com")
+    assert reg.notice_of("ann@example.com") is None
+    assert not reg.dismiss_notice("ann@example.com")
+
+
+def test_an_admin_release_returns_the_account_to_a_private_default():
+    reg, clock = _admin_reg()
+    reg.claim("ann@example.com", "annie")
+    clock.t += 31 * DAY
+    reg.claim("ann@example.com", "rude")  # her cooldown starts
+    record = reg.admin_release("ann@example.com", reason="Name policy")
+    assert record == {"handle": "ann", "chosen": False}
+    assert reg.handle_of("ann@example.com") is None
+    assert reg.resolve("rude") is None and not reg.is_free("rude")  # quarantined
+    assert reg.notice_of("ann@example.com")["kind"] == "released"
+    assert reg.claim("ann@example.com", "fresh")["handle"] == "fresh"  # no cooldown
+    clock.t += 91 * DAY
+    reg.sweep()
+    assert reg.is_free("rude")
+
+
+def test_an_admin_release_can_block_the_name():
+    reg, clock = _admin_reg()
+    reg.claim("ann@example.com", "rude")
+    reg.admin_release("ann@example.com", block=True)
+    clock.t += 1000 * DAY
+    reg.sweep()
+    assert not reg.is_free("rude")
+    assert reg.admin_release("nobody@example.com") is None

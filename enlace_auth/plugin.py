@@ -1482,6 +1482,7 @@ def wire(parent: "FastAPI", config) -> None:
         public_base_url=_public_base_url(config, auth_cfg),
         on_credentials_changed=on_credentials_changed,
         delete_account=delete_account,
+        handles=handles,
     )
     parent.include_router(admin_router)
     if admin_emails:

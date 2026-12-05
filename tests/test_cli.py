@@ -284,3 +284,34 @@ def test_add_user_refuses_an_existing_account(tmp_path, monkeypatch):
         add_user("boss@example.com", toml=str(toml))
     record = _load_user_store(toml)["boss@example.com"]
     assert verify_password(record["password_hash"], "theirs-long-enough")
+
+
+def test_the_admin_handle_verbs(tmp_path, monkeypatch, capsys):
+    from enlace_auth.__main__ import (
+        _load_handles,
+        list_blocked_handles,
+        release_handle,
+        set_handle,
+        unblock_handle,
+    )
+
+    toml = _make_platform_toml(tmp_path)
+    _load_user_store(toml)["ann@example.com"] = {"password_hash": "x"}
+    set_handle("Ann@Example.com", "rude", toml=str(toml))
+    set_handle(
+        "ann@example.com", "polite", block_old=True, reason="Policy", toml=str(toml)
+    )
+    reg = _load_handles(toml)
+    assert reg.handle_of("ann@example.com") == "polite"
+    assert reg.notice_of("ann@example.com")["reason"] == "Policy"
+    list_blocked_handles(toml=str(toml))
+    assert "@rude  (Policy)" in capsys.readouterr().out
+    with pytest.raises(SystemExit):
+        set_handle("ann@example.com", "admin", toml=str(toml))
+    set_handle("ann@example.com", "admin", skip_reserved=True, toml=str(toml))
+    release_handle("ann@example.com", toml=str(toml))
+    assert _load_handles(toml).handle_of("ann@example.com") is None
+    unblock_handle("@rude", toml=str(toml))
+    assert _load_handles(toml).is_free("rude")
+    with pytest.raises(SystemExit):
+        unblock_handle("rude", toml=str(toml))
