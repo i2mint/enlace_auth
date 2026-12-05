@@ -25,6 +25,9 @@ Usage::
     enlace-auth set-handle <email> <handle> [--skip-reserved] [--take-quarantined]
                                             [--block-old] [--reason TEXT] [--force]
     enlace-auth release-handle <email> [--block] [--reason TEXT]
+    enlace-auth list-pending-handles [--json]
+    enlace-auth approve-handle <email>
+    enlace-auth reject-handle <email> [--block] [--reason TEXT]
     enlace-auth block-handle <handle> [--reason TEXT]
     enlace-auth unblock-handle <handle>
     enlace-auth list-blocked-handles [--json]
@@ -1116,6 +1119,58 @@ def release_handle(
     print(f"{account} is back to a private default (@{record['handle']}).")
 
 
+def list_pending_handles(*, json: bool = False, toml: str = "platform.toml"):
+    """List the chosen names held for review (offensive-words or staff-like).
+
+    Args:
+        json: Print JSON instead of one line per name.
+        toml: Path to platform.toml (default: ./platform.toml).
+    """
+    rows = _load_handles(Path(toml)).pending_reviews()
+    if json:
+        print(json_module.dumps(rows, indent=2))
+        return
+    if not rows:
+        print("Nothing waits for review.")
+    for r in rows:
+        print(f"@{r['handle']}  {r['account']}  ({r['reason']})")
+
+
+def approve_handle(email: str, *, toml: str = "platform.toml"):
+    """Publish the name *email* chose that waits for review.
+
+    Args:
+        email: The account.
+        toml: Path to platform.toml (default: ./platform.toml).
+    """
+    from enlace_auth.handles import HandleError
+
+    account = email.strip().lower()
+    try:
+        record = _load_handles(Path(toml)).approve(account)
+    except HandleError as e:
+        _handle_failure(e)
+    print(f"{account} is now @{record['handle']}.")
+
+
+def reject_handle(
+    email: str, *, block: bool = False, reason: str = "", toml: str = "platform.toml"
+):
+    """Refuse the name *email* chose that waits for review (no cooldown cost).
+
+    Args:
+        email: The account.
+        block: Also block the name for everyone until ``unblock-handle``.
+        reason: Shown to the account in the notice.
+        toml: Path to platform.toml (default: ./platform.toml).
+    """
+    account = email.strip().lower()
+    if not _load_handles(Path(toml)).reject(account, reason=reason, block=block):
+        print(f"Nothing of {account} waits for review.", file=sys.stderr)
+        sys.exit(1)
+    print(f"Refused; {account} keeps its current name.")
+
+
 def block_handle(handle: str, *, reason: str = "", toml: str = "platform.toml"):
     """Block *handle* for everyone until ``unblock-handle``.
 
@@ -1232,6 +1287,9 @@ COMMANDS = [
     list_handles,
     set_handle,
     release_handle,
+    list_pending_handles,
+    approve_handle,
+    reject_handle,
     block_handle,
     unblock_handle,
     list_blocked_handles,

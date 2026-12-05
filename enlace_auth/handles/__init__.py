@@ -7,6 +7,9 @@ apps see ("by @thorwhalen"). Three layers, imported one way:
   names, the default from an email, suggestions). Pure; no web or storage imports.
 - :mod:`~enlace_auth.handles.registry`: :class:`HandleRegistry`, which account holds
   which handle, over two ``MutableMapping`` s, unique under a lock.
+- :mod:`~enlace_auth.handles.screen`: :func:`default_screen`, which flags a
+  chosen name for an admin's review (offensive words as whole tokens, names that
+  read as the platform speaking). Pure.
 - :mod:`~enlace_auth.handles.display`: :class:`DisplayNames`, the free-form,
   non-unique name shown beside a handle, and its rules.
 - :mod:`~enlace_auth.handles.directory`: :class:`HandleDirectory`, the read-only
@@ -43,6 +46,7 @@ from enlace_auth.handles.registry import (
     file_lock,
     make_handle_registry,
 )
+from enlace_auth.handles.screen import Screen, default_screen
 
 __all__ = [
     "DEFAULT_POLICY",
@@ -54,8 +58,10 @@ __all__ = [
     "HandlePolicy",
     "HandleRegistry",
     "RESERVED",
+    "Screen",
     "base_from_email",
     "candidates",
+    "default_screen",
     "display_name_problem",
     "file_lock",
     "handle_problem",

@@ -148,6 +148,11 @@
     </thead>
     <tbody></tbody>
   </table>
+  <h3>Waiting for review</h3>
+  <table id="pending">
+    <thead><tr><th>Wants</th><th>Email</th><th>Now</th><th>Why</th><th class="actions">Actions</th></tr></thead>
+    <tbody></tbody>
+  </table>
   <h3>Blocked names</h3>
   <div class="row">
     <input id="b-handle" type="text" placeholder="username to block" autocomplete="off" />
@@ -534,6 +539,25 @@ async function loadHandles() {
       </td>`;
     tbody.appendChild(tr);
   }
+  const ptbody = document.querySelector("#pending tbody");
+  ptbody.innerHTML = "";
+  if (!(data.pending || []).length) {
+    ptbody.innerHTML = `<tr><td colspan="5" style="color:var(--muted)">None.</td></tr>`;
+  }
+  for (const p of data.pending || []) {
+    const tr = document.createElement("tr");
+    const email = escapeHtml(p.email);
+    tr.innerHTML = `
+      <td><code>@${escapeHtml(p.handle)}</code></td>
+      <td><code>${email}</code></td>
+      <td>${p.current ? `<code>@${escapeHtml(p.current)}</code>` : '<span style="color:var(--muted)">none yet</span>'}</td>
+      <td>${escapeHtml(p.reason || "")}</td>
+      <td class="actions">
+        <button data-act="approve" data-email="${email}">Approve</button>
+        <button class="danger" data-act="reject" data-email="${email}">Refuse</button>
+      </td>`;
+    ptbody.appendChild(tr);
+  }
   const btbody = document.querySelector("#blocked tbody");
   btbody.innerHTML = "";
   if (!data.blocked.length) {
@@ -595,6 +619,27 @@ document.querySelector("#handles").addEventListener("click", async (ev) => {
     } catch (e) {
       flash("Take away failed: " + e.message, false);
     }
+  }
+});
+
+document.querySelector("#pending").addEventListener("click", async (ev) => {
+  const btn = ev.target.closest("button[data-act]");
+  if (!btn) return;
+  const email = btn.dataset.email;
+  try {
+    if (btn.dataset.act === "approve") {
+      const r = await api("POST", `/handles/${encodeURIComponent(email)}/approve`);
+      flash(`${email} is now @${r.handle}.`);
+    } else if (btn.dataset.act === "reject") {
+      const reason = prompt(`Refuse the name ${email} chose? Reason (shown to them; optional):`, "");
+      if (reason === null) return;
+      const block = confirm("Also block the name for everyone? Cancel frees it again.");
+      await api("POST", `/handles/${encodeURIComponent(email)}/reject`, { reason, block });
+      flash(`Refused; ${email} keeps their current name.`);
+    }
+    loadHandles();
+  } catch (e) {
+    flash("Review failed: " + e.message, false);
   }
 });
 

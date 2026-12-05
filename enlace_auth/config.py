@@ -441,6 +441,23 @@ class HandlesConfig(_StrictModel):
         ge=1,
         description="Availability checks per account per minute (as-you-type).",
     )
+    screen: StrictBool = Field(
+        default=True,
+        description=(
+            "Hold a chosen name that matches the offensive-words lists, or reads "
+            "as the platform speaking, for an admin's review (never a refusal)."
+        ),
+    )
+    screen_words: list[str] = Field(
+        default_factory=list, description="Words to flag, on top of the lists."
+    )
+    screen_substrings: list[str] = Field(
+        default_factory=list,
+        description="Substrings to flag anywhere in a name (the platform's brand).",
+    )
+    screen_allow: list[str] = Field(
+        default_factory=list, description="Names or tokens never flagged."
+    )
 
     @model_validator(mode="after")
     def _check_lengths(self) -> "HandlesConfig":

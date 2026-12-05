@@ -319,3 +319,24 @@ def test_the_admin_handle_verbs(tmp_path, monkeypatch, capsys):
     assert _load_handles(toml).is_free("rude")
     with pytest.raises(SystemExit):
         unblock_handle("rude", toml=str(toml))
+
+
+def test_the_review_verbs(tmp_path, capsys):
+    from enlace_auth.__main__ import (
+        _load_handles,
+        approve_handle,
+        list_pending_handles,
+        reject_handle,
+    )
+    from enlace_auth.handles import HandleError
+
+    toml = _make_platform_toml(tmp_path)
+    _load_user_store(toml)["ann@example.com"] = {"password_hash": "x"}
+    with pytest.raises(HandleError):
+        _load_handles(toml).claim("ann@example.com", "official.ann")
+    list_pending_handles(toml=str(toml))
+    assert "@official.ann  ann@example.com" in capsys.readouterr().out
+    approve_handle("ann@example.com", toml=str(toml))
+    assert _load_handles(toml).handle_of("ann@example.com") == "official.ann"
+    with pytest.raises(SystemExit):
+        reject_handle("ann@example.com", toml=str(toml))

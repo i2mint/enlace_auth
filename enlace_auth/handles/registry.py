@@ -138,6 +138,9 @@ class HandleRegistry:
     :param stale_grace_seconds: how long after first seeing it :meth:`sweep`
         leaves an entry an interrupted claim left behind (so a retry, or a
         repair of a damaged record, still finds it)
+    :param screen: ``handle -> reason or None``; a claim the screen flags is held
+        for an admin's review instead of published (see
+        :mod:`~enlace_auth.handles.screen`). ``None`` screens nothing.
     :param clock: the time, in epoch seconds
     """
 
@@ -152,6 +155,7 @@ class HandleRegistry:
         quarantine_seconds: float = 90 * DAY,
         rename_cooldown_seconds: float = 30 * DAY,
         stale_grace_seconds: float = DAY,
+        screen: Optional[Callable[[str], Optional[str]]] = None,
         clock: Callable[[], float] = time.time,
     ):
         self.handles = handles
@@ -162,6 +166,7 @@ class HandleRegistry:
         self.quarantine_seconds = quarantine_seconds
         self.rename_cooldown_seconds = rename_cooldown_seconds
         self.stale_grace_seconds = stale_grace_seconds
+        self.screen = screen
         self._clock = clock
 
     # ------------------------------------------------------------------ reads
@@ -209,10 +214,26 @@ class HandleRegistry:
         entry = self._entry(key)
         if entry and _held_by_platform(entry):
             return ""  # an admin blocked it (a moderation rename): nobody's
+        if entry and self._under_review(key, entry):
+            return entry["account"]
         start = self._quarantine_start(key, entry) if entry else None
         if start is None or now - start >= self.quarantine_seconds:
             return None  # free, a stale half-write, or a quarantine that is over
         return entry.get("account") or ""
+
+    def _under_review(self, key: str, entry: dict) -> bool:
+        """Whether *key* is held for an admin's review: the entry says so AND its
+        account's record names it as pending (either half alone is a write that
+        was interrupted, and counts for nothing)."""
+        if not entry.get("review") or entry.get("released_at") is not None:
+            return False
+        pending = self._pending(entry.get("account"))
+        return pending is not None and uniqueness_key(pending["handle"]) == key
+
+    def _pending(self, account: Optional[str]) -> Optional[dict]:
+        record = self._owner_record(account)
+        pending = record.get("pending") if record else None
+        return pending if isinstance(pending, dict) and pending.get("handle") else None
 
     def _quarantine_start(self, key: str, entry: dict) -> Optional[float]:
         """When *key*'s quarantine began, or ``None`` if it is not in one.
@@ -328,6 +349,16 @@ class HandleRegistry:
             code = "reserved" if problem.endswith("reserved.") else "invalid"
         elif not self.is_free(handle, account=account):
             problem, code = "This name is taken.", "taken"
+        elif self.screen is not None and self.screen(handle):
+            # still available: the claim holds it for a moderator, not refuses
+            return {
+                "handle": handle,
+                "available": True,
+                "problem": None,
+                "code": "review",
+                "note": _CHECK_REVIEW_NOTE,
+                "suggestions": self._suggest(handle, account),
+            }
         return {
             "handle": handle,
             "available": problem is None,
@@ -339,9 +370,12 @@ class HandleRegistry:
         }
 
     def _suggest(self, handle: str, account: Optional[str]) -> list:
-        return suggestions(
-            handle, lambda h: self.is_free(h, account=account), policy=self.policy
-        )
+        def usable(h: str) -> bool:
+            return self.is_free(h, account=account) and not (
+                self.screen is not None and self.screen(h)
+            )
+
+        return suggestions(handle, usable, policy=self.policy)
 
     def __iter__(self) -> Iterator[tuple]:
         """``(account, handle, chosen)`` for each account with a handle."""
@@ -393,7 +427,7 @@ class HandleRegistry:
             previous = list(record.get("previous", [])) if record else []
             handle = self._default_for(account, now)
             self.owners[account] = {
-                **_carried(record),
+                **_carried(record, also=("pending",)),
                 "handle": handle,
                 "chosen": False,
                 "at": record.get("at", now) if record else now,
@@ -523,6 +557,16 @@ class HandleRegistry:
                             f"You can change it again in {days} "
                             f"day{'s' * (days > 1)}.{keep}",
                         )
+                # a name the account already holds (public, or its own in
+                # quarantine) was public before: it is not screened again
+                own = pending.get("account") == account and not self._is_held_entry(
+                    key, pending, account
+                )
+                if not admin and not own and self.screen is not None:
+                    flagged = self.screen(handle)
+                    if flagged:
+                        self._hold_for_review(account, handle, current, now, flagged)
+                        raise HandleError("review", _REVIEW_MESSAGE)
                 old = current["handle"] if public else None
                 if admin and old is None and self._half_released(current, key):
                     old = current["handle"]  # a retry after step 2: name it
@@ -568,6 +612,7 @@ class HandleRegistry:
         return (
             entry.get("released_at") is None
             and not _held_by_platform(entry)
+            and not self._under_review(key, entry)
             and self._live_owner(key) is None
         )
 
@@ -583,6 +628,7 @@ class HandleRegistry:
         block_old: bool = False,
         block_reason: str = "",
         notice: Optional[dict] = None,
+        keep_review: bool = False,
     ) -> dict:
         """Write a public name. Under the lock; the order bounds a crash's harm.
 
@@ -600,6 +646,8 @@ class HandleRegistry:
             # lands, the name must stay held, not read as a free stale entry
             resumed = self._quarantine_start(key, existing)
         entry = {"handle": handle, "account": account, "at": now, "released_at": None}
+        if keep_review:
+            entry["review"] = True
         if resumed is not None:
             entry["resumed_from"] = resumed
         self.handles[key] = entry
@@ -636,6 +684,7 @@ class HandleRegistry:
             "previous": previous,
             **({"notice": notice} if notice else {}),
         }
+        self._drop_held(account, current, keep=key)
         return {"handle": handle, "chosen": True}
 
     def _half_released(self, record: Optional[dict], new_key: Optional[str]) -> bool:
@@ -646,6 +695,151 @@ class HandleRegistry:
         key = uniqueness_key(record["handle"])
         entry = self._entry(key)
         return key != new_key and bool(entry) and entry.get("account") is None
+
+    def _hold_for_review(
+        self, account: str, handle: str, current: Optional[dict], now, reason: str
+    ) -> None:
+        """Hold *handle* for *account* until an admin approves or rejects it.
+
+        1. the held entry (alone, a stale half-write: reads ignore it);
+        2. the record's ``pending`` (now both halves agree: nobody else can take
+           it); the account keeps its current name meanwhile;
+        3. a name held earlier for review is let go.
+        """
+        key = uniqueness_key(handle)
+        self.handles[key] = {
+            "handle": handle,
+            "account": account,
+            "at": now,
+            "released_at": None,
+            "review": True,
+        }
+        base = current or {
+            "handle": self._default_for(account, now),
+            "chosen": False,
+            "at": now,
+            "changed_at": None,
+            "previous": [],
+        }
+        self.owners[account] = {
+            **base,
+            "pending": {"handle": handle, "at": now, "reason": reason},
+        }
+        self._drop_held(account, current, keep=key)
+
+    def _drop_held(self, account: str, before: Optional[dict], *, keep: str) -> None:
+        """Delete the entry *before*'s pending review held, unless it is *keep*."""
+        pending = (before or {}).get("pending")
+        if not isinstance(pending, dict) or not pending.get("handle"):
+            return
+        key = uniqueness_key(pending["handle"])
+        entry = self._entry(key)
+        if key != keep and entry and self._is_held_entry(key, entry, account):
+            with contextlib.suppress(KeyError):
+                del self.handles[key]
+
+    def _is_held_entry(self, key: str, entry: dict, account: str) -> bool:
+        """A review hold of *account*'s, and nothing more: never a live or
+        quarantined name (deleting those would free them early)."""
+        return (
+            bool(entry.get("review"))
+            and entry.get("account") == account
+            and entry.get("released_at") is None
+            and self._live_owner(key) is None
+        )
+
+    def pending_of(self, account: str) -> Optional[dict]:
+        """The name *account* chose that waits for an admin's review:
+        ``{"handle", "at"}``, or ``None``. (The screen's reason is for admins.)"""
+        pending = self._pending(account)
+        if pending is None:
+            return None
+        if not self._under_review(
+            uniqueness_key(pending["handle"]),
+            self._entry(uniqueness_key(pending["handle"])) or {},
+        ):
+            return None
+        return {"handle": pending["handle"], "at": pending.get("at")}
+
+    def pending_reviews(self) -> list:
+        """``[{"account", "handle", "at", "reason", "current"}]``: every name held
+        for review, oldest first."""
+        out = []
+        for account in list(self.owners):
+            pending = self._pending(account)
+            if not pending:
+                continue
+            key = uniqueness_key(pending["handle"])
+            if not self._under_review(key, self._entry(key) or {}):
+                continue
+            out.append(
+                {
+                    "account": account,
+                    "handle": pending["handle"],
+                    "at": pending.get("at"),
+                    "reason": pending.get("reason"),
+                    "current": self.handle_of(account),
+                }
+            )
+        return sorted(out, key=lambda r: r["at"] or 0)
+
+    def approve(self, account: str) -> dict:
+        """Publish the name *account* chose and the screen held. The cooldown was
+        checked when it was chosen, so it is not checked again; the approval
+        counts as the account's own change. The account sees an ``approved``
+        notice. Raises :class:`HandleError` ``no-review``."""
+        with self._lock():
+            current = self._owner_record(account)
+            pending = self._pending(account)
+            key = uniqueness_key(pending["handle"]) if pending else None
+            if not pending or not self._under_review(key, self._entry(key) or {}):
+                raise HandleError("no-review", "Nothing waits for review.")
+            now = self._clock()
+            public = self._is_public(account, current)
+            record = self._publish(
+                account,
+                pending["handle"],
+                current,
+                public,
+                now,
+                keep_review=True,  # a crash after step 1 leaves it held
+                notice=_notice(
+                    "approved",
+                    current["handle"] if public else None,
+                    pending["handle"],
+                    now,
+                    "",
+                ),
+            )
+            entry = self._entry(key)
+            if entry and entry.get("review"):  # now public: the mark is done
+                self.handles[key] = {k: v for k, v in entry.items() if k != "review"}
+            return record
+
+    def reject(self, account: str, *, reason: str = "", block: bool = False) -> bool:
+        """Refuse the name *account* chose and the screen held; return whether
+        there was one. It does not count against the account's cooldown. The
+        account sees a ``rejected`` notice; with *block* the name is blocked for
+        everyone, else it is free again."""
+        with self._lock():
+            record = self._owner_record(account)
+            pending = self._pending(account)
+            key = uniqueness_key(pending["handle"]) if pending else None
+            if not pending or not self._under_review(key, self._entry(key) or {}):
+                return False
+            now = self._clock()
+            if block:  # first: alone, it already keeps the name from everyone
+                self.handles[key] = _blocked_entry(self._entry(key), key, now, reason)
+            # the record next: alone, a held entry is a stale half-write
+            self.owners[account] = {
+                **{k: v for k, v in record.items() if k != "pending"},
+                "notice": _notice("rejected", pending["handle"], None, now, reason),
+            }
+            entry = self._entry(key)
+            if not block and entry and self._is_held_entry(key, entry, account):
+                with contextlib.suppress(KeyError):
+                    del self.handles[key]
+            return True
 
     def block(self, handle: str, *, reason: str = "") -> bool:
         """Block *handle* for everyone (no one can claim it, and it never frees)
@@ -711,7 +905,7 @@ class HandleRegistry:
                 }
             previous = [k for k in record.get("previous", []) if k != old_key]
             self.owners[account] = {
-                **_carried(record),
+                **_carried(record, also=("pending",)),
                 "handle": self._default_for(account, now),
                 "chosen": False,
                 "at": record.get("at", now),
@@ -834,11 +1028,17 @@ class HandleRegistry:
 _MAX_PREVIOUS = 20
 #: the fields of a record that survive its rewrite by a claim or a new default
 _CARRIED_FIELDS = ("notice",)
+_CHECK_REVIEW_NOTE = "A moderator will look at this name before it is public."
+_REVIEW_MESSAGE = (
+    "A moderator will look at this name before it is public; you will see the "
+    "answer here. Until then you keep your current name."
+)
 _BLOCK_FIELDS = ("handle", "at", "reason")
 
 
-def _carried(record: Optional[dict]) -> dict:
-    return {k: record[k] for k in _CARRIED_FIELDS if record and k in record}
+def _carried(record: Optional[dict], *, also: tuple = ()) -> dict:
+    fields = (*_CARRIED_FIELDS, *also)
+    return {k: record[k] for k in fields if record and k in record}
 
 
 def _held_by_platform(entry: dict) -> bool:
@@ -901,4 +1101,18 @@ def make_handle_registry(
         account_exists=account_exists,
         quarantine_seconds=handles_cfg.quarantine_days * DAY,
         rename_cooldown_seconds=handles_cfg.rename_cooldown_days * DAY,
+        screen=_screen_from(handles_cfg),
+    )
+
+
+def _screen_from(handles_cfg):
+    """The screen ``[auth.handles]`` asks for, or ``None`` (``screen = false``)."""
+    if not getattr(handles_cfg, "screen", False):
+        return None
+    from enlace_auth.handles.screen import default_screen
+
+    return default_screen(
+        extra_words=handles_cfg.screen_words,
+        extra_substrings=handles_cfg.screen_substrings,
+        extra_allow=handles_cfg.screen_allow,
     )

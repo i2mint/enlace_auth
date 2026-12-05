@@ -19,6 +19,8 @@ Endpoints (all under ``/_admin/api/``):
 - ``POST   /handles/{email}``      — an admin rename, with explicit overrides
   (``skip_reserved``, ``take_quarantined``, ``block_old``) and a ``reason``
 - ``POST   /handles/{email}/release`` — take the public name away (``block``)
+- ``POST   /handles/{email}/approve`` — publish a name held for review
+- ``POST   /handles/{email}/reject`` — refuse it (``block``, ``reason``)
 - ``POST   /handles/blocked`` — block a name nobody holds publicly
 - ``DELETE /handles/blocked/{handle}`` — lift a block
 
@@ -648,6 +650,13 @@ def make_admin_router(
                 for account, handle, chosen in registry
             ],
             "blocked": registry.blocked(),
+            "pending": [
+                {
+                    "email": r["account"],
+                    **{k: v for k, v in r.items() if k != "account"},
+                }
+                for r in registry.pending_reviews()
+            ],
         }
 
     # before /handles/{email}, which would otherwise match it
@@ -702,6 +711,31 @@ def make_admin_router(
                 status_code=404, detail="The account has no public username"
             )
         return {"ok": True, "email": target, **record}
+
+    @router.post("/handles/{email}/approve")
+    async def approve_handle(email: str, request: Request) -> dict[str, Any]:
+        _require_admin(request)
+        from enlace_auth.handles import HandleError
+
+        target = _existing_account(email)
+        try:
+            record = _handles().approve(target)
+        except HandleError as err:
+            raise HTTPException(
+                status_code=404 if err.code == "no-review" else 409,
+                detail={"code": err.code, "message": err.message},
+            ) from None
+        return {"ok": True, "email": target, **record}
+
+    @router.post("/handles/{email}/reject")
+    async def reject_handle(
+        email: str, body: _ReleaseHandleBody, request: Request
+    ) -> dict[str, Any]:
+        _require_admin(request)
+        target = _existing_account(email)
+        if not _handles().reject(target, reason=body.reason.strip(), block=body.block):
+            raise HTTPException(status_code=404, detail="Nothing waits for review")
+        return {"ok": True, "email": target}
 
     @router.delete("/handles/blocked/{handle}")
     async def unblock_handle(handle: str, request: Request) -> dict[str, Any]:

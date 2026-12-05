@@ -1,0 +1,18 @@
+The word lists in this directory (en.txt, es.txt, fr.txt, de.txt, it.txt, pt.txt,
+nl.txt) come from the "List of Dirty, Naughty, Obscene, and Otherwise Bad Words"
+by Shutterstock, Inc. and its contributors:
+
+  https://github.com/LDNOOBW/List-of-Dirty-Naughty-Obscene-and-Otherwise-Bad-Words/tree/5faf2ba42d7b1c0977169ec3611df25a3c08eb13
+
+They are licensed under the Creative Commons Attribution 4.0 International
+License (CC BY 4.0): https://creativecommons.org/licenses/by/4.0/
+
+Modifications: each file was renamed from the upstream "<lang>" to "<lang>.txt";
+the contents are byte-identical to that commit (tests/test_handle_screening.py
+checks their SHA-256). The lists are provided as-is, without warranties of any
+kind, as set out in Section 5 of the licence.
+
+enlace_auth uses them only to hold a chosen username for a moderator's review
+(enlace_auth/handles/screen.py): entries are matched as whole tokens after
+folding, and an allowlist removes known false positives. The rest of
+enlace_auth is MIT-licensed (see LICENSE).

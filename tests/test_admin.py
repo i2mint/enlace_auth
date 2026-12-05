@@ -1180,3 +1180,46 @@ def test_admin_handle_endpoints_and_the_users_notice(admin_client):
     assert admin_client.delete(f"{base}/blocked/rude", headers=csrf).status_code == 200
     assert admin_client.delete(f"{base}/blocked/rude", headers=csrf).status_code == 404
     assert admin_client.get(base).json()["blocked"] == []
+
+
+def test_a_flagged_name_waits_for_an_admin(admin_client):
+    csrf = _csrf(admin_client)
+    _register(admin_client, "boss@example.com", "bosspw1!-long-enough", csrf)
+    _seed_account(
+        admin_client.user_store_root, "ann@example.com", "annpw1!-long-enough"
+    )
+    ann = TestClient(admin_client.app)
+    ann_csrf = _csrf(ann)
+    assert (
+        _login(ann, "ann@example.com", "annpw1!-long-enough", ann_csrf).status_code
+        == 200
+    )
+    check = ann.get("/auth/handles/check", params={"handle": "official.ann"}).json()
+    assert check["available"] and check["code"] == "review" and check["problem"] is None
+    r = ann.post("/auth/handles/me", json={"handle": "official.ann"}, headers=ann_csrf)
+    assert r.status_code == 409, r.text
+    detail = r.json()["detail"]
+    assert detail["code"] == "review" and detail["pending"]["handle"] == "official.ann"
+    me = ann.get("/auth/handles/me").json()
+    assert me["chosen"] is False  # she keeps her private default
+    assert me["pending"]["handle"] == "official.ann" and "reason" not in me["pending"]
+
+    base = "/_admin/api/handles"
+    [row] = admin_client.get(base).json()["pending"]
+    assert row["email"] == "ann@example.com" and row["handle"] == "official.ann"
+    assert "account" not in row
+    r = admin_client.post(
+        f"{base}/ann@example.com/reject", json={"reason": "Staff-like"}, headers=csrf
+    )
+    assert r.status_code == 200
+    me = ann.get("/auth/handles/me").json()
+    assert "pending" not in me and me["notice"]["kind"] == "rejected"
+    assert (
+        admin_client.post(f"{base}/ann@example.com/approve", headers=csrf).status_code
+        == 404
+    )
+    ann.post("/auth/handles/me", json={"handle": "official.ann"}, headers=ann_csrf)
+    r = admin_client.post(f"{base}/ann@example.com/approve", headers=csrf)
+    assert r.status_code == 200 and r.json()["handle"] == "official.ann"
+    me = ann.get("/auth/handles/me").json()
+    assert me["chosen"] and me["notice"]["kind"] == "approved"

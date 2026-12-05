@@ -20,6 +20,14 @@ not to the open web) and none of them ever returns an email.
   ``{"detail": {"code": "invalid", "message"}}`` when refused. ``GET /me`` also
   returns ``"display_name"`` once the account has one (its own; others see it
   only once its handle is public).
+- ``POST /me`` answers **409** ``{"detail": {"code": "review", "message",
+  "suggestions": [], "pending": {"handle", "at"}}}`` when the name is held for an
+  admin's review (it matched the offensive-words lists, or reads as the platform
+  speaking): an error status, so a client unaware of the code shows the message.
+  The account keeps its current name, nobody else can take the held one, and
+  ``GET /me`` carries ``"pending": {"handle", "at"}`` until an admin decides
+  (then a ``notice`` of kind ``approved`` or ``rejected``). The check answers
+  ``available: true, code: "review"`` and a ``note`` (``problem`` stays null).
 - ``GET /me`` also carries ``"notice"`` after an admin renamed the account or
   took its name away: ``{"kind": "renamed" | "released", "from", "to", "at",
   "reason"?}``; show it once, then ``DELETE /auth/handles/me/notice``.
@@ -103,10 +111,12 @@ def make_handle_router(
     def _with_name(account: str, record: dict) -> dict:
         name = display_names.own(account) if display_names is not None else None
         notice = registry.notice_of(account)
+        pending = registry.pending_of(account)
         return {
             **record,
             **({"display_name": name} if name else {}),
             **({"notice": notice} if notice else {}),
+            **({"pending": pending} if pending else {}),
         }
 
     @router.get("/me")
@@ -145,6 +155,18 @@ def make_handle_router(
         try:
             return registry.claim(account, body.handle[:200])
         except HandleError as err:
+            if err.code == "review":
+                # an error status on purpose: a client that does not know this
+                # code shows the server's words, never "saved as @<old name>"
+                raise HTTPException(
+                    status_code=409,
+                    detail={
+                        "code": "review",
+                        "message": err.message,
+                        "suggestions": [],
+                        "pending": registry.pending_of(account),
+                    },
+                ) from None
             raise _refuse(err) from None
 
     @router.get("/check")

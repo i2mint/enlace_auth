@@ -8,8 +8,8 @@ version = "0.1.74"
 description = "Authentication, sessions, admin dashboard, and per-user stores for the enlace platform"
 readme = "README.md"
 requires-python = ">=3.10"
-license = "MIT"
-license-files = ["LICENSE"]
+license = "MIT AND CC-BY-4.0"
+license-files = ["LICENSE", "enlace_auth/handles/data/offensive/NOTICE"]
 keywords = ["enlace", "auth", "fastapi", "platform", "argon2", "session", "admin", "csrf", "oauth"]
 authors = [{ name = "Thor Whalen" }]
 classifiers = [
