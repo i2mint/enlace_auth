@@ -253,3 +253,150 @@ def test_a_listing_prefix_may_end_in_one_slash_only():
         404,
     )
     assert base == {"ann@example.com/chord/notes/1": 1}
+
+
+def _capped_client(base, **limits):
+    app = FastAPI()
+
+    @app.middleware("http")
+    async def _fake_auth(request, call_next):
+        request.state.user_id = "ann@example.com"
+        return await call_next(request)
+
+    app.include_router(
+        make_store_router(
+            base_store_getter=lambda: base, protected_apps={"chord"}, **limits
+        )
+    )
+    return TestClient(app)
+
+
+def test_a_value_over_the_size_limit_is_413_naming_it():
+    client = _capped_client({}, max_value_bytes=10)
+    r = client.put("/api/chord/store/k", json={"value": "x" * 20})
+    assert r.status_code == 413
+    assert r.json()["detail"]["limit"] == "max_value_bytes"
+    assert client.put("/api/chord/store/k", json={"value": "ok"}).status_code == 200
+
+
+def test_the_key_count_limit_counts_new_keys_only():
+    base: dict = {}
+    client = _capped_client(base, max_keys=2)
+    for k in ("a", "b"):
+        assert client.put(f"/api/chord/store/{k}", json={"value": 1}).status_code == 200
+    r = client.put("/api/chord/store/c", json={"value": 1})
+    assert r.status_code == 413 and r.json()["detail"]["limit"] == "max_keys"
+    assert client.put("/api/chord/store/a", json={"value": 2}).status_code == 200
+
+
+def test_the_total_limit_credits_the_value_replaced():
+    client = _capped_client({}, max_total_bytes=30)
+    assert client.put("/api/chord/store/a", json={"value": "x" * 20}).status_code == 200
+    r = client.put("/api/chord/store/b", json={"value": "y" * 20})
+    assert r.status_code == 413 and r.json()["detail"]["limit"] == "max_total_bytes"
+    # replacing a's 22 bytes with 24 stays under 30
+    assert client.put("/api/chord/store/a", json={"value": "z" * 22}).status_code == 200
+
+
+def test_limits_count_per_user_and_app_on_the_file_backend(tmp_path):
+    from enlace_auth.stores.backends import make_file_store_factory
+
+    base = make_file_store_factory(str(tmp_path))("user_data")
+    base["bob@example.com/chord/big"] = "b" * 100  # another user's data
+    client = _capped_client(base, max_total_bytes=50)
+    assert client.put("/api/chord/store/a", json={"value": "x" * 20}).status_code == 200
+    r = client.put("/api/chord/store/b", json={"value": "y" * 40})
+    assert r.status_code == 413
+
+
+def test_none_lifts_a_limit_and_config_zero_means_none():
+    from enlace_auth.config import UserStoreLimits
+
+    client = _capped_client(
+        {}, max_value_bytes=None, max_keys=None, max_total_bytes=None
+    )
+    assert (
+        client.put("/api/chord/store/k", json={"value": "x" * 2_000_000}).status_code
+        == 200
+    )
+    kw = UserStoreLimits(max_keys=0).as_router_kwargs()
+    assert kw["max_keys"] is None and kw["max_value_bytes"] == 1_000_000
+
+
+def test_non_ascii_is_counted_as_the_file_backend_stores_it(tmp_path):
+    """The cap counts what the disk holds, so a value that fit can be rewritten."""
+    from enlace_auth.stores.backends import make_file_store_factory
+
+    base = make_file_store_factory(str(tmp_path))("user_data")
+    client = _capped_client(base, max_total_bytes=200)
+    cjk = "漢" * 20  # 6 bytes each on disk, escaped
+    assert client.put("/api/chord/store/a", json={"value": cjk}).status_code == 200
+    assert client.put("/api/chord/store/a", json={"value": cjk}).status_code == 200
+    on_disk = sum(f.stat().st_size for f in tmp_path.rglob("*") if f.is_file())
+    assert on_disk <= 200
+
+
+def test_a_store_over_its_cap_can_still_shrink():
+    base = {f"ann@example.com/chord/k{i}": "x" * 100 for i in range(5)}  # 510 bytes
+    client = _capped_client(base, max_total_bytes=300)
+    assert client.put("/api/chord/store/k0", json={"value": "y"}).status_code == 200
+    r = client.put("/api/chord/store/new", json={"value": "z"})
+    assert r.status_code == 413  # still over: no growth allowed
+
+
+def test_a_body_past_the_value_limit_is_refused_before_it_is_read():
+    client = _capped_client({}, max_value_bytes=100)
+    big = b'{"value": "' + b"x" * 5000 + b'"}'
+    r = client.put(
+        "/api/chord/store/k",
+        content=big,
+        headers={"Content-Type": "application/json"},
+    )
+    assert r.status_code == 413 and r.json()["detail"]["limit"] == "max_value_bytes"
+
+
+def _capped_app(base, **limits):
+    app = FastAPI()
+
+    @app.middleware("http")
+    async def _fake_auth(request, call_next):
+        request.state.user_id = "ann@example.com"
+        return await call_next(request)
+
+    app.include_router(
+        make_store_router(
+            base_store_getter=lambda: base, protected_apps={"chord"}, **limits
+        )
+    )
+    return app
+
+
+def test_concurrent_writes_respect_the_cap_and_if_match():
+    """Checks and the write are one unit: concurrent requests cannot slip
+    between them, for the key cap or for If-Match."""
+    import asyncio
+
+    import httpx
+
+    async def run():
+        base: dict = {}
+        transport = httpx.ASGITransport(app=_capped_app(base, max_keys=5))
+        async with httpx.AsyncClient(transport=transport, base_url="http://t") as c:
+            puts = [
+                c.put(f"/api/chord/store/k{i}", json={"value": i}) for i in range(30)
+            ]
+            codes = [r.status_code for r in await asyncio.gather(*puts)]
+            assert codes.count(200) == 5 and codes.count(413) == 25
+            etag = (await c.put("/api/chord/store/k0", json={"value": "v"})).json()[
+                "etag"
+            ]
+            racers = [
+                c.put(
+                    "/api/chord/store/k0", json={"value": n}, headers={"If-Match": etag}
+                )
+                for n in range(10)
+            ]
+            codes = [r.status_code for r in await asyncio.gather(*racers)]
+            assert codes.count(200) == 1 and codes.count(412) == 9
+
+    asyncio.run(run())

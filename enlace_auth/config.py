@@ -54,6 +54,21 @@ class StoreBackendConfig(_StrictModel):
     path: str = "~/.enlace/platform_store"
 
 
+class UserStoreLimits(_StrictModel):
+    """Per user and app limits on ``/api/{app}/store`` (``[auth.user_store_limits]``).
+
+    A write past one answers 413 naming it. ``0`` lifts a limit.
+    """
+
+    max_value_bytes: int = Field(default=1_000_000, ge=0)
+    max_keys: int = Field(default=10_000, ge=0)
+    max_total_bytes: int = Field(default=50_000_000, ge=0)
+
+    def as_router_kwargs(self) -> dict:
+        """The ``make_store_router`` keywords: ``0`` becomes ``None`` (no limit)."""
+        return {name: (getattr(self, name) or None) for name in type(self).model_fields}
+
+
 class OAuthProviderConfig(_StrictModel):
     """Configuration for a single OAuth2/OIDC provider."""
 
@@ -496,6 +511,7 @@ class AuthConfig(_StrictModel):
         ),
     )
     stores: StoreBackendConfig = Field(default_factory=StoreBackendConfig)
+    user_store_limits: UserStoreLimits = Field(default_factory=UserStoreLimits)
     oauth: dict[str, OAuthProviderConfig] = Field(default_factory=dict)
     oauth_server: OAuthServerConfig = Field(default_factory=OAuthServerConfig)
     admin_emails: list[str] = Field(

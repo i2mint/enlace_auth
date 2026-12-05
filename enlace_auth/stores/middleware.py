@@ -21,6 +21,7 @@ standalone mode).
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import hmac
 import json
@@ -30,8 +31,9 @@ from typing import Any, Callable, Optional, Union
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import JSONResponse
 from fastapi.routing import APIRoute
+from starlette.concurrency import run_in_threadpool
 
-from enlace_auth.stores.prefixed import PrefixedStore
+from enlace_auth.stores.prefixed import PrefixedStore, json_size
 from enlace_auth.stores.validation import sanitize_key
 
 #: The path segment of the server-only stores: ``{user}/_server/{app}/``. Both
@@ -127,6 +129,16 @@ def _refuse_constant(name: str):
 #: How many items the list route returns before it says ``"truncated": true``.
 DEFAULT_MAX_ITEMS = 5000
 
+#: Per user and app: one value, the number of keys, and all values together.
+#: Generous for settings and small collections, and well short of filling a disk.
+DEFAULT_MAX_VALUE_BYTES = 1_000_000
+DEFAULT_MAX_KEYS = 10_000
+DEFAULT_MAX_TOTAL_BYTES = 50_000_000
+#: How many locks the store's writes are spread over (see ``_lock_for``).
+_LOCK_STRIPES = 64
+#: The ``detail.code`` of a write refused by one of those limits (413).
+OVER_LIMIT = "over_limit"
+
 
 #: Every store response, refusals included: per-user data no cache may keep or share.
 #: (A 412 carries the stored value, and a 404 says whether a key exists.)
@@ -216,6 +228,9 @@ def make_store_router(
     share_access: Optional[Callable[[str, str, str], Optional[str]]] = None,
     max_items: int = DEFAULT_MAX_ITEMS,
     owner_key: Optional[str] = None,
+    max_value_bytes: Optional[int] = DEFAULT_MAX_VALUE_BYTES,
+    max_keys: Optional[int] = DEFAULT_MAX_KEYS,
+    max_total_bytes: Optional[int] = DEFAULT_MAX_TOTAL_BYTES,
 ) -> APIRouter:
     """Return a router exposing the per-user store of each app that has one.
 
@@ -235,6 +250,11 @@ def make_store_router(
     names whose store answered in ``X-Store-Owner`` (:func:`owner_tag`). A write
     carrying ``X-Expect-Owner`` that no longer matches is **409** ``owner_changed``;
     ``owner_key`` (the platform's signing key) makes that tag an HMAC.
+
+    A write past ``max_value_bytes`` (one value, as JSON), ``max_keys`` or
+    ``max_total_bytes`` (per user and app) is **413** with ``detail``
+    ``{"code": "over_limit", "limit": <name>, "max": <n>, "message"}``. ``None``
+    lifts a limit.
     The browser client is the npm package ``enlace-store`` (this repo's ``js/``).
 
     ``protected_apps`` names the apps with a per-user store: ``protected:user``
@@ -302,6 +322,76 @@ def make_store_router(
         except ValueError as e:
             raise HTTPException(status_code=400, detail=str(e)) from e
 
+    def _over(limit: str, most: int, message: str) -> HTTPException:
+        return HTTPException(
+            status_code=413,
+            detail={
+                "code": OVER_LIMIT,
+                "limit": limit,
+                "max": most,
+                "message": message,
+            },
+        )
+
+    #: Room for the ``{"value": ...}`` wrapper around a value in a request body.
+    body_slack = 1024
+
+    async def _bounded_body(request: Request) -> bytes:
+        """The request body, refused (413) once it is longer than one value may
+        be, before it is all in memory."""
+        if max_value_bytes is None:
+            return await request.body()
+        most = max_value_bytes + body_slack
+        too_big = _over(
+            "max_value_bytes",
+            max_value_bytes,
+            f"A request body may be at most {most} bytes (a value at most "
+            f"{max_value_bytes}, sent as compact JSON)",
+        )
+        declared = request.headers.get("content-length", "")
+        if declared.isdigit() and int(declared) > most:
+            raise too_big
+        chunks, seen = [], 0
+        async for chunk in request.stream():
+            seen += len(chunk)
+            if seen > most:
+                raise too_big
+            chunks.append(chunk)
+        return b"".join(chunks)
+
+    def _check_limits(store: PrefixedStore, key: str, value: Any) -> None:
+        """Refuse (413) a write that would pass a per-user limit.
+
+        Sizes are counted as stored (:func:`json_size`). A write that does not
+        grow the store (replacing a value with one no larger) always passes, so
+        a store already over a cap can still shrink.
+        """
+        size = json_size(value)
+        if max_value_bytes is not None and size > max_value_bytes:
+            raise _over(
+                "max_value_bytes",
+                max_value_bytes,
+                f"A value may be at most {max_value_bytes} bytes; this one is {size}",
+            )
+        if max_keys is None and max_total_bytes is None:
+            return
+        old, _ = _current(store, key)
+        is_new = old is None and key not in store
+        if not is_new and old is not None and size <= json_size(old):
+            return  # does not grow the store
+        keys, total = store.usage()
+        if max_keys is not None and is_new and keys + 1 > max_keys:
+            raise _over(
+                "max_keys", max_keys, f"This store may hold at most {max_keys} keys"
+            )
+        after = total - (json_size(old) if old is not None else 0) + size
+        if max_total_bytes is not None and after > max_total_bytes:
+            raise _over(
+                "max_total_bytes",
+                max_total_bytes,
+                f"This store may hold at most {max_total_bytes} bytes in all",
+            )
+
     def _current(store: PrefixedStore, key: str) -> tuple[Any, Optional[str]]:
         try:
             value = store[key]
@@ -310,6 +400,14 @@ def make_store_router(
             # rule tightened) reads as absent, not a 500 for the whole listing.
             return None, None
         return value, etag_of(value)
+
+    # Striped locks: a store's writes serialise on one of a fixed set, so memory
+    # stays bounded however many users write. Per process: across workers the
+    # overshoot is at most one value per extra worker.
+    locks = [asyncio.Lock() for _ in range(_LOCK_STRIPES)]
+
+    def _lock_for(store: PrefixedStore) -> asyncio.Lock:
+        return locks[hash(store.prefix) % _LOCK_STRIPES]
 
     def _precondition(request: Request, store: PrefixedStore, key: str) -> None:
         """Raise 412 when ``If-Match`` / ``If-None-Match: *`` no longer hold."""
@@ -366,7 +464,8 @@ def make_store_router(
         store = _scoped_store(request, app_id, write=True)
         _check_key(key)
         try:
-            body = json.loads(await request.body(), parse_constant=_refuse_constant)
+            raw = await _bounded_body(request)
+            body = json.loads(raw, parse_constant=_refuse_constant)
         except ValueError as e:
             raise HTTPException(
                 status_code=400, detail="Body must be JSON (no NaN or Infinity)"
@@ -383,19 +482,34 @@ def make_store_router(
                 status_code=400, detail="Body holds text that is not valid Unicode"
             ) from e
         etag = etag_of(value)
-        _precondition(request, store, key)
-        store[key] = value
+
+        def check_then_write() -> None:
+            _precondition(request, store, key)
+            _check_limits(store, key, value)
+            store[key] = value
+
+        # One unit under the store's lock: no other write to this store can land
+        # between the If-Match / cap checks and the write. The lock is awaited in
+        # the event loop, so a queue of writers holds no threads; the unit runs
+        # in a thread because counting walks the user's files.
+        async with _lock_for(store):
+            await run_in_threadpool(check_then_write)
         return JSONResponse({"ok": True, "etag": etag}, headers={"ETag": etag})
 
     @router.delete("/api/{app_id}/store/{key:path}")
     async def delete_value(app_id: str, key: str, request: Request):
         store = _scoped_store(request, app_id, write=True)
         _check_key(key)
-        _precondition(request, store, key)
-        try:
-            del store[key]
-        except KeyError:
-            raise HTTPException(status_code=404, detail=NO_KEY)
+
+        def check_then_delete() -> None:
+            _precondition(request, store, key)
+            try:
+                del store[key]
+            except KeyError:
+                raise HTTPException(status_code=404, detail=NO_KEY)
+
+        async with _lock_for(store):  # one unit with writes (see put_value)
+            await run_in_threadpool(check_then_delete)
         return {"ok": True}
 
     return router

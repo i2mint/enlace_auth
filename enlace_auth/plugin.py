@@ -1441,6 +1441,7 @@ def wire(parent: "FastAPI", config) -> None:
             app_id, owner, grantee
         ),
         owner_key=signing_key,
+        **auth_cfg.user_store_limits.as_router_kwargs(),
     )
     parent.include_router(store_router)
     parent.include_router(

@@ -8,6 +8,7 @@ Keys the caller passes are validated via ``sanitize_key``; the prefix itself is
 sanitized at construction (each slash-separated segment).
 """
 
+import json
 from collections.abc import Iterator, MutableMapping
 from typing import Any
 
@@ -26,6 +27,13 @@ def _validate_prefix(prefix: str) -> str:
     for p in parts:
         sanitize_key(p)
     return "/".join(parts) + "/"
+
+
+def json_size(value: Any) -> int:
+    """The size of ``value`` as the file backend stores it: ``json.dumps`` with
+    its default ASCII escapes (a CJK character is 6 bytes). A cap counts this,
+    so what it counts is what the disk holds."""
+    return len(json.dumps(value).encode("utf-8"))
 
 
 class PrefixedStore(MutableMapping):
@@ -80,6 +88,25 @@ class PrefixedStore(MutableMapping):
         for k in keys:
             if k.startswith(full):
                 yield k[plen:]
+
+    def usage(self) -> tuple[int, int]:
+        """``(keys, bytes)`` held under this store's prefix.
+
+        Uses the base store's ``usage_under`` when it has one (the file backend
+        sums file sizes); otherwise reads each value and measures its JSON.
+        """
+        fast = getattr(self._base, "usage_under", None)
+        if callable(fast):
+            return fast(self._prefix)
+        count = total = 0
+        for key in self.keys_under():
+            try:
+                value = self[key]
+            except (KeyError, ValueError):
+                continue
+            count += 1
+            total += json_size(value)
+        return count, total
 
     def __contains__(self, key: object) -> bool:
         if not isinstance(key, str):
