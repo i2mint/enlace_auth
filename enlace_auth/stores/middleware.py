@@ -24,6 +24,7 @@ from __future__ import annotations
 import hashlib
 import hmac
 import json
+import threading
 from collections.abc import Iterable, MutableMapping
 from typing import Any, Callable, Optional, Union
 
@@ -133,6 +134,8 @@ DEFAULT_MAX_ITEMS = 5000
 DEFAULT_MAX_VALUE_BYTES = 1_000_000
 DEFAULT_MAX_KEYS = 10_000
 DEFAULT_MAX_TOTAL_BYTES = 50_000_000
+#: How many locks the store's writes are spread over (see ``_lock_for``).
+_LOCK_STRIPES = 64
 #: The ``detail.code`` of a write refused by one of those limits (413).
 OVER_LIMIT = "over_limit"
 
@@ -342,7 +345,8 @@ def make_store_router(
         too_big = _over(
             "max_value_bytes",
             max_value_bytes,
-            f"A value may be at most {max_value_bytes} bytes",
+            f"A request body may be at most {most} bytes (a value at most "
+            f"{max_value_bytes}, sent as compact JSON)",
         )
         declared = request.headers.get("content-length", "")
         if declared.isdigit() and int(declared) > most:
@@ -396,6 +400,14 @@ def make_store_router(
             # rule tightened) reads as absent, not a 500 for the whole listing.
             return None, None
         return value, etag_of(value)
+
+    # Striped locks: a store's writes serialise on one of a fixed set, so memory
+    # stays bounded however many users write. Per process: across workers the
+    # overshoot is at most one value per extra worker.
+    locks = [threading.Lock() for _ in range(_LOCK_STRIPES)]
+
+    def _lock_for(store: PrefixedStore) -> threading.Lock:
+        return locks[hash(store.prefix) % _LOCK_STRIPES]
 
     def _precondition(request: Request, store: PrefixedStore, key: str) -> None:
         """Raise 412 when ``If-Match`` / ``If-None-Match: *`` no longer hold."""
@@ -470,22 +482,34 @@ def make_store_router(
                 status_code=400, detail="Body holds text that is not valid Unicode"
             ) from e
         etag = etag_of(value)
-        _precondition(request, store, key)
-        # Counting walks the user's files: off the event loop, so a user at the
-        # cap cannot stall every other request.
-        await run_in_threadpool(_check_limits, store, key, value)
-        store[key] = value
+
+        def check_then_write() -> None:
+            # One unit under the store's lock: no other write to this store can
+            # land between the If-Match / cap checks and the write. In a thread,
+            # because counting walks the user's files and must not stall the
+            # event loop for everyone else.
+            with _lock_for(store):
+                _precondition(request, store, key)
+                _check_limits(store, key, value)
+                store[key] = value
+
+        await run_in_threadpool(check_then_write)
         return JSONResponse({"ok": True, "etag": etag}, headers={"ETag": etag})
 
     @router.delete("/api/{app_id}/store/{key:path}")
     async def delete_value(app_id: str, key: str, request: Request):
         store = _scoped_store(request, app_id, write=True)
         _check_key(key)
-        _precondition(request, store, key)
-        try:
-            del store[key]
-        except KeyError:
-            raise HTTPException(status_code=404, detail=NO_KEY)
+
+        def check_then_delete() -> None:
+            with _lock_for(store):  # one unit with writes (see put_value)
+                _precondition(request, store, key)
+                try:
+                    del store[key]
+                except KeyError:
+                    raise HTTPException(status_code=404, detail=NO_KEY)
+
+        await run_in_threadpool(check_then_delete)
         return {"ok": True}
 
     return router

@@ -353,3 +353,50 @@ def test_a_body_past_the_value_limit_is_refused_before_it_is_read():
         headers={"Content-Type": "application/json"},
     )
     assert r.status_code == 413 and r.json()["detail"]["limit"] == "max_value_bytes"
+
+
+def _capped_app(base, **limits):
+    app = FastAPI()
+
+    @app.middleware("http")
+    async def _fake_auth(request, call_next):
+        request.state.user_id = "ann@example.com"
+        return await call_next(request)
+
+    app.include_router(
+        make_store_router(
+            base_store_getter=lambda: base, protected_apps={"chord"}, **limits
+        )
+    )
+    return app
+
+
+def test_concurrent_writes_respect_the_cap_and_if_match():
+    """Checks and the write are one unit: concurrent requests cannot slip
+    between them, for the key cap or for If-Match."""
+    import asyncio
+
+    import httpx
+
+    async def run():
+        base: dict = {}
+        transport = httpx.ASGITransport(app=_capped_app(base, max_keys=5))
+        async with httpx.AsyncClient(transport=transport, base_url="http://t") as c:
+            puts = [
+                c.put(f"/api/chord/store/k{i}", json={"value": i}) for i in range(30)
+            ]
+            codes = [r.status_code for r in await asyncio.gather(*puts)]
+            assert codes.count(200) == 5 and codes.count(413) == 25
+            etag = (await c.put("/api/chord/store/k0", json={"value": "v"})).json()[
+                "etag"
+            ]
+            racers = [
+                c.put(
+                    "/api/chord/store/k0", json={"value": n}, headers={"If-Match": etag}
+                )
+                for n in range(10)
+            ]
+            codes = [r.status_code for r in await asyncio.gather(*racers)]
+            assert codes.count(200) == 1 and codes.count(412) == 9
+
+    asyncio.run(run())
