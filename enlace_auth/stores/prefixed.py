@@ -30,8 +30,10 @@ def _validate_prefix(prefix: str) -> str:
 
 
 def json_size(value: Any) -> int:
-    """The size, in UTF-8 bytes, of ``value`` stored as JSON (what a cap counts)."""
-    return len(json.dumps(value, ensure_ascii=False).encode("utf-8"))
+    """The size of ``value`` as the file backend stores it: ``json.dumps`` with
+    its default ASCII escapes (a CJK character is 6 bytes). A cap counts this,
+    so what it counts is what the disk holds."""
+    return len(json.dumps(value).encode("utf-8"))
 
 
 class PrefixedStore(MutableMapping):

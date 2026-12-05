@@ -145,13 +145,31 @@ class _FileDict(MutableMapping):
     def usage_under(self, prefix: str) -> tuple[int, int]:
         """``(keys, bytes)`` stored under ``prefix``, from file sizes (one ``stat``
         per key, no reads): what a per-user cap counts."""
+        if prefix and not prefix.endswith("/"):
+            raise ValueError("usage_under takes a directory prefix ending in '/'")
+        try:
+            start = self._path(prefix.rstrip("/")) if prefix else self._root
+        except KeyError:
+            return 0, 0
         count = total = 0
-        for key in self.keys_under(prefix):
+        stack = [start]
+        while stack:  # one scandir pass: no per-key path checks, no reads
             try:
-                total += self._path(key).stat().st_size
-            except (KeyError, OSError):
-                continue  # removed meanwhile
-            count += 1
+                entries = os.scandir(stack.pop())
+            except OSError:
+                continue
+            with entries:
+                for entry in entries:
+                    try:
+                        if entry.is_dir(follow_symlinks=False):
+                            stack.append(entry.path)
+                        elif entry.is_file(follow_symlinks=False) and not (
+                            entry.name.endswith(".tmp")
+                        ):
+                            total += entry.stat(follow_symlinks=False).st_size
+                            count += 1
+                    except OSError:
+                        continue  # removed meanwhile
         return count, total
 
     def __contains__(self, key: object) -> bool:

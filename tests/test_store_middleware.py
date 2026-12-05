@@ -321,3 +321,35 @@ def test_none_lifts_a_limit_and_config_zero_means_none():
     )
     kw = UserStoreLimits(max_keys=0).as_router_kwargs()
     assert kw["max_keys"] is None and kw["max_value_bytes"] == 1_000_000
+
+
+def test_non_ascii_is_counted_as_the_file_backend_stores_it(tmp_path):
+    """The cap counts what the disk holds, so a value that fit can be rewritten."""
+    from enlace_auth.stores.backends import make_file_store_factory
+
+    base = make_file_store_factory(str(tmp_path))("user_data")
+    client = _capped_client(base, max_total_bytes=200)
+    cjk = "漢" * 20  # 6 bytes each on disk, escaped
+    assert client.put("/api/chord/store/a", json={"value": cjk}).status_code == 200
+    assert client.put("/api/chord/store/a", json={"value": cjk}).status_code == 200
+    on_disk = sum(f.stat().st_size for f in tmp_path.rglob("*") if f.is_file())
+    assert on_disk <= 200
+
+
+def test_a_store_over_its_cap_can_still_shrink():
+    base = {f"ann@example.com/chord/k{i}": "x" * 100 for i in range(5)}  # 510 bytes
+    client = _capped_client(base, max_total_bytes=300)
+    assert client.put("/api/chord/store/k0", json={"value": "y"}).status_code == 200
+    r = client.put("/api/chord/store/new", json={"value": "z"})
+    assert r.status_code == 413  # still over: no growth allowed
+
+
+def test_a_body_past_the_value_limit_is_refused_before_it_is_read():
+    client = _capped_client({}, max_value_bytes=100)
+    big = b'{"value": "' + b"x" * 5000 + b'"}'
+    r = client.put(
+        "/api/chord/store/k",
+        content=big,
+        headers={"Content-Type": "application/json"},
+    )
+    assert r.status_code == 413 and r.json()["detail"]["limit"] == "max_value_bytes"

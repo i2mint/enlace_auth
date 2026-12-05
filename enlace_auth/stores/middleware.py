@@ -30,6 +30,7 @@ from typing import Any, Callable, Optional, Union
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import JSONResponse
 from fastapi.routing import APIRoute
+from starlette.concurrency import run_in_threadpool
 
 from enlace_auth.stores.prefixed import PrefixedStore, json_size
 from enlace_auth.stores.validation import sanitize_key
@@ -329,9 +330,38 @@ def make_store_router(
             },
         )
 
+    #: Room for the ``{"value": ...}`` wrapper around a value in a request body.
+    body_slack = 1024
+
+    async def _bounded_body(request: Request) -> bytes:
+        """The request body, refused (413) once it is longer than one value may
+        be, before it is all in memory."""
+        if max_value_bytes is None:
+            return await request.body()
+        most = max_value_bytes + body_slack
+        too_big = _over(
+            "max_value_bytes",
+            max_value_bytes,
+            f"A value may be at most {max_value_bytes} bytes",
+        )
+        declared = request.headers.get("content-length", "")
+        if declared.isdigit() and int(declared) > most:
+            raise too_big
+        chunks, seen = [], 0
+        async for chunk in request.stream():
+            seen += len(chunk)
+            if seen > most:
+                raise too_big
+            chunks.append(chunk)
+        return b"".join(chunks)
+
     def _check_limits(store: PrefixedStore, key: str, value: Any) -> None:
-        """Refuse (413) a write that would pass a per-user limit. Counting is
-        skipped when no count limit is set; the old value's size is credited."""
+        """Refuse (413) a write that would pass a per-user limit.
+
+        Sizes are counted as stored (:func:`json_size`). A write that does not
+        grow the store (replacing a value with one no larger) always passes, so
+        a store already over a cap can still shrink.
+        """
         size = json_size(value)
         if max_value_bytes is not None and size > max_value_bytes:
             raise _over(
@@ -343,6 +373,8 @@ def make_store_router(
             return
         old, _ = _current(store, key)
         is_new = old is None and key not in store
+        if not is_new and old is not None and size <= json_size(old):
+            return  # does not grow the store
         keys, total = store.usage()
         if max_keys is not None and is_new and keys + 1 > max_keys:
             raise _over(
@@ -420,7 +452,8 @@ def make_store_router(
         store = _scoped_store(request, app_id, write=True)
         _check_key(key)
         try:
-            body = json.loads(await request.body(), parse_constant=_refuse_constant)
+            raw = await _bounded_body(request)
+            body = json.loads(raw, parse_constant=_refuse_constant)
         except ValueError as e:
             raise HTTPException(
                 status_code=400, detail="Body must be JSON (no NaN or Infinity)"
@@ -438,7 +471,9 @@ def make_store_router(
             ) from e
         etag = etag_of(value)
         _precondition(request, store, key)
-        _check_limits(store, key, value)
+        # Counting walks the user's files: off the event loop, so a user at the
+        # cap cannot stall every other request.
+        await run_in_threadpool(_check_limits, store, key, value)
         store[key] = value
         return JSONResponse({"ok": True, "etag": etag}, headers={"ETag": etag})
 
