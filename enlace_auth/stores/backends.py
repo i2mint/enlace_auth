@@ -24,7 +24,14 @@ StoreFactory = Callable[[str], MutableMapping]
 
 
 class _FileDict(MutableMapping):
-    """Minimal JSON-file-per-key MutableMapping. Used when dol isn't available."""
+    """Minimal JSON-file-per-key MutableMapping. Used when dol isn't available.
+
+    It assumes a case-sensitive POSIX filesystem (Linux ext4, xfs...), where one
+    key is one file. On a case-insensitive one (macOS, Windows by default)
+    ``Ann@x`` and ``ann@x`` would share a file, macOS stores names decomposed
+    (NFD), and Windows drops a trailing dot or space: run the data root on a
+    case-sensitive volume there.
+    """
 
     def __init__(self, root: Path):
         self._root = Path(root)
@@ -158,7 +165,9 @@ def _make_dol_factory(root: Path) -> StoreFactory:
 
     class _MkdirFiles(Files):
         def __setitem__(self, k, v):
-            Path(k).parent.mkdir(parents=True, exist_ok=True)
+            # ``k`` may be relative to the store: make the parent of the file it
+            # names under the root, never one relative to the process's cwd.
+            Path(self._id_of_key(k)).parent.mkdir(parents=True, exist_ok=True)
             super().__setitem__(k, v)
 
     def factory(name: str) -> MutableMapping:
@@ -195,7 +204,8 @@ def make_file_store_factory(root: str, *, use_dol: bool = False) -> StoreFactory
 
     Defaults to a small stdlib implementation that auto-creates parent
     directories on write. Pass ``use_dol=True`` to use ``dol.Files`` instead
-    (pulls in the soft dep and expects flat keys).
+    (pulls in the soft dep). Both assume a case-sensitive POSIX filesystem (see
+    ``_FileDict``).
     """
     root_path = Path(os.path.expanduser(root))
     if use_dol:
