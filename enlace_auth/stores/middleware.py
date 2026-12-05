@@ -21,10 +21,10 @@ standalone mode).
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import hmac
 import json
-import threading
 from collections.abc import Iterable, MutableMapping
 from typing import Any, Callable, Optional, Union
 
@@ -404,9 +404,9 @@ def make_store_router(
     # Striped locks: a store's writes serialise on one of a fixed set, so memory
     # stays bounded however many users write. Per process: across workers the
     # overshoot is at most one value per extra worker.
-    locks = [threading.Lock() for _ in range(_LOCK_STRIPES)]
+    locks = [asyncio.Lock() for _ in range(_LOCK_STRIPES)]
 
-    def _lock_for(store: PrefixedStore) -> threading.Lock:
+    def _lock_for(store: PrefixedStore) -> asyncio.Lock:
         return locks[hash(store.prefix) % _LOCK_STRIPES]
 
     def _precondition(request: Request, store: PrefixedStore, key: str) -> None:
@@ -484,16 +484,16 @@ def make_store_router(
         etag = etag_of(value)
 
         def check_then_write() -> None:
-            # One unit under the store's lock: no other write to this store can
-            # land between the If-Match / cap checks and the write. In a thread,
-            # because counting walks the user's files and must not stall the
-            # event loop for everyone else.
-            with _lock_for(store):
-                _precondition(request, store, key)
-                _check_limits(store, key, value)
-                store[key] = value
+            _precondition(request, store, key)
+            _check_limits(store, key, value)
+            store[key] = value
 
-        await run_in_threadpool(check_then_write)
+        # One unit under the store's lock: no other write to this store can land
+        # between the If-Match / cap checks and the write. The lock is awaited in
+        # the event loop, so a queue of writers holds no threads; the unit runs
+        # in a thread because counting walks the user's files.
+        async with _lock_for(store):
+            await run_in_threadpool(check_then_write)
         return JSONResponse({"ok": True, "etag": etag}, headers={"ETag": etag})
 
     @router.delete("/api/{app_id}/store/{key:path}")
@@ -502,14 +502,14 @@ def make_store_router(
         _check_key(key)
 
         def check_then_delete() -> None:
-            with _lock_for(store):  # one unit with writes (see put_value)
-                _precondition(request, store, key)
-                try:
-                    del store[key]
-                except KeyError:
-                    raise HTTPException(status_code=404, detail=NO_KEY)
+            _precondition(request, store, key)
+            try:
+                del store[key]
+            except KeyError:
+                raise HTTPException(status_code=404, detail=NO_KEY)
 
-        await run_in_threadpool(check_then_delete)
+        async with _lock_for(store):  # one unit with writes (see put_value)
+            await run_in_threadpool(check_then_delete)
         return {"ok": True}
 
     return router
