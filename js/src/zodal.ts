@@ -18,6 +18,12 @@
  * A stored value the optional `schema` rejects is left out of listings and is
  * never written over: reading, updating, upserting or deleting it rejects.
  *
+ * Writes also name the account whose store the page last listed or read (the
+ * server's `X-Store-Owner`): when another account signed in meanwhile (in
+ * another tab, say), a write from a form drawn for the old one is refused with
+ * {@link OwnerChanged} instead of landing in the new account's store. The next
+ * `getList` or `getOne` reads the new account's store, and writes follow it.
+ *
  * A listing the server cut short (more than its item cap under the prefix) is
  * reported on the console and through `onTruncated`; `total` then counts only
  * what came back.
@@ -138,8 +144,30 @@ export function createUserStoreProvider<T extends Record<string, any>>(
     return { ...schema.parse(withId), [idField]: id };
   }
 
+  /**
+   * Whose store the page last listed or read (the server's tag). Only those
+   * reads move it: a read made inside a write never does, so the write is
+   * refused rather than landing in another account's store.
+   */
+  let owner: string | null = null;
+  const adopt = (seen: string | null) => {
+    if (seen !== null) owner = seen;
+  };
+  /** The write condition naming that store, when known. */
+  const guard = (): { owner?: string } => (owner !== null ? { owner } : {});
+
+  /** A read on the page's behalf (getOne, getVersioned): it names the store writes expect. */
+  async function readForPage(id: string): Promise<Versioned<T>> {
+    const { stored, owner: seen } = await client.read(keyOf(id));
+    adopt(seen);
+    return versioned(id, stored);
+  }
+
   async function read(id: string): Promise<Versioned<T>> {
-    const stored = await client.get(keyOf(id));
+    return versioned(id, await client.get(keyOf(id)));
+  }
+
+  function versioned(id: string, stored: { value: unknown; etag: string } | null): Versioned<T> {
     if (stored === null) throw new ItemNotFound(id);
     const item = toItem(id, stored.value);
     if (item === null) throw unreadable(id);
@@ -148,7 +176,10 @@ export function createUserStoreProvider<T extends Record<string, any>>(
 
   async function mergeOnce(id: string, data: Partial<T>, base: Versioned<T>) {
     const next = checked(id, { ...base.item, ...data });
-    const etag = await client.put(keyOf(id), next, { ifMatch: String(base.version) });
+    const etag = await client.put(keyOf(id), next, {
+      ifMatch: String(base.version),
+      ...guard(),
+    });
     return { item: next, version: etag };
   }
 
@@ -178,7 +209,7 @@ export function createUserStoreProvider<T extends Record<string, any>>(
       if (stored === null) throw new ItemNotFound(id);
       if (toItem(id, stored.value) === null) throw unreadable(id);
       try {
-        if (await client.remove(keyOf(id), { ifMatch: stored.etag })) return;
+        if (await client.remove(keyOf(id), { ifMatch: stored.etag, ...guard() })) return;
         throw new ItemNotFound(id);
       } catch (e) {
         if (!isPreconditionFailed(e) || attempt >= maxRebases) throw e;
@@ -203,7 +234,8 @@ export function createUserStoreProvider<T extends Record<string, any>>(
 
   return {
     async getList(params: GetListParams = {}): Promise<GetListResult<T>> {
-      const { items, truncated } = await client.list(prefix);
+      const { items, truncated, owner: seen } = await client.list(prefix);
+      adopt(seen);
       if (truncated) {
         const returned = Object.keys(items).length;
         console.warn(`${client.app}/${prefix}: the store returned only ${returned} items of the collection`);
@@ -219,7 +251,7 @@ export function createUserStoreProvider<T extends Record<string, any>>(
     },
 
     async getOne(id) {
-      return (await read(id)).item;
+      return (await readForPage(id)).item;
     },
 
     async create(data) {
@@ -227,7 +259,7 @@ export function createUserStoreProvider<T extends Record<string, any>>(
       const id = typeof given === "string" && given ? given : newId();
       const item = checked(id, data as Item);
       try {
-        await client.put(keyOf(id), item, { ifNoneMatch: "*" });
+        await client.put(keyOf(id), item, { ifNoneMatch: "*", ...guard() });
       } catch (e) {
         if (isPreconditionFailed(e)) throw new Error(`An item with id ${id} already exists`);
         throw e;
@@ -273,7 +305,10 @@ export function createUserStoreProvider<T extends Record<string, any>>(
           await client.put(
             keyOf(id),
             item,
-            stored === null ? { ifNoneMatch: "*" } : { ifMatch: stored.etag },
+            {
+              ...(stored === null ? { ifNoneMatch: "*" as const } : { ifMatch: stored.etag }),
+              ...guard(),
+            },
           );
           return item;
         } catch (e) {
@@ -282,7 +317,7 @@ export function createUserStoreProvider<T extends Record<string, any>>(
       }
     },
 
-    getVersioned: read,
+    getVersioned: readForPage,
 
     async updateIfVersion(id: string, data: Partial<T>, expected: Version) {
       let base: Versioned<T>;
@@ -307,7 +342,7 @@ export function createUserStoreProvider<T extends Record<string, any>>(
 
     async deleteIfVersion(id: string, expected: Version) {
       try {
-        if (!(await client.remove(keyOf(id), { ifMatch: String(expected) }))) {
+        if (!(await client.remove(keyOf(id), { ifMatch: String(expected), ...guard() }))) {
           throw new WriteConflict(id, expected, undefined);
         }
       } catch (e) {
