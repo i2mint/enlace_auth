@@ -54,6 +54,7 @@ from enlace_auth.emails import (
     is_canonical_key,
     lowercase_changes_letter,
     lowercase_folds_to_ascii,
+    lowercase_misnames,
 )
 from enlace_auth.signup.policy import app_from_next
 from enlace_auth.stores.validation import sanitize_key
@@ -575,6 +576,18 @@ def make_oauth_router(
                 on_created(email)  # uses up an invitation, as email sign-up does
         else:
             refusal = _login_refusal(record, provider, subject)
+            if (
+                refusal is None
+                and provider not in (record.get("oauth_links") or {})
+                and lowercase_misnames(raw_email)
+            ):
+                # An account not yet linked to an identity opens for whoever the
+                # provider vouches for under this key; a spelling that lowercases
+                # to another mailbox's key (final sigma) must not be that one.
+                refusal = (
+                    "This address is spelled in a way that names another "
+                    "mailbox here. Contact the platform admin."
+                )
             if refusal is None and is_disabled(record):
                 refusal = DISABLED_DETAIL
             if refusal is not None:
