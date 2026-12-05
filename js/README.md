@@ -21,7 +21,8 @@ prefs.subscribe(() => render(prefs.get().value));
 - **No lost updates.** Changes are functions (`doc => doc`). When another tab or device saved first, the server answers 412 with its newer copy, and the same function is re-applied to that copy and saved again. No merge UI is needed.
 - **Optimistic, in order.** The page shows the confirmed copy with every pending change on top. Saves go one at a time, each starting from the copy the previous one confirmed. A failed save rolls the screen back and sets `error`.
 - **Never overwrites what it cannot read.** A stored document your schema rejects (written by a newer version of the page, or edited by hand) is shown as defaults, and the document goes `readOnly`: it is never saved over.
-- **Sign-out safe.** Each `load()` starts a new generation: saves queued under the previous account are dropped, never adopted. A change made while a `load()` is in flight belongs to the new account: it stays on screen and is saved against the copy that load brings.
+- **Refresh without losing anything.** `load()` again waits for the save on the wire, reads the server's copy, and keeps every unsaved change on top of it (they re-apply).
+- **Sign-out safe.** When someone else signs in, call `load({ reset: true })`. The old document leaves the screen at once, and changes made under the previous account are dropped, never adopted. A 401 (signed out) does the same on its own.
 - **A throwing change cannot wedge the queue.**
 
 The state (`get()`) is `{loaded, value, saving, error, readOnly}`, and `subscribe(listener)` returns an unsubscribe function: the pair React's `useSyncExternalStore` and zustand both consume.
