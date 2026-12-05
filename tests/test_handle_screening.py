@@ -176,3 +176,26 @@ def test_a_half_written_hold_counts_for_nothing():
     assert reg.pending_of("ann@example.com") is None
     assert reg.pending_reviews() == []
     assert reg.is_free("badword")
+
+
+#: SHA-256 of each list at the pinned upstream commit (see the NOTICE).
+_UPSTREAM_SHA256 = {
+    "de": "ebe44d7772897390e27f7bec412fdcdf0efc294e4db157f8487c4cd8d4fabd55",
+    "en": "af851ecef1d5f212caba17339b12ac39cc2fef7d78c74876f67237644fcee8bd",
+    "es": "073334261cc2e7c08339faefd2f19f9623e8240a0ac18fe2a26c368b897496ce",
+    "fr": "79763a705e08256b393952852bb63aa903f4485e0ef02f70735f5e50efff213c",
+    "it": "d413f41018d58aa79d2c4809d0161f29ffd5652c4dc34c5b7b9ade680ee5599a",
+    "nl": "8298ba0cdc3ca9a1989c349b8ad0148e4504c2804f2f2fb6c2f52bfb39c5ae71",
+    "pt": "05ef524b0bb7f83f87257f6ec4dabf70e16b8bb6930f769fb93deaf608ff196d",
+}
+
+
+@pytest.mark.parametrize("lang", sorted(_UPSTREAM_SHA256))
+def test_the_lists_are_byte_identical_to_upstream(lang):
+    import hashlib
+    from importlib.resources import files
+
+    data = (
+        files("enlace_auth.handles") / "data" / "offensive" / f"{lang}.txt"
+    ).read_bytes()
+    assert hashlib.sha256(data).hexdigest() == _UPSTREAM_SHA256[lang]

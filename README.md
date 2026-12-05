@@ -430,4 +430,4 @@ python -m pytest -q --doctest-modules enlace_auth tests
 - **Status.** Extracted from `enlace` 0.0.11. The Python API is stable; an admin frontend ships separately as a normal enlaced app.
 - **Contributing.** Open an issue first for anything larger than a focused fix. A fix comes with a test that fails without it. CI formats the code and bumps the version, so leave `version` alone.
 - **Questions and bugs.** [GitHub issues](https://github.com/i2mint/enlace_auth/issues).
-- **License.** MIT.
+- **License.** MIT; the word lists in `enlace_auth/handles/data/offensive/` are CC BY 4.0, see the NOTICE there.
