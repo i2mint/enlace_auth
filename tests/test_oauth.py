@@ -175,3 +175,76 @@ def test_verified_provider_email_signs_in():
         userinfo={"email": "alice@example.com", "email_verified": True},
     )
     assert TestClient(app).get("/auth/callback/google").status_code == 200
+
+
+@pytest.mark.parametrize(
+    "email",
+    [
+        "kid@example.com/x",
+        "kid@localhost",
+        "ann <mallory@evil.com>",
+        "kid@",
+        "ann@\uff45xample.com",  # fullwidth e: valid only once folded
+        "ann@bu\u0308cher.example",  # decomposed u-umlaut
+        "a%41@example.com",  # the store refuses percent-escapes
+        "ann@\u039a\u0391\u03a3-\u039a\u0391.gr",  # str.lower and IDNA disagree
+    ],
+)
+def test_a_new_account_needs_an_address_registration_would_accept(email):
+    """The provider's word is not enough to mint an account key that is no email."""
+    providers = {
+        "google": OAuthProviderConfig(
+            client_id_env="G_ID", client_secret_env="G_SECRET"
+        )
+    }
+    users: dict = {}
+    app, _ = _make_app(
+        providers,
+        users,
+        SessionStore({}),
+        userinfo={"email": email, "email_verified": True},
+    )
+    r = TestClient(app).get("/auth/callback/google")
+    assert r.status_code == 403, r.text
+    assert users == {}
+
+
+def test_a_valid_new_address_is_keyed_as_the_provider_spelled_it():
+    """Validated, never folded: the key is the provider's spelling, lowercased."""
+    providers = {
+        "google": OAuthProviderConfig(
+            client_id_env="G_ID", client_secret_env="G_SECRET"
+        )
+    }
+    users: dict = {}
+    app, _ = _make_app(
+        providers,
+        users,
+        SessionStore({}),
+        userinfo={"email": "Kid@XN--BCHER-KVA.example", "email_verified": True},
+    )
+    assert TestClient(app).get("/auth/callback/google").status_code == 200
+    assert list(users) == ["kid@xn--bcher-kva.example"]
+
+
+def test_an_existing_account_still_signs_in_whatever_its_key():
+    """Only new keys are checked: an account made before still signs in."""
+    providers = {
+        "google": OAuthProviderConfig(
+            client_id_env="G_ID", client_secret_env="G_SECRET"
+        )
+    }
+    users = {
+        "kid@corp.local": {
+            "password_hash": None,
+            "oauth_provider": "google",
+            "created_at": 0,
+        }
+    }
+    app, _ = _make_app(
+        providers,
+        users,
+        SessionStore({}),
+        userinfo={"email": "kid@corp.local", "email_verified": True},
+    )
+    assert TestClient(app).get("/auth/callback/google").status_code == 200
