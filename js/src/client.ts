@@ -83,11 +83,14 @@ export interface StoreClient {
    */
   put(key: string, value: unknown, conditions?: WriteConditions): Promise<string>;
   /** Delete `key`; `false` when there was nothing to delete. */
-  remove(key: string, conditions?: Pick<WriteConditions, "ifMatch">): Promise<boolean>;
-  /** Every value under `prefix` (all of them for `""`), sorted by key. */
+  remove(key: string, conditions?: Pick<WriteConditions, "ifMatch" | "owner">): Promise<boolean>;
+  /**
+   * Every value under `prefix` (all of them for `""`), sorted by key, and whose
+   * store answered (`owner`, `null` when not said).
+   */
   list<V = unknown>(
     prefix?: string,
-  ): Promise<{ items: Record<string, Stored<V>>; truncated: boolean }>;
+  ): Promise<{ items: Record<string, Stored<V>>; truncated: boolean; owner?: string | null }>;
 }
 
 /** Any refusal from the store: `status` is the HTTP status, `detail` the server's. */
@@ -344,7 +347,11 @@ export function createStoreClient(options: StoreClientOptions): StoreClient {
         items?: Record<string, Stored<V>>;
         truncated?: boolean;
       };
-      return { items: body.items ?? {}, truncated: Boolean(body.truncated) };
+      return {
+        items: body.items ?? {},
+        truncated: Boolean(body.truncated),
+        owner: res.headers.get(OWNER_HEADER),
+      };
     },
   };
   return api;

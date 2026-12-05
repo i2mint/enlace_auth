@@ -119,3 +119,84 @@ describe("createUserStoreProvider", () => {
     expect(setup().notes.getCapabilities!()).toMatchObject({ versioned: true, canUpsert: true, serverSort: false });
   });
 });
+
+describe("writes name the store the page last read", () => {
+  const Note = z.object({ id: z.string(), text: z.string() });
+  const setup = () => {
+    const server = fakeEnlace();
+    server.write("note/a", { text: "ann's" });
+    const notes = createUserStoreProvider({
+      app: "notes",
+      prefix: "note/",
+      schema: Note,
+      fetch: server.fetch,
+    });
+    return { server, notes };
+  };
+  const isOwnerChanged = (e: unknown) => e instanceof Error && e.name === "OwnerChanged";
+
+  it("a create from a form drawn for another account is refused", async () => {
+    const { server, notes } = setup();
+    await notes.getList({});
+    server.signIn("bob@example.com"); // in another tab
+    await expect(notes.create({ text: "typed as ann" } as never)).rejects.toSatisfy(isOwnerChanged);
+    expect(server.value("note/a")).toBeUndefined(); // nothing in bob's store
+  });
+
+  it("so are an upsert (though it reads first) and a delete", async () => {
+    const { server, notes } = setup();
+    await notes.getList({});
+    server.signIn("bob@example.com");
+    server.write("note/a", { text: "bob's" });
+    await expect(notes.upsert!({ id: "b", text: "x" })).rejects.toSatisfy(isOwnerChanged);
+    await expect(notes.delete("a")).rejects.toSatisfy(isOwnerChanged);
+    expect(server.value("note/a")).toEqual({ text: "bob's" });
+    expect(server.value("note/b")).toBeUndefined();
+  });
+
+  it("the read-then-save flow is refused too (getVersioned, getOne)", async () => {
+    const { server, notes } = setup();
+    await notes.getList({});
+    server.signIn("bob@example.com");
+    server.write("note/a", { text: "bob's" });
+    await expect(notes.getVersioned!("a")).rejects.toSatisfy(isOwnerChanged);
+    await expect(notes.getOne("a")).rejects.toSatisfy(isOwnerChanged);
+    await expect(notes.update("a", { text: "ann's edit" })).rejects.toSatisfy(isOwnerChanged);
+    expect(server.value("note/a")).toEqual({ text: "bob's" });
+  });
+
+  it("updateIfVersion with a version read as the old account is refused", async () => {
+    const { server, notes } = setup();
+    await notes.getList({});
+    const { version } = await notes.getVersioned!("a"); // ann's copy
+    server.signIn("bob@example.com");
+    server.write("note/a", { text: "ann's" }); // same content: same version
+    await expect(notes.updateIfVersion!("a", { text: "x" }, version)).rejects.toSatisfy(
+      isOwnerChanged,
+    );
+    expect(server.value("note/a")).toEqual({ text: "ann's" });
+  });
+
+  it("a bulk delete of ids the new account lacks says so, not silent success", async () => {
+    const { server, notes } = setup();
+    await notes.getList({});
+    server.signIn("bob@example.com"); // bob has no note/a
+    await expect(notes.deleteMany(["a"])).rejects.toSatisfy(isOwnerChanged);
+    await expect(notes.updateMany(["a"], { text: "x" })).rejects.toSatisfy(isOwnerChanged);
+  });
+
+  it("OwnerChanged is exported from the zodal entry", async () => {
+    const zodal = await import("../src/zodal");
+    expect(typeof zodal.isOwnerChanged).toBe("function");
+    expect(new zodal.OwnerChanged(null)).toBeInstanceOf(Error);
+  });
+
+  it("after reading the new account's store, writes follow it", async () => {
+    const { server, notes } = setup();
+    await notes.getList({});
+    server.signIn("bob@example.com");
+    expect((await notes.getList({})).data).toEqual([]); // bob's (empty) store
+    await notes.create({ id: "c", text: "bob's" });
+    expect(server.value("note/c")).toEqual({ id: "c", text: "bob's" });
+  });
+});
