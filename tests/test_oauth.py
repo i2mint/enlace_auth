@@ -248,3 +248,73 @@ def test_an_existing_account_still_signs_in_whatever_its_key():
         userinfo={"email": "kid@corp.local", "email_verified": True},
     )
     assert TestClient(app).get("/auth/callback/google").status_code == 200
+
+
+_SIGMA_KEY = "ann@\u03ba\u03b1\u03c2-\u03ba\u03b1.gr"  # lowercased with a final ς
+_SIGMA_SPELLING = "ann@\u039a\u0391\u03a3-\u039a\u0391.gr"  # IDNA reads σ
+
+
+def _sign_in(users, email, subject):
+    providers = {
+        "google": OAuthProviderConfig(
+            client_id_env="G_ID", client_secret_env="G_SECRET"
+        )
+    }
+    app, _ = _make_app(
+        providers,
+        users,
+        SessionStore({}),
+        userinfo={"email": email, "email_verified": True, "sub": subject},
+    )
+    return TestClient(app).get("/auth/callback/google")
+
+
+def test_an_unlinked_account_is_not_opened_by_a_spelling_naming_another_mailbox():
+    """Lowercasing the final capital sigma gives the key of a different mailbox."""
+    users = {
+        _SIGMA_KEY: {"password_hash": None, "oauth_provider": "google", "created_at": 0}
+    }
+    r = _sign_in(users, _SIGMA_SPELLING, "someone-else")
+    assert r.status_code == 403, r.text
+    assert "oauth_links" not in users[_SIGMA_KEY]  # not bound to that identity
+
+
+def test_a_linked_account_is_guarded_by_its_subject_whatever_the_spelling():
+    users = {
+        _SIGMA_KEY: {
+            "password_hash": None,
+            "oauth_provider": "google",
+            "oauth_links": {"google": "owner"},
+            "created_at": 0,
+        }
+    }
+    assert _sign_in(users, _SIGMA_SPELLING, "someone-else").status_code == 403
+    assert _sign_in(users, _SIGMA_SPELLING, "owner").status_code == 200
+
+
+def test_the_owner_of_an_unlinked_sigma_key_still_signs_in_with_its_spelling():
+    """Sent exactly as keyed (a lowercase final ς), it names that mailbox: bound."""
+    users = {
+        _SIGMA_KEY: {"password_hash": None, "oauth_provider": "google", "created_at": 0}
+    }
+    assert _sign_in(users, _SIGMA_KEY, "owner").status_code == 200
+    assert users[_SIGMA_KEY]["oauth_links"] == {"google": "owner"}
+
+
+def test_an_unlinked_legacy_key_that_idna_only_folds_still_signs_in():
+    """A fullwidth letter names the same mailbox lowercased or not: no refusal."""
+    key = "a@\uff45xample.com"
+    users = {key: {"password_hash": None, "oauth_provider": "google", "created_at": 0}}
+    assert _sign_in(users, key, "owner").status_code == 200
+
+
+def test_an_unlinked_record_with_empty_links_is_refused_for_a_misnaming_spelling():
+    users = {
+        _SIGMA_KEY: {
+            "password_hash": None,
+            "oauth_provider": "google",
+            "oauth_links": {},
+            "created_at": 0,
+        }
+    }
+    assert _sign_in(users, _SIGMA_SPELLING, "someone-else").status_code == 403
