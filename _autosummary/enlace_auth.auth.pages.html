@@ -44,7 +44,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=75c7c72ae941e8b558d8" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=75c7c72ae941e8b558d8" />
 
-    <script src="../_static/documentation_options.js?v=c75a234e"></script>
+    <script src="../_static/documentation_options.js?v=6322a757"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -58,7 +58,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.1.74" />
+  <meta name="docsearch:version" content="0.1.75" />
   
     
     <script src="../_static/searchtools.js"></script>
@@ -353,6 +353,7 @@
 <li class="toctree-l3"><a class="reference internal" href="enlace_auth.handles.core.html">enlace_auth.handles.core</a></li>
 <li class="toctree-l3"><a class="reference internal" href="enlace_auth.handles.directory.html">enlace_auth.handles.directory</a></li>
 <li class="toctree-l3"><a class="reference internal" href="enlace_auth.handles.display.html">enlace_auth.handles.display</a></li>
+<li class="toctree-l3"><a class="reference internal" href="enlace_auth.handles.page.html">enlace_auth.handles.page</a></li>
 <li class="toctree-l3"><a class="reference internal" href="enlace_auth.handles.registry.html">enlace_auth.handles.registry</a></li>
 <li class="toctree-l3"><a class="reference internal" href="enlace_auth.handles.routes.html">enlace_auth.handles.routes</a></li>
 <li class="toctree-l3"><a class="reference internal" href="enlace_auth.handles.screen.html">enlace_auth.handles.screen</a></li>
@@ -533,10 +534,11 @@ un-escaped hole in one big template.</p>
 
 <dl class="py function">
 <dt class="sig sig-object py" id="enlace_auth.auth.pages.render_account_page">
-<span class="sig-prename descclassname"><span class="pre">enlace_auth.auth.pages.</span></span><span class="sig-name descname"><span class="pre">render_account_page</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">email</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">error</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">extra_section</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">''</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/enlace_auth/auth/pages.html#render_account_page"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#enlace_auth.auth.pages.render_account_page" title="Link to this definition">#</a></dt>
+<span class="sig-prename descclassname"><span class="pre">enlace_auth.auth.pages.</span></span><span class="sig-name descname"><span class="pre">render_account_page</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">email</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">error</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">extra_section</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">''</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">username_url</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/enlace_auth/auth/pages.html#render_account_page"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#enlace_auth.auth.pages.render_account_page" title="Link to this definition">#</a></dt>
 <dd><p>Render the signed-in user’s “change my password” form.</p>
 <p><em>extra_section</em> is trusted markup appended as a second card (the account
-deletion step from <a class="reference internal" href="enlace_auth.signup.pages.html#module-enlace_auth.signup.pages" title="enlace_auth.signup.pages"><code class="xref py py-mod docutils literal notranslate"><span class="pre">enlace_auth.signup.pages</span></code></a>).</p>
+deletion step from <a class="reference internal" href="enlace_auth.signup.pages.html#module-enlace_auth.signup.pages" title="enlace_auth.signup.pages"><code class="xref py py-mod docutils literal notranslate"><span class="pre">enlace_auth.signup.pages</span></code></a>). <em>username_url</em> adds a
+“Your username” link (the platform’s choose-your-username page).</p>
 <p>Posts to <code class="docutils literal notranslate"><span class="pre">/auth/me/password</span></code>, which requires the <em>current</em> password —
 so this page is safe to leave reachable on a shared machine: possession of
 a live session alone doesn’t let someone change the password out from

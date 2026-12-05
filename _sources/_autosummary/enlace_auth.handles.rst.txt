@@ -47,6 +47,7 @@ enlace\_auth.handles
    core
    directory
    display
+   page
    registry
    routes
    screen

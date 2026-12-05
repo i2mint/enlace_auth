@@ -41,7 +41,7 @@
   <link rel="preload" as="script" href="../../../_static/scripts/bootstrap.js?digest=75c7c72ae941e8b558d8" />
 <link rel="preload" as="script" href="../../../_static/scripts/pydata-sphinx-theme.js?digest=75c7c72ae941e8b558d8" />
 
-    <script src="../../../_static/documentation_options.js?v=c75a234e"></script>
+    <script src="../../../_static/documentation_options.js?v=6322a757"></script>
     <script src="../../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -411,7 +411,7 @@ window.runMermaid = runMermaid;</script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.1.74" />
+  <meta name="docsearch:version" content="0.1.75" />
   
     
     <script src="../../../_static/searchtools.js"></script>
@@ -720,6 +720,9 @@ window.runMermaid = runMermaid;</script>
 <span class="sd">- ``GET  /auth/handles/me`` -&gt; ``{"handle", "chosen"}``; assigns the default on</span>
 <span class="sd">  first call. While ``chosen`` is false, a frontend offers its "choose your</span>
 <span class="sd">  username" step.</span>
+<span class="sd">- ``GET  /auth/handles/choose?next=&lt;path&gt;`` -&gt; the platform's "choose your</span>
+<span class="sd">  username" page (:mod:`~enlace_auth.handles.page`), for apps without their own</span>
+<span class="sd">  step; a signed-out visitor is sent to sign in first.</span>
 <span class="sd">- ``GET  /auth/handles/check?handle=&lt;typed&gt;`` -&gt; ``{"handle", "available",</span>
 <span class="sd">  "problem", "code", "suggestions"}``. Called as the person types.</span>
 <span class="sd">- ``POST /auth/handles/me`` body ``{"handle"}`` -&gt; ``{"handle", "chosen"}``; posting</span>
@@ -753,11 +756,15 @@ window.runMermaid = runMermaid;</script>
 <span class="kn">from</span><span class="w"> </span><span class="nn">__future__</span><span class="w"> </span><span class="kn">import</span> <span class="n">annotations</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Optional</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">urllib.parse</span><span class="w"> </span><span class="kn">import</span> <span class="n">urlencode</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">fastapi</span><span class="w"> </span><span class="kn">import</span> <span class="n">APIRouter</span><span class="p">,</span> <span class="n">HTTPException</span><span class="p">,</span> <span class="n">Request</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">fastapi.responses</span><span class="w"> </span><span class="kn">import</span> <span class="n">HTMLResponse</span><span class="p">,</span> <span class="n">RedirectResponse</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">pydantic</span><span class="w"> </span><span class="kn">import</span> <span class="n">BaseModel</span><span class="p">,</span> <span class="n">Field</span>
 
+<span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.auth.pages</span><span class="w"> </span><span class="kn">import</span> <span class="n">safe_next</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.handles.display</span><span class="w"> </span><span class="kn">import</span> <span class="n">DisplayNameError</span><span class="p">,</span> <span class="n">DisplayNames</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.handles.page</span><span class="w"> </span><span class="kn">import</span> <span class="n">render_choose_page</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.handles.registry</span><span class="w"> </span><span class="kn">import</span> <span class="n">HandleError</span><span class="p">,</span> <span class="n">HandleRegistry</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.ratelimit</span><span class="w"> </span><span class="kn">import</span> <span class="n">RateLimiter</span><span class="p">,</span> <span class="n">SlidingWindowLimiter</span>
 
@@ -790,6 +797,7 @@ window.runMermaid = runMermaid;</script>
     <span class="n">check_limit</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="mi">120</span><span class="p">,</span>
     <span class="n">check_window_seconds</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="mf">60.0</span><span class="p">,</span>
     <span class="n">claim_limit</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="mi">20</span><span class="p">,</span>
+    <span class="n">cookie_domain</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">APIRouter</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Build the ``/auth/handles`` router over *registry*.</span>
 
@@ -798,6 +806,8 @@ window.runMermaid = runMermaid;</script>
 <span class="sd">    *check_window_seconds*, and claims, and display-name changes, each to</span>
 <span class="sd">    *claim_limit*; the default counts in memory, per process. Without</span>
 <span class="sd">    *display_names* there is no display-name route and ``/me`` carries none.</span>
+<span class="sd">    *cookie_domain* (``[auth] cookie_domain``) lets the choose page return to an</span>
+<span class="sd">    app on a sibling subdomain, as the other auth pages do.</span>
 <span class="sd">    """</span>
     <span class="n">router</span> <span class="o">=</span> <span class="n">APIRouter</span><span class="p">(</span><span class="n">prefix</span><span class="o">=</span><span class="s2">"/auth/handles"</span><span class="p">)</span>
     <span class="n">allow</span> <span class="o">=</span> <span class="n">rate_limiter</span> <span class="ow">or</span> <span class="n">SlidingWindowLimiter</span><span class="p">({})</span>
@@ -890,6 +900,19 @@ window.runMermaid = runMermaid;</script>
         <span class="n">account</span> <span class="o">=</span> <span class="n">_me</span><span class="p">(</span><span class="n">request</span><span class="p">)</span>
         <span class="n">_limit</span><span class="p">(</span><span class="s2">"check"</span><span class="p">,</span> <span class="n">account</span><span class="p">,</span> <span class="n">check_limit</span><span class="p">)</span>
         <span class="k">return</span> <span class="n">registry</span><span class="o">.</span><span class="n">check</span><span class="p">(</span><span class="n">handle</span><span class="p">[:</span><span class="mi">200</span><span class="p">],</span> <span class="n">account</span><span class="o">=</span><span class="n">account</span><span class="p">)</span>
+
+    <span class="nd">@router</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"/choose"</span><span class="p">,</span> <span class="n">response_class</span><span class="o">=</span><span class="n">HTMLResponse</span><span class="p">,</span> <span class="n">include_in_schema</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span>
+    <span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">choose_page</span><span class="p">(</span><span class="n">request</span><span class="p">:</span> <span class="n">Request</span><span class="p">,</span> <span class="nb">next</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">"/"</span><span class="p">):</span>
+        <span class="c1"># before /{handle}, which would otherwise match it ("choose" is reserved)</span>
+        <span class="n">safe</span> <span class="o">=</span> <span class="n">safe_next</span><span class="p">(</span><span class="nb">next</span><span class="p">,</span> <span class="n">cookie_domain</span><span class="o">=</span><span class="n">cookie_domain</span><span class="p">)</span>
+        <span class="n">user</span> <span class="o">=</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">request</span><span class="o">.</span><span class="n">state</span><span class="p">,</span> <span class="s2">"user_id"</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="n">user</span> <span class="ow">or</span> <span class="n">user</span> <span class="o">==</span> <span class="s2">"shared"</span><span class="p">:</span>
+            <span class="n">here</span> <span class="o">=</span> <span class="s2">"/auth/handles/choose?"</span> <span class="o">+</span> <span class="n">urlencode</span><span class="p">({</span><span class="s2">"next"</span><span class="p">:</span> <span class="n">safe</span><span class="p">})</span>
+            <span class="k">return</span> <span class="n">RedirectResponse</span><span class="p">(</span>
+                <span class="s2">"/auth/login?"</span> <span class="o">+</span> <span class="n">urlencode</span><span class="p">({</span><span class="s2">"next"</span><span class="p">:</span> <span class="n">here</span><span class="p">}),</span> <span class="n">status_code</span><span class="o">=</span><span class="mi">303</span>
+            <span class="p">)</span>
+        <span class="n">days</span> <span class="o">=</span> <span class="n">registry</span><span class="o">.</span><span class="n">rename_cooldown_seconds</span> <span class="o">/</span> <span class="mi">86400</span>
+        <span class="k">return</span> <span class="n">HTMLResponse</span><span class="p">(</span><span class="n">render_choose_page</span><span class="p">(</span><span class="n">next_url</span><span class="o">=</span><span class="n">safe</span><span class="p">,</span> <span class="n">cooldown_days</span><span class="o">=</span><span class="n">days</span><span class="p">))</span>
 
     <span class="nd">@router</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"/</span><span class="si">{handle}</span><span class="s2">"</span><span class="p">)</span>
     <span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">lookup</span><span class="p">(</span><span class="n">handle</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">request</span><span class="p">:</span> <span class="n">Request</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">:</span>

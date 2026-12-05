@@ -44,7 +44,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=75c7c72ae941e8b558d8" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=75c7c72ae941e8b558d8" />
 
-    <script src="../_static/documentation_options.js?v=c75a234e"></script>
+    <script src="../_static/documentation_options.js?v=6322a757"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -58,7 +58,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.1.74" />
+  <meta name="docsearch:version" content="0.1.75" />
   
     
     <script src="../_static/searchtools.js"></script>
@@ -353,6 +353,7 @@
 <li class="toctree-l3"><a class="reference internal" href="enlace_auth.handles.core.html">enlace_auth.handles.core</a></li>
 <li class="toctree-l3"><a class="reference internal" href="enlace_auth.handles.directory.html">enlace_auth.handles.directory</a></li>
 <li class="toctree-l3"><a class="reference internal" href="enlace_auth.handles.display.html">enlace_auth.handles.display</a></li>
+<li class="toctree-l3"><a class="reference internal" href="enlace_auth.handles.page.html">enlace_auth.handles.page</a></li>
 <li class="toctree-l3"><a class="reference internal" href="enlace_auth.handles.registry.html">enlace_auth.handles.registry</a></li>
 <li class="toctree-l3 current active"><a aria-current="page" class="current reference internal" href="#">enlace_auth.handles.routes</a></li>
 <li class="toctree-l3"><a class="reference internal" href="enlace_auth.handles.screen.html">enlace_auth.handles.screen</a></li>
@@ -461,6 +462,9 @@ not to the open web) and none of them ever returns an email.</p>
 <li><p><code class="docutils literal notranslate"><span class="pre">GET</span>&#160; <span class="pre">/auth/handles/me</span></code> -&gt; <code class="docutils literal notranslate"><span class="pre">{&quot;handle&quot;,</span> <span class="pre">&quot;chosen&quot;}</span></code>; assigns the default on
 first call. While <code class="docutils literal notranslate"><span class="pre">chosen</span></code> is false, a frontend offers its “choose your
 username” step.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">GET</span>&#160; <span class="pre">/auth/handles/choose?next=&lt;path&gt;</span></code> -&gt; the platform’s “choose your
+username” page (<a class="reference internal" href="enlace_auth.handles.page.html#module-enlace_auth.handles.page" title="enlace_auth.handles.page"><code class="xref py py-mod docutils literal notranslate"><span class="pre">page</span></code></a>), for apps without their own
+step; a signed-out visitor is sent to sign in first.</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">GET</span>&#160; <span class="pre">/auth/handles/check?handle=&lt;typed&gt;</span></code> -&gt; <code class="docutils literal notranslate"><span class="pre">{&quot;handle&quot;,</span> <span class="pre">&quot;available&quot;,</span>
 <span class="pre">&quot;problem&quot;,</span> <span class="pre">&quot;code&quot;,</span> <span class="pre">&quot;suggestions&quot;}</span></code>. Called as the person types.</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">POST</span> <span class="pre">/auth/handles/me</span></code> body <code class="docutils literal notranslate"><span class="pre">{&quot;handle&quot;}</span></code> -&gt; <code class="docutils literal notranslate"><span class="pre">{&quot;handle&quot;,</span> <span class="pre">&quot;chosen&quot;}</span></code>; posting
@@ -500,13 +504,15 @@ lookup at <em>check_limit</em> per <em>check_window_seconds</em>, a claim at <em
 </div>
 <dl class="py function">
 <dt class="sig sig-object py" id="enlace_auth.handles.routes.make_handle_router">
-<span class="sig-prename descclassname"><span class="pre">enlace_auth.handles.routes.</span></span><span class="sig-name descname"><span class="pre">make_handle_router</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">registry</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">display_names</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">rate_limiter</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">check_limit</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">120</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">check_window_seconds</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">60.0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">claim_limit</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">20</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/enlace_auth/handles/routes.html#make_handle_router"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#enlace_auth.handles.routes.make_handle_router" title="Link to this definition">#</a></dt>
+<span class="sig-prename descclassname"><span class="pre">enlace_auth.handles.routes.</span></span><span class="sig-name descname"><span class="pre">make_handle_router</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">registry</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">display_names</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">rate_limiter</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">check_limit</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">120</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">check_window_seconds</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">60.0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">claim_limit</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">20</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">cookie_domain</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/enlace_auth/handles/routes.html#make_handle_router"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#enlace_auth.handles.routes.make_handle_router" title="Link to this definition">#</a></dt>
 <dd><p>Build the <code class="docutils literal notranslate"><span class="pre">/auth/handles</span></code> router over <em>registry</em>.</p>
 <p><em>rate_limiter</em> (<code class="docutils literal notranslate"><span class="pre">allow(key,</span> <span class="pre">*,</span> <span class="pre">limit,</span> <span class="pre">window)</span></code>) bounds the availability
 check and the lookup to <em>check_limit</em> calls per account per
 <em>check_window_seconds</em>, and claims, and display-name changes, each to
 <em>claim_limit</em>; the default counts in memory, per process. Without
-<em>display_names</em> there is no display-name route and <code class="docutils literal notranslate"><span class="pre">/me</span></code> carries none.</p>
+<em>display_names</em> there is no display-name route and <code class="docutils literal notranslate"><span class="pre">/me</span></code> carries none.
+<em>cookie_domain</em> (<code class="docutils literal notranslate"><span class="pre">[auth]</span> <span class="pre">cookie_domain</span></code>) lets the choose page return to an
+app on a sibling subdomain, as the other auth pages do.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Return type<span class="colon">:</span></dt>
 <dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><code class="xref py py-class docutils literal notranslate"><span class="pre">APIRouter</span></code></span></p>

@@ -35,6 +35,7 @@
 - [enlace_auth.handles.core](enlace_auth.handles.core.html.md): What a handle is: its normal form, its rules, and the default made from an email.
 - [enlace_auth.handles.directory](enlace_auth.handles.directory.html.md): The read-only view of handles every app gets at &#96;request.state.handles&#96;.
 - [enlace_auth.handles.display](enlace_auth.handles.display.html.md): Display names: the free-form, non-unique name shown beside a handle.
+- [enlace_auth.handles.page](enlace_auth.handles.page.html.md): The platform’s “choose your username” page, for apps without their own step.
 - [enlace_auth.handles.registry](enlace_auth.handles.registry.html.md): The handle registry: which account holds which handle, kept unique under a lock.
 - [enlace_auth.handles.routes](enlace_auth.handles.routes.html.md): &#96;/auth/handles/&#42;&#96;: the signed-in user’s handle, the availability check, lookups.
 - [enlace_auth.handles.screen](enlace_auth.handles.screen.html.md): Screening handles for offensive or misleading names: flag, never refuse.

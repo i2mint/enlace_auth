@@ -41,7 +41,7 @@
   <link rel="preload" as="script" href="../../../_static/scripts/bootstrap.js?digest=75c7c72ae941e8b558d8" />
 <link rel="preload" as="script" href="../../../_static/scripts/pydata-sphinx-theme.js?digest=75c7c72ae941e8b558d8" />
 
-    <script src="../../../_static/documentation_options.js?v=c75a234e"></script>
+    <script src="../../../_static/documentation_options.js?v=6322a757"></script>
     <script src="../../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -411,7 +411,7 @@ window.runMermaid = runMermaid;</script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.1.74" />
+  <meta name="docsearch:version" content="0.1.75" />
   
     
     <script src="../../../_static/searchtools.js"></script>
@@ -1354,12 +1354,17 @@ window.runMermaid = runMermaid;</script>
 <div class="viewcode-block" id="render_account_page">
 <a class="viewcode-back" href="../../../_autosummary/enlace_auth.auth.pages.html#enlace_auth.auth.pages.render_account_page">[docs]</a>
 <span class="k">def</span><span class="w"> </span><span class="nf">render_account_page</span><span class="p">(</span>
-    <span class="o">*</span><span class="p">,</span> <span class="n">email</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">error</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span> <span class="n">extra_section</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">""</span>
+    <span class="o">*</span><span class="p">,</span>
+    <span class="n">email</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
+    <span class="n">error</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="n">extra_section</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">""</span><span class="p">,</span>
+    <span class="n">username_url</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Render the signed-in user's "change my password" form.</span>
 
 <span class="sd">    *extra_section* is trusted markup appended as a second card (the account</span>
-<span class="sd">    deletion step from :mod:`enlace_auth.signup.pages`).</span>
+<span class="sd">    deletion step from :mod:`enlace_auth.signup.pages`). *username_url* adds a</span>
+<span class="sd">    "Your username" link (the platform's choose-your-username page).</span>
 
 <span class="sd">    Posts to ``/auth/me/password``, which requires the *current* password —</span>
 <span class="sd">    so this page is safe to leave reachable on a shared machine: possession of</span>
@@ -1376,6 +1381,11 @@ window.runMermaid = runMermaid;</script>
     <span class="n">pw2_field</span> <span class="o">=</span> <span class="n">_password_input</span><span class="p">(</span>
         <span class="nb">id</span><span class="o">=</span><span class="s2">"pw2"</span><span class="p">,</span> <span class="n">autocomplete</span><span class="o">=</span><span class="s2">"new-password"</span><span class="p">,</span> <span class="n">extra</span><span class="o">=</span><span class="sa">f</span><span class="s1">' minlength="</span><span class="si">{</span><span class="n">MIN_PASSWORD_LEN</span><span class="si">}</span><span class="s1">"'</span>
     <span class="p">)</span>
+    <span class="n">username_link</span> <span class="o">=</span> <span class="p">(</span>
+        <span class="n">fill_template</span><span class="p">(</span><span class="s1">'</span><span class="se">\n</span><span class="s1">  &lt;a href="</span><span class="si">{url}</span><span class="s1">"&gt;Your username&lt;/a&gt;'</span><span class="p">,</span> <span class="n">url</span><span class="o">=</span><span class="n">username_url</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">username_url</span>
+        <span class="k">else</span> <span class="s2">""</span>
+    <span class="p">)</span>
     <span class="n">body</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"""&lt;div class="card"&gt;</span>
 <span class="s2">&lt;h1&gt;Change your password&lt;/h1&gt;</span>
 <span class="si">{</span><span class="n">who</span><span class="si">}</span>
@@ -1390,7 +1400,7 @@ window.runMermaid = runMermaid;</script>
 <span class="s2">&lt;/form&gt;</span>
 <span class="si">{</span><span class="n">_msg_div</span><span class="p">(</span><span class="n">error</span><span class="p">)</span><span class="si">}</span>
 <span class="s2">&lt;div class="nav"&gt;</span>
-<span class="s2">  &lt;a href="/"&gt;Back to apps&lt;/a&gt;</span>
+<span class="s2">  &lt;a href="/"&gt;Back to apps&lt;/a&gt;</span><span class="si">{</span><span class="n">username_link</span><span class="si">}</span>
 <span class="s2">&lt;/div&gt;</span>
 <span class="s2">&lt;/div&gt;</span>
 <span class="si">{</span><span class="n">extra_section</span><span class="si">}</span>

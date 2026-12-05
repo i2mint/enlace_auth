@@ -1,0 +1,18 @@
+enlace\_auth.handles.page
+=========================
+
+.. automodule:: enlace_auth.handles.page
+
+   
+   .. rubric:: Module Attributes
+
+   .. autosummary::
+   
+      CHECK_DEBOUNCE_MS
+   
+   .. rubric:: Functions
+
+   .. autosummary::
+   
+      render_choose_page
+   

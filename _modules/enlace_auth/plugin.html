@@ -41,7 +41,7 @@
   <link rel="preload" as="script" href="../../_static/scripts/bootstrap.js?digest=75c7c72ae941e8b558d8" />
 <link rel="preload" as="script" href="../../_static/scripts/pydata-sphinx-theme.js?digest=75c7c72ae941e8b558d8" />
 
-    <script src="../../_static/documentation_options.js?v=c75a234e"></script>
+    <script src="../../_static/documentation_options.js?v=6322a757"></script>
     <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -411,7 +411,7 @@ window.runMermaid = runMermaid;</script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.1.74" />
+  <meta name="docsearch:version" content="0.1.75" />
   
     
     <script src="../../_static/searchtools.js"></script>
@@ -1707,6 +1707,19 @@ window.runMermaid = runMermaid;</script>
     <span class="p">}</span>
 
 
+<span class="k">def</span><span class="w"> </span><span class="nf">_with_username_link</span><span class="p">(</span><span class="n">account_page_extras</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">enabled</span><span class="p">:</span> <span class="nb">bool</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""The account page's extras, plus a "Your username" link while handles are on."""</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="n">enabled</span><span class="p">:</span>
+        <span class="k">return</span> <span class="n">account_page_extras</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">extras</span><span class="p">(</span><span class="n">request</span><span class="p">,</span> <span class="n">email</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">:</span>
+        <span class="n">out</span> <span class="o">=</span> <span class="nb">dict</span><span class="p">(</span><span class="n">account_page_extras</span><span class="p">(</span><span class="n">request</span><span class="p">,</span> <span class="n">email</span><span class="p">)</span> <span class="k">if</span> <span class="n">account_page_extras</span> <span class="k">else</span> <span class="p">{})</span>
+        <span class="n">out</span><span class="p">[</span><span class="s2">"username_url"</span><span class="p">]</span> <span class="o">=</span> <span class="s2">"/auth/handles/choose?next=</span><span class="si">%2F</span><span class="s2">auth</span><span class="si">%2F</span><span class="s2">account"</span>
+        <span class="k">return</span> <span class="n">out</span>
+
+    <span class="k">return</span> <span class="n">extras</span>
+
+
 <span class="k">def</span><span class="w"> </span><span class="nf">_host_of</span><span class="p">(</span><span class="n">origin</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
     <span class="kn">from</span><span class="w"> </span><span class="nn">urllib.parse</span><span class="w"> </span><span class="kn">import</span> <span class="n">urlsplit</span>
 
@@ -1974,6 +1987,7 @@ window.runMermaid = runMermaid;</script>
                 <span class="n">display_names</span><span class="o">=</span><span class="n">display_names</span><span class="p">,</span>
                 <span class="n">rate_limiter</span><span class="o">=</span><span class="n">SlidingWindowLimiter</span><span class="p">(</span><span class="n">platform_factory</span><span class="p">(</span><span class="s2">"rate_limits"</span><span class="p">)),</span>
                 <span class="n">check_limit</span><span class="o">=</span><span class="n">auth_cfg</span><span class="o">.</span><span class="n">handles</span><span class="o">.</span><span class="n">check_per_minute</span><span class="p">,</span>
+                <span class="n">cookie_domain</span><span class="o">=</span><span class="n">auth_cfg</span><span class="o">.</span><span class="n">cookie_domain</span><span class="p">,</span>
             <span class="p">)</span>
         <span class="p">)</span>
     <span class="n">signup</span> <span class="o">=</span> <span class="n">_wire_signup</span><span class="p">(</span>
@@ -2004,7 +2018,9 @@ window.runMermaid = runMermaid;</script>
         <span class="n">on_credentials_changed</span><span class="o">=</span><span class="n">on_credentials_changed</span><span class="p">,</span>
         <span class="n">reset_allowed</span><span class="o">=</span><span class="n">signup</span><span class="p">[</span><span class="s2">"reset_allowed"</span><span class="p">],</span>
         <span class="n">login_page_extras</span><span class="o">=</span><span class="n">passkey_pages</span><span class="p">[</span><span class="s2">"login_page_extras"</span><span class="p">],</span>
-        <span class="n">account_page_extras</span><span class="o">=</span><span class="n">passkey_pages</span><span class="p">[</span><span class="s2">"account_page_extras"</span><span class="p">],</span>
+        <span class="n">account_page_extras</span><span class="o">=</span><span class="n">_with_username_link</span><span class="p">(</span>
+            <span class="n">passkey_pages</span><span class="p">[</span><span class="s2">"account_page_extras"</span><span class="p">],</span> <span class="n">enabled</span><span class="o">=</span><span class="n">handles</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span>
+        <span class="p">),</span>
     <span class="p">)</span>
     <span class="n">parent</span><span class="o">.</span><span class="n">include_router</span><span class="p">(</span><span class="n">auth_router</span><span class="p">)</span>
     <span class="k">if</span> <span class="n">signup</span><span class="p">[</span><span class="s2">"router"</span><span class="p">]</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>

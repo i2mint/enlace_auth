@@ -8,6 +8,9 @@ not to the open web) and none of them ever returns an email.
 - `GET  /auth/handles/me` -> `{"handle", "chosen"}`; assigns the default on
   first call. While `chosen` is false, a frontend offers its “choose your
   username” step.
+- `GET  /auth/handles/choose?next=<path>` -> the platform’s “choose your
+  username” page ([`page`](enlace_auth.handles.page.html.md#module-enlace_auth.handles.page)), for apps without their own
+  step; a signed-out visitor is sent to sign in first.
 - `GET  /auth/handles/check?handle=<typed>` -> `{"handle", "available",
   "problem", "code", "suggestions"}`. Called as the person types.
 - `POST /auth/handles/me` body `{"handle"}` -> `{"handle", "chosen"}`; posting
@@ -42,7 +45,7 @@ lookup at *check_limit* per *check_window_seconds*, a claim at *claim_limit*.
 | [`make_handle_router`](#enlace_auth.handles.routes.make_handle_router)(\*, registry[, ...])   | Build the `/auth/handles` router over *registry*.   |
 |--------------------------------------------------------------------------------------------|-----------------------------------------------------|
 
-### enlace_auth.handles.routes.make_handle_router(, registry, display_names=None, rate_limiter=None, check_limit=120, check_window_seconds=60.0, claim_limit=20)
+### enlace_auth.handles.routes.make_handle_router(, registry, display_names=None, rate_limiter=None, check_limit=120, check_window_seconds=60.0, claim_limit=20, cookie_domain=None)
 
 Build the `/auth/handles` router over *registry*.
 
@@ -51,6 +54,8 @@ check and the lookup to *check_limit* calls per account per
 *check_window_seconds*, and claims, and display-name changes, each to
 *claim_limit*; the default counts in memory, per process. Without
 *display_names* there is no display-name route and `/me` carries none.
+*cookie_domain* (`[auth] cookie_domain`) lets the choose page return to an
+app on a sibling subdomain, as the other auth pages do.
 
 * **Return type:**
   `APIRouter`
