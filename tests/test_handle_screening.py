@@ -1,0 +1,178 @@
+"""Screening chosen handles: whole-token matches, held for review, never refused."""
+
+import pytest
+
+from enlace_auth.handles import HandleError, HandleRegistry, default_screen
+from enlace_auth.handles.screen import Screen, load_words
+
+DAY = 86400
+
+
+class Clock:
+    def __init__(self, t: float = 1000.0):
+        self.t = t
+
+    def __call__(self) -> float:
+        return self.t
+
+
+def _reg(clock=None, screen=None):
+    return HandleRegistry(
+        {},
+        {},
+        account_exists=lambda a: True,
+        clock=clock or Clock(),
+        screen=screen or Screen(words={"shit", "badword"}, substrings={"admin"}),
+    )
+
+
+@pytest.mark.parametrize(
+    "name", ["sussex", "scunthorpe", "analyst", "assassin", "classic", "shiitake"]
+)
+def test_substrings_of_words_are_not_flagged(name):
+    assert default_screen()(name) is None
+
+
+@pytest.mark.parametrize("name", ["shit", "sh1t", "big.shit", "shit42", "42shit"])
+def test_whole_tokens_are_flagged_after_the_fold(name):
+    assert default_screen()(name)
+
+
+def test_the_allowlist_and_extras():
+    s = default_screen(extra_words=["frobnicate"], extra_allow=["pau"])
+    assert s("pau.garcia") is None and s("frobnicate")
+    assert "pau" not in Screen(words={"pau"}, allow={"pau"}).words
+
+
+def test_the_shipped_lists_load():
+    assert len(load_words()) > 500
+
+
+def test_a_flagged_name_is_held_not_refused_and_not_published():
+    clock = Clock()
+    reg = _reg(clock)
+    reg.claim("ann@example.com", "ann")
+    clock.t += 31 * DAY
+    with pytest.raises(HandleError) as err:
+        reg.claim("ann@example.com", "badword")
+    assert err.value.code == "review"
+    assert reg.handle_of("ann@example.com") == "ann"  # keeps her name
+    assert reg.pending_of("ann@example.com")["handle"] == "badword"
+    assert not reg.is_free("badword")  # nobody else takes it meanwhile
+    assert reg.is_free("badword", account="ann@example.com")
+    assert reg.resolve("badword") is None
+    with pytest.raises(HandleError) as err:
+        reg.claim("bob@example.com", "badword")
+    assert err.value.code == "taken"
+    [row] = reg.pending_reviews()
+    assert row["account"] == "ann@example.com" and row["current"] == "ann"
+
+
+def test_the_check_says_review_and_suggestions_skip_flagged_names():
+    reg = _reg(screen=Screen(words={"badword"}, substrings={"zz"}))
+    c = reg.check("badword")
+    assert c["available"] and c["code"] == "review"
+    assert c["suggestions"] == []  # badword1 ... hold the same token
+    c = reg.check("zzz")  # a substring hit: its suggestions are flagged too
+    assert c["code"] == "review" and c["suggestions"] == []
+    reg.claim("bob@example.com", "taken.name")
+    taken = reg.check("taken.name")
+    assert taken["code"] == "taken" and taken["suggestions"]
+
+
+def test_approve_publishes_and_counts_as_her_change():
+    clock = Clock()
+    reg = _reg(clock)
+    reg.claim("ann@example.com", "ann")
+    clock.t += 31 * DAY
+    with pytest.raises(HandleError):
+        reg.claim("ann@example.com", "badword")
+    clock.t += 40 * DAY  # the review took a while: no cooldown recheck
+    assert reg.approve("ann@example.com")["handle"] == "badword"
+    assert reg.handle_of("ann@example.com") == "badword"
+    assert reg.pending_of("ann@example.com") is None
+    assert reg.notice_of("ann@example.com")["kind"] == "approved"
+    assert reg.resolve("ann") == {"handle": "badword", "renamed_from": "ann"}
+    with pytest.raises(HandleError) as err:
+        reg.claim("ann@example.com", "other")
+    assert err.value.code == "cooldown"  # the approval was her change
+    with pytest.raises(HandleError) as err:
+        reg.approve("ann@example.com")
+    assert err.value.code == "no-review"
+
+
+def test_the_cooldown_applies_when_choosing_a_flagged_name():
+    clock = Clock()
+    reg = _reg(clock)
+    reg.claim("ann@example.com", "ann")
+    clock.t += DAY
+    with pytest.raises(HandleError) as err:
+        reg.claim("ann@example.com", "badword")
+    assert err.value.code == "cooldown"
+    assert reg.pending_of("ann@example.com") is None
+
+
+def test_reject_frees_or_blocks_and_costs_no_cooldown():
+    clock = Clock()
+    reg = _reg(clock)
+    reg.claim("ann@example.com", "ann")
+    clock.t += 31 * DAY
+    with pytest.raises(HandleError):
+        reg.claim("ann@example.com", "badword")
+    assert reg.reject("ann@example.com", reason="Not ok")
+    assert reg.is_free("badword") and reg.pending_of("ann@example.com") is None
+    assert reg.notice_of("ann@example.com")["kind"] == "rejected"
+    assert reg.claim("ann@example.com", "fine")["handle"] == "fine"  # no cooldown
+    assert not reg.reject("ann@example.com")
+    clock.t += 31 * DAY
+    with pytest.raises(HandleError):
+        reg.claim("ann@example.com", "badword")
+    reg.reject("ann@example.com", block=True)
+    assert not reg.is_free("badword")
+
+
+def test_choosing_another_name_lets_the_held_one_go():
+    clock = Clock()
+    reg = _reg(clock)
+    reg.ensure("ann@example.com")
+    with pytest.raises(HandleError):
+        reg.claim("ann@example.com", "badword")  # a first choice, held
+    with pytest.raises(HandleError):
+        reg.claim("ann@example.com", "shit")  # a second held name replaces it
+    assert reg.is_free("badword")
+    assert reg.claim("ann@example.com", "annie")["handle"] == "annie"
+    assert reg.is_free("shit") and reg.pending_of("ann@example.com") is None
+
+
+def test_admins_and_private_defaults_are_not_screened():
+    reg = _reg()
+    assert reg.ensure("admin.person@example.com")["handle"] == "admin.person"
+    assert reg.admin_rename("bob@example.com", "badword")["handle"] == "badword"
+
+
+def test_a_held_name_survives_sweeps_and_goes_with_the_account():
+    clock = Clock()
+    reg = _reg(clock)
+    with pytest.raises(HandleError):
+        reg.claim("ann@example.com", "badword")
+    clock.t += 400 * DAY
+    reg.sweep()
+    reg.sweep()
+    assert reg.pending_of("ann@example.com")["handle"] == "badword"
+    reg.release_account("ann@example.com")
+    assert reg.is_free("badword") and reg.pending_reviews() == []
+
+
+def test_a_half_written_hold_counts_for_nothing():
+    reg = _reg()
+    reg.claim("ann@example.com", "ann")
+    reg.handles["badword"] = {
+        "handle": "badword",
+        "account": "ann@example.com",
+        "at": 0,
+        "released_at": None,
+        "review": True,
+    }  # step 1 landed, the record never did
+    assert reg.pending_of("ann@example.com") is None
+    assert reg.pending_reviews() == []
+    assert reg.is_free("badword")

@@ -20,6 +20,13 @@ not to the open web) and none of them ever returns an email.
   ``{"detail": {"code": "invalid", "message"}}`` when refused. ``GET /me`` also
   returns ``"display_name"`` once the account has one (its own; others see it
   only once its handle is public).
+- ``POST /me`` answers **202** ``{"handle", "chosen", "pending", "code":
+  "review", "message"}`` when the name is held for an admin's review (it
+  matched the offensive-words lists, or reads as the platform speaking): the
+  account keeps its current name, nobody else can take the held one, and
+  ``GET /me`` carries ``"pending": {"handle", "at"}`` until an admin decides
+  (then a ``notice`` of kind ``approved`` or ``rejected``). The check answers
+  ``code: "review"`` with ``available: true`` for such a name.
 - ``GET /me`` also carries ``"notice"`` after an admin renamed the account or
   took its name away: ``{"kind": "renamed" | "released", "from", "to", "at",
   "reason"?}``; show it once, then ``DELETE /auth/handles/me/notice``.
@@ -33,6 +40,7 @@ from __future__ import annotations
 from typing import Optional
 
 from fastapi import APIRouter, HTTPException, Request
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
 from enlace_auth.handles.display import DisplayNameError, DisplayNames
@@ -103,10 +111,12 @@ def make_handle_router(
     def _with_name(account: str, record: dict) -> dict:
         name = display_names.own(account) if display_names is not None else None
         notice = registry.notice_of(account)
+        pending = registry.pending_of(account)
         return {
             **record,
             **({"display_name": name} if name else {}),
             **({"notice": notice} if notice else {}),
+            **({"pending": pending} if pending else {}),
         }
 
     @router.get("/me")
@@ -145,6 +155,16 @@ def make_handle_router(
         try:
             return registry.claim(account, body.handle[:200])
         except HandleError as err:
+            if err.code == "review":
+                return JSONResponse(
+                    status_code=202,
+                    content={
+                        **(registry.record_of(account) or {}),
+                        "pending": registry.pending_of(account),
+                        "code": "review",
+                        "message": err.message,
+                    },
+                )
             raise _refuse(err) from None
 
     @router.get("/check")
