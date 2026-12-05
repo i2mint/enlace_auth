@@ -148,22 +148,29 @@ def test_a_slow_reply_for_an_older_draft_is_dropped(gateway):
         browser = _browser(p)
         page = browser.new_context().new_page()
         _sign_in(page, gateway, "ann@example.com")
+        held = []  # the check for "zed", answered only once the field has moved on
 
-        def slow_check(route):
-            if "handle=zed" in route.request.url and "zedx" not in route.request.url:
-                time.sleep(1.5)  # the reply for "zed" lands after the next keystroke
-            route.continue_()
+        def hold_zed(route):
+            if route.request.url.endswith("handle=zed"):
+                held.append(route)
+            else:
+                route.continue_()
 
-        page.route("**/auth/handles/check?*", slow_check)
+        page.route("**/auth/handles/check?*", hold_zed)
         page.goto(f"{gateway}/auth/handles/choose")
         field = page.locator("#h")
         sync_api.expect(field).to_have_value("ann")
         field.fill("zed")
-        page.wait_for_timeout(500)  # the check for "zed" is in flight
-        field.fill("zed!!")  # not a valid name
-        page.wait_for_timeout(2500)  # the old reply has arrived by now
+        for _ in range(100):  # the debounced check for "zed" goes out
+            if held:
+                break
+            page.wait_for_timeout(50)
+        assert held, "the check for zed never went out"
+        field.fill("zedx!!")  # the next draft's own check is still debounced
+        held[0].continue_()
+        page.wait_for_timeout(150)  # less than the debounce: only the zed reply landed
         sync_api.expect(page.locator("#go")).to_have_attribute("aria-disabled", "true")
-        assert "@zed" not in page.locator("#go").inner_text()
+        sync_api.expect(page.locator("#go")).to_have_text("Continue")
         field.fill("ann")
         sync_api.expect(page.locator("#go")).to_have_text("Continue as @ann")
         browser.close()
@@ -198,4 +205,5 @@ def test_a_name_held_for_review_says_so(gateway):
             "A moderator will look at it."
         )
         sync_api.expect(page.locator("#skip")).to_have_text("Continue")
+        sync_api.expect(page.locator("#go")).to_be_hidden()
         browser.close()

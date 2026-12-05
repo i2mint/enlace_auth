@@ -26,6 +26,7 @@ function setButton() {
     : ok && preview ? 'Continue as @' + preview
     : 'Continue';
   go.setAttribute('aria-disabled', String(busy || !ok));
+  input.readOnly = busy;  // the name being saved stays the name on screen
 }
 function invalidate() {
   seq += 1;
@@ -161,6 +162,7 @@ $('f').addEventListener('submit', async (e) => {
     if (d.code === 'review') {
       ok = false; setButton();
       say(d.message, 'ok');
+      go.hidden = true;  // the claim is waiting: nothing left to press but Continue
       $('skip').textContent = 'Continue';
       return;
     }
@@ -171,7 +173,7 @@ $('f').addEventListener('submit', async (e) => {
   } catch (x) {
     busy = false;
     setButton();
-    say((x && x.message) || 'Something went wrong; press the button to try again.', 'err');
+    say('Something went wrong; press the button to try again.', 'err');
   }
 });
 

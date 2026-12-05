@@ -76,9 +76,10 @@ def render_choose_page(*, next_url: str = "/", cooldown_days: float = 30) -> str
         + (
             template.replace("__CSRF__", _CSRF_JS)
             .replace("__NEXT__", _NEXT_JS)
-            .replace("__NEXT_URL__", _js_string(next_url))
             .replace("__DEBOUNCE__", str(CHECK_DEBOUNCE_MS))
             .replace("__COOLDOWN_DAYS__", str(max(0, round(cooldown_days))))
+            # last, so text inside next_url is never taken for a placeholder
+            .replace("__NEXT_URL__", _js_string(next_url))
         )
         + "</script>"
     )
