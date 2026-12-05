@@ -268,25 +268,33 @@ def is_canonical_key(email: str) -> bool:
 
 
 def lowercase_misnames(email: str) -> bool:
-    """Whether lowercasing *email* names a different mailbox than IDNA would.
+    """Whether lowercasing *email* names a different mailbox than *email* does.
 
-    True for a valid address whose ``str.lower`` form is neither of its
-    canonical spellings (a final capital sigma: ``str.lower`` gives ``ς``, IDNA
-    ``σ``, two DNS names). False for an invalid address too (``.local``): there
-    is no second spelling for it to disagree with.
+    Compares mailboxes, not spellings: ``normalize_email`` of the address and of
+    its ``str.lower`` form differ (a final capital sigma: ``str.lower`` gives
+    ``ς``, IDNA ``σ``, two DNS names), or the lowercase form is no longer valid.
+    A spelling IDNA only folds (a fullwidth letter, a ligature) names the same
+    mailbox either way, so it is False. An invalid address (``.local``) is False:
+    there is no mailbox for the two to disagree on.
 
     >>> lowercase_misnames("Ann@Example.com")
     False
     >>> lowercase_misnames("ann@\u039a\u0391\u03a3-\u039a\u0391.gr")
     True
+    >>> lowercase_misnames("a@\uff45xample.com")  # fullwidth e: same mailbox
+    False
     >>> lowercase_misnames("kid@corp.local")
     False
     """
+    as_written = email.strip()
     try:
-        normalize_email(email.strip())
+        mailbox = normalize_email(as_written)
     except ValueError:
         return False
-    return not is_canonical_key(email)
+    try:
+        return normalize_email(as_written.lower()) != mailbox
+    except ValueError:
+        return True
 
 
 @lru_cache(maxsize=4096)

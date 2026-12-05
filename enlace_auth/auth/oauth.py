@@ -585,8 +585,8 @@ def make_oauth_router(
                 # provider vouches for under this key; a spelling that lowercases
                 # to another mailbox's key (final sigma) must not be that one.
                 refusal = (
-                    "This address is spelled in a way that names another "
-                    "mailbox here. Contact the platform admin."
+                    "This sign-in cannot be used for this account. "
+                    "Contact the platform admin."
                 )
             if refusal is None and is_disabled(record):
                 refusal = DISABLED_DETAIL

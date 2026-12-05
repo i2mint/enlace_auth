@@ -290,3 +290,31 @@ def test_a_linked_account_is_guarded_by_its_subject_whatever_the_spelling():
     }
     assert _sign_in(users, _SIGMA_SPELLING, "someone-else").status_code == 403
     assert _sign_in(users, _SIGMA_SPELLING, "owner").status_code == 200
+
+
+def test_the_owner_of_an_unlinked_sigma_key_still_signs_in_with_its_spelling():
+    """Sent exactly as keyed (a lowercase final ς), it names that mailbox: bound."""
+    users = {
+        _SIGMA_KEY: {"password_hash": None, "oauth_provider": "google", "created_at": 0}
+    }
+    assert _sign_in(users, _SIGMA_KEY, "owner").status_code == 200
+    assert users[_SIGMA_KEY]["oauth_links"] == {"google": "owner"}
+
+
+def test_an_unlinked_legacy_key_that_idna_only_folds_still_signs_in():
+    """A fullwidth letter names the same mailbox lowercased or not: no refusal."""
+    key = "a@\uff45xample.com"
+    users = {key: {"password_hash": None, "oauth_provider": "google", "created_at": 0}}
+    assert _sign_in(users, key, "owner").status_code == 200
+
+
+def test_an_unlinked_record_with_empty_links_is_refused_for_a_misnaming_spelling():
+    users = {
+        _SIGMA_KEY: {
+            "password_hash": None,
+            "oauth_provider": "google",
+            "oauth_links": {},
+            "created_at": 0,
+        }
+    }
+    assert _sign_in(users, _SIGMA_SPELLING, "someone-else").status_code == 403
