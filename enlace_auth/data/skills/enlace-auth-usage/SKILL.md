@@ -166,7 +166,11 @@ handles.account_of("@ThorWhalen")  # user_id, for "everything by @x" (never send
 handles.resolve(
     "old-name"
 )  # {"handle": "new", "renamed_from": "old-name"} after a rename
+handles.display_name_of(item["owner"])  # "Thor Whalen", or None
+handles.display_names_of(owners)  # {user_id: display name}
 ```
+
+A **display name** is the free-form name a person gives themselves (any script, not unique). It shows only beside a public handle, so render both ("Thor Whalen @thorwhalen"): two people may share a display name, never a handle.
 
 Never store the handle itself (renames would leave it stale) and never send `user_id` or the email to the browser. Show nothing, or a neutral word, when `handle_of` is `None`.
 
@@ -175,9 +179,10 @@ Never store the handle itself (renames would leave it stale) and never send `use
 - `GET /auth/handles/me` gives `{"handle", "chosen"}`. While `chosen` is false, show a "choose your username" step: the prefilled default, where it came from, and one button "Continue as @name". A 404 means the platform has no handles: skip the step.
 - `GET /auth/handles/check?handle=<typed>` gives `{"handle", "available", "problem", "code", "suggestions"}` (`handle` is the normalised preview, `code` is `invalid`, `reserved` or `taken`). Call it debounced (about 350 ms) and drop replies to older drafts; it is rate-limited per account.
 - `POST /auth/handles/me {"handle"}` with the CSRF pair sets it, or confirms the default when it is the same name (a private default can meanwhile have been taken by someone else: the confirmation then answers 409 with suggestions, and `GET /me` offers the next default). Refusals are `{"detail": {"code", "message", "suggestions"}}`: 409 taken, 422 invalid or reserved, 429 a rename inside the cooldown (30 days after the last change; the first choice is free).
-- `GET /auth/handles/<name>` gives `{"handle"}` (or `{"handle", "renamed_from"}`), 404 when no account holds it publicly.
+- `GET /auth/handles/<name>` gives `{"handle"}` (or `{"handle", "renamed_from"}`), plus `"display_name"` when the account has one; 404 when no account holds it publicly.
+- `PUT /auth/handles/me/display-name {"display_name"}` with the CSRF pair sets it (empty clears it) and returns the stored form; 422 `{"detail": {"code": "invalid", "message"}}` for a refusal (more than 50 characters, an `@` anywhere, control or formatting characters, a flood of accents, a staff word such as `admin` or `official`, or exactly another account's handle; a shared real name is fine). `GET /me` carries `"display_name"` once there is one. Never prefill it from the email or an identity provider's name.
 
-**Admins**: `enlace-auth list-handles`, `enlace-auth set-handle EMAIL NAME [--force]` (force allows a reserved name and skips the cooldown and a quarantine, never takes another account's public name), `enlace-auth assign-handles`, `enlace-auth sweep-handles` (frees names whose quarantine is over; run it daily). **Config**: `[auth.handles]` (`enabled`, `reserved`, `min_length`, `max_length`, `quarantine_days` 90, `rename_cooldown_days` 30, `check_per_minute`); `[auth.groups]` names are reserved automatically. A released name is held for the quarantine and a renamed one redirects meanwhile; deleting an account releases its names with the email erased, also when `[auth.handles]` has been turned off. All routes but `GET /me` are rate-limited per account.
+**Admins**: `enlace-auth list-handles`, `enlace-auth set-handle EMAIL NAME [--force]` (force allows a reserved name and skips the cooldown and a quarantine, never takes another account's public name), `enlace-auth assign-handles`, `enlace-auth sweep-handles` (frees names whose quarantine is over; run it daily). **Config**: `[auth.handles]` (`enabled`, `reserved`, `min_length`, `max_length`, `quarantine_days` 90, `rename_cooldown_days` 30, `check_per_minute`, `display_name_max_length` 50); `[auth.groups]` names are reserved automatically. A released name is held for the quarantine and a renamed one redirects meanwhile; deleting an account releases its names with the email erased, also when `[auth.handles]` has been turned off. All routes but `GET /me` are rate-limited per account.
 
 ## Gotchas
 

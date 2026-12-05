@@ -13,7 +13,13 @@ not to the open web) and none of them ever returns an email.
   "suggestions"}}`` with 409 (taken), 429 (cooldown) or 422 (invalid, reserved).
   Under ``/auth/``, so the platform's double-submit CSRF check covers it.
 - ``GET  /auth/handles/{handle}`` -> ``{"handle"}`` or ``{"handle",
-  "renamed_from"}`` (a recent rename), 404 when no account holds it publicly.
+  "renamed_from"}`` (a recent rename), plus ``"display_name"`` when the account
+  has one; 404 when no account holds it publicly.
+- ``PUT  /auth/handles/me/display-name`` body ``{"display_name"}`` ->
+  ``{"display_name"}`` (the stored form; empty clears it), 422 with
+  ``{"detail": {"code": "invalid", "message"}}`` when refused. ``GET /me`` also
+  returns ``"display_name"`` once the account has one (its own; others see it
+  only once its handle is public).
 
 Every route but ``GET /me`` is rate-limited per account (429): the check and the
 lookup at *check_limit* per *check_window_seconds*, a claim at *claim_limit*.
@@ -24,8 +30,9 @@ from __future__ import annotations
 from typing import Optional
 
 from fastapi import APIRouter, HTTPException, Request
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
+from enlace_auth.handles.display import DisplayNameError, DisplayNames
 from enlace_auth.handles.registry import HandleError, HandleRegistry
 from enlace_auth.ratelimit import RateLimiter, SlidingWindowLimiter
 
@@ -44,9 +51,14 @@ class _ClaimBody(BaseModel):
     handle: str
 
 
+class _DisplayNameBody(BaseModel):
+    display_name: str = Field(max_length=1000)
+
+
 def make_handle_router(
     *,
     registry: HandleRegistry,
+    display_names: Optional[DisplayNames] = None,
     rate_limiter: Optional[RateLimiter] = None,
     check_limit: int = 120,
     check_window_seconds: float = 60.0,
@@ -56,8 +68,9 @@ def make_handle_router(
 
     *rate_limiter* (``allow(key, *, limit, window)``) bounds the availability
     check and the lookup to *check_limit* calls per account per
-    *check_window_seconds*, and claims to *claim_limit*; the default counts in
-    memory, per process.
+    *check_window_seconds*, and claims, and display-name changes, each to
+    *claim_limit*; the default counts in memory, per process. Without
+    *display_names* there is no display-name route and ``/me`` carries none.
     """
     router = APIRouter(prefix="/auth/handles")
     allow = rate_limiter or SlidingWindowLimiter({})
@@ -84,12 +97,32 @@ def make_handle_router(
             },
         )
 
+    def _with_name(account: str, record: dict) -> dict:
+        name = display_names.own(account) if display_names is not None else None
+        return {**record, "display_name": name} if name else record
+
     @router.get("/me")
     async def my_handle(request: Request) -> dict:
+        account = _me(request)
         try:
-            return registry.ensure(_me(request))
+            return _with_name(account, registry.ensure(account))
         except HandleError as err:
             raise _refuse(err) from None
+
+    if display_names is not None:
+
+        @router.put("/me/display-name")
+        async def set_my_display_name(body: _DisplayNameBody, request: Request):
+            account = _me(request)
+            _limit("display-name", account, claim_limit)
+            try:
+                name = display_names.set(account, body.display_name)
+            except DisplayNameError as err:
+                raise HTTPException(
+                    status_code=422,
+                    detail={"code": "invalid", "message": err.message},
+                ) from None
+            return {"display_name": name}
 
     @router.post("/me")
     async def set_my_handle(body: _ClaimBody, request: Request) -> dict:
@@ -112,6 +145,12 @@ def make_handle_router(
         found = registry.resolve(handle[:200])
         if found is None:
             raise HTTPException(status_code=404, detail="No such username")
+        if display_names is not None:
+            name = display_names.display_name_of(
+                registry.account_of(found["handle"]) or ""
+            )
+            if name:
+                found = {**found, "display_name": name}
         return found
 
     return router
