@@ -135,6 +135,9 @@ class HandleRegistry:
         reach (a renamed one redirects meanwhile)
     :param rename_cooldown_seconds: the least time between two public names (the
         first choice is free)
+    :param stale_grace_seconds: how long after first seeing it :meth:`sweep`
+        leaves an entry an interrupted claim left behind (so a retry, or a
+        repair of a damaged record, still finds it)
     :param clock: the time, in epoch seconds
     """
 
@@ -148,6 +151,7 @@ class HandleRegistry:
         account_exists: Callable[[str], bool] = lambda account: False,
         quarantine_seconds: float = 90 * DAY,
         rename_cooldown_seconds: float = 30 * DAY,
+        stale_grace_seconds: float = DAY,
         clock: Callable[[], float] = time.time,
     ):
         self.handles = handles
@@ -157,6 +161,7 @@ class HandleRegistry:
         self._account_exists = account_exists
         self.quarantine_seconds = quarantine_seconds
         self.rename_cooldown_seconds = rename_cooldown_seconds
+        self.stale_grace_seconds = stale_grace_seconds
         self._clock = clock
 
     # ------------------------------------------------------------------ reads
@@ -202,11 +207,35 @@ class HandleRegistry:
         if live:
             return live
         entry = self._entry(key)
-        if not entry or entry.get("released_at") is None:
-            return None  # free, or a stale half-write
-        if now - float(entry["released_at"]) >= self.quarantine_seconds:
-            return None
+        start = self._quarantine_start(key, entry) if entry else None
+        if start is None or now - start >= self.quarantine_seconds:
+            return None  # free, a stale half-write, or a quarantine that is over
         return entry.get("account") or ""
+
+    def _quarantine_start(self, key: str, entry: dict) -> Optional[float]:
+        """When *key*'s quarantine began, or ``None`` if it is not in one.
+
+        Its ``released_at``; or, for an entry a take-back of a quarantined name left
+        behind when it died after step 1 of :meth:`_publish` (it reads as not
+        public), the ``resumed_from`` time that step kept: the name stays held.
+        """
+        released = entry.get("released_at")
+        if released is not None:
+            return float(released)
+        resumed = entry.get("resumed_from")
+        if resumed is None or self._live_owner(key) is not None:
+            return None
+        # Only in the shape such a crash leaves: the account still remembers the
+        # name as an earlier one and holds another. (A take-back that published
+        # keeps the field; a damaged record then takes the stale-entry path.)
+        record = self._owner_record(entry.get("account"))
+        if (
+            record
+            and key in record.get("previous", [])
+            and uniqueness_key(record["handle"]) != key
+        ):
+            return float(resumed)
+        return None
 
     def _is_public(self, account: str, record: Optional[dict]) -> bool:
         return bool(
@@ -266,11 +295,8 @@ class HandleRegistry:
         if live:
             return {"handle": self._owner_record(live)["handle"]}
         entry = self._entry(key)
-        if (
-            entry
-            and entry.get("released_at") is not None
-            and self._clock() - float(entry["released_at"]) < self.quarantine_seconds
-        ):
+        start = self._quarantine_start(key, entry) if entry else None
+        if start is not None and self._clock() - start < self.quarantine_seconds:
             current = self.handle_of(entry.get("account") or "")
             if current:
                 return {"handle": current, "renamed_from": entry["handle"]}
@@ -402,25 +428,60 @@ class HandleRegistry:
                 and not force
             )
             if not taken:
-                if public and live != account and not force:
+                changing = bool(
+                    current
+                    and current.get("chosen")
+                    and uniqueness_key(current["handle"]) != key
+                )
+                # The retry of a claim that died after step 1 of _publish: it
+                # passed the cooldown before writing that entry.
+                pending = self._entry(key) or {}
+                in_flight = (
+                    pending.get("account") == account
+                    and pending.get("released_at") is None
+                )
+                if changing and not in_flight and not force:
                     wait = (
-                        float(current.get("changed_at") or 0)
+                        self._last_change(account, current)
                         + self.rename_cooldown_seconds
                         - now
                     )
                     if wait > 0:
                         days = max(1, int(-(-wait // DAY)))
+                        keep = (
+                            ""
+                            if public
+                            else f" Until then you can keep @{current['handle']}."
+                        )
                         raise HandleError(
                             "cooldown",
                             "You changed your username recently. "
                             f"You can change it again in {days} "
-                            f"day{'s' * (days > 1)}.",
+                            f"day{'s' * (days > 1)}.{keep}",
                         )
                 return self._publish(account, handle, current, public, now)
         # computed outside the lock: up to a few hundred lookups
         raise HandleError(
             "taken", "This name is taken.", suggestions=self._suggest(handle, account)
         )
+
+    def _last_change(self, account: str, current: dict) -> float:
+        """When *account* last changed its public name, for the cooldown.
+
+        Its record's ``changed_at``, or later: a rename interrupted after it put
+        the recorded name into quarantine (step 2 of :meth:`_publish`) left that
+        time on the entry, not on the record, and still counts as a change.
+        """
+        last = float(current.get("changed_at") or 0)
+        entry = self._entry(uniqueness_key(current["handle"]))
+        if entry and entry.get("account") == account and entry.get("released_at"):
+            last = max(last, float(entry["released_at"]))
+        return last
+
+    def _is_stale(self, key: str, entry: dict) -> bool:
+        """A live entry its account's record does not agree with: a claim that
+        died after step 1 of :meth:`_publish`. Reads already ignore it."""
+        return entry.get("released_at") is None and self._live_owner(key) is None
 
     def _publish(
         self, account: str, handle: str, current: Optional[dict], public: bool, now
@@ -434,12 +495,16 @@ class HandleRegistry:
         3. the account's record (now both halves agree).
         """
         key = uniqueness_key(handle)
-        self.handles[key] = {
-            "handle": handle,
-            "account": account,
-            "at": now,
-            "released_at": None,
-        }
+        existing = self._entry(key)
+        resumed = None
+        if existing and existing.get("account") == account:
+            # taking back its own quarantined name: if this write is all that
+            # lands, the name must stay held, not read as a free stale entry
+            resumed = self._quarantine_start(key, existing)
+        entry = {"handle": handle, "account": account, "at": now, "released_at": None}
+        if resumed is not None:
+            entry["resumed_from"] = resumed
+        self.handles[key] = entry
         previous = list(current.get("previous", [])) if current else []
         old_key = uniqueness_key(current["handle"]) if current else None
         old = self._entry(old_key) if old_key and old_key != key else None
@@ -469,39 +534,66 @@ class HandleRegistry:
 
         Its public name, and the names it renamed away from, stay out of others'
         reach for the quarantine with no account attached (the email is erased);
-        then they are free. Only entries that name this account are touched, and
-        the record goes last, so an interrupted release never frees a name early.
+        then they are free. An entry an interrupted claim left behind (which never
+        made a name public) is deleted, so no entry keeps the email. Only entries
+        that name this account are touched, and the record goes last, so an
+        interrupted release never frees a name early.
         """
         with self._lock():
             record = self._owner_record(account)
             now = self._clock()
-            keys = list(record.get("previous", [])) if record else []
+            keys = set(record.get("previous", [])) if record else set()
             if record:
-                keys.append(uniqueness_key(record["handle"]))
-            for key in keys:
+                keys.add(uniqueness_key(record["handle"]))
+            for key in list(self.handles):
                 entry = self._entry(key)
-                if entry and entry.get("account") == account:
-                    released = entry.get("released_at")
-                    self.handles[key] = {
-                        **entry,
-                        "account": None,
-                        "released_at": now if released is None else released,
-                    }
+                if not entry or entry.get("account") != account:
+                    continue
+                start = self._quarantine_start(key, entry)
+                if key not in keys and start is None:
+                    # a half-written claim, never public: erased now rather than
+                    # by the next sweep, since the account is being deleted
+                    with contextlib.suppress(KeyError):
+                        del self.handles[key]
+                    continue
+                self.handles[key] = {
+                    **entry,
+                    "account": None,
+                    "released_at": now if start is None else start,
+                }
             with contextlib.suppress(KeyError):
                 del self.owners[account]
             return int(record is not None)
 
     def sweep(self) -> int:
-        """Remove released entries whose quarantine is over; return how many."""
+        """Remove released entries whose quarantine is over, and entries an
+        interrupted claim left behind (which name an account but were never
+        public) *stale_grace_seconds* after a sweep first saw them; return how
+        many were removed."""
         now, gone = self._clock(), 0
         with self._lock():
             for key in list(self.handles):
                 entry = self._entry(key)
-                if (
-                    entry
-                    and entry.get("released_at") is not None
-                    and now - float(entry["released_at"]) >= self.quarantine_seconds
-                ):
+                if not entry:
+                    continue
+                start = self._quarantine_start(key, entry)
+                if start is not None:
+                    expired = now - start >= self.quarantine_seconds
+                elif self._is_stale(key, entry):
+                    # marked on the first sweep that sees it, removed on one a
+                    # grace period later: a retry or a repair has that long
+                    since = entry.get("stale_since")
+                    if since is None:
+                        self.handles[key] = {**entry, "stale_since": now}
+                        continue
+                    expired = now - float(since) >= self.stale_grace_seconds
+                else:
+                    if "stale_since" in entry:  # it agrees again (repaired)
+                        self.handles[key] = {
+                            k: v for k, v in entry.items() if k != "stale_since"
+                        }
+                    continue
+                if expired:
                     with contextlib.suppress(KeyError):
                         del self.handles[key]
                         gone += 1

@@ -22,6 +22,7 @@ from enlace_auth.handles import (
     file_lock,
     handle_problem,
     normalize,
+    uniqueness_key,
 )
 from enlace_auth.stores import make_file_store_factory
 from tests.test_admin import _seed_account
@@ -539,3 +540,142 @@ def test_anyascii_is_used_when_installed():
     from enlace_auth.handles import base_from_email
 
     assert base_from_email("Иван.Петров@example.com") == "ivan.petrov"
+
+
+# --- the two crash-only residuals of #112 (#113) -------------------------------------
+
+
+def _crash_rename_at(clock, where, at):
+    """``ann`` holds ``first``; a rename to ``second`` dies at write *at* of *where*."""
+    reg = _registry(clock)
+    reg.claim("ann@example.com", "first")
+    clock.t += 31 * DAY
+    crashing = _CrashOn(at)
+    crashing.update(getattr(reg, where))
+    crashing.writes = 0
+    setattr(reg, where, crashing)
+    with pytest.raises(_Crash):
+        reg.claim("ann@example.com", "second")
+    return HandleRegistry(
+        dict(reg.handles), dict(reg.owners), account_exists=lambda a: True, clock=clock
+    )
+
+
+def test_a_rename_that_died_mid_way_still_starts_the_cooldown():
+    clock = Clock()
+    after = _crash_rename_at(clock, "owners", 1)  # entries written, record not
+    with pytest.raises(HandleError) as err:
+        after.claim("ann@example.com", "third")
+    assert err.value.code == "cooldown"
+    assert "keep @first" in err.value.message
+    # confirming the name it still holds is not a change, so it is not refused
+    assert after.claim("ann@example.com", "first")["handle"] == "first"
+
+
+def test_retrying_the_rename_that_died_finishes_it():
+    clock = Clock()
+    after = _crash_rename_at(clock, "owners", 1)
+    assert after.claim("ann@example.com", "second")["handle"] == "second"
+    assert after.resolve("first") == {"handle": "second", "renamed_from": "first"}
+
+
+def test_a_crash_before_anything_changed_leaves_the_cooldown_as_it_was():
+    clock = Clock()
+    after = _crash_rename_at(clock, "handles", 1)  # nothing was written
+    assert after.claim("ann@example.com", "third")["handle"] == "third"
+
+
+def test_the_sweep_removes_a_half_written_claim_and_its_email():
+    clock = Clock()
+    after = _crash_rename_at(clock, "owners", 1)  # "second" names ann, never public
+    stale = uniqueness_key("second")
+    assert after.handles[stale]["account"] == "ann@example.com"
+    assert after.sweep() == 0  # kept a day, for a retry or a repair
+    clock.t += DAY
+    assert after.sweep() == 1
+    assert stale not in after.handles
+    assert uniqueness_key("first") in after.handles  # the quarantined name stays
+
+
+def test_deleting_the_account_erases_a_half_written_claim_too():
+    clock = Clock()
+    after = _crash_rename_at(clock, "owners", 1)
+    after.release_account("ann@example.com")
+    assert all(e.get("account") is None for e in after.handles.values())
+    assert uniqueness_key("second") not in after.handles
+    with pytest.raises(HandleError):  # the real name is still quarantined
+        after.claim("bob@example.com", "first")
+
+
+def test_the_sweep_leaves_live_names_and_fresh_quarantines_alone():
+    clock = Clock()
+    reg = _registry(clock)
+    reg.claim("ann@example.com", "first")
+    clock.t += 31 * DAY
+    reg.claim("ann@example.com", "second")
+    assert reg.sweep() == 0
+    assert reg.handle_of("ann@example.com") == "second"
+    assert reg.resolve("first") == {"handle": "second", "renamed_from": "first"}
+
+
+def test_a_take_back_that_died_after_its_first_write_keeps_the_name_held():
+    """Ann renamed ``first`` -> ``second``, then took ``first`` back; that claim
+    died after writing its entry. ``first`` must stay held for the quarantine."""
+    clock = Clock()
+    reg = _registry(clock)
+    reg.claim("ann@example.com", "first")
+    clock.t += 31 * DAY
+    reg.claim("ann@example.com", "second")
+    clock.t += 31 * DAY
+    crashing = _CrashOn(2)  # the entry for "first" lands, quarantining "second" dies
+    crashing.update(reg.handles)
+    crashing.writes = 0
+    reg.handles = crashing
+    with pytest.raises(_Crash):
+        reg.claim("ann@example.com", "first")
+    after = HandleRegistry(
+        dict(reg.handles), dict(reg.owners), account_exists=lambda a: True, clock=clock
+    )
+    with pytest.raises(HandleError):
+        after.claim("bob@example.com", "first")
+    assert after.resolve("first") == {"handle": "second", "renamed_from": "first"}
+    clock.t += 2 * DAY
+    after.sweep()  # past the stale grace, inside the quarantine: still held
+    with pytest.raises(HandleError):
+        after.claim("bob@example.com", "first")
+    assert after.claim("ann@example.com", "first")["handle"] == "first"  # the retry
+    clock.t += 91 * DAY
+    after.claim("ann@example.com", "third")
+    clock.t += 91 * DAY
+    assert after.sweep() >= 1  # "first" released then expired: free at last
+    assert after.claim("bob@example.com", "first")["handle"] == "first"
+
+
+def test_deleting_an_account_whose_record_is_already_gone_erases_its_entries():
+    clock = Clock()
+    reg = _registry(clock)
+    reg.claim("ann@example.com", "first")
+    del reg.owners["ann@example.com"]  # a deletion that died after the record
+    reg.release_account("ann@example.com")
+    assert all(e.get("account") is None for e in reg.handles.values())
+
+
+def test_a_published_take_back_with_a_damaged_record_gets_the_stale_grace():
+    clock = Clock()
+    reg = _registry(clock)
+    reg.claim("ann@example.com", "first")
+    clock.t += 31 * DAY
+    reg.claim("ann@example.com", "second")
+    clock.t += 31 * DAY
+    reg.claim("ann@example.com", "first")  # the take-back publishes
+    clock.t += 100 * DAY
+    good = reg.owners["ann@example.com"]
+    reg.owners["ann@example.com"] = "garbage"
+    assert reg.sweep() >= 0 and uniqueness_key("first") in reg.handles  # marked
+    reg.owners["ann@example.com"] = good  # repaired within the grace
+    assert reg.handle_of("ann@example.com") == "first"
+    reg.sweep()
+    assert "stale_since" not in reg.handles[uniqueness_key("first")]
+    clock.t += 2 * DAY
+    reg.sweep()
+    assert reg.handle_of("ann@example.com") == "first"
