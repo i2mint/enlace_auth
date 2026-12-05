@@ -26,7 +26,7 @@ function etagOf(value: Json): string {
 }
 
 /** `enlace_auth/stores/validation.py::sanitize_key`: the reason it refuses `key`, or null. */
-function unsafeKey(key: string): string | null {
+function unsafeKey(key: string, { prefix = false } = {}): string | null {
   if (!key) return "key must be non-empty";
   if (key.length > 1024) return "key is too long (max 1024 chars)";
   const lowered = key.toLowerCase();
@@ -39,6 +39,9 @@ function unsafeKey(key: string): string | null {
   }
   if (key.startsWith("/") || key.startsWith(".")) return "key must not start with '/' or '.'";
   if (/[\u0000-\u001f\u007f]/.test(key)) return "key contains control character";
+  const segments = key.split("/");
+  if (prefix && segments.length > 1 && segments[segments.length - 1] === "") segments.pop();
+  if (segments.some((s) => s === "" || s === ".")) return "key has an empty or '.' path segment";
   return null;
 }
 
@@ -114,7 +117,7 @@ export function fakeEnlace(options: FakeEnlaceOptions = {}) {
 
     if (method === "GET" && !key) {
       const prefix = url.searchParams.get("prefix") ?? "";
-      const bad = prefix ? unsafeKey(prefix) : null;
+      const bad = prefix ? unsafeKey(prefix, { prefix: true }) : null;
       if (bad) return reply(400, { detail: bad });
       const head = slot(whose, app, "");
       const keys = [...data.keys()]

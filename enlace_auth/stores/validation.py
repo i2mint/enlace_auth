@@ -1,7 +1,9 @@
 """Key sanitization for user-supplied store keys.
 
 Blocks the standard path-traversal attack surface: ``..`` segments, backslashes,
-null bytes, control characters, absolute paths, and URL-encoded variants. Keys
+null bytes, control characters, absolute paths, URL-encoded variants, and empty
+or ``.`` path segments (``a//b``, ``a/./b`` and ``a/`` all name ``a/b``'s or
+``a``'s file once a filesystem path is built from them). Keys
 that survive sanitization are still filesystem-safe and can be composed into a
 prefix without risk of escaping the tenant namespace.
 """
@@ -15,12 +17,25 @@ _BAD_SEGMENTS = ("..", "\\", "\x00")
 _ENCODED_MARKERS = ("%2e", "%2f", "%5c", "%00", "%25")
 
 
-def sanitize_key(key: str) -> str:
+def sanitize_key(key: str, *, prefix: bool = False) -> str:
     """Return ``key`` unchanged if safe for use as a store path component.
 
     Raises ``ValueError`` with a specific reason if the key is unsafe. The goal
     is fail-fast: we want the caller to see exactly why a key was rejected, not
     a silently rewritten value.
+
+    No key may alias another: an empty or ``.`` segment is refused, since a
+    filesystem path collapses it. With ``prefix=True`` (a listing prefix, never a
+    key) one trailing ``/`` is allowed.
+
+    >>> sanitize_key("notes/a")
+    'notes/a'
+    >>> sanitize_key("a//b")
+    Traceback (most recent call last):
+    ...
+    ValueError: key has an empty path segment ('a//b' would alias another key)
+    >>> sanitize_key("notes/", prefix=True)
+    'notes/'
     """
     if not isinstance(key, str):
         raise ValueError(f"key must be a string, got {type(key).__name__}")
@@ -50,6 +65,16 @@ def sanitize_key(key: str) -> str:
 
     if key.startswith("/") or key.startswith("."):
         raise ValueError("key must not start with '/' or '.'")
+
+    segments = key.split("/")
+    if prefix and len(segments) > 1 and segments[-1] == "":
+        segments = segments[:-1]  # "notes/" lists under notes
+    for seg in segments:
+        if seg in ("", "."):
+            what = "an empty" if seg == "" else "a '.'"
+            raise ValueError(
+                f"key has {what} path segment ({key!r} would alias another key)"
+            )
 
     for ch in key:
         code = ord(ch)

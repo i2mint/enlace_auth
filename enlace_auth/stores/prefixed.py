@@ -15,14 +15,14 @@ from enlace_auth.stores.validation import sanitize_key
 
 
 def _validate_prefix(prefix: str) -> str:
-    """Sanitize each slash-separated segment of the prefix."""
+    """Sanitize each slash-separated segment of the prefix.
+
+    An empty segment is refused, not dropped: ``a//b`` must not become the
+    prefix of ``a/b``.
+    """
     if not prefix:
         raise ValueError("prefix must be non-empty")
-    if not prefix.endswith("/"):
-        prefix = prefix + "/"
-    parts = [p for p in prefix.split("/") if p]
-    if not parts:
-        raise ValueError("prefix must contain at least one segment")
+    parts = prefix.removesuffix("/").split("/")
     for p in parts:
         sanitize_key(p)
     return "/".join(parts) + "/"
@@ -68,7 +68,7 @@ class PrefixedStore(MutableMapping):
         walks only the matching directory), else filters a full iteration.
         """
         if sub:
-            sanitize_key(sub)
+            sanitize_key(sub, prefix=True)
         full = self._prefix + sub
         plen = len(self._prefix)
         fast = getattr(self._base, "keys_under", None)

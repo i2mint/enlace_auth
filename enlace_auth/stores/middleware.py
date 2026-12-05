@@ -296,9 +296,9 @@ def make_store_router(
             )
         return PrefixedStore(base, prefix)
 
-    def _check_key(key: str) -> None:
+    def _check_key(key: str, *, prefix: bool = False) -> None:
         try:
-            sanitize_key(key)
+            sanitize_key(key, prefix=prefix)
         except ValueError as e:
             raise HTTPException(status_code=400, detail=str(e)) from e
 
@@ -336,7 +336,7 @@ def make_store_router(
     async def list_values(app_id: str, request: Request, prefix: str = ""):
         store = _scoped_store(request, app_id, write=False)
         if prefix:
-            _check_key(prefix)
+            _check_key(prefix, prefix=True)
         items: dict[str, Any] = {}
         truncated = False
         for key in sorted(store.keys_under(prefix)):
