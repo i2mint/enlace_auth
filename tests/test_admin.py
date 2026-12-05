@@ -1223,3 +1223,28 @@ def test_a_flagged_name_waits_for_an_admin(admin_client):
     assert r.status_code == 200 and r.json()["handle"] == "official.ann"
     me = ann.get("/auth/handles/me").json()
     assert me["chosen"] and me["notice"]["kind"] == "approved"
+
+
+def test_the_choose_your_username_page(admin_client):
+    page = TestClient(admin_client.app, follow_redirects=False)
+    r = page.get("/auth/handles/choose", params={"next": "/app/?a=1&b=2"})
+    assert r.status_code == 303
+    assert r.headers["location"].startswith(
+        "/auth/login?next=%2Fauth%2Fhandles%2Fchoose"
+    )
+    _seed_account(
+        admin_client.user_store_root, "ann@example.com", "annpw1!-long-enough"
+    )
+    csrf = _csrf(page)
+    assert (
+        _login(page, "ann@example.com", "annpw1!-long-enough", csrf).status_code == 200
+    )
+    r = page.get("/auth/handles/choose", params={"next": "//evil.example.com/"})
+    assert r.status_code == 200 and 'role="status"' in r.text
+    assert "evil.example.com" not in r.text  # an unsafe next falls back to /
+    assert 'aria-describedby="verdict"' in r.text
+    account = page.get("/auth/account")
+    assert "/auth/handles/choose?next=%2Fauth%2Faccount" in account.text
+    # "choose" can no longer be anyone's username (it is a page)
+    r = page.post("/auth/handles/me", json={"handle": "choose"}, headers=csrf)
+    assert r.status_code == 422 and r.json()["detail"]["code"] == "reserved"

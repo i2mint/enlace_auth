@@ -68,7 +68,7 @@ RESERVED = frozenset(
     {
         # platform routes and pages
         "about", "account", "accounts", "admin", "admins", "api", "app", "apps",
-        "auth", "blog", "callback", "check", "contact", "csrf", "dashboard",
+        "auth", "blog", "callback", "check", "choose", "contact", "csrf", "dashboard",
         "docs", "help",
         "home", "login", "logout", "mail", "me", "new", "oauth", "privacy",
         "register", "search", "security", "settings", "signin", "signout",

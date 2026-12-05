@@ -617,12 +617,17 @@ f.addEventListener('submit', async (e) => {{
 
 
 def render_account_page(
-    *, email: str, error: Optional[str] = None, extra_section: str = ""
+    *,
+    email: str,
+    error: Optional[str] = None,
+    extra_section: str = "",
+    username_url: Optional[str] = None,
 ) -> str:
     """Render the signed-in user's "change my password" form.
 
     *extra_section* is trusted markup appended as a second card (the account
-    deletion step from :mod:`enlace_auth.signup.pages`).
+    deletion step from :mod:`enlace_auth.signup.pages`). *username_url* adds a
+    "Your username" link (the platform's choose-your-username page).
 
     Posts to ``/auth/me/password``, which requires the *current* password —
     so this page is safe to leave reachable on a shared machine: possession of
@@ -639,6 +644,11 @@ def render_account_page(
     pw2_field = _password_input(
         id="pw2", autocomplete="new-password", extra=f' minlength="{MIN_PASSWORD_LEN}"'
     )
+    username_link = (
+        fill_template('\n  <a href="{url}">Your username</a>', url=username_url)
+        if username_url
+        else ""
+    )
     body = f"""<div class="card">
 <h1>Change your password</h1>
 {who}
@@ -653,7 +663,7 @@ def render_account_page(
 </form>
 {_msg_div(error)}
 <div class="nav">
-  <a href="/">Back to apps</a>
+  <a href="/">Back to apps</a>{username_link}
 </div>
 </div>
 {extra_section}
