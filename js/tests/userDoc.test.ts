@@ -1,0 +1,176 @@
+import { describe, expect, it } from "vitest";
+import { z } from "zod";
+
+import { createUserDoc } from "../src/index";
+import { type FakeEnlace, fakeEnlace } from "./fakeEnlace";
+
+const Schema = z.object({ n: z.number().default(0), tags: z.array(z.string()).default([]) });
+type Doc = z.infer<typeof Schema>;
+
+function setup(initial?: unknown, options: Parameters<typeof fakeEnlace>[0] = {}) {
+  const server = fakeEnlace(options);
+  if (initial !== undefined) server.write("prefs", initial);
+  const doc = createUserDoc({ app: "notes", key: "prefs", schema: Schema, fetch: server.fetch });
+  return { server, doc };
+}
+const puts = (server: FakeEnlace) => server.requests.filter((r) => r.method === "PUT");
+
+describe("createUserDoc", () => {
+  it("a visitor (401) has no document, and a change is a no-op", async () => {
+    const { doc } = setup(undefined, { user: null });
+    expect(await doc.load()).toBeNull();
+    await doc.change((d) => ({ ...d, n: 1 }));
+    expect(doc.get()).toMatchObject({ loaded: true, value: null });
+  });
+
+  it("a first save creates the document with If-None-Match: *", async () => {
+    const { server, doc } = setup();
+    expect(await doc.load()).toEqual({ n: 0, tags: [] });
+    await doc.change((d) => ({ ...d, n: 1 }));
+    expect(puts(server)[0]?.headers.get("If-None-Match")).toBe("*");
+    expect(server.value("prefs")).toEqual({ n: 1, tags: [] });
+  });
+
+  it("shows a change before the save completes", async () => {
+    const { doc } = setup({ n: 0, tags: [] });
+    await doc.load();
+    const saved = doc.change((d) => ({ ...d, n: 5 }));
+    expect(doc.get()).toMatchObject({ saving: true, value: { n: 5 } });
+    await saved;
+    expect(doc.get().saving).toBe(false);
+  });
+
+  it("after a 412, re-applies the change to the newer copy instead of overwriting it", async () => {
+    const { server, doc } = setup({ n: 0, tags: [] });
+    await doc.load();
+    server.write("prefs", { n: 0, tags: ["from-phone"] });
+    await doc.change((d) => ({ ...d, tags: [...d.tags, "from-laptop"] }));
+    expect(server.value("prefs")).toEqual({ n: 0, tags: ["from-phone", "from-laptop"] });
+    expect(doc.get().value?.tags).toEqual(["from-phone", "from-laptop"]);
+  });
+
+  it("after a 412 because the document was deleted elsewhere, starts again from defaults", async () => {
+    const { server, doc } = setup({ n: 4, tags: ["x"] });
+    await doc.load();
+    server.remove("prefs");
+    await doc.change((d) => ({ ...d, n: d.n + 1 }));
+    expect(server.value("prefs")).toEqual({ n: 1, tags: [] });
+  });
+
+  it("saves queued changes in order, each on the previous one's result", async () => {
+    const { server, doc } = setup({ n: 0, tags: [] });
+    await doc.load();
+    void doc.change((d) => ({ ...d, n: d.n + 1 }));
+    await doc.change((d) => ({ ...d, n: d.n + 1 }));
+    expect(server.value("prefs")).toEqual({ n: 2, tags: [] });
+    expect(server.requests.filter((r) => r.method === "PUT" && r.headers.get("If-Match"))).toHaveLength(2);
+    expect(puts(server)).toHaveLength(2); // no 412 round trips
+  });
+
+  it("a failed save rolls the screen back and reports the error; the next one clears it", async () => {
+    const { server, doc } = setup({ n: 0, tags: [] });
+    await doc.load();
+    server.fail(500);
+    await doc.change((d) => ({ ...d, n: 9 }));
+    expect(doc.get()).toMatchObject({ value: { n: 0 }, saving: false });
+    expect(doc.get().error).toMatch(/500/);
+    await doc.change((d) => ({ ...d, n: 3 }));
+    expect(doc.get().error).toBeNull();
+    expect(server.value("prefs")).toEqual({ n: 3, tags: [] });
+  });
+
+  it("a document the schema rejects is shown as defaults but NEVER saved over", async () => {
+    const stored = { n: "from-a-newer-page" };
+    const { server, doc } = setup(stored);
+    expect(await doc.load()).toEqual({ n: 0, tags: [] });
+    expect(doc.get().readOnly).toBe(true);
+    await doc.change((d) => ({ ...d, n: 1 }));
+    expect(puts(server)).toHaveLength(0);
+    expect(server.value("prefs")).toEqual(stored);
+    expect(doc.get().error).toMatch(/reload/);
+  });
+
+  it("a 412 bringing a copy this page cannot read stops instead of overwriting it", async () => {
+    const { server, doc } = setup({ n: 0, tags: [] });
+    await doc.load();
+    const newer = { n: "newer" };
+    server.write("prefs", newer);
+    await doc.change((d) => ({ ...d, n: 1 }));
+    expect(server.value("prefs")).toEqual(newer);
+    expect(doc.get().readOnly).toBe(true);
+    await doc.change((d) => ({ ...d, n: 2 }));
+    expect(server.value("prefs")).toEqual(newer);
+  });
+
+  it("keeps fields this page does not know (a loose schema round-trips them)", async () => {
+    const server = fakeEnlace();
+    server.write("k", { n: 0, future: "keep me" });
+    const Loose = z.looseObject({ n: z.number().default(0) });
+    const doc = createUserDoc({ app: "notes", key: "k", schema: Loose, fetch: server.fetch });
+    await doc.load();
+    await doc.change((d) => ({ ...d, n: 2 }));
+    expect(server.value("k")).toEqual({ n: 2, future: "keep me" });
+  });
+
+  it("a load() (sign-out, another account) drops saves queued by the previous one", async () => {
+    const { server, doc } = setup({ n: 0, tags: [] });
+    await doc.load();
+    let release!: () => void;
+    let arrived!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    const putArrived = new Promise<void>((r) => (arrived = r));
+    server.holdWith(async ({ method }) => {
+      if (method === "PUT") {
+        arrived();
+        await gate;
+      }
+    });
+    const first = doc.change((d) => ({ ...d, n: 1 })); // in flight
+    const second = doc.change((d) => ({ ...d, n: 2 })); // queued
+    await putArrived;
+    server.holdWith(null);
+    server.write("prefs", { n: 7, tags: ["other-account"] });
+    await doc.load(); // the new generation
+    release();
+    await first;
+    await second;
+    expect(puts(server)).toHaveLength(1); // the queued one never ran
+    expect(doc.get().value).toEqual({ n: 7, tags: ["other-account"] }); // the late PUT is not adopted
+  });
+
+  it("a change that throws is dropped and does not wedge later saves", async () => {
+    const { server, doc } = setup({ n: 0, tags: [] });
+    await doc.load();
+    await doc.change(() => {
+      throw new Error("bad change");
+    });
+    expect(doc.get()).toMatchObject({ error: "bad change", saving: false });
+    await doc.change((d) => ({ ...d, n: 4 }));
+    expect(server.value("prefs")).toEqual({ n: 4, tags: [] });
+    expect(doc.get().error).toBeNull();
+  });
+
+  it("a revoked share loads as no document, saying so", async () => {
+    const server = fakeEnlace();
+    const doc = createUserDoc({
+      app: "notes",
+      key: "prefs",
+      schema: Schema,
+      owner: "bob@example.com",
+      fetch: server.fetch,
+    });
+    expect(await doc.load()).toBeNull();
+    expect(doc.get().error).toMatch(/no longer shared/);
+  });
+
+  it("notifies subscribers, and stops after unsubscribing", async () => {
+    const { doc } = setup({ n: 0, tags: [] });
+    const seen: (Doc | null)[] = [];
+    const stop = doc.subscribe(() => seen.push(doc.get().value));
+    await doc.load();
+    await doc.change((d) => ({ ...d, n: 1 }));
+    stop();
+    await doc.change((d) => ({ ...d, n: 2 }));
+    expect(seen.at(-1)).toEqual({ n: 1, tags: [] });
+  });
+});

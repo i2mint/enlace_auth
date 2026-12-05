@@ -1,0 +1,261 @@
+/**
+ * A zodal `DataProvider` over one key prefix of an enlace per-user store.
+ *
+ * Each item is one stored value at `<prefix><id>`, so a collection of notes in
+ * the `notes` app with prefix `"note/"` lives at `/api/notes/store/note/<id>`.
+ * Listing reads every value under the prefix in one request, then filters,
+ * searches, sorts and pages in the browser with zodal's `applyQuery`: a per-user
+ * collection is small enough for that, and the server caps one listing anyway
+ * (`truncated` is reported on the console when it does).
+ *
+ * Writes are conditional, so two devices never silently overwrite each other:
+ * `create` succeeds only while the id is free, `update` merges into the copy it
+ * read and, when another device saved first (412), merges the same fields into
+ * the newer copy and tries again. `getVersioned` / `updateIfVersion` /
+ * `deleteIfVersion` expose the ETag as zodal's version, for callers that would
+ * rather see a `WriteConflict` than have their change re-applied.
+ *
+ * A stored value the optional `schema` rejects is left out of listings and is
+ * never written over: reading or updating it rejects.
+ *
+ * Import it from `enlace-store/zodal`; it needs `@zodal/store` installed.
+ */
+import {
+  applyQuery,
+  DEFAULT_CAPABILITIES,
+  type DataProvider,
+  type GetListParams,
+  type GetListResult,
+  type ProviderCapabilities,
+  type Version,
+  type Versioned,
+  WriteConflict,
+} from "@zodal/store";
+
+import {
+  type CsrfSource,
+  createStoreClient,
+  type FetchLike,
+  PreconditionFailed,
+  type StoreClient,
+} from "./client.js";
+import type { DocSchema } from "./userDoc.js";
+
+export interface UserStoreProviderOptions<T> {
+  /** The app whose per-user store holds the collection (`/api/{app}/store`). */
+  app: string;
+  /** Every item's key starts with it, e.g. `"note/"`; `""` makes the whole store one collection. */
+  prefix: string;
+  /** The item field that carries its id (the key without the prefix). Default `"id"`. */
+  idField?: string;
+  /** Validates each stored item; items it rejects are never shown or written over. */
+  schema?: DocSchema<T>;
+  /** Fields `search` looks in. Default: every string field. */
+  searchFields?: readonly string[];
+  /** Work on the collection `owner` shared with you, rather than your own. */
+  owner?: string;
+  /** Share one client with other documents; built from the options below otherwise. */
+  client?: StoreClient;
+  /** Transport seam (ignored with `client`); the default is the global `fetch`. */
+  fetch?: FetchLike;
+  /** CSRF token source (ignored with `client`); the default reads `/auth/csrf`. */
+  csrf?: CsrfSource;
+  /** How many times `update` re-merges after another device saved first. Default 3. */
+  maxRebases?: number;
+}
+
+type Item = Record<string, unknown>;
+
+/** No item has this id (`getOne`, `update`, `delete`). */
+export class ItemNotFound extends Error {
+  constructor(readonly id: string) {
+    super(`No item with id ${id}`);
+    this.name = "ItemNotFound";
+  }
+}
+
+export function createUserStoreProvider<T extends Item>(
+  options: UserStoreProviderOptions<T>,
+): DataProvider<T> {
+  const { prefix, idField = "id", schema, searchFields, maxRebases = 3 } = options;
+  const client =
+    options.client ??
+    createStoreClient({
+      app: options.app,
+      owner: options.owner,
+      fetch: options.fetch,
+      csrf: options.csrf,
+    });
+  const keyOf = (id: string) => {
+    if (!id) throw new Error("An item id cannot be empty");
+    return prefix + id;
+  };
+
+  /** The stored value as an item, with its id from the key; `null` when the schema rejects it. */
+  function toItem(id: string, raw: unknown): T | null {
+    const candidate =
+      raw !== null && typeof raw === "object" && !Array.isArray(raw)
+        ? { ...(raw as Item), [idField]: id }
+        : raw;
+    if (!schema) {
+      return candidate === raw ? null : (candidate as T); // not an object: not an item
+    }
+    const parsed = schema.safeParse(candidate);
+    if (parsed.success) return { ...parsed.data, [idField]: id };
+    console.warn(`${client.app}/${prefix}${id}: a stored item failed validation`, parsed.error);
+    return null;
+  }
+
+  function unreadable(id: string): Error {
+    return new Error(`Item ${id} was saved in a shape this page cannot read; it is left as it is`);
+  }
+
+  /** Validate an item about to be written (a schema may reject a merge or a create). */
+  function checked(id: string, item: Item): T {
+    const withId = { ...item, [idField]: id };
+    if (!schema) return withId as T;
+    return { ...schema.parse(withId), [idField]: id };
+  }
+
+  async function read(id: string): Promise<Versioned<T>> {
+    const stored = await client.get(keyOf(id));
+    if (stored === null) throw new ItemNotFound(id);
+    const item = toItem(id, stored.value);
+    if (item === null) throw unreadable(id);
+    return { item, version: stored.etag };
+  }
+
+  async function mergeOnce(id: string, data: Partial<T>, base: Versioned<T>) {
+    const next = checked(id, { ...base.item, ...data });
+    const etag = await client.put(keyOf(id), next, { ifMatch: String(base.version) });
+    return { item: next, version: etag };
+  }
+
+  async function update(id: string, data: Partial<T>): Promise<T> {
+    let base = await read(id);
+    for (let attempt = 0; ; attempt++) {
+      try {
+        return (await mergeOnce(id, data, base)).item;
+      } catch (e) {
+        if (!(e instanceof PreconditionFailed) || attempt >= maxRebases) throw e;
+        // Another device saved first: merge the same fields into its copy.
+        if (e.current.etag === null) throw new ItemNotFound(id);
+        const theirs = toItem(id, e.current.value);
+        if (theirs === null) throw unreadable(id);
+        base = { item: theirs, version: e.current.etag };
+      }
+    }
+  }
+
+  async function remove(id: string): Promise<void> {
+    if (!(await client.remove(keyOf(id)))) throw new ItemNotFound(id);
+  }
+
+  const capabilities: ProviderCapabilities = {
+    ...DEFAULT_CAPABILITIES,
+    canCreate: true,
+    canUpdate: true,
+    canDelete: true,
+    canBulkUpdate: true,
+    canBulkDelete: true,
+    canUpsert: true,
+    serverSort: false,
+    serverFilter: false,
+    serverSearch: false,
+    serverPagination: false,
+    versioned: true,
+  };
+
+  return {
+    async getList(params: GetListParams = {}): Promise<GetListResult<T>> {
+      const { items, truncated } = await client.list(prefix);
+      if (truncated) {
+        console.warn(`${client.app}/${prefix}: the store returned only part of the collection`);
+      }
+      const all: T[] = [];
+      for (const [key, { value }] of Object.entries(items)) {
+        if (!key.startsWith(prefix)) continue;
+        const item = toItem(key.slice(prefix.length), value);
+        if (item !== null) all.push(item);
+      }
+      return applyQuery(all, params, searchFields ? { searchFields } : {});
+    },
+
+    async getOne(id) {
+      return (await read(id)).item;
+    },
+
+    async create(data) {
+      const given = (data as Item)[idField];
+      const id = typeof given === "string" && given ? given : globalThis.crypto.randomUUID();
+      const item = checked(id, data as Item);
+      try {
+        await client.put(keyOf(id), item, { ifNoneMatch: "*" });
+      } catch (e) {
+        if (e instanceof PreconditionFailed) throw new Error(`An item with id ${id} already exists`);
+        throw e;
+      }
+      return item;
+    },
+
+    update,
+
+    async updateMany(ids, data) {
+      const done: T[] = [];
+      for (const id of ids) {
+        try {
+          done.push(await update(id, data));
+        } catch (e) {
+          if (!(e instanceof ItemNotFound)) throw e; // missing ids are skipped
+        }
+      }
+      return done;
+    },
+
+    delete: remove,
+
+    async deleteMany(ids) {
+      for (const id of ids) await client.remove(keyOf(id)); // missing ids are skipped
+    },
+
+    async upsert(data) {
+      const given = (data as Item)[idField];
+      if (typeof given !== "string" || !given) throw new Error(`upsert needs the item's ${idField}`);
+      const item = checked(given, data);
+      await client.put(keyOf(given), item);
+      return item;
+    },
+
+    getVersioned: read,
+
+    async updateIfVersion(id: string, data: Partial<T>, expected: Version) {
+      const base = await read(id);
+      if (String(base.version) !== String(expected)) {
+        throw new WriteConflict(id, expected, base.version);
+      }
+      try {
+        return await mergeOnce(id, data, base);
+      } catch (e) {
+        if (e instanceof PreconditionFailed) {
+          throw new WriteConflict(id, expected, e.current.etag ?? undefined);
+        }
+        throw e;
+      }
+    },
+
+    async deleteIfVersion(id: string, expected: Version) {
+      try {
+        if (!(await client.remove(keyOf(id), { ifMatch: String(expected) }))) {
+          throw new WriteConflict(id, expected, undefined);
+        }
+      } catch (e) {
+        if (e instanceof PreconditionFailed) {
+          throw new WriteConflict(id, expected, e.current.etag ?? undefined);
+        }
+        throw e;
+      }
+    },
+
+    getCapabilities: () => capabilities,
+  };
+}

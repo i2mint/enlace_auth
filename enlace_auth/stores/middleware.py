@@ -28,6 +28,7 @@ from typing import Any, Callable, Optional, Union
 
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import JSONResponse
+from fastapi.routing import APIRoute
 
 from enlace_auth.stores.prefixed import PrefixedStore
 from enlace_auth.stores.validation import sanitize_key
@@ -126,6 +127,32 @@ def _refuse_constant(name: str):
 DEFAULT_MAX_ITEMS = 5000
 
 
+#: Every store response, refusals included: per-user data no cache may keep or share.
+#: (A 412 carries the stored value, and a 404 says whether a key exists.)
+PRIVATE_HEADERS = {"Cache-Control": "no-store, private"}
+
+
+class _PrivateRoute(APIRoute):
+    r"""A route whose responses, and ``HTTPException``\s, carry ``PRIVATE_HEADERS``."""
+
+    def get_route_handler(self) -> Callable:
+        handler = super().get_route_handler()
+
+        async def private(request: Request):
+            try:
+                response = await handler(request)
+            except HTTPException as e:
+                raise HTTPException(
+                    status_code=e.status_code,
+                    detail=e.detail,
+                    headers={**(e.headers or {}), **PRIVATE_HEADERS},
+                ) from e
+            response.headers.update(PRIVATE_HEADERS)
+            return response
+
+        return private
+
+
 def etag_of(value: Any) -> str:
     """A strong ETag for a stored JSON value: a hash of its canonical serialisation."""
     # ensure_ascii: a lone surrogate (which a browser can send) must hash, not raise.
@@ -154,7 +181,9 @@ def make_store_router(
     - ``DELETE /api/{app_id}/store/{key}`` — ``If-Match`` likewise
 
     A failed precondition is **412** with the current ``{"value", "etag"}`` (``value``
-    null when the key is absent), so the client can resolve and retry.
+    null when the key is absent), so the client can resolve and retry. Every
+    response, refusals included, says ``Cache-Control: no-store, private``.
+    The browser client is the npm package ``enlace-store`` (this repo's ``js/``).
 
     ``protected_apps`` names the apps with a per-user store: ``protected:user``
     apps and those whose ``app.toml`` sets ``user_store = true`` (a callable is
@@ -168,7 +197,7 @@ def make_store_router(
     (public apps get it too, when the visitor is signed in). CSRF on writes is the
     ``CSRFMiddleware``'s, through its ``enforce_prefixes``.
     """
-    router = APIRouter()
+    router = APIRouter(route_class=_PrivateRoute)
 
     def _apps() -> set[str]:
         return set(protected_apps() if callable(protected_apps) else protected_apps)

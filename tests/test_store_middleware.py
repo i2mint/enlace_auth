@@ -121,3 +121,36 @@ def test_store_router_roundtrip():
     r = client.get("/api/chord/store/..")
     # FastAPI path matching may decode differently — accept either 400 or 404.
     assert r.status_code in (400, 404)
+
+
+def test_every_store_response_says_no_store_private():
+    """Per-user data, refusals included (a 412 carries the stored value)."""
+    base: dict = {}
+    app = FastAPI()
+
+    @app.middleware("http")
+    async def _fake_auth(request, call_next):
+        request.state.user_id = "alice"
+        return await call_next(request)
+
+    app.include_router(
+        make_store_router(base_store_getter=lambda: base, protected_apps={"chord"})
+    )
+    client = TestClient(app)
+    put = client.put("/api/chord/store/k", json={"value": 1})
+    stale = client.put(
+        "/api/chord/store/k", json={"value": 2}, headers={"If-Match": '"x"'}
+    )
+    assert stale.status_code == 412 and stale.json()["detail"]["value"] == 1
+    responses = [
+        put,
+        stale,
+        client.get("/api/chord/store/k"),
+        client.get("/api/chord/store"),
+        client.get("/api/chord/store/missing"),
+        client.get("/api/unknown/store/k"),
+        client.delete("/api/chord/store/k"),
+    ]
+    assert stale.headers.get("etag") is None  # a refusal adds nothing else
+    for r in responses:
+        assert r.headers["cache-control"] == "no-store, private", (r.status_code, r.url)

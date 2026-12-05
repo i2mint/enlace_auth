@@ -1,0 +1,61 @@
+# enlace-store
+
+The browser client for [enlace_auth](https://github.com/i2mint/enlace_auth)'s per-user store: each signed-in user's JSON documents at `/api/{app}/store/{key}`, for any enlace app with `user_store = true`.
+
+```ts
+import { z } from "zod";
+import { createUserDoc } from "enlace-store";
+
+const Prefs = z.object({ theme: z.enum(["light", "dark"]).default("light") });
+const prefs = createUserDoc({ app: "notes", key: "prefs", schema: Prefs });
+
+await prefs.load();                                  // null when signed out
+prefs.change((p) => ({ ...p, theme: "dark" }));      // on screen now, saved in the background
+prefs.subscribe(() => render(prefs.get().value));
+```
+
+## What it takes care of
+
+`createUserDoc` keeps one document in sync with the server, and gets the subtle parts right:
+
+- **No lost updates.** Changes are functions (`doc => doc`). When another tab or device saved first, the server answers 412 with its newer copy, and the same function is re-applied to that copy and saved again. No merge UI is needed.
+- **Optimistic, in order.** The page shows the confirmed copy with every pending change on top. Saves go one at a time, each starting from the copy the previous one confirmed. A failed save rolls the screen back and sets `error`.
+- **Never overwrites what it cannot read.** A stored document your schema rejects (written by a newer version of the page, or edited by hand) is shown as defaults, and the document goes `readOnly`: it is never saved over.
+- **Sign-out safe.** Each `load()` starts a new generation: saves queued under the previous account are dropped, never adopted.
+- **A throwing change cannot wedge the queue.**
+
+The state (`get()`) is `{loaded, value, saving, error, readOnly}`, and `subscribe(listener)` returns an unsubscribe function: the pair React's `useSyncExternalStore` and zustand both consume.
+
+The schema can be any object with `parse` and `safeParse` (zod 3 or 4 fit as they are). `schema.parse({})` must give the empty document, so the schema owns the defaults.
+
+## A collection: the zodal provider
+
+For many items under one key prefix, `enlace-store/zodal` gives a [zodal](https://github.com/i2mint/zodal) `DataProvider` (it needs `@zodal/store` installed):
+
+```ts
+import { createUserStoreProvider } from "enlace-store/zodal";
+
+const notes = createUserStoreProvider<Note>({ app: "notes", prefix: "note/", schema: Note });
+await notes.create({ title: "first" });               // stored at note/<uuid>, If-None-Match: *
+await notes.update(id, { title: "edited" });          // If-Match; re-merged after a 412
+const { data, total } = await notes.getList({ search: "first", sort: [{ id: "title", desc: false }] });
+```
+
+Listing reads the whole prefix in one request and filters, searches, sorts and pages in the browser with zodal's `applyQuery`. The ETag is exposed as zodal's version (`getVersioned`, `updateIfVersion`, `deleteIfVersion`), for callers who would rather get a `WriteConflict` than have their change re-applied. Items the schema rejects are left out of lists, and are never written over.
+
+## The routes themselves
+
+`createStoreClient({ app })` is the layer both build on: `get(key)`, `put(key, value, { ifMatch | ifNoneMatch: "*" })`, `remove(key)` and `list(prefix)`. A lost conditional write rejects with `PreconditionFailed`, whose `current` holds the server's `{value, etag}`. Any other refusal rejects with `StoreError`, which carries the `status` and the server's `detail`.
+
+## Options every entry point shares
+
+| Option | Default | What for |
+|---|---|---|
+| `owner` | the signed-in user | Work on a store someone shared with you (`?owner=`); a revoked share reads as `no_access`. |
+| `fetch` | the global `fetch` | Tests, or a fetch that adds headers. |
+| `csrf` | reads `GET /auth/csrf` once, refreshes once on a 403 | Another token source (enlace's double-submit CSRF). |
+| `client` | built from the options above | Share one client between several documents. |
+
+## Testing
+
+`npm test` runs the unit tests against an in-memory copy of the server's routes. To run the same client against a real enlace gateway, start one with `python js/scripts/live_server.py` (from the repo root, with `enlace_auth` installed) and set `ENLACE_STORE_LIVE_URL` to the URL it prints.

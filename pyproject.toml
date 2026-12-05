@@ -98,7 +98,7 @@ test_on_windows = false
 [tool.hatch.build.targets.sdist]
 # .claude/skills holds symlinks to the real skills; if the sdist walks them first
 # it drops the real files, and the wheel built from the sdist ships no skills.
-exclude = [".claude"]
+exclude = [".claude", "js"]  # js/ is the npm package enlace-store
 skip-excluded-dirs = true
 
 [tool.hatch.build.targets.wheel]
