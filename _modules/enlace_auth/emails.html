@@ -41,7 +41,7 @@
   <link rel="preload" as="script" href="../../_static/scripts/bootstrap.js?digest=75c7c72ae941e8b558d8" />
 <link rel="preload" as="script" href="../../_static/scripts/pydata-sphinx-theme.js?digest=75c7c72ae941e8b558d8" />
 
-    <script src="../../_static/documentation_options.js?v=bcc08eff"></script>
+    <script src="../../_static/documentation_options.js?v=4ea980d6"></script>
     <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -411,7 +411,7 @@ window.runMermaid = runMermaid;</script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.1.79" />
+  <meta name="docsearch:version" content="0.1.80" />
   
     
     <script src="../../_static/searchtools.js"></script>
@@ -994,6 +994,36 @@ window.runMermaid = runMermaid;</script>
     <span class="k">except</span> <span class="ne">ValueError</span><span class="p">:</span>
         <span class="k">return</span> <span class="kc">False</span>
     <span class="k">return</span> <span class="n">as_written</span><span class="o">.</span><span class="n">lower</span><span class="p">()</span> <span class="ow">in</span> <span class="p">(</span><span class="n">unicode_form</span><span class="p">,</span> <span class="n">ascii_form</span><span class="p">)</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">lowercase_misnames</span><span class="p">(</span><span class="n">email</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Whether lowercasing *email* names a different mailbox than *email* does.</span>
+
+<span class="sd">    Compares mailboxes, not spellings: ``normalize_email`` of the address and of</span>
+<span class="sd">    its ``str.lower`` form differ (a final capital sigma: ``str.lower`` gives</span>
+<span class="sd">    ``ς``, IDNA ``σ``, two DNS names), or the lowercase form is no longer valid.</span>
+<span class="sd">    A spelling IDNA only folds (a fullwidth letter, a ligature) names the same</span>
+<span class="sd">    mailbox either way, so it is False. An invalid address (``.local``) is False:</span>
+<span class="sd">    there is no mailbox for the two to disagree on.</span>
+
+<span class="sd">    &gt;&gt;&gt; lowercase_misnames("Ann@Example.com")</span>
+<span class="sd">    False</span>
+<span class="sd">    &gt;&gt;&gt; lowercase_misnames("ann@\u039a\u0391\u03a3-\u039a\u0391.gr")</span>
+<span class="sd">    True</span>
+<span class="sd">    &gt;&gt;&gt; lowercase_misnames("a@\uff45xample.com")  # fullwidth e: same mailbox</span>
+<span class="sd">    False</span>
+<span class="sd">    &gt;&gt;&gt; lowercase_misnames("kid@corp.local")</span>
+<span class="sd">    False</span>
+<span class="sd">    """</span>
+    <span class="n">as_written</span> <span class="o">=</span> <span class="n">email</span><span class="o">.</span><span class="n">strip</span><span class="p">()</span>
+    <span class="k">try</span><span class="p">:</span>
+        <span class="n">mailbox</span> <span class="o">=</span> <span class="n">normalize_email</span><span class="p">(</span><span class="n">as_written</span><span class="p">)</span>
+    <span class="k">except</span> <span class="ne">ValueError</span><span class="p">:</span>
+        <span class="k">return</span> <span class="kc">False</span>
+    <span class="k">try</span><span class="p">:</span>
+        <span class="k">return</span> <span class="n">normalize_email</span><span class="p">(</span><span class="n">as_written</span><span class="o">.</span><span class="n">lower</span><span class="p">())</span> <span class="o">!=</span> <span class="n">mailbox</span>
+    <span class="k">except</span> <span class="ne">ValueError</span><span class="p">:</span>
+        <span class="k">return</span> <span class="kc">True</span>
 
 
 <span class="nd">@lru_cache</span><span class="p">(</span><span class="n">maxsize</span><span class="o">=</span><span class="mi">4096</span><span class="p">)</span>

@@ -41,7 +41,7 @@
   <link rel="preload" as="script" href="../../../_static/scripts/bootstrap.js?digest=75c7c72ae941e8b558d8" />
 <link rel="preload" as="script" href="../../../_static/scripts/pydata-sphinx-theme.js?digest=75c7c72ae941e8b558d8" />
 
-    <script src="../../../_static/documentation_options.js?v=bcc08eff"></script>
+    <script src="../../../_static/documentation_options.js?v=4ea980d6"></script>
     <script src="../../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -411,7 +411,7 @@ window.runMermaid = runMermaid;</script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.1.79" />
+  <meta name="docsearch:version" content="0.1.80" />
   
     
     <script src="../../../_static/searchtools.js"></script>
@@ -768,6 +768,7 @@ window.runMermaid = runMermaid;</script>
     <span class="n">is_canonical_key</span><span class="p">,</span>
     <span class="n">lowercase_changes_letter</span><span class="p">,</span>
     <span class="n">lowercase_folds_to_ascii</span><span class="p">,</span>
+    <span class="n">lowercase_misnames</span><span class="p">,</span>
 <span class="p">)</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.signup.policy</span><span class="w"> </span><span class="kn">import</span> <span class="n">app_from_next</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.stores.validation</span><span class="w"> </span><span class="kn">import</span> <span class="n">sanitize_key</span>
@@ -1291,6 +1292,18 @@ window.runMermaid = runMermaid;</script>
                 <span class="n">on_created</span><span class="p">(</span><span class="n">email</span><span class="p">)</span>  <span class="c1"># uses up an invitation, as email sign-up does</span>
         <span class="k">else</span><span class="p">:</span>
             <span class="n">refusal</span> <span class="o">=</span> <span class="n">_login_refusal</span><span class="p">(</span><span class="n">record</span><span class="p">,</span> <span class="n">provider</span><span class="p">,</span> <span class="n">subject</span><span class="p">)</span>
+            <span class="k">if</span> <span class="p">(</span>
+                <span class="n">refusal</span> <span class="ow">is</span> <span class="kc">None</span>
+                <span class="ow">and</span> <span class="n">provider</span> <span class="ow">not</span> <span class="ow">in</span> <span class="p">(</span><span class="n">record</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"oauth_links"</span><span class="p">)</span> <span class="ow">or</span> <span class="p">{})</span>
+                <span class="ow">and</span> <span class="n">lowercase_misnames</span><span class="p">(</span><span class="n">raw_email</span><span class="p">)</span>
+            <span class="p">):</span>
+                <span class="c1"># An account not yet linked to an identity opens for whoever the</span>
+                <span class="c1"># provider vouches for under this key; a spelling that lowercases</span>
+                <span class="c1"># to another mailbox's key (final sigma) must not be that one.</span>
+                <span class="n">refusal</span> <span class="o">=</span> <span class="p">(</span>
+                    <span class="s2">"This sign-in cannot be used for this account. "</span>
+                    <span class="s2">"Contact the platform admin."</span>
+                <span class="p">)</span>
             <span class="k">if</span> <span class="n">refusal</span> <span class="ow">is</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">is_disabled</span><span class="p">(</span><span class="n">record</span><span class="p">):</span>
                 <span class="n">refusal</span> <span class="o">=</span> <span class="n">DISABLED_DETAIL</span>
             <span class="k">if</span> <span class="n">refusal</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
