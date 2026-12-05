@@ -19,11 +19,14 @@ Runs before any mounted sub-app. Responsibilities:
 
 Wherever `user_email` is set, `user_groups` is set beside it: a `frozenset` of the
 group names the account belongs to (`[auth.groups]`, plus `"admins"`), from the
-`groups_of` resolver. All three are assigned at the top of every request, never
-`setdefault`, so neither a client (headers are stripped, the session cookie is
-signed) nor another app’s lifespan state can seed them; with no account they are empty.
-A `protected:shared` app reads no user session, so its `user_groups` is always
-empty (i2mint/enlace_auth#108).
+`groups_of` resolver, and `user_slug`: the account’s per-user directory name,
+`enlace.identity.user_slug` of the email (else the user id), injective where a
+readable transform is not (i2mint/enlace#109). All four are assigned at the top of
+every request, never `setdefault`, so neither a client (headers are stripped, the
+session cookie is signed) nor another app’s lifespan state can seed them; with no
+account they are empty. A `protected:shared` app reads no user session, so its
+`user_groups` is always empty (i2mint/enlace_auth#108) and its `user_slug` is
+`None`: the shared password names no person.
 
 Browser vs. API deny behavior: GET/HEAD navigations that look like a browser
 (`Accept` header contains `text/html`) get a 303 redirect to the login

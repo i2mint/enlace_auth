@@ -41,7 +41,7 @@
   <link rel="preload" as="script" href="../../../_static/scripts/bootstrap.js?digest=75c7c72ae941e8b558d8" />
 <link rel="preload" as="script" href="../../../_static/scripts/pydata-sphinx-theme.js?digest=75c7c72ae941e8b558d8" />
 
-    <script src="../../../_static/documentation_options.js?v=16a01e68"></script>
+    <script src="../../../_static/documentation_options.js?v=21589402"></script>
     <script src="../../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -411,7 +411,7 @@ window.runMermaid = runMermaid;</script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.1.85" />
+  <meta name="docsearch:version" content="0.1.86" />
   
     
     <script src="../../../_static/searchtools.js"></script>
@@ -731,11 +731,14 @@ window.runMermaid = runMermaid;</script>
 
 <span class="sd">Wherever ``user_email`` is set, ``user_groups`` is set beside it: a ``frozenset`` of the</span>
 <span class="sd">group names the account belongs to (``[auth.groups]``, plus ``"admins"``), from the</span>
-<span class="sd">``groups_of`` resolver. All three are assigned at the top of every request, never</span>
-<span class="sd">``setdefault``, so neither a client (headers are stripped, the session cookie is</span>
-<span class="sd">signed) nor another app's lifespan state can seed them; with no account they are empty.</span>
-<span class="sd">A ``protected:shared`` app reads no user session, so its ``user_groups`` is always</span>
-<span class="sd">empty (i2mint/enlace_auth#108).</span>
+<span class="sd">``groups_of`` resolver, and ``user_slug``: the account's per-user directory name,</span>
+<span class="sd">``enlace.identity.user_slug`` of the email (else the user id), injective where a</span>
+<span class="sd">readable transform is not (i2mint/enlace#109). All four are assigned at the top of</span>
+<span class="sd">every request, never ``setdefault``, so neither a client (headers are stripped, the</span>
+<span class="sd">session cookie is signed) nor another app's lifespan state can seed them; with no</span>
+<span class="sd">account they are empty. A ``protected:shared`` app reads no user session, so its</span>
+<span class="sd">``user_groups`` is always empty (i2mint/enlace_auth#108) and its ``user_slug`` is</span>
+<span class="sd">``None``: the shared password names no person.</span>
 
 <span class="sd">Browser vs. API deny behavior: GET/HEAD navigations that look like a browser</span>
 <span class="sd">(``Accept`` header contains ``text/html``) get a 303 redirect to the login</span>
@@ -758,6 +761,7 @@ window.runMermaid = runMermaid;</script>
 <span class="kn">from</span><span class="w"> </span><span class="nn">urllib.parse</span><span class="w"> </span><span class="kn">import</span> <span class="n">unquote</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">enlace.access</span><span class="w"> </span><span class="kn">import</span> <span class="n">granted_users</span><span class="p">,</span> <span class="n">is_user_allowed</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">enlace.identity</span><span class="w"> </span><span class="kn">import</span> <span class="n">user_slug_from_state</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.auth.cookies</span><span class="w"> </span><span class="kn">import</span> <span class="n">verify_cookie</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.auth.revocation</span><span class="w"> </span><span class="kn">import</span> <span class="n">shared_cookie_valid</span>
@@ -776,6 +780,7 @@ window.runMermaid = runMermaid;</script>
     <span class="sa">b</span><span class="s2">"x-auth-user"</span><span class="p">,</span>
     <span class="sa">b</span><span class="s2">"x-user-groups"</span><span class="p">,</span>
     <span class="sa">b</span><span class="s2">"x-forwarded-groups"</span><span class="p">,</span>
+    <span class="sa">b</span><span class="s2">"x-user-slug"</span><span class="p">,</span>
 <span class="p">)</span>
 
 <span class="c1"># Traversal markers that should never appear in a normalized path. We reject</span>
@@ -1079,9 +1084,16 @@ window.runMermaid = runMermaid;</script>
         <span class="bp">self</span><span class="o">.</span><span class="n">_groups_of</span> <span class="o">=</span> <span class="n">groups_of</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">_set_identity</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">state</span><span class="p">,</span> <span class="n">session</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
-<span class="w">        </span><span class="sd">"""Copy the session's account into *state*, with its groups."""</span>
+<span class="w">        </span><span class="sd">"""Copy the session's account into *state*, with its groups and slug."""</span>
         <span class="n">state</span><span class="p">[</span><span class="s2">"user_id"</span><span class="p">]</span> <span class="o">=</span> <span class="n">session</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"user_id"</span><span class="p">)</span>
         <span class="n">state</span><span class="p">[</span><span class="s2">"user_email"</span><span class="p">]</span> <span class="o">=</span> <span class="n">session</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"email"</span><span class="p">)</span>
+        <span class="c1"># The account's per-user directory name (enlace.identity.user_slug):</span>
+        <span class="c1"># injective, so apps need not invent a lossy one of their own.</span>
+        <span class="k">try</span><span class="p">:</span>
+            <span class="n">state</span><span class="p">[</span><span class="s2">"user_slug"</span><span class="p">]</span> <span class="o">=</span> <span class="n">user_slug_from_state</span><span class="p">(</span><span class="n">state</span><span class="p">)</span>
+        <span class="k">except</span> <span class="ne">TypeError</span><span class="p">:</span>  <span class="c1"># a damaged session (non-str email): no slug, no 500</span>
+            <span class="n">_logger</span><span class="o">.</span><span class="n">warning</span><span class="p">(</span><span class="s2">"session identity is not a string; user_slug unset"</span><span class="p">)</span>
+            <span class="n">state</span><span class="p">[</span><span class="s2">"user_slug"</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span>
         <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">_groups_of</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
             <span class="n">state</span><span class="p">[</span><span class="s2">"user_groups"</span><span class="p">]</span> <span class="o">=</span> <span class="nb">frozenset</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_groups_of</span><span class="p">(</span><span class="n">state</span><span class="p">[</span><span class="s2">"user_email"</span><span class="p">]))</span>
 
@@ -1106,6 +1118,7 @@ window.runMermaid = runMermaid;</script>
         <span class="c1"># would reach every request. Only _set_identity sets these (#108).</span>
         <span class="n">state</span><span class="p">[</span><span class="s2">"user_id"</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span>
         <span class="n">state</span><span class="p">[</span><span class="s2">"user_email"</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span>
+        <span class="n">state</span><span class="p">[</span><span class="s2">"user_slug"</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span>
         <span class="n">state</span><span class="p">[</span><span class="s2">"user_groups"</span><span class="p">]</span> <span class="o">=</span> <span class="nb">frozenset</span><span class="p">()</span>
 
         <span class="c1"># /auth/* endpoints bypass the access-rule check (login/register/etc.</span>
