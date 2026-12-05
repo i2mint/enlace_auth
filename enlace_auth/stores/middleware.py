@@ -305,7 +305,9 @@ def make_store_router(
     def _current(store: PrefixedStore, key: str) -> tuple[Any, Optional[str]]:
         try:
             value = store[key]
-        except KeyError:
+        except (KeyError, ValueError):
+            # ValueError: a key the store no longer accepts (stored before a
+            # rule tightened) reads as absent, not a 500 for the whole listing.
             return None, None
         return value, etag_of(value)
 

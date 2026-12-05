@@ -168,3 +168,18 @@ def test_a_segment_too_long_for_the_filesystem_is_refused_not_a_crash(tmp_path):
     assert sanitize_key("a" * 255) == "a" * 255
     codes = make_file_store_factory(str(tmp_path))("codes")
     assert ("x" * 300) not in codes  # a miss, not ENAMETOOLONG
+
+
+def test_the_dol_backend_holds_nested_keys_under_its_root(tmp_path, monkeypatch):
+    """dol.Files with a nested key: the parent directory is made under the root,
+    never relative to the process's working directory."""
+    pytest.importorskip("dol")
+    from enlace_auth.stores.backends import make_file_store_factory
+
+    cwd = tmp_path / "cwd"
+    cwd.mkdir()
+    monkeypatch.chdir(cwd)
+    store = make_file_store_factory(str(tmp_path / "root"), use_dol=True)("users")
+    store["a/b"] = {"x": 1}
+    assert store["a/b"] == {"x": 1}
+    assert list(cwd.iterdir()) == []  # nothing made in the cwd
