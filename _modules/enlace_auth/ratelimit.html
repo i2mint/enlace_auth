@@ -41,7 +41,7 @@
   <link rel="preload" as="script" href="../../_static/scripts/bootstrap.js?digest=75c7c72ae941e8b558d8" />
 <link rel="preload" as="script" href="../../_static/scripts/pydata-sphinx-theme.js?digest=75c7c72ae941e8b558d8" />
 
-    <script src="../../_static/documentation_options.js?v=b2d89a71"></script>
+    <script src="../../_static/documentation_options.js?v=16a01e68"></script>
     <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -411,7 +411,7 @@ window.runMermaid = runMermaid;</script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.1.84" />
+  <meta name="docsearch:version" content="0.1.85" />
   
     
     <script src="../../_static/searchtools.js"></script>
@@ -712,38 +712,45 @@ window.runMermaid = runMermaid;</script>
                 <article class="bd-article">
                   
   <h1>Source code for enlace_auth.ratelimit</h1><div class="highlight"><pre>
-<span></span><span class="sd">"""A sliding-window rate limiter over any ``MutableMapping``.</span>
+<span></span><span class="sd">"""Rate limits over any ``MutableMapping``, in enlace_auth's per-call shape.</span>
 
-<span class="sd">Host-free on purpose: this module imports nothing from ``enlace_auth``, so it can</span>
-<span class="sd">move unchanged (extraction candidate: i2mint/enlace#111, a limiter of</span>
-<span class="sd">``enlace.ratelimit`` over a ``MutableMapping``, whose ``RedisLimiter`` is then</span>
-<span class="sd">the shared replacement). enlace's own in-memory limiters count per worker</span>
-<span class="sd">process; the limits here must hold across workers, hence a store.</span>
+<span class="sd">The counting lives in enlace: :class:`enlace.ratelimit.MappingSlidingWindowLimiter`</span>
+<span class="sd">(moved there from this module, i2mint/enlace#111), a sliding window kept in a</span>
+<span class="sd">store so worker processes sharing a file store share one count. What stays here</span>
+<span class="sd">is the call shape enlace_auth's routes use, ``allow(key, *, limit, window) -&gt;</span>
+<span class="sd">bool``: :class:`SlidingWindowLimiter` keeps one enlace limiter per rate over one</span>
+<span class="sd">store. Each rate's keys carry their own prefix, so one rate's sweep never deletes</span>
+<span class="sd">another's live entries (a short handle-check window used to sweep the hour-long</span>
+<span class="sd">sign-up budgets away).</span>
 
-<span class="sd">A limiter is a callable ``allow(key, *, limit, window) -&gt; bool``. It records the</span>
-<span class="sd">hit and answers whether it stays within *limit* hits per *window* seconds. The</span>
-<span class="sd">store maps a hashed key to the list of hit times, so a plain ``dict`` serves one</span>
-<span class="sd">process and a file-backed mapping serves several worker processes sharing one</span>
-<span class="sd">disk. With a file store the read-modify-write is not atomic, so concurrent hits</span>
-<span class="sd">can each see the same count: the limit is approximate by a few hits, which is</span>
-<span class="sd">what a rate limit needs, and is why a hard cap (an attempt counter) must not be</span>
-<span class="sd">built from this alone.</span>
+<span class="sd">A refused hit is still recorded, so a client that keeps hammering stays refused.</span>
+<span class="sd">With a file store the read-modify-write is not atomic, so concurrent hits can each</span>
+<span class="sd">see the same count: the limit is approximate by a few hits, which is what a rate</span>
+<span class="sd">limit needs, and why a hard cap (an attempt counter) must not be built from this.</span>
 
 <span class="sd">&gt;&gt;&gt; now = [0.0]</span>
 <span class="sd">&gt;&gt;&gt; allow = SlidingWindowLimiter({}, clock=lambda: now[0])</span>
 <span class="sd">&gt;&gt;&gt; [allow("ip:1", limit=2, window=60) for _ in range(3)]</span>
 <span class="sd">[True, True, False]</span>
-<span class="sd">&gt;&gt;&gt; now[0] = 61.0</span>
+<span class="sd">&gt;&gt;&gt; now[0] = 120.0</span>
 <span class="sd">&gt;&gt;&gt; allow("ip:1", limit=2, window=60)</span>
 <span class="sd">True</span>
 <span class="sd">"""</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">__future__</span><span class="w"> </span><span class="kn">import</span> <span class="n">annotations</span>
 
-<span class="kn">import</span><span class="w"> </span><span class="nn">hashlib</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">re</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">threading</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">time</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">collections.abc</span><span class="w"> </span><span class="kn">import</span> <span class="n">Callable</span><span class="p">,</span> <span class="n">MutableMapping</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Optional</span><span class="p">,</span> <span class="n">Protocol</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">numbers</span><span class="w"> </span><span class="kn">import</span> <span class="n">Real</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Any</span><span class="p">,</span> <span class="n">Optional</span><span class="p">,</span> <span class="n">Protocol</span>
+
+<span class="kn">from</span><span class="w"> </span><span class="nn">enlace.ratelimit</span><span class="w"> </span><span class="kn">import</span> <span class="n">MappingSlidingWindowLimiter</span><span class="p">,</span> <span class="n">Rate</span>
+
+<span class="c1">#: Keys written by this module before the move: a bare sha256 hexdigest. The</span>
+<span class="c1">#: enlace limiter's keys carry a rate prefix, so these can never be read again.</span>
+<span class="n">_LEGACY_KEY</span> <span class="o">=</span> <span class="n">re</span><span class="o">.</span><span class="n">compile</span><span class="p">(</span><span class="sa">r</span><span class="s2">"[0-9a-f]</span><span class="si">{64}</span><span class="s2">"</span><span class="p">)</span>
 
 
 <div class="viewcode-block" id="RateLimiter">
@@ -757,22 +764,31 @@ window.runMermaid = runMermaid;</script>
 
 
 
-<span class="k">def</span><span class="w"> </span><span class="nf">_store_key</span><span class="p">(</span><span class="n">key</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
-    <span class="c1"># Keys hold addresses and IPs; hashing keeps them out of file names and</span>
-    <span class="c1"># gives every key the same safe shape.</span>
-    <span class="k">return</span> <span class="n">hashlib</span><span class="o">.</span><span class="n">sha256</span><span class="p">(</span><span class="n">key</span><span class="o">.</span><span class="n">encode</span><span class="p">(</span><span class="s2">"utf-8"</span><span class="p">))</span><span class="o">.</span><span class="n">hexdigest</span><span class="p">()</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">_is_legacy_entry</span><span class="p">(</span><span class="n">key</span><span class="p">:</span> <span class="n">Any</span><span class="p">,</span> <span class="n">value</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""An entry the pre-enlace limiter wrote: a 64-hex key holding hit times."""</span>
+    <span class="k">return</span> <span class="p">(</span>
+        <span class="nb">isinstance</span><span class="p">(</span><span class="n">key</span><span class="p">,</span> <span class="nb">str</span><span class="p">)</span>
+        <span class="ow">and</span> <span class="nb">bool</span><span class="p">(</span><span class="n">_LEGACY_KEY</span><span class="o">.</span><span class="n">fullmatch</span><span class="p">(</span><span class="n">key</span><span class="p">))</span>
+        <span class="ow">and</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">value</span><span class="p">,</span> <span class="nb">list</span><span class="p">)</span>
+        <span class="ow">and</span> <span class="nb">all</span><span class="p">(</span><span class="nb">isinstance</span><span class="p">(</span><span class="n">t</span><span class="p">,</span> <span class="n">Real</span><span class="p">)</span> <span class="ow">and</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">t</span><span class="p">,</span> <span class="nb">bool</span><span class="p">)</span> <span class="k">for</span> <span class="n">t</span> <span class="ow">in</span> <span class="n">value</span><span class="p">)</span>
+    <span class="p">)</span>
 
 
 <div class="viewcode-block" id="SlidingWindowLimiter">
 <a class="viewcode-back" href="../../_autosummary/enlace_auth.ratelimit.html#enlace_auth.ratelimit.SlidingWindowLimiter">[docs]</a>
 <span class="k">class</span><span class="w"> </span><span class="nc">SlidingWindowLimiter</span><span class="p">:</span>
-<span class="w">    </span><span class="sd">"""Allow at most *limit* hits per *window* seconds for each key.</span>
+<span class="w">    </span><span class="sd">"""Allow at most *limit* hits per *window* seconds for each key, over *store*.</span>
 
-<span class="sd">    A refused hit is still recorded, so a client that keeps hammering stays</span>
-<span class="sd">    refused instead of getting one more through every time an old hit ages out.</span>
-<span class="sd">    Every *sweep_every* hits, up to *sweep_limit* keys whose newest hit is older</span>
-<span class="sd">    than the longest window seen are deleted, so one-off keys do not pile up.</span>
-<span class="sd">    A damaged entry counts as empty rather than raising.</span>
+<span class="sd">    One limiter per ``(limit, window)``, all over the same store, made by</span>
+<span class="sd">    *make_limiter* (``Rate -&gt; limiter`` with an ``allow(key)`` method). The</span>
+<span class="sd">    default makes a :class:`~enlace.ratelimit.MappingSlidingWindowLimiter` over</span>
+<span class="sd">    *store*, passing it *clock*, *sweep_every* and *sweep_limit*; pass a factory</span>
+<span class="sd">    of ``enlace.ratelimit.RedisLimiter`` to count across hosts.</span>
+
+<span class="sd">    With ``drop_legacy=True``, the first call deletes the entries the pre-enlace</span>
+<span class="sd">    version of this class left in *store* (64-hex keys holding a list of hit</span>
+<span class="sd">    times), which nothing reads any more. Only for a store that held nothing but</span>
+<span class="sd">    that limiter's entries.</span>
 <span class="sd">    """</span>
 
     <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span>
@@ -782,55 +798,57 @@ window.runMermaid = runMermaid;</script>
         <span class="n">clock</span><span class="p">:</span> <span class="n">Callable</span><span class="p">[[],</span> <span class="nb">float</span><span class="p">]</span> <span class="o">=</span> <span class="n">time</span><span class="o">.</span><span class="n">time</span><span class="p">,</span>
         <span class="n">sweep_every</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="mi">200</span><span class="p">,</span>
         <span class="n">sweep_limit</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="mi">500</span><span class="p">,</span>
-        <span class="n">max_hits_kept</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="mi">1000</span><span class="p">,</span>
+        <span class="n">make_limiter</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">Callable</span><span class="p">[[</span><span class="n">Rate</span><span class="p">],</span> <span class="n">Any</span><span class="p">]]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+        <span class="n">drop_legacy</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span>
     <span class="p">):</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">store</span> <span class="o">=</span> <span class="p">{}</span> <span class="k">if</span> <span class="n">store</span> <span class="ow">is</span> <span class="kc">None</span> <span class="k">else</span> <span class="n">store</span>
-        <span class="bp">self</span><span class="o">.</span><span class="n">_clock</span> <span class="o">=</span> <span class="n">clock</span>
-        <span class="bp">self</span><span class="o">.</span><span class="n">_sweep_every</span> <span class="o">=</span> <span class="n">sweep_every</span>
-        <span class="bp">self</span><span class="o">.</span><span class="n">_sweep_limit</span> <span class="o">=</span> <span class="n">sweep_limit</span>
-        <span class="bp">self</span><span class="o">.</span><span class="n">_max_hits_kept</span> <span class="o">=</span> <span class="n">max_hits_kept</span>
-        <span class="bp">self</span><span class="o">.</span><span class="n">_hits_since_sweep</span> <span class="o">=</span> <span class="mi">0</span>
-        <span class="bp">self</span><span class="o">.</span><span class="n">_longest_window</span> <span class="o">=</span> <span class="mf">0.0</span>
+        <span class="k">if</span> <span class="n">make_limiter</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
 
-    <span class="k">def</span><span class="w"> </span><span class="nf">_read</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">skey</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="nb">float</span><span class="p">]:</span>
-        <span class="k">try</span><span class="p">:</span>
-            <span class="n">hits</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">store</span><span class="p">[</span><span class="n">skey</span><span class="p">]</span>
-        <span class="k">except</span> <span class="ne">Exception</span><span class="p">:</span>  <span class="c1"># noqa: BLE001 - absent or damaged: start afresh</span>
-            <span class="k">return</span> <span class="p">[]</span>
-        <span class="k">if</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">hits</span><span class="p">,</span> <span class="nb">list</span><span class="p">):</span>
-            <span class="k">return</span> <span class="p">[]</span>
-        <span class="k">return</span> <span class="p">[</span><span class="n">h</span> <span class="k">for</span> <span class="n">h</span> <span class="ow">in</span> <span class="n">hits</span> <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">h</span><span class="p">,</span> <span class="p">(</span><span class="nb">int</span><span class="p">,</span> <span class="nb">float</span><span class="p">))]</span>
+            <span class="k">def</span><span class="w"> </span><span class="nf">make_limiter</span><span class="p">(</span><span class="n">rate</span><span class="p">:</span> <span class="n">Rate</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">MappingSlidingWindowLimiter</span><span class="p">:</span>
+                <span class="k">return</span> <span class="n">MappingSlidingWindowLimiter</span><span class="p">(</span>
+                    <span class="n">rate</span><span class="p">,</span>
+                    <span class="bp">self</span><span class="o">.</span><span class="n">store</span><span class="p">,</span>
+                    <span class="n">clock</span><span class="o">=</span><span class="n">clock</span><span class="p">,</span>
+                    <span class="n">sweep_every</span><span class="o">=</span><span class="n">sweep_every</span><span class="p">,</span>
+                    <span class="n">sweep_limit</span><span class="o">=</span><span class="n">sweep_limit</span><span class="p">,</span>
+                <span class="p">)</span>
+
+        <span class="bp">self</span><span class="o">.</span><span class="n">_make_limiter</span> <span class="o">=</span> <span class="n">make_limiter</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_limiters</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="n">Rate</span><span class="p">,</span> <span class="n">Any</span><span class="p">]</span> <span class="o">=</span> <span class="p">{}</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_lock</span> <span class="o">=</span> <span class="n">threading</span><span class="o">.</span><span class="n">Lock</span><span class="p">()</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_legacy_pending</span> <span class="o">=</span> <span class="n">drop_legacy</span>
+
+<div class="viewcode-block" id="SlidingWindowLimiter.limiter">
+<a class="viewcode-back" href="../../_autosummary/enlace_auth.ratelimit.html#enlace_auth.ratelimit.SlidingWindowLimiter.limiter">[docs]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">limiter</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">limit</span><span class="p">:</span> <span class="nb">int</span><span class="p">,</span> <span class="n">window</span><span class="p">:</span> <span class="nb">float</span><span class="p">):</span>
+<span class="w">        </span><span class="sd">"""The limiter counting *limit* hits per *window* (made once, then reused)."""</span>
+        <span class="n">rate</span> <span class="o">=</span> <span class="n">Rate</span><span class="p">(</span><span class="n">limit</span><span class="p">,</span> <span class="n">window</span><span class="p">)</span>
+        <span class="k">with</span> <span class="bp">self</span><span class="o">.</span><span class="n">_lock</span><span class="p">:</span>
+            <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">_legacy_pending</span><span class="p">:</span>
+                <span class="bp">self</span><span class="o">.</span><span class="n">_legacy_pending</span> <span class="o">=</span> <span class="ow">not</span> <span class="bp">self</span><span class="o">.</span><span class="n">_drop_legacy_entries</span><span class="p">()</span>
+            <span class="n">found</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_limiters</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">rate</span><span class="p">)</span>
+            <span class="k">if</span> <span class="n">found</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+                <span class="n">found</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_limiters</span><span class="p">[</span><span class="n">rate</span><span class="p">]</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_make_limiter</span><span class="p">(</span><span class="n">rate</span><span class="p">)</span>
+            <span class="k">return</span> <span class="n">found</span></div>
+
 
     <span class="k">def</span><span class="w"> </span><span class="fm">__call__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">key</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">limit</span><span class="p">:</span> <span class="nb">int</span><span class="p">,</span> <span class="n">window</span><span class="p">:</span> <span class="nb">float</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
 <span class="w">        </span><span class="sd">"""Record a hit on *key*; True while it is within *limit* per *window*."""</span>
-        <span class="n">now</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_clock</span><span class="p">()</span>
-        <span class="bp">self</span><span class="o">.</span><span class="n">_longest_window</span> <span class="o">=</span> <span class="nb">max</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_longest_window</span><span class="p">,</span> <span class="nb">float</span><span class="p">(</span><span class="n">window</span><span class="p">))</span>
-        <span class="n">skey</span> <span class="o">=</span> <span class="n">_store_key</span><span class="p">(</span><span class="n">key</span><span class="p">)</span>
-        <span class="n">recent</span> <span class="o">=</span> <span class="p">[</span><span class="n">h</span> <span class="k">for</span> <span class="n">h</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">_read</span><span class="p">(</span><span class="n">skey</span><span class="p">)</span> <span class="k">if</span> <span class="n">now</span> <span class="o">-</span> <span class="n">h</span> <span class="o">&lt;</span> <span class="n">window</span><span class="p">]</span>
-        <span class="n">allowed</span> <span class="o">=</span> <span class="nb">len</span><span class="p">(</span><span class="n">recent</span><span class="p">)</span> <span class="o">&lt;</span> <span class="n">limit</span>
-        <span class="n">recent</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">now</span><span class="p">)</span>
-        <span class="k">try</span><span class="p">:</span>
-            <span class="bp">self</span><span class="o">.</span><span class="n">store</span><span class="p">[</span><span class="n">skey</span><span class="p">]</span> <span class="o">=</span> <span class="n">recent</span><span class="p">[</span><span class="o">-</span><span class="bp">self</span><span class="o">.</span><span class="n">_max_hits_kept</span> <span class="p">:]</span>
-        <span class="k">except</span> <span class="ne">Exception</span><span class="p">:</span>  <span class="c1"># noqa: BLE001 - an unwritable store must not 500</span>
-            <span class="k">pass</span>
-        <span class="bp">self</span><span class="o">.</span><span class="n">_maybe_sweep</span><span class="p">(</span><span class="n">now</span><span class="p">)</span>
-        <span class="k">return</span> <span class="n">allowed</span>
+        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">limiter</span><span class="p">(</span><span class="n">limit</span><span class="p">,</span> <span class="n">window</span><span class="p">)</span><span class="o">.</span><span class="n">allow</span><span class="p">(</span><span class="n">key</span><span class="p">)</span>
 
-    <span class="k">def</span><span class="w"> </span><span class="nf">_maybe_sweep</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">now</span><span class="p">:</span> <span class="nb">float</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
-        <span class="bp">self</span><span class="o">.</span><span class="n">_hits_since_sweep</span> <span class="o">+=</span> <span class="mi">1</span>
-        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">_hits_since_sweep</span> <span class="o">&lt;</span> <span class="bp">self</span><span class="o">.</span><span class="n">_sweep_every</span><span class="p">:</span>
-            <span class="k">return</span>
-        <span class="bp">self</span><span class="o">.</span><span class="n">_hits_since_sweep</span> <span class="o">=</span> <span class="mi">0</span>
-        <span class="n">horizon</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_longest_window</span>
-        <span class="k">for</span> <span class="n">i</span><span class="p">,</span> <span class="n">skey</span> <span class="ow">in</span> <span class="nb">enumerate</span><span class="p">(</span><span class="nb">list</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">store</span><span class="p">)):</span>
-            <span class="k">if</span> <span class="n">i</span> <span class="o">&gt;=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_sweep_limit</span><span class="p">:</span>
-                <span class="k">break</span>
-            <span class="n">hits</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_read</span><span class="p">(</span><span class="n">skey</span><span class="p">)</span>
-            <span class="k">if</span> <span class="ow">not</span> <span class="n">hits</span> <span class="ow">or</span> <span class="n">now</span> <span class="o">-</span> <span class="nb">max</span><span class="p">(</span><span class="n">hits</span><span class="p">)</span> <span class="o">&gt;=</span> <span class="n">horizon</span><span class="p">:</span>
-                <span class="k">try</span><span class="p">:</span>
-                    <span class="k">del</span> <span class="bp">self</span><span class="o">.</span><span class="n">store</span><span class="p">[</span><span class="n">skey</span><span class="p">]</span>
-                <span class="k">except</span> <span class="ne">Exception</span><span class="p">:</span>  <span class="c1"># noqa: BLE001 - raced or damaged: skip it</span>
-                    <span class="k">pass</span></div>
+    <span class="k">def</span><span class="w"> </span><span class="nf">_drop_legacy_entries</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Delete old-format entries; False when the store cannot be listed."""</span>
+        <span class="k">try</span><span class="p">:</span>
+            <span class="n">keys</span> <span class="o">=</span> <span class="p">[</span><span class="n">k</span> <span class="k">for</span> <span class="n">k</span> <span class="ow">in</span> <span class="nb">list</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">store</span><span class="p">)</span> <span class="k">if</span> <span class="n">_LEGACY_KEY</span><span class="o">.</span><span class="n">fullmatch</span><span class="p">(</span><span class="nb">str</span><span class="p">(</span><span class="n">k</span><span class="p">))]</span>
+        <span class="k">except</span> <span class="ne">Exception</span><span class="p">:</span>  <span class="c1"># noqa: BLE001 - try again on the next call</span>
+            <span class="k">return</span> <span class="kc">False</span>
+        <span class="k">for</span> <span class="n">key</span> <span class="ow">in</span> <span class="n">keys</span><span class="p">:</span>
+            <span class="k">try</span><span class="p">:</span>
+                <span class="k">if</span> <span class="n">_is_legacy_entry</span><span class="p">(</span><span class="n">key</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">store</span><span class="p">[</span><span class="n">key</span><span class="p">]):</span>
+                    <span class="k">del</span> <span class="bp">self</span><span class="o">.</span><span class="n">store</span><span class="p">[</span><span class="n">key</span><span class="p">]</span>
+            <span class="k">except</span> <span class="ne">Exception</span><span class="p">:</span>  <span class="c1"># noqa: BLE001 - raced or damaged: skip it</span>
+                <span class="k">pass</span>
+        <span class="k">return</span> <span class="kc">True</span></div>
 
 </pre></div>
 

@@ -44,7 +44,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=75c7c72ae941e8b558d8" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=75c7c72ae941e8b558d8" />
 
-    <script src="../_static/documentation_options.js?v=b2d89a71"></script>
+    <script src="../_static/documentation_options.js?v=16a01e68"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -58,7 +58,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.1.84" />
+  <meta name="docsearch:version" content="0.1.85" />
   
     
     <script src="../_static/searchtools.js"></script>
@@ -452,25 +452,24 @@
                   
   <section id="module-enlace_auth.ratelimit">
 <span id="enlace-auth-ratelimit"></span><h1>enlace_auth.ratelimit<a class="headerlink" href="#module-enlace_auth.ratelimit" title="Link to this heading">#</a></h1>
-<p>A sliding-window rate limiter over any <code class="docutils literal notranslate"><span class="pre">MutableMapping</span></code>.</p>
-<p>Host-free on purpose: this module imports nothing from <code class="docutils literal notranslate"><span class="pre">enlace_auth</span></code>, so it can
-move unchanged (extraction candidate: i2mint/enlace#111, a limiter of
-<code class="docutils literal notranslate"><span class="pre">enlace.ratelimit</span></code> over a <code class="docutils literal notranslate"><span class="pre">MutableMapping</span></code>, whose <code class="docutils literal notranslate"><span class="pre">RedisLimiter</span></code> is then
-the shared replacement). enlace’s own in-memory limiters count per worker
-process; the limits here must hold across workers, hence a store.</p>
-<p>A limiter is a callable <code class="docutils literal notranslate"><span class="pre">allow(key,</span> <span class="pre">*,</span> <span class="pre">limit,</span> <span class="pre">window)</span> <span class="pre">-&gt;</span> <span class="pre">bool</span></code>. It records the
-hit and answers whether it stays within <em>limit</em> hits per <em>window</em> seconds. The
-store maps a hashed key to the list of hit times, so a plain <code class="docutils literal notranslate"><span class="pre">dict</span></code> serves one
-process and a file-backed mapping serves several worker processes sharing one
-disk. With a file store the read-modify-write is not atomic, so concurrent hits
-can each see the same count: the limit is approximate by a few hits, which is
-what a rate limit needs, and is why a hard cap (an attempt counter) must not be
-built from this alone.</p>
+<p>Rate limits over any <code class="docutils literal notranslate"><span class="pre">MutableMapping</span></code>, in enlace_auth’s per-call shape.</p>
+<p>The counting lives in enlace: <code class="xref py py-class docutils literal notranslate"><span class="pre">enlace.ratelimit.MappingSlidingWindowLimiter</span></code>
+(moved there from this module, i2mint/enlace#111), a sliding window kept in a
+store so worker processes sharing a file store share one count. What stays here
+is the call shape enlace_auth’s routes use, <code class="docutils literal notranslate"><span class="pre">allow(key,</span> <span class="pre">*,</span> <span class="pre">limit,</span> <span class="pre">window)</span> <span class="pre">-&gt;</span>
+<span class="pre">bool</span></code>: <a class="reference internal" href="#enlace_auth.ratelimit.SlidingWindowLimiter" title="enlace_auth.ratelimit.SlidingWindowLimiter"><code class="xref py py-class docutils literal notranslate"><span class="pre">SlidingWindowLimiter</span></code></a> keeps one enlace limiter per rate over one
+store. Each rate’s keys carry their own prefix, so one rate’s sweep never deletes
+another’s live entries (a short handle-check window used to sweep the hour-long
+sign-up budgets away).</p>
+<p>A refused hit is still recorded, so a client that keeps hammering stays refused.
+With a file store the read-modify-write is not atomic, so concurrent hits can each
+see the same count: the limit is approximate by a few hits, which is what a rate
+limit needs, and why a hard cap (an attempt counter) must not be built from this.</p>
 <div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="n">now</span> <span class="o">=</span> <span class="p">[</span><span class="mf">0.0</span><span class="p">]</span>
 <span class="gp">&gt;&gt;&gt; </span><span class="n">allow</span> <span class="o">=</span> <span class="n">SlidingWindowLimiter</span><span class="p">({},</span> <span class="n">clock</span><span class="o">=</span><span class="k">lambda</span><span class="p">:</span> <span class="n">now</span><span class="p">[</span><span class="mi">0</span><span class="p">])</span>
 <span class="gp">&gt;&gt;&gt; </span><span class="p">[</span><span class="n">allow</span><span class="p">(</span><span class="s2">"ip:1"</span><span class="p">,</span> <span class="n">limit</span><span class="o">=</span><span class="mi">2</span><span class="p">,</span> <span class="n">window</span><span class="o">=</span><span class="mi">60</span><span class="p">)</span> <span class="k">for</span> <span class="n">_</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="mi">3</span><span class="p">)]</span>
 <span class="go">[True, True, False]</span>
-<span class="gp">&gt;&gt;&gt; </span><span class="n">now</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="o">=</span> <span class="mf">61.0</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">now</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="o">=</span> <span class="mf">120.0</span>
 <span class="gp">&gt;&gt;&gt; </span><span class="n">allow</span><span class="p">(</span><span class="s2">"ip:1"</span><span class="p">,</span> <span class="n">limit</span><span class="o">=</span><span class="mi">2</span><span class="p">,</span> <span class="n">window</span><span class="o">=</span><span class="mi">60</span><span class="p">)</span>
 <span class="go">True</span>
 </pre></div>
@@ -482,7 +481,7 @@ built from this alone.</p>
 <td><p>Records one hit on <em>key</em>; True while it is within the limit.</p></td>
 </tr>
 <tr class="row-even"><td><p><a class="reference internal" href="#enlace_auth.ratelimit.SlidingWindowLimiter" title="enlace_auth.ratelimit.SlidingWindowLimiter"><code class="xref py py-obj docutils literal notranslate"><span class="pre">SlidingWindowLimiter</span></code></a>([store, clock, ...])</p></td>
-<td><p>Allow at most <em>limit</em> hits per <em>window</em> seconds for each key.</p></td>
+<td><p>Allow at most <em>limit</em> hits per <em>window</em> seconds for each key, over <em>store</em>.</p></td>
 </tr>
 </tbody>
 </table>
@@ -496,16 +495,28 @@ built from this alone.</p>
 
 <dl class="py class">
 <dt class="sig sig-object py" id="enlace_auth.ratelimit.SlidingWindowLimiter">
-<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">enlace_auth.ratelimit.</span></span><span class="sig-name descname"><span class="pre">SlidingWindowLimiter</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">store</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">*</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">clock</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">&lt;built-in</span> <span class="pre">function</span> <span class="pre">time&gt;</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">sweep_every</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">200</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">sweep_limit</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">500</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">max_hits_kept</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">1000</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/enlace_auth/ratelimit.html#SlidingWindowLimiter"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#enlace_auth.ratelimit.SlidingWindowLimiter" title="Link to this definition">#</a></dt>
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">enlace_auth.ratelimit.</span></span><span class="sig-name descname"><span class="pre">SlidingWindowLimiter</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">store</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">*</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">clock</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">&lt;built-in</span> <span class="pre">function</span> <span class="pre">time&gt;</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">sweep_every</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">200</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">sweep_limit</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">500</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">make_limiter</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">drop_legacy</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/enlace_auth/ratelimit.html#SlidingWindowLimiter"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#enlace_auth.ratelimit.SlidingWindowLimiter" title="Link to this definition">#</a></dt>
 <dd><p>Bases: <a class="reference external" href="https://docs.python.org/3/builtins/functions.html#object" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">object</span></code></a></p>
-<p>Allow at most <em>limit</em> hits per <em>window</em> seconds for each key.</p>
-<p>A refused hit is still recorded, so a client that keeps hammering stays
-refused instead of getting one more through every time an old hit ages out.
-Every <em>sweep_every</em> hits, up to <em>sweep_limit</em> keys whose newest hit is older
-than the longest window seen are deleted, so one-off keys do not pile up.
-A damaged entry counts as empty rather than raising.</p>
+<p>Allow at most <em>limit</em> hits per <em>window</em> seconds for each key, over <em>store</em>.</p>
+<p>One limiter per <code class="docutils literal notranslate"><span class="pre">(limit,</span> <span class="pre">window)</span></code>, all over the same store, made by
+<em>make_limiter</em> (<code class="docutils literal notranslate"><span class="pre">Rate</span> <span class="pre">-&gt;</span> <span class="pre">limiter</span></code> with an <code class="docutils literal notranslate"><span class="pre">allow(key)</span></code> method). The
+default makes a <code class="xref py py-class docutils literal notranslate"><span class="pre">MappingSlidingWindowLimiter</span></code> over
+<em>store</em>, passing it <em>clock</em>, <em>sweep_every</em> and <em>sweep_limit</em>; pass a factory
+of <code class="docutils literal notranslate"><span class="pre">enlace.ratelimit.RedisLimiter</span></code> to count across hosts.</p>
+<p>With <code class="docutils literal notranslate"><span class="pre">drop_legacy=True</span></code>, the first call deletes the entries the pre-enlace
+version of this class left in <em>store</em> (64-hex keys holding a list of hit
+times), which nothing reads any more. Only for a store that held nothing but
+that limiter’s entries.</p>
 <dl class="field-list simple">
 </dl>
+<dl class="py method">
+<dt class="sig sig-object py" id="enlace_auth.ratelimit.SlidingWindowLimiter.limiter">
+<span class="sig-name descname"><span class="pre">limiter</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">limit</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">window</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/enlace_auth/ratelimit.html#SlidingWindowLimiter.limiter"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#enlace_auth.ratelimit.SlidingWindowLimiter.limiter" title="Link to this definition">#</a></dt>
+<dd><p>The limiter counting <em>limit</em> hits per <em>window</em> (made once, then reused).</p>
+<dl class="field-list simple">
+</dl>
+</dd></dl>
+
 </dd></dl>
 
 </section>
@@ -558,7 +569,10 @@ A damaged entry counts as empty rather than raising.</p>
   <nav id="pst-page-toc-nav" class="page-toc" aria-labelledby="pst-page-navigation-heading-2">
     <ul class="pst-show_toc_level nav section-nav flex-column">
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.ratelimit.RateLimiter"><code class="docutils literal notranslate"><span class="pre">RateLimiter</span></code></a></li>
-<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.ratelimit.SlidingWindowLimiter"><code class="docutils literal notranslate"><span class="pre">SlidingWindowLimiter</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.ratelimit.SlidingWindowLimiter"><code class="docutils literal notranslate"><span class="pre">SlidingWindowLimiter</span></code></a><ul class="nav section-nav flex-column">
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.ratelimit.SlidingWindowLimiter.limiter"><code class="docutils literal notranslate"><span class="pre">SlidingWindowLimiter.limiter()</span></code></a></li>
+</ul>
+</li>
 </ul>
   </nav></div>
 

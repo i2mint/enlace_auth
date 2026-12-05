@@ -41,7 +41,7 @@
   <link rel="preload" as="script" href="../../_static/scripts/bootstrap.js?digest=75c7c72ae941e8b558d8" />
 <link rel="preload" as="script" href="../../_static/scripts/pydata-sphinx-theme.js?digest=75c7c72ae941e8b558d8" />
 
-    <script src="../../_static/documentation_options.js?v=b2d89a71"></script>
+    <script src="../../_static/documentation_options.js?v=16a01e68"></script>
     <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -411,7 +411,7 @@ window.runMermaid = runMermaid;</script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.1.84" />
+  <meta name="docsearch:version" content="0.1.85" />
   
     
     <script src="../../_static/searchtools.js"></script>
@@ -1472,7 +1472,8 @@ window.runMermaid = runMermaid;</script>
     <span class="n">cfg</span> <span class="o">=</span> <span class="n">auth_cfg</span><span class="o">.</span><span class="n">signup</span>
     <span class="n">limits</span> <span class="o">=</span> <span class="n">cfg</span><span class="o">.</span><span class="n">limits</span><span class="o">.</span><span class="n">model_dump</span><span class="p">()</span>
     <span class="c1"># On the platform's disk, so every worker process counts against one budget.</span>
-    <span class="n">limiter</span> <span class="o">=</span> <span class="n">SlidingWindowLimiter</span><span class="p">(</span><span class="n">platform_factory</span><span class="p">(</span><span class="s2">"rate_limits"</span><span class="p">))</span>
+    <span class="c1"># drop_legacy: the store holds only rate-limit entries; old-format ones go.</span>
+    <span class="n">limiter</span> <span class="o">=</span> <span class="n">SlidingWindowLimiter</span><span class="p">(</span><span class="n">platform_factory</span><span class="p">(</span><span class="s2">"rate_limits"</span><span class="p">),</span> <span class="n">drop_legacy</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
     <span class="n">mail_allowed</span><span class="p">,</span> <span class="n">_</span> <span class="o">=</span> <span class="n">make_limit_gates</span><span class="p">(</span><span class="n">limiter</span><span class="p">,</span> <span class="n">limits</span><span class="p">)</span>
     <span class="n">client_ip</span> <span class="o">=</span> <span class="n">_make_client_ip</span><span class="p">(</span><span class="n">config</span><span class="p">)</span>
 
@@ -1985,7 +1986,9 @@ window.runMermaid = runMermaid;</script>
             <span class="n">make_handle_router</span><span class="p">(</span>
                 <span class="n">registry</span><span class="o">=</span><span class="n">handles</span><span class="p">,</span>
                 <span class="n">display_names</span><span class="o">=</span><span class="n">display_names</span><span class="p">,</span>
-                <span class="n">rate_limiter</span><span class="o">=</span><span class="n">SlidingWindowLimiter</span><span class="p">(</span><span class="n">platform_factory</span><span class="p">(</span><span class="s2">"rate_limits"</span><span class="p">)),</span>
+                <span class="n">rate_limiter</span><span class="o">=</span><span class="n">SlidingWindowLimiter</span><span class="p">(</span>
+                    <span class="n">platform_factory</span><span class="p">(</span><span class="s2">"rate_limits"</span><span class="p">),</span> <span class="n">drop_legacy</span><span class="o">=</span><span class="kc">True</span>
+                <span class="p">),</span>
                 <span class="n">check_limit</span><span class="o">=</span><span class="n">auth_cfg</span><span class="o">.</span><span class="n">handles</span><span class="o">.</span><span class="n">check_per_minute</span><span class="p">,</span>
                 <span class="n">cookie_domain</span><span class="o">=</span><span class="n">auth_cfg</span><span class="o">.</span><span class="n">cookie_domain</span><span class="p">,</span>
             <span class="p">)</span>
