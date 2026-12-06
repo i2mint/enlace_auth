@@ -45,7 +45,7 @@ from typing import Any, Optional
 
 from fastapi import APIRouter, BackgroundTasks, HTTPException, Request, Response
 from fastapi.responses import HTMLResponse, JSONResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
 
 from enlace_auth.auth.accounts import open_session
@@ -59,6 +59,7 @@ from enlace_auth.auth.passwords import (
     password_length_problem,
     password_problem_async,
 )
+from enlace_auth.auth.share_links import hash_token
 from enlace_auth.emails import normalize_email, resolve_account
 from enlace_auth.ratelimit import RateLimiter, SlidingWindowLimiter
 from enlace_auth.signup import pages as signup_pages
@@ -158,6 +159,8 @@ class _StartBody(BaseModel):
     lang: Optional[str] = None
     challenge: str = ""
     website: str = ""
+    # An invitation-link token (from the URL fragment).
+    invite: Optional[str] = Field(default=None, max_length=256)
 
 
 class _RegisterBody(_StartBody):
@@ -310,10 +313,18 @@ def make_signup_router(
         # Admin accounts sign in with their password or a provider, never by a
         # mailed code: they are the accounts worth guessing codes for.
         usable = not policy.is_admin(email) and (
-            existing is not None or policy.allows(email, app)
+            existing is not None or policy.allows(email, app, body.invite)
         )
         nonce = secrets.token_urlsafe(24)  # fresh: a planted value names nothing
         data = {"app": app, "next": next_url, "lang": lang, **(extra or {})}
+        if (
+            usable
+            and body.invite
+            and existing is None
+            and not policy.allows(email, app)  # the link is what admits
+        ):
+            # Only its hash is kept, as in the invitation store.
+            data["invite"] = hash_token(body.invite)
         code = codes.issue(email, nonce=nonce, data=data if usable else {"decoy": 1})
         if usable:
             link = f"{base}/auth/email/link#t={codes.link_token(email, code)}"
@@ -399,7 +410,7 @@ def make_signup_router(
         if created:
             # Re-checked now: the policy (or the admin list) may have changed
             # since the code was sent.
-            if not policy.allows(email, data.get("app")):
+            if not policy.admit(email, data.get("app"), invite_key=data.get("invite")):
                 raise HTTPException(
                     status_code=403,
                     detail=t(data.get("lang") or "en", "signup_closed"),
