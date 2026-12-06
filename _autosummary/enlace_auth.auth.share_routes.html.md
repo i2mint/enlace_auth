@@ -9,7 +9,10 @@ so the platform’s double-submit CSRF check covers every write.
 
 - `GET    /auth/shares/{app_id}` → `{"owner", "granted": [...], "received": [...]}`
 - `PUT    /auth/shares/{app_id}/{grantee}`
-  (body `{"access"?, "label"?, "expires_at"?}`)
+  (body `{"access"?, "label"?, "prefixes"?, "expires_at"?}`)
+- `GET/POST /auth/shares/{app_id}/links`, `DELETE .../links/{id}` — time-limited
+  read-only share links ([`enlace_auth.auth.share_links`](enlace_auth.auth.share_links.html.md#module-enlace_auth.auth.share_links)); the token is returned
+  once, by the POST
 - `DELETE /auth/shares/{app_id}/received/{owner}` — a grantee leaves a share
 - `DELETE /auth/shares/{app_id}/{grantee}` — the owner revokes one
 

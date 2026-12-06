@@ -44,7 +44,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=75c7c72ae941e8b558d8" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=75c7c72ae941e8b558d8" />
 
-    <script src="../_static/documentation_options.js?v=8520101b"></script>
+    <script src="../_static/documentation_options.js?v=6d3ab3d9"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -58,7 +58,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.1.87" />
+  <meta name="docsearch:version" content="0.1.88" />
   
     
     <script src="../_static/searchtools.js"></script>
@@ -340,6 +340,7 @@
 <li class="toctree-l3"><a class="reference internal" href="enlace_auth.auth.revocation.html">enlace_auth.auth.revocation</a></li>
 <li class="toctree-l3"><a class="reference internal" href="enlace_auth.auth.routes.html">enlace_auth.auth.routes</a></li>
 <li class="toctree-l3"><a class="reference internal" href="enlace_auth.auth.sessions.html">enlace_auth.auth.sessions</a></li>
+<li class="toctree-l3"><a class="reference internal" href="enlace_auth.auth.share_links.html">enlace_auth.auth.share_links</a></li>
 <li class="toctree-l3"><a class="reference internal" href="enlace_auth.auth.share_routes.html">enlace_auth.auth.share_routes</a></li>
 <li class="toctree-l3"><a class="reference internal" href="enlace_auth.auth.shares.html">enlace_auth.auth.shares</a></li>
 <li class="toctree-l3"><a class="reference internal" href="enlace_auth.auth.step_up.html">enlace_auth.auth.step_up</a></li>
@@ -382,6 +383,7 @@
 <li class="toctree-l3"><a class="reference internal" href="enlace_auth.stores.backends.html">enlace_auth.stores.backends</a></li>
 <li class="toctree-l3"><a class="reference internal" href="enlace_auth.stores.middleware.html">enlace_auth.stores.middleware</a></li>
 <li class="toctree-l3"><a class="reference internal" href="enlace_auth.stores.prefixed.html">enlace_auth.stores.prefixed</a></li>
+<li class="toctree-l3"><a class="reference internal" href="enlace_auth.stores.scope.html">enlace_auth.stores.scope</a></li>
 <li class="toctree-l3"><a class="reference internal" href="enlace_auth.stores.validation.html">enlace_auth.stores.validation</a></li>
 </ul>
 </details></li>
@@ -577,7 +579,7 @@ directories on write. Pass <code class="docutils literal notranslate"><span clas
 
 <dl class="py function">
 <dt class="sig sig-object py" id="enlace_auth.stores.make_store_router">
-<span class="sig-prename descclassname"><span class="pre">enlace_auth.stores.</span></span><span class="sig-name descname"><span class="pre">make_store_router</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">base_store_getter</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">protected_apps</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">share_access</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">max_items</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">5000</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">owner_key</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">max_value_bytes</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">1000000</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">max_keys</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">10000</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">max_total_bytes</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">50000000</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/enlace_auth/stores/middleware.html#make_store_router"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#enlace_auth.stores.make_store_router" title="Link to this definition">#</a></dt>
+<span class="sig-prename descclassname"><span class="pre">enlace_auth.stores.</span></span><span class="sig-name descname"><span class="pre">make_store_router</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">base_store_getter</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">protected_apps</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">share_access</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">share_scope</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">link_access</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">max_items</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">5000</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">owner_key</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">max_value_bytes</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">1000000</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">max_keys</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">10000</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">max_total_bytes</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">50000000</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/enlace_auth/stores/middleware.html#make_store_router"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#enlace_auth.stores.make_store_router" title="Link to this definition">#</a></dt>
 <dd><p>Return a router exposing the per-user store of each app that has one.</p>
 <p>Routes:</p>
 <ul class="simple">
@@ -607,6 +609,14 @@ data instead of the caller’s, when <code class="docutils literal notranslate">
 says so (<code class="docutils literal notranslate"><span class="pre">&quot;rw&quot;</span></code>, or <code class="docutils literal notranslate"><span class="pre">&quot;ro&quot;</span></code> for GET only); otherwise 404, as if the owner
 had nothing. Without <code class="docutils literal notranslate"><span class="pre">share_access</span></code> every <code class="docutils literal notranslate"><span class="pre">?owner=</span></code> naming someone else
 is 404. See <code class="docutils literal notranslate"><span class="pre">misc/docs/decisions/0001-owner-granted-data-shares.md</span></code>.</p>
+<p><code class="docutils literal notranslate"><span class="pre">share_scope(app_id,</span> <span class="pre">owner,</span> <span class="pre">caller)</span></code> narrows a share to key prefixes: <code class="docutils literal notranslate"><span class="pre">None</span></code>
+(or no <code class="docutils literal notranslate"><span class="pre">share_scope</span></code>) is the whole store, a list is those prefixes only
+(<a class="reference internal" href="enlace_auth.stores.scope.html#enlace_auth.stores.scope.in_scope" title="enlace_auth.stores.scope.in_scope"><code class="xref py py-func docutils literal notranslate"><span class="pre">enlace_auth.stores.scope.in_scope()</span></code></a>); a key outside them is 404
+<code class="docutils literal notranslate"><span class="pre">no_access</span></code>, and a listing returns only keys inside. <code class="docutils literal notranslate"><span class="pre">link_access(app_id,</span>
+<span class="pre">token)</span></code> opens a share link: a request carrying <code class="docutils literal notranslate"><span class="pre">X-Share-Token</span></code> is answered, for
+GET only, from the owner and prefixes the link names (<code class="docutils literal notranslate"><span class="pre">{&quot;owner&quot;,</span> <span class="pre">&quot;prefixes&quot;}</span></code>),
+signed in or not; a bad, expired or other-app token is 404 <code class="docutils literal notranslate"><span class="pre">no_access</span></code>, and a
+link never writes. Both seams are optional: without them behaviour is as before.</p>
 <p>The router assumes <code class="docutils literal notranslate"><span class="pre">PlatformAuthMiddleware</span></code> has set <code class="docutils literal notranslate"><span class="pre">request.state.user_id</span></code>
 (public apps get it too, when the visitor is signed in). CSRF on writes is the
 <code class="docutils literal notranslate"><span class="pre">CSRFMiddleware</span></code>’s, through its <code class="docutils literal notranslate"><span class="pre">enforce_prefixes</span></code>.</p>
@@ -693,7 +703,10 @@ key) one trailing <code class="docutils literal notranslate"><span class="pre">/
 <tr class="row-odd"><td><p><a class="reference internal" href="enlace_auth.stores.prefixed.html#module-enlace_auth.stores.prefixed" title="enlace_auth.stores.prefixed"><code class="xref py py-obj docutils literal notranslate"><span class="pre">prefixed</span></code></a></p></td>
 <td><p>PrefixedStore — MutableMapping wrapper that scopes keys under a prefix.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="enlace_auth.stores.validation.html#module-enlace_auth.stores.validation" title="enlace_auth.stores.validation"><code class="xref py py-obj docutils literal notranslate"><span class="pre">validation</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="enlace_auth.stores.scope.html#module-enlace_auth.stores.scope" title="enlace_auth.stores.scope"><code class="xref py py-obj docutils literal notranslate"><span class="pre">scope</span></code></a></p></td>
+<td><p>Which keys of a per-user store a scoped share reaches.</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="enlace_auth.stores.validation.html#module-enlace_auth.stores.validation" title="enlace_auth.stores.validation"><code class="xref py py-obj docutils literal notranslate"><span class="pre">validation</span></code></a></p></td>
 <td><p>Key sanitization for user-supplied store keys.</p></td>
 </tr>
 </tbody>

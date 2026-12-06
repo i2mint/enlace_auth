@@ -41,7 +41,7 @@
   <link rel="preload" as="script" href="../../../_static/scripts/bootstrap.js?digest=75c7c72ae941e8b558d8" />
 <link rel="preload" as="script" href="../../../_static/scripts/pydata-sphinx-theme.js?digest=75c7c72ae941e8b558d8" />
 
-    <script src="../../../_static/documentation_options.js?v=8520101b"></script>
+    <script src="../../../_static/documentation_options.js?v=6d3ab3d9"></script>
     <script src="../../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -411,7 +411,7 @@ window.runMermaid = runMermaid;</script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.1.87" />
+  <meta name="docsearch:version" content="0.1.88" />
   
     
     <script src="../../../_static/searchtools.js"></script>
@@ -721,7 +721,10 @@ window.runMermaid = runMermaid;</script>
 
 <span class="sd">- ``GET    /auth/shares/{app_id}`` → ``{"owner", "granted": [...], "received": [...]}``</span>
 <span class="sd">- ``PUT    /auth/shares/{app_id}/{grantee}``</span>
-<span class="sd">  (body ``{"access"?, "label"?, "expires_at"?}``)</span>
+<span class="sd">  (body ``{"access"?, "label"?, "prefixes"?, "expires_at"?}``)</span>
+<span class="sd">- ``GET/POST /auth/shares/{app_id}/links``, ``DELETE .../links/{id}`` — time-limited</span>
+<span class="sd">  read-only share links (:mod:`enlace_auth.auth.share_links`); the token is returned</span>
+<span class="sd">  once, by the POST</span>
 <span class="sd">- ``DELETE /auth/shares/{app_id}/received/{owner}`` — a grantee leaves a share</span>
 <span class="sd">- ``DELETE /auth/shares/{app_id}/{grantee}`` — the owner revokes one</span>
 
@@ -742,7 +745,16 @@ window.runMermaid = runMermaid;</script>
 <span class="k">class</span><span class="w"> </span><span class="nc">_ShareBody</span><span class="p">(</span><span class="n">BaseModel</span><span class="p">):</span>
     <span class="n">access</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">"rw"</span>
     <span class="n">label</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span>
+    <span class="c1"># Key prefixes the share reaches (``playlists/&lt;id&gt;``); null = the whole store.</span>
+    <span class="n">prefixes</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">]]</span> <span class="o">=</span> <span class="kc">None</span>
     <span class="c1"># A date ("YYYY-MM-DD", end of day UTC) or full ISO-8601 timestamp; null = never.</span>
+    <span class="n">expires_at</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span>
+
+
+<span class="k">class</span><span class="w"> </span><span class="nc">_LinkBody</span><span class="p">(</span><span class="n">BaseModel</span><span class="p">):</span>
+    <span class="n">prefixes</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">]]</span> <span class="o">=</span> <span class="kc">None</span>
+    <span class="n">label</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span>
+    <span class="c1"># Required: a link always expires (a date or ISO-8601 time, at most 30 days out).</span>
     <span class="n">expires_at</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span>
 
 
@@ -763,6 +775,11 @@ window.runMermaid = runMermaid;</script>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">_apps</span><span class="p">()</span> <span class="o">-&gt;</span> <span class="nb">set</span><span class="p">[</span><span class="nb">str</span><span class="p">]:</span>
         <span class="k">return</span> <span class="nb">set</span><span class="p">(</span><span class="n">store_apps</span><span class="p">()</span> <span class="k">if</span> <span class="nb">callable</span><span class="p">(</span><span class="n">store_apps</span><span class="p">)</span> <span class="k">else</span> <span class="n">store_apps</span><span class="p">)</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">_links</span><span class="p">():</span>
+        <span class="k">if</span> <span class="n">share_store</span><span class="o">.</span><span class="n">links</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="n">HTTPException</span><span class="p">(</span><span class="n">status_code</span><span class="o">=</span><span class="mi">404</span><span class="p">,</span> <span class="n">detail</span><span class="o">=</span><span class="s2">"Share links are not enabled"</span><span class="p">)</span>
+        <span class="k">return</span> <span class="n">share_store</span><span class="o">.</span><span class="n">links</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">_me</span><span class="p">(</span><span class="n">request</span><span class="p">:</span> <span class="n">Request</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
         <span class="n">user</span> <span class="o">=</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">request</span><span class="o">.</span><span class="n">state</span><span class="p">,</span> <span class="s2">"user_id"</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span>
@@ -786,6 +803,43 @@ window.runMermaid = runMermaid;</script>
             <span class="s2">"received"</span><span class="p">:</span> <span class="n">share_store</span><span class="o">.</span><span class="n">received</span><span class="p">(</span><span class="n">app_id</span><span class="p">,</span> <span class="n">me</span><span class="p">),</span>
         <span class="p">}</span>
 
+    <span class="c1"># The link routes come before "/{app_id}/{grantee}", so "links" is never a grantee.</span>
+    <span class="nd">@router</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"/</span><span class="si">{app_id}</span><span class="s2">/links"</span><span class="p">)</span>
+    <span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">list_links</span><span class="p">(</span><span class="n">app_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">request</span><span class="p">:</span> <span class="n">Request</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]:</span>
+        <span class="n">me</span><span class="p">,</span> <span class="n">app_id</span> <span class="o">=</span> <span class="n">_me</span><span class="p">(</span><span class="n">request</span><span class="p">),</span> <span class="n">_app</span><span class="p">(</span><span class="n">app_id</span><span class="p">)</span>
+        <span class="k">return</span> <span class="p">{</span><span class="s2">"owner"</span><span class="p">:</span> <span class="n">me</span><span class="p">,</span> <span class="s2">"links"</span><span class="p">:</span> <span class="n">_links</span><span class="p">()</span><span class="o">.</span><span class="n">granted</span><span class="p">(</span><span class="n">app_id</span><span class="p">,</span> <span class="n">me</span><span class="p">)}</span>
+
+    <span class="nd">@router</span><span class="o">.</span><span class="n">post</span><span class="p">(</span><span class="s2">"/</span><span class="si">{app_id}</span><span class="s2">/links"</span><span class="p">)</span>
+    <span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">make_link</span><span class="p">(</span>
+        <span class="n">app_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">body</span><span class="p">:</span> <span class="n">_LinkBody</span><span class="p">,</span> <span class="n">request</span><span class="p">:</span> <span class="n">Request</span>
+    <span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]:</span>
+        <span class="n">me</span><span class="p">,</span> <span class="n">app_id</span> <span class="o">=</span> <span class="n">_me</span><span class="p">(</span><span class="n">request</span><span class="p">),</span> <span class="n">_app</span><span class="p">(</span><span class="n">app_id</span><span class="p">)</span>
+        <span class="k">try</span><span class="p">:</span>
+            <span class="n">token</span><span class="p">,</span> <span class="n">record</span> <span class="o">=</span> <span class="n">_links</span><span class="p">()</span><span class="o">.</span><span class="n">create</span><span class="p">(</span>
+                <span class="n">app_id</span><span class="p">,</span>
+                <span class="n">me</span><span class="p">,</span>
+                <span class="n">expires_at</span><span class="o">=</span><span class="n">parse_expires_at</span><span class="p">(</span><span class="n">body</span><span class="o">.</span><span class="n">expires_at</span><span class="p">),</span>
+                <span class="o">**</span><span class="p">(</span>
+                    <span class="p">{</span><span class="s2">"prefixes"</span><span class="p">:</span> <span class="n">body</span><span class="o">.</span><span class="n">prefixes</span><span class="p">}</span>
+                    <span class="k">if</span> <span class="s2">"prefixes"</span> <span class="ow">in</span> <span class="n">body</span><span class="o">.</span><span class="n">model_fields_set</span>
+                    <span class="k">else</span> <span class="p">{}</span>
+                <span class="p">),</span>
+                <span class="n">label</span><span class="o">=</span><span class="n">body</span><span class="o">.</span><span class="n">label</span><span class="p">,</span>
+            <span class="p">)</span>
+        <span class="k">except</span> <span class="p">(</span><span class="n">ShareError</span><span class="p">,</span> <span class="n">GrantError</span><span class="p">)</span> <span class="k">as</span> <span class="n">e</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="n">HTTPException</span><span class="p">(</span><span class="n">status_code</span><span class="o">=</span><span class="mi">422</span><span class="p">,</span> <span class="n">detail</span><span class="o">=</span><span class="nb">str</span><span class="p">(</span><span class="n">e</span><span class="p">))</span>
+        <span class="c1"># The only time the token is shown: only its hash is kept.</span>
+        <span class="k">return</span> <span class="p">{</span><span class="s2">"ok"</span><span class="p">:</span> <span class="kc">True</span><span class="p">,</span> <span class="s2">"token"</span><span class="p">:</span> <span class="n">token</span><span class="p">,</span> <span class="s2">"link"</span><span class="p">:</span> <span class="n">record</span><span class="p">}</span>
+
+    <span class="nd">@router</span><span class="o">.</span><span class="n">delete</span><span class="p">(</span><span class="s2">"/</span><span class="si">{app_id}</span><span class="s2">/links/</span><span class="si">{link_id}</span><span class="s2">"</span><span class="p">)</span>
+    <span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">revoke_link</span><span class="p">(</span>
+        <span class="n">app_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">link_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">request</span><span class="p">:</span> <span class="n">Request</span>
+    <span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]:</span>
+        <span class="n">me</span><span class="p">,</span> <span class="n">app_id</span> <span class="o">=</span> <span class="n">_me</span><span class="p">(</span><span class="n">request</span><span class="p">),</span> <span class="n">_app</span><span class="p">(</span><span class="n">app_id</span><span class="p">)</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="n">_links</span><span class="p">()</span><span class="o">.</span><span class="n">revoke</span><span class="p">(</span><span class="n">app_id</span><span class="p">,</span> <span class="n">me</span><span class="p">,</span> <span class="n">link_id</span><span class="p">):</span>
+            <span class="k">raise</span> <span class="n">HTTPException</span><span class="p">(</span><span class="n">status_code</span><span class="o">=</span><span class="mi">404</span><span class="p">,</span> <span class="n">detail</span><span class="o">=</span><span class="s2">"Link not found"</span><span class="p">)</span>
+        <span class="k">return</span> <span class="p">{</span><span class="s2">"ok"</span><span class="p">:</span> <span class="kc">True</span><span class="p">}</span>
+
     <span class="nd">@router</span><span class="o">.</span><span class="n">put</span><span class="p">(</span><span class="s2">"/</span><span class="si">{app_id}</span><span class="s2">/</span><span class="si">{grantee}</span><span class="s2">"</span><span class="p">)</span>
     <span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">put_share</span><span class="p">(</span>
         <span class="n">app_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">grantee</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">body</span><span class="p">:</span> <span class="n">_ShareBody</span><span class="p">,</span> <span class="n">request</span><span class="p">:</span> <span class="n">Request</span>
@@ -798,6 +852,7 @@ window.runMermaid = runMermaid;</script>
                 <span class="n">grantee</span><span class="p">,</span>
                 <span class="n">access</span><span class="o">=</span><span class="n">body</span><span class="o">.</span><span class="n">access</span><span class="p">,</span>
                 <span class="n">label</span><span class="o">=</span><span class="n">body</span><span class="o">.</span><span class="n">label</span><span class="p">,</span>
+                <span class="n">prefixes</span><span class="o">=</span><span class="n">body</span><span class="o">.</span><span class="n">prefixes</span><span class="p">,</span>
                 <span class="n">expires_at</span><span class="o">=</span><span class="n">parse_expires_at</span><span class="p">(</span><span class="n">body</span><span class="o">.</span><span class="n">expires_at</span><span class="p">),</span>
                 <span class="n">granted_by</span><span class="o">=</span><span class="n">me</span><span class="p">,</span>
             <span class="p">)</span>

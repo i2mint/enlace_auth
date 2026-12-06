@@ -8,6 +8,7 @@ enlace\_auth.auth.shares
 
    .. autosummary::
    
+      KEEP
       ACCESS_LEVELS
       MAX_LABEL
    

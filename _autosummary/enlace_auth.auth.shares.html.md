@@ -20,6 +20,7 @@ are JSON records:
     "grantee": str,            # normalized email
     "access": "rw" | "ro",     # "ro" = read-only (GET)
     "label": str | None,       # how the grantee sees this space
+    "prefixes": [str] | None,  # key prefixes the share reaches; None = whole store
     "granted_at": float,       # epoch seconds, UTC
     "granted_by": str | None,  # who created it (the owner, or an admin)
     "expires_at": float | None,  # epoch seconds, UTC; None = never
@@ -35,14 +36,15 @@ Two rules the store enforces, so no caller can forget them:
 
 ### Module Attributes
 
-| [`ACCESS_LEVELS`](#enlace_auth.auth.shares.ACCESS_LEVELS)   | read-write, or read-only (GET).                                                  |
-|------------------------------------------------------------------|----------------------------------------------------------------------------------|
-| [`MAX_LABEL`](#enlace_auth.auth.shares.MAX_LABEL)       | The longest `label` a share may carry (the grantee sees it as the space's name). |
+| [`KEEP`](#enlace_auth.auth.shares.KEEP)          | keep the existing share's prefixes (None if new).                                |
+|----------------------------------------------------------------|----------------------------------------------------------------------------------|
+| [`ACCESS_LEVELS`](#enlace_auth.auth.shares.ACCESS_LEVELS) | read-write, or read-only (GET).                                                  |
+| [`MAX_LABEL`](#enlace_auth.auth.shares.MAX_LABEL)     | The longest `label` a share may carry (the grantee sees it as the space's name). |
 
 ### Classes
 
-| [`ShareStore`](#enlace_auth.auth.shares.ShareStore)(backend, \*[, root, account_exists])   | Share semantics over a `MutableMapping`.   |
-|----------------------------------------------------------------------------------------------------|--------------------------------------------|
+| [`ShareStore`](#enlace_auth.auth.shares.ShareStore)(backend, \*[, root, ...])   | Share semantics over a `MutableMapping`.   |
+|-----------------------------------------------------------------------------------------|--------------------------------------------|
 
 ### Exceptions
 
@@ -56,6 +58,13 @@ read-write, or read-only (GET).
 * **Type:**
   The access levels a share may carry
 
+### enlace_auth.auth.shares.KEEP *: [Any](https://docs.python.org/3/library/typing.html#typing.Any)* *= <object object>*
+
+keep the existing share’s prefixes (None if new).
+
+* **Type:**
+  Default of `share(prefixes=)`
+
 ### enlace_auth.auth.shares.MAX_LABEL *= 80*
 
 The longest `label` a share may carry (the grantee sees it as the space’s name).
@@ -66,7 +75,7 @@ Bases: [`ValueError`](https://docs.python.org/3/builtins/exceptions.html#ValueEr
 
 An invalid share. `code` says which: `"no_account"` or `"invalid"`.
 
-### *class* enlace_auth.auth.shares.ShareStore(backend, , root=None, account_exists=None)
+### *class* enlace_auth.auth.shares.ShareStore(backend, , root=None, account_exists=None, links=None)
 
 Bases: [`object`](https://docs.python.org/3/builtins/functions.html#object)
 
@@ -141,7 +150,16 @@ though the two spellings may be two accounts. An admin revokes both.
 * **Return type:**
   [`list`](https://docs.python.org/3/builtins/stdtypes.html#list)[[`tuple`](https://docs.python.org/3/builtins/stdtypes.html#tuple)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)]]
 
-#### share(app_id, owner, grantee, , access='rw', label=None, expires_at=None, granted_by=None, now=None)
+#### scope(app_id, owner, grantee, , now=None)
+
+The key prefixes `grantee`’s share reaches: `None` is the whole store,
+a list is those prefixes only. A malformed `prefixes` field reaches nothing
+(`[]`), and so does no active share (fail closed).
+
+* **Return type:**
+  [`Optional`](https://docs.python.org/3/library/typing.html#typing.Optional)[[`list`](https://docs.python.org/3/builtins/stdtypes.html#list)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str)]]
+
+#### share(app_id, owner, grantee, \*, access='rw', label=None, expires_at=None, granted_by=None, prefixes=<object object>, now=None)
 
 Create or replace the share `owner` → `grantee` in `app_id`.
 

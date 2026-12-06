@@ -15,7 +15,7 @@ enlace\_auth.stores.middleware
       OVER_LIMIT
       PRIVATE_HEADERS
       OWNER_HEADER
-      EXPECT_OWNER_HEADER
+      SHARE_TOKEN_HEADER
    
    .. rubric:: Functions
 

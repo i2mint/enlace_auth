@@ -30,7 +30,7 @@ standalone mode).
 | [`OVER_LIMIT`](#enlace_auth.stores.middleware.OVER_LIMIT)              | The `detail.code` of a write refused by one of those limits (413).                                                                   |
 | [`PRIVATE_HEADERS`](#enlace_auth.stores.middleware.PRIVATE_HEADERS)         | per-user data no cache may keep or share.                                                                                            |
 | [`OWNER_HEADER`](#enlace_auth.stores.middleware.OWNER_HEADER)            | Response header naming whose store answered (see [`owner_tag()`](#enlace_auth.stores.middleware.owner_tag)).                      |
-| [`EXPECT_OWNER_HEADER`](#enlace_auth.stores.middleware.EXPECT_OWNER_HEADER)     | refuse this write (409 `owner_changed`) unless the store's [`owner_tag()`](#enlace_auth.stores.middleware.owner_tag) is this one. |
+| [`SHARE_TOKEN_HEADER`](#enlace_auth.stores.middleware.SHARE_TOKEN_HEADER)      | refuse this write (409 `owner_changed`) unless the store's [`owner_tag()`](#enlace_auth.stores.middleware.owner_tag) is this one. |
 
 ### Functions
 
@@ -57,14 +57,6 @@ Generous for settings and small collections, and well short of filling a disk.
 
 * **Type:**
   Per user and app
-
-### enlace_auth.stores.middleware.EXPECT_OWNER_HEADER *= 'X-Expect-Owner'*
-
-refuse this write (409 `owner_changed`) unless the store’s
-[`owner_tag()`](#enlace_auth.stores.middleware.owner_tag) is this one.
-
-* **Type:**
-  Request header
 
 ### enlace_auth.stores.middleware.NO_ACCESS *= 'no_access'*
 
@@ -100,6 +92,15 @@ with [`user_store_prefix()`](#enlace_auth.stores.middleware.user_store_prefix) c
 * **Type:**
   The path segment of the server-only stores
 
+### enlace_auth.stores.middleware.SHARE_TOKEN_HEADER *= 'X-Share-Token'*
+
+refuse this write (409 `owner_changed`) unless the store’s
+[`owner_tag()`](#enlace_auth.stores.middleware.owner_tag) is this one.
+The header a share link’s token travels in (never the query string: logs, history).
+
+* **Type:**
+  Request header
+
 ### *class* enlace_auth.stores.middleware.StoreInjectionMiddleware(app, , base_store=None)
 
 Bases: [`object`](https://docs.python.org/3/builtins/functions.html#object)
@@ -113,7 +114,7 @@ A strong ETag for a stored JSON value: a hash of its canonical serialisation.
 * **Return type:**
   [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)
 
-### enlace_auth.stores.middleware.make_store_router(, base_store_getter, protected_apps, share_access=None, max_items=5000, owner_key=None, max_value_bytes=1000000, max_keys=10000, max_total_bytes=50000000)
+### enlace_auth.stores.middleware.make_store_router(, base_store_getter, protected_apps, share_access=None, share_scope=None, link_access=None, max_items=5000, owner_key=None, max_value_bytes=1000000, max_keys=10000, max_total_bytes=50000000)
 
 Return a router exposing the per-user store of each app that has one.
 
@@ -147,6 +148,15 @@ data instead of the caller’s, when `share_access(app_id, owner, caller)`
 says so (`"rw"`, or `"ro"` for GET only); otherwise 404, as if the owner
 had nothing. Without `share_access` every `?owner=` naming someone else
 is 404. See `misc/docs/decisions/0001-owner-granted-data-shares.md`.
+
+`share_scope(app_id, owner, caller)` narrows a share to key prefixes: `None`
+(or no `share_scope`) is the whole store, a list is those prefixes only
+([`enlace_auth.stores.scope.in_scope()`](enlace_auth.stores.scope.html.md#enlace_auth.stores.scope.in_scope)); a key outside them is 404
+`no_access`, and a listing returns only keys inside. `link_access(app_id,
+token)` opens a share link: a request carrying `X-Share-Token` is answered, for
+GET only, from the owner and prefixes the link names (`{"owner", "prefixes"}`),
+signed in or not; a bad, expired or other-app token is 404 `no_access`, and a
+link never writes. Both seams are optional: without them behaviour is as before.
 
 The router assumes `PlatformAuthMiddleware` has set `request.state.user_id`
 (public apps get it too, when the visitor is signed in). CSRF on writes is the

@@ -90,7 +90,7 @@ directories on write. Pass `use_dol=True` to use `dol.Files` instead
 * **Return type:**
   [`Callable`](https://docs.python.org/3/library/typing.html#typing.Callable)[[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str)], [`MutableMapping`](https://docs.python.org/3/library/collections.abc.html#collections.abc.MutableMapping)]
 
-### enlace_auth.stores.make_store_router(, base_store_getter, protected_apps, share_access=None, max_items=5000, owner_key=None, max_value_bytes=1000000, max_keys=10000, max_total_bytes=50000000)
+### enlace_auth.stores.make_store_router(, base_store_getter, protected_apps, share_access=None, share_scope=None, link_access=None, max_items=5000, owner_key=None, max_value_bytes=1000000, max_keys=10000, max_total_bytes=50000000)
 
 Return a router exposing the per-user store of each app that has one.
 
@@ -124,6 +124,15 @@ data instead of the caller’s, when `share_access(app_id, owner, caller)`
 says so (`"rw"`, or `"ro"` for GET only); otherwise 404, as if the owner
 had nothing. Without `share_access` every `?owner=` naming someone else
 is 404. See `misc/docs/decisions/0001-owner-granted-data-shares.md`.
+
+`share_scope(app_id, owner, caller)` narrows a share to key prefixes: `None`
+(or no `share_scope`) is the whole store, a list is those prefixes only
+([`enlace_auth.stores.scope.in_scope()`](enlace_auth.stores.scope.html.md#enlace_auth.stores.scope.in_scope)); a key outside them is 404
+`no_access`, and a listing returns only keys inside. `link_access(app_id,
+token)` opens a share link: a request carrying `X-Share-Token` is answered, for
+GET only, from the owner and prefixes the link names (`{"owner", "prefixes"}`),
+signed in or not; a bad, expired or other-app token is 404 `no_access`, and a
+link never writes. Both seams are optional: without them behaviour is as before.
 
 The router assumes `PlatformAuthMiddleware` has set `request.state.user_id`
 (public apps get it too, when the visitor is signed in). CSRF on writes is the
@@ -197,4 +206,5 @@ ValueError: user id has a reserved '_server' segment
 |--------------------------------------------------------------------------------------------------|-------------------------------------------------------------------------|
 | [`middleware`](enlace_auth.stores.middleware.html.md#module-enlace_auth.stores.middleware) | Store injection middleware and per-app store router.                    |
 | [`prefixed`](enlace_auth.stores.prefixed.html.md#module-enlace_auth.stores.prefixed)     | PrefixedStore — MutableMapping wrapper that scopes keys under a prefix. |
+| [`scope`](enlace_auth.stores.scope.html.md#module-enlace_auth.stores.scope)           | Which keys of a per-user store a scoped share reaches.                  |
 | [`validation`](enlace_auth.stores.validation.html.md#module-enlace_auth.stores.validation) | Key sanitization for user-supplied store keys.                          |

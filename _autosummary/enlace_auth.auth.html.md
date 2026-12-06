@@ -11,6 +11,7 @@ Public helpers:
 - `CSRFMiddleware` — signed double-submit CSRF.
 - `SessionStore` — MutableMapping-backed session storage.
 - `GrantStore` — MutableMapping-backed runtime per-app access grants.
+- `ShareLinkStore` — time-limited read-only share links (hashed tokens).
 - `ShareStore` — owner-granted data shares (who may act on whose per-user data).
 - `hash_password` / `verify_password` — argon2id helpers.
 - `make_auth_router` — FastAPI router for `/auth/*` endpoints.
@@ -33,7 +34,8 @@ Public helpers:
 | [`GrantStore`](#enlace_auth.auth.GrantStore)(backend, \*[, root])                    | Thin adapter over a `MutableMapping` that speaks grant semantics.   |
 | [`PlatformAuthMiddleware`](#enlace_auth.auth.PlatformAuthMiddleware)(app, \*, access_rules, ...) | Pure-ASGI auth middleware.                                          |
 | [`SessionStore`](#enlace_auth.auth.SessionStore)(store, \*[, max_age, ...])            | Thin adapter around a MutableMapping that speaks session semantics. |
-| [`ShareStore`](#enlace_auth.auth.ShareStore)(backend, \*[, root, account_exists])    | Share semantics over a `MutableMapping`.                            |
+| [`ShareLinkStore`](#enlace_auth.auth.ShareLinkStore)(backend)                            | Share-link semantics over a `MutableMapping` (`backend`).           |
+| [`ShareStore`](#enlace_auth.auth.ShareStore)(backend, \*[, root, ...])               | Share semantics over a `MutableMapping`.                            |
 
 ### Exceptions
 
@@ -186,7 +188,48 @@ Bases: [`ValueError`](https://docs.python.org/3/builtins/exceptions.html#ValueEr
 
 An invalid share. `code` says which: `"no_account"` or `"invalid"`.
 
-### *class* enlace_auth.auth.ShareStore(backend, , root=None, account_exists=None)
+### *class* enlace_auth.auth.ShareLinkStore(backend)
+
+Bases: [`object`](https://docs.python.org/3/builtins/functions.html#object)
+
+Share-link semantics over a `MutableMapping` (`backend`).
+
+#### create(app_id, owner, , expires_at, prefixes=None, label=None, now=None)
+
+Mint a link: `(token, record)`. The token is shown once and not stored.
+
+* **Return type:**
+  [`tuple`](https://docs.python.org/3/builtins/stdtypes.html#tuple)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)]
+
+#### granted(app_id, owner, , now=None)
+
+The links `owner` made in `app_id`, each with `"active"` (no token).
+
+* **Return type:**
+  [`list`](https://docs.python.org/3/builtins/stdtypes.html#list)[[`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)]
+
+#### remove_account(email)
+
+Delete every link `email` made. Returns how many.
+
+* **Return type:**
+  [`int`](https://docs.python.org/3/builtins/functions.html#int)
+
+#### resolve(app_id, token, , now=None)
+
+The record a live token opens in `app_id`, else `None` (fail closed).
+
+* **Return type:**
+  [`Optional`](https://docs.python.org/3/library/typing.html#typing.Optional)[[`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)]
+
+#### revoke(app_id, owner, link_id)
+
+Delete `owner`’s link `link_id` in `app_id`; whether there was one.
+
+* **Return type:**
+  [`bool`](https://docs.python.org/3/builtins/functions.html#bool)
+
+### *class* enlace_auth.auth.ShareStore(backend, , root=None, account_exists=None, links=None)
 
 Bases: [`object`](https://docs.python.org/3/builtins/functions.html#object)
 
@@ -261,7 +304,16 @@ though the two spellings may be two accounts. An admin revokes both.
 * **Return type:**
   [`list`](https://docs.python.org/3/builtins/stdtypes.html#list)[[`tuple`](https://docs.python.org/3/builtins/stdtypes.html#tuple)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)]]
 
-#### share(app_id, owner, grantee, , access='rw', label=None, expires_at=None, granted_by=None, now=None)
+#### scope(app_id, owner, grantee, , now=None)
+
+The key prefixes `grantee`’s share reaches: `None` is the whole store,
+a list is those prefixes only. A malformed `prefixes` field reaches nothing
+(`[]`), and so does no active share (fail closed).
+
+* **Return type:**
+  [`Optional`](https://docs.python.org/3/library/typing.html#typing.Optional)[[`list`](https://docs.python.org/3/builtins/stdtypes.html#list)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str)]]
+
+#### share(app_id, owner, grantee, \*, access='rw', label=None, expires_at=None, granted_by=None, prefixes=<object object>, now=None)
 
 Create or replace the share `owner` → `grantee` in `app_id`.
 
@@ -375,6 +427,7 @@ Return True iff `password` matches the stored `hashed` value.
 | [`revocation`](enlace_auth.auth.revocation.html.md#module-enlace_auth.auth.revocation)       | Credential revocation: end everything an account holds when its credentials change. |
 | [`routes`](enlace_auth.auth.routes.html.md#module-enlace_auth.auth.routes)               | Auth HTTP routes: login, logout, shared-login, csrf, recovery.                      |
 | [`sessions`](enlace_auth.auth.sessions.html.md#module-enlace_auth.auth.sessions)           | Session storage backed by a MutableMapping.                                         |
+| [`share_links`](enlace_auth.auth.share_links.html.md#module-enlace_auth.auth.share_links)     | Time-limited share links: read-only access to some of an owner's per-user data.     |
 | [`share_routes`](enlace_auth.auth.share_routes.html.md#module-enlace_auth.auth.share_routes)   | `/auth/shares/*` — the signed-in user manages the shares of their own data.         |
 | [`shares`](enlace_auth.auth.shares.html.md#module-enlace_auth.auth.shares)               | Owner-granted data shares: let named users at one user's per-user data in one app.  |
 | [`step_up`](enlace_auth.auth.step_up.html.md#module-enlace_auth.auth.step_up)             | Step-up proofs and step-up requests, independent of how the person confirmed.       |

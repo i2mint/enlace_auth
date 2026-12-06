@@ -1,0 +1,19 @@
+enlace\_auth.stores.scope
+=========================
+
+.. automodule:: enlace_auth.stores.scope
+
+   
+   .. rubric:: Module Attributes
+
+   .. autosummary::
+   
+      MAX_PREFIXES
+   
+   .. rubric:: Functions
+
+   .. autosummary::
+   
+      clean_prefixes
+      in_scope
+   

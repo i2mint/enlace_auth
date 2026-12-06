@@ -24,6 +24,7 @@ enlace\_auth.auth
       GrantStore
       PlatformAuthMiddleware
       SessionStore
+      ShareLinkStore
       ShareStore
    
    .. rubric:: Exceptions
@@ -52,6 +53,7 @@ enlace\_auth.auth
    revocation
    routes
    sessions
+   share_links
    share_routes
    shares
    step_up

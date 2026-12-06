@@ -41,7 +41,7 @@
   <link rel="preload" as="script" href="../../_static/scripts/bootstrap.js?digest=75c7c72ae941e8b558d8" />
 <link rel="preload" as="script" href="../../_static/scripts/pydata-sphinx-theme.js?digest=75c7c72ae941e8b558d8" />
 
-    <script src="../../_static/documentation_options.js?v=8520101b"></script>
+    <script src="../../_static/documentation_options.js?v=6d3ab3d9"></script>
     <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -411,7 +411,7 @@ window.runMermaid = runMermaid;</script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.1.87" />
+  <meta name="docsearch:version" content="0.1.88" />
   
     
     <script src="../../_static/searchtools.js"></script>
@@ -1761,6 +1761,7 @@ window.runMermaid = runMermaid;</script>
     <span class="p">)</span>
     <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.auth.accounts</span><span class="w"> </span><span class="kn">import</span> <span class="n">make_account_deleter</span><span class="p">,</span> <span class="n">make_account_records</span>
     <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.auth.middleware</span><span class="w"> </span><span class="kn">import</span> <span class="n">AccessRule</span>
+    <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.auth.share_links</span><span class="w"> </span><span class="kn">import</span> <span class="n">ShareLinkStore</span>
     <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.auth.share_routes</span><span class="w"> </span><span class="kn">import</span> <span class="n">make_share_router</span>
     <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.auth.shares</span><span class="w"> </span><span class="kn">import</span> <span class="n">ShareStore</span>
     <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.stores</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
@@ -1803,6 +1804,7 @@ window.runMermaid = runMermaid;</script>
         <span class="n">platform_factory</span><span class="p">(</span><span class="s2">"shares"</span><span class="p">),</span>
         <span class="n">root</span><span class="o">=</span><span class="n">Path</span><span class="p">(</span><span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">expanduser</span><span class="p">(</span><span class="n">auth_cfg</span><span class="o">.</span><span class="n">stores</span><span class="o">.</span><span class="n">path</span><span class="p">))</span> <span class="o">/</span> <span class="s2">"shares"</span><span class="p">,</span>
         <span class="n">account_exists</span><span class="o">=</span><span class="k">lambda</span> <span class="n">email</span><span class="p">:</span> <span class="n">email</span> <span class="ow">in</span> <span class="n">user_backend</span><span class="p">,</span>
+        <span class="n">links</span><span class="o">=</span><span class="n">ShareLinkStore</span><span class="p">(</span><span class="n">platform_factory</span><span class="p">(</span><span class="s2">"share_links"</span><span class="p">)),</span>
     <span class="p">)</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">grants_resolver</span><span class="p">(</span><span class="n">app_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">set</span><span class="p">[</span><span class="nb">str</span><span class="p">]:</span>
@@ -2162,6 +2164,12 @@ window.runMermaid = runMermaid;</script>
         <span class="n">share_access</span><span class="o">=</span><span class="k">lambda</span> <span class="n">app_id</span><span class="p">,</span> <span class="n">owner</span><span class="p">,</span> <span class="n">grantee</span><span class="p">:</span> <span class="n">share_store</span><span class="o">.</span><span class="n">access</span><span class="p">(</span>
             <span class="n">app_id</span><span class="p">,</span> <span class="n">owner</span><span class="p">,</span> <span class="n">grantee</span>
         <span class="p">),</span>
+        <span class="n">share_scope</span><span class="o">=</span><span class="k">lambda</span> <span class="n">app_id</span><span class="p">,</span> <span class="n">owner</span><span class="p">,</span> <span class="n">grantee</span><span class="p">:</span> <span class="n">share_store</span><span class="o">.</span><span class="n">scope</span><span class="p">(</span>
+            <span class="n">app_id</span><span class="p">,</span> <span class="n">owner</span><span class="p">,</span> <span class="n">grantee</span>
+        <span class="p">),</span>
+        <span class="n">link_access</span><span class="o">=</span><span class="k">lambda</span> <span class="n">app_id</span><span class="p">,</span> <span class="n">token</span><span class="p">:</span> <span class="p">(</span>
+            <span class="k">lambda</span> <span class="n">rec</span><span class="p">:</span> <span class="n">rec</span> <span class="k">if</span> <span class="n">rec</span> <span class="ow">and</span> <span class="n">rec</span><span class="p">[</span><span class="s2">"owner"</span><span class="p">]</span> <span class="ow">in</span> <span class="n">user_backend</span> <span class="k">else</span> <span class="kc">None</span>
+        <span class="p">)(</span><span class="n">share_store</span><span class="o">.</span><span class="n">links</span><span class="o">.</span><span class="n">resolve</span><span class="p">(</span><span class="n">app_id</span><span class="p">,</span> <span class="n">token</span><span class="p">)),</span>
         <span class="n">owner_key</span><span class="o">=</span><span class="n">signing_key</span><span class="p">,</span>
         <span class="o">**</span><span class="n">auth_cfg</span><span class="o">.</span><span class="n">user_store_limits</span><span class="o">.</span><span class="n">as_router_kwargs</span><span class="p">(),</span>
     <span class="p">)</span>
