@@ -613,7 +613,9 @@ def _public_base_url(config, auth_cfg) -> Optional[str]:
     return None
 
 
-def _build_signup_policy(auth_cfg, admin_emails: tuple[str, ...], *, invites=None):
+def _build_signup_policy(
+    auth_cfg, admin_emails: tuple[str, ...], *, invites=None, tokens=None
+):
     """The :class:`~enlace_auth.signup.policy.SignupPolicy` of ``[auth.signup]``.
 
     The platform-wide default is ``[auth.signup] default``, else the legacy
@@ -653,6 +655,7 @@ def _build_signup_policy(auth_cfg, admin_emails: tuple[str, ...], *, invites=Non
         allowlist=allowlist,
         invites=invites,
         admin_emails=admin_emails,
+        tokens=tokens,
     )
 
 
@@ -1100,7 +1103,14 @@ def wire(parent: "FastAPI", config) -> None:
         user_data_backend = user_data_factory("user_data")
 
     invites = platform_factory("invites")
-    signup_policy = _build_signup_policy(auth_cfg, admin_emails, invites=invites)
+    from enlace_auth.signup.invite_tokens import InviteTokenStore
+
+    signup_policy = _build_signup_policy(
+        auth_cfg,
+        admin_emails,
+        invites=invites,
+        tokens=InviteTokenStore(platform_factory("invite_tokens")),
+    )
 
     def can_register(email: str) -> bool:
         return signup_policy.allows(email, None)

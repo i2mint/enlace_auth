@@ -158,6 +158,7 @@ class _StartBody(BaseModel):
     lang: Optional[str] = None
     challenge: str = ""
     website: str = ""
+    invite: Optional[str] = None  # an invitation-link token (from the URL fragment)
 
 
 class _RegisterBody(_StartBody):
@@ -310,10 +311,12 @@ def make_signup_router(
         # Admin accounts sign in with their password or a provider, never by a
         # mailed code: they are the accounts worth guessing codes for.
         usable = not policy.is_admin(email) and (
-            existing is not None or policy.allows(email, app)
+            existing is not None or policy.allows(email, app, body.invite)
         )
         nonce = secrets.token_urlsafe(24)  # fresh: a planted value names nothing
         data = {"app": app, "next": next_url, "lang": lang, **(extra or {})}
+        if usable and body.invite and existing is None:
+            data["invite"] = body.invite
         code = codes.issue(email, nonce=nonce, data=data if usable else {"decoy": 1})
         if usable:
             link = f"{base}/auth/email/link#t={codes.link_token(email, code)}"
@@ -399,7 +402,7 @@ def make_signup_router(
         if created:
             # Re-checked now: the policy (or the admin list) may have changed
             # since the code was sent.
-            if not policy.allows(email, data.get("app")):
+            if not policy.admit(email, data.get("app"), data.get("invite")):
                 raise HTTPException(
                     status_code=403,
                     detail=t(data.get("lang") or "en", "signup_closed"),

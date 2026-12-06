@@ -58,6 +58,7 @@ class SignupPolicy:
         allowlist: Iterable[str] = (),
         invites: Optional[MutableMapping] = None,
         admin_emails: Iterable[str] = (),
+        tokens=None,
     ):
         for mode in (default, *(apps or {}).values()):
             if mode not in SIGNUP_MODES:
@@ -74,14 +75,23 @@ class SignupPolicy:
             for s in account_spellings(e.strip().lower())
         )
         self.invites = {} if invites is None else invites
+        # Invitation links (enlace_auth.signup.invite_tokens.InviteTokenStore);
+        # None: only address-list invitations exist.
+        self.tokens = tokens
         self._admins = frozenset(s for e in admin_emails for s in account_spellings(e))
 
     def mode(self, app: Optional[str]) -> str:
         """The mode that applies to a sign-up from *app* (``None``: the default)."""
         return self.apps.get(app, self.default) if app else self.default
 
-    def is_invited(self, email: str, app: Optional[str]) -> bool:
-        """True when *email* holds an invitation for *app*, or is allowlisted."""
+    def is_invited(
+        self, email: str, app: Optional[str], invite: Optional[str] = None
+    ) -> bool:
+        """True when *email* holds an invitation for *app*, is allowlisted, or
+        presents a live invitation-link token (*invite*) that names *app*."""
+        if invite and self.tokens is not None:
+            if self.tokens.resolve(app, invite) is not None:
+                return True
         if email.strip().lower() in self.allowlist:
             return True
         e = _normal(email)
@@ -96,8 +106,14 @@ class SignupPolicy:
         apps = record.get("apps") or []
         return ALL_APPS in apps or (app is not None and app in apps)
 
-    def allows(self, email: str, app: Optional[str]) -> bool:
-        """May *email* create an account by signing up from *app*?"""
+    def allows(
+        self, email: str, app: Optional[str], invite: Optional[str] = None
+    ) -> bool:
+        """May *email* create an account by signing up from *app*?
+
+        *invite* is an invitation-link token; it counts under the ``invite``
+        mode only (a closed or allowlist app is not opened by a link).
+        """
         e = _normal(email)
         if e in self._admins or email.strip().lower() in self._admins:
             return False
@@ -107,7 +123,21 @@ class SignupPolicy:
         if mode == "allowlist":
             return email.strip().lower() in self.allowlist
         if mode == "invite":
-            return self.is_invited(e, app)
+            return self.is_invited(e, app, invite)
+        return False
+
+    def admit(
+        self, email: str, app: Optional[str], invite: Optional[str] = None
+    ) -> bool:
+        """:meth:`allows`, spending the link token when it is what admits *email*.
+
+        Call this where the account is about to be created: a token admits one
+        sign-up, and of two concurrent ones only one gets True.
+        """
+        if self.allows(email, app):
+            return True
+        if invite and self.allows(email, app, invite):
+            return bool(self.tokens.redeem(app, invite))
         return False
 
     def is_admin(self, email: str) -> bool:

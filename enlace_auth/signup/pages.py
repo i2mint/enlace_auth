@@ -126,6 +126,17 @@ const T = JSON.parse(S);
 const NEXT = {_js_string(next_url)};
 const APP = {_js_string(app or "")};
 const LANG = {_js_string(lang)};
+// An invitation link carries its token in the fragment (#invite=...), which no
+// server sees. Read it once and drop it, so it is not copied into the next URL.
+let INVITE = '';
+(function(){{
+  const m = /(?:^#|&)invite=([^&]+)/.exec(location.hash);
+  if (m) {{
+    INVITE = decodeURIComponent(m[1]);
+    const rest = location.hash.replace(/(^#|&)invite=[^&]+&?/, '$1').replace(/[#&]$/, '');
+    history.replaceState(null, '', location.pathname + location.search + rest);
+  }}
+}})();
 // The provider links carry where the person is going (and its fragment), so the
 // callback applies that app's sign-up policy and lands there (#85, #93, #100).
 document.querySelectorAll('a[data-oauth]').forEach(function(a){{
@@ -153,7 +164,7 @@ ef.addEventListener('submit', async (e) => {{
     if (wait > 0) await new Promise(r => setTimeout(r, wait));
     EMAIL = document.getElementById('e-email').value.trim();
     const res = await postJSON('/auth/email/start', {{
-      email: EMAIL, app: APP || null, next: NEXT, lang: LANG, challenge: CH,
+      email: EMAIL, app: APP || null, next: NEXT, lang: LANG, challenge: CH, invite: INVITE || null,
       {HONEYPOT_FIELD}: document.getElementById('e-hp').value,
     }});
     if (res.ok) {{

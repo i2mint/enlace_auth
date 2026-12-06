@@ -807,6 +807,52 @@ def invite(email: str, *, apps: str = "*", toml: str = "platform.toml"):
     )
 
 
+def invite_link(
+    *,
+    apps: str = "*",
+    days: int = 7,
+    next: str = "/",
+    base_url: str = None,
+    toml: str = "platform.toml",
+):
+    """Print a single-use link that lets whoever opens it sign up, once.
+
+    Unlike ``invite``, it names no address: send it to a person (or hand it to a
+    club or class holder to hand out). It works for apps whose sign-up policy is
+    'invite', expires, and is used up by the first account it creates.
+
+    Args:
+        apps: Comma-separated app names, or ``*`` (default) for every app.
+        days: How long the link stays usable (default 7; at most 30).
+        next: Where the new account lands (a path on the platform, default ``/``).
+        base_url: Public origin of the link (default: the OAuth issuer, else
+            ``https://{domain}``).
+        toml: Path to platform.toml (default: ./platform.toml).
+    """
+    from urllib.parse import quote
+
+    from enlace_auth.signup.invite_tokens import InviteTokenStore
+
+    config = PlatformConfig.from_toml(Path(toml))
+    auth = coerce_auth_config(config.auth)
+    from enlace_auth.stores import make_file_store_factory
+
+    store = InviteTokenStore(make_file_store_factory(auth.stores.path)("invite_tokens"))
+    names = [a.strip() for a in apps.split(",") if a.strip()] or ["*"]
+    try:
+        token, record = store.create(names, ttl=int(days) * 86400, invited_by="cli")
+    except ValueError as e:
+        print(str(e), file=sys.stderr)
+        sys.exit(1)
+    issuer = getattr(getattr(auth, "oauth_server", None), "issuer", None)
+    base = (base_url or issuer or f"https://{config.domain or 'localhost'}").rstrip("/")
+    print(f"{base}/auth/login?next={quote(next, safe='/')}#invite={token}", flush=True)
+    print(
+        f"\nSign-up from {', '.join(record['apps'])}, once, for {int(days)} days.",
+        file=sys.stderr,
+    )
+
+
 def uninvite(email: str, *, toml: str = "platform.toml"):
     """Withdraw an address's sign-up invitation.
 
@@ -1284,6 +1330,7 @@ COMMANDS = [
     list_connector_sessions,
     revoke_connector_session,
     invite,
+    invite_link,
     uninvite,
     list_invites,
     signup_policy,
