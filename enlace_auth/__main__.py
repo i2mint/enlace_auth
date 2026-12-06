@@ -1310,7 +1310,15 @@ def main():
     positional ``enlace-auth revoke-connector-session <family>``. That reinterpretation
     parses, runs, and revokes something else. See ``tests/test_cli_surface.py``.
     """
-    raise SystemExit(cw.dispatch(COMMANDS))
+    import warnings
+
+    with warnings.catch_warnings():
+        # This module's annotations are strings (``from __future__ import
+        # annotations``); newer cw warns that the default convention leaves them
+        # unresolved. That is the intended behaviour (resolving would type the options
+        # and change how today's values parse), and a CLI must not print it.
+        warnings.filterwarnings("ignore", message=r"cw: .*annotation of .* is a string")
+        raise SystemExit(cw.dispatch(COMMANDS))
 
 
 if __name__ == "__main__":
