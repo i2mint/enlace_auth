@@ -9,6 +9,7 @@ Public helpers:
 - ``CSRFMiddleware`` — signed double-submit CSRF.
 - ``SessionStore`` — MutableMapping-backed session storage.
 - ``GrantStore`` — MutableMapping-backed runtime per-app access grants.
+- ``ShareLinkStore`` — time-limited read-only share links (hashed tokens).
 - ``ShareStore`` — owner-granted data shares (who may act on whose per-user data).
 - ``hash_password`` / ``verify_password`` — argon2id helpers.
 - ``make_auth_router`` — FastAPI router for ``/auth/*`` endpoints.
@@ -24,6 +25,7 @@ from enlace_auth.auth.middleware import (
 from enlace_auth.auth.passwords import hash_password, verify_password
 from enlace_auth.auth.routes import make_auth_router
 from enlace_auth.auth.sessions import SessionStore
+from enlace_auth.auth.share_links import ShareLinkStore
 from enlace_auth.auth.shares import ShareError, ShareStore
 
 __all__ = [
@@ -33,6 +35,7 @@ __all__ = [
     "PlatformAuthMiddleware",
     "SessionStore",
     "ShareError",
+    "ShareLinkStore",
     "ShareStore",
     "hash_password",
     "make_auth_router",

@@ -549,6 +549,7 @@ def _load_share_store(toml_path: Path = Path("platform.toml")):
     """Open the platform's data shares, checking accounts against the user store."""
     import os
 
+    from enlace_auth.auth.share_links import ShareLinkStore
     from enlace_auth.auth.shares import ShareStore
     from enlace_auth.stores import make_file_store_factory
 
@@ -557,7 +558,12 @@ def _load_share_store(toml_path: Path = Path("platform.toml")):
     factory = make_file_store_factory(auth.stores.path)
     users = factory("users")
     root = Path(os.path.expanduser(auth.stores.path)) / "shares"
-    return ShareStore(factory("shares"), root=root, account_exists=users.__contains__)
+    return ShareStore(
+        factory("shares"),
+        root=root,
+        account_exists=users.__contains__,
+        links=ShareLinkStore(factory("share_links")),
+    )
 
 
 def share(

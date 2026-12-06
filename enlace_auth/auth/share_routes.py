@@ -7,7 +7,10 @@ so the platform's double-submit CSRF check covers every write.
 
 - ``GET    /auth/shares/{app_id}`` → ``{"owner", "granted": [...], "received": [...]}``
 - ``PUT    /auth/shares/{app_id}/{grantee}``
-  (body ``{"access"?, "label"?, "expires_at"?}``)
+  (body ``{"access"?, "label"?, "prefixes"?, "expires_at"?}``)
+- ``GET/POST /auth/shares/{app_id}/links``, ``DELETE .../links/{id}`` — time-limited
+  read-only share links (:mod:`enlace_auth.auth.share_links`); the token is returned
+  once, by the POST
 - ``DELETE /auth/shares/{app_id}/received/{owner}`` — a grantee leaves a share
 - ``DELETE /auth/shares/{app_id}/{grantee}`` — the owner revokes one
 
@@ -28,7 +31,16 @@ from enlace_auth.auth.shares import ShareError, ShareStore
 class _ShareBody(BaseModel):
     access: str = "rw"
     label: Optional[str] = None
+    # Key prefixes the share reaches (``playlists/<id>``); null = the whole store.
+    prefixes: Optional[list[str]] = None
     # A date ("YYYY-MM-DD", end of day UTC) or full ISO-8601 timestamp; null = never.
+    expires_at: Optional[str] = None
+
+
+class _LinkBody(BaseModel):
+    prefixes: Optional[list[str]] = None
+    label: Optional[str] = None
+    # Required: a link always expires (a date or ISO-8601 time, at most 30 days out).
     expires_at: Optional[str] = None
 
 
@@ -47,6 +59,11 @@ def make_share_router(
 
     def _apps() -> set[str]:
         return set(store_apps() if callable(store_apps) else store_apps)
+
+    def _links():
+        if share_store.links is None:
+            raise HTTPException(status_code=404, detail="Share links are not enabled")
+        return share_store.links
 
     def _me(request: Request) -> str:
         user = getattr(request.state, "user_id", None)
@@ -70,6 +87,43 @@ def make_share_router(
             "received": share_store.received(app_id, me),
         }
 
+    # The link routes come before "/{app_id}/{grantee}", so "links" is never a grantee.
+    @router.get("/{app_id}/links")
+    async def list_links(app_id: str, request: Request) -> dict[str, Any]:
+        me, app_id = _me(request), _app(app_id)
+        return {"owner": me, "links": _links().granted(app_id, me)}
+
+    @router.post("/{app_id}/links")
+    async def make_link(
+        app_id: str, body: _LinkBody, request: Request
+    ) -> dict[str, Any]:
+        me, app_id = _me(request), _app(app_id)
+        try:
+            token, record = _links().create(
+                app_id,
+                me,
+                expires_at=parse_expires_at(body.expires_at),
+                **(
+                    {"prefixes": body.prefixes}
+                    if "prefixes" in body.model_fields_set
+                    else {}
+                ),
+                label=body.label,
+            )
+        except (ShareError, GrantError) as e:
+            raise HTTPException(status_code=422, detail=str(e))
+        # The only time the token is shown: only its hash is kept.
+        return {"ok": True, "token": token, "link": record}
+
+    @router.delete("/{app_id}/links/{link_id}")
+    async def revoke_link(
+        app_id: str, link_id: str, request: Request
+    ) -> dict[str, Any]:
+        me, app_id = _me(request), _app(app_id)
+        if not _links().revoke(app_id, me, link_id):
+            raise HTTPException(status_code=404, detail="Link not found")
+        return {"ok": True}
+
     @router.put("/{app_id}/{grantee}")
     async def put_share(
         app_id: str, grantee: str, body: _ShareBody, request: Request
@@ -82,6 +136,7 @@ def make_share_router(
                 grantee,
                 access=body.access,
                 label=body.label,
+                prefixes=body.prefixes,
                 expires_at=parse_expires_at(body.expires_at),
                 granted_by=me,
             )

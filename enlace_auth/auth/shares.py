@@ -17,6 +17,7 @@ are JSON records::
         "grantee": str,            # normalized email
         "access": "rw" | "ro",     # "ro" = read-only (GET)
         "label": str | None,       # how the grantee sees this space
+        "prefixes": [str] | None,  # key prefixes the share reaches; None = whole store
         "granted_at": float,       # epoch seconds, UTC
         "granted_by": str | None,  # who created it (the owner, or an admin)
         "expires_at": float | None,  # epoch seconds, UTC; None = never
@@ -33,9 +34,9 @@ Two rules the store enforces, so no caller can forget them:
 from __future__ import annotations
 
 import time
-from collections.abc import Iterator, MutableMapping
+from collections.abc import Iterator, MutableMapping, Sequence
 from pathlib import Path
-from typing import Callable, Optional
+from typing import TYPE_CHECKING, Any, Callable, Optional
 
 from enlace_auth.auth.grants import (
     GrantError,
@@ -44,6 +45,13 @@ from enlace_auth.auth.grants import (
     _validate_app_id,
 )
 from enlace_auth.emails import account_spellings, resolve_account
+from enlace_auth.stores.scope import clean_prefixes
+
+if TYPE_CHECKING:
+    from enlace_auth.auth.share_links import ShareLinkStore
+
+#: Default of ``share(prefixes=)``: keep the existing share's prefixes (None if new).
+KEEP: Any = object()
 
 #: The access levels a share may carry: read-write, or read-only (GET).
 ACCESS_LEVELS = ("rw", "ro")
@@ -117,7 +125,9 @@ class ShareStore:
         *,
         root: Optional[Path] = None,
         account_exists: Optional[Callable[[str], bool]] = None,
+        links: Optional["ShareLinkStore"] = None,
     ):
+        self.links = links  # share links die with their owner's account too
         self._store = backend
         self._root = Path(root) if root is not None else None
         self._account_exists = account_exists
@@ -136,6 +146,7 @@ class ShareStore:
         label: Optional[str] = None,
         expires_at: Optional[float] = None,
         granted_by: Optional[str] = None,
+        prefixes: Optional[Sequence[str]] = KEEP,
         now: Optional[float] = None,
     ) -> dict:
         """Create or replace the share ``owner`` → ``grantee`` in ``app_id``.
@@ -166,12 +177,22 @@ class ShareStore:
         label = (label or "").strip() or None
         if label is not None and len(label) > MAX_LABEL:
             raise ShareError(f"label is longer than {MAX_LABEL} characters")
+        if prefixes is KEEP:
+            # Re-sharing without saying keeps the scope: never widen by omission.
+            previous = self.get(app_id, owner, grantee)
+            scope = previous.get("prefixes") if previous else None
+        else:
+            try:
+                scope = clean_prefixes(prefixes)
+            except ValueError as e:
+                raise ShareError(str(e)) from None
         record = {
             "app_id": app_id,
             "owner": owner,
             "grantee": grantee,
             "access": access,
             "label": label,
+            "prefixes": scope,
             "granted_at": time.time() if now is None else now,
             "granted_by": granted_by or None,
             "expires_at": expires_at,
@@ -237,6 +258,25 @@ class ShareStore:
             return None
         return record.get("access") if record.get("access") in ACCESS_LEVELS else None
 
+    def scope(
+        self, app_id: str, owner: str, grantee: str, *, now: Optional[float] = None
+    ) -> Optional[list[str]]:
+        """The key prefixes ``grantee``'s share reaches: ``None`` is the whole store,
+        a list is those prefixes only. A malformed ``prefixes`` field reaches nothing
+        (``[]``), and so does no active share (fail closed)."""
+        record = self.get(app_id, owner, grantee)
+        now = time.time() if now is None else now
+        if record is None or not _is_active(record, now):
+            return []
+        prefixes = record.get("prefixes")
+        if prefixes is None:
+            return None
+        if isinstance(prefixes, list) and all(
+            isinstance(p, str) and p for p in prefixes
+        ):
+            return list(prefixes)
+        return []
+
     def granted(
         self, app_id: str, owner: str, *, now: Optional[float] = None
     ) -> list[dict]:
@@ -282,7 +322,7 @@ class ShareStore:
             email = _email(email)
         except ShareError:
             return 0
-        gone = 0
+        gone = self.links.remove_account(email) if self.links is not None else 0
         for key in list(self._store):
             parts = key.split("/") if isinstance(key, str) else []
             named = len(parts) == 3 and email in parts[1:]

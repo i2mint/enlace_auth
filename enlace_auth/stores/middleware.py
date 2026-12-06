@@ -25,7 +25,7 @@ import asyncio
 import hashlib
 import hmac
 import json
-from collections.abc import Iterable, MutableMapping
+from collections.abc import Iterable, MutableMapping, Sequence
 from typing import Any, Callable, Optional, Union
 
 from fastapi import APIRouter, HTTPException, Request
@@ -34,6 +34,7 @@ from fastapi.routing import APIRoute
 from starlette.concurrency import run_in_threadpool
 
 from enlace_auth.stores.prefixed import PrefixedStore, json_size
+from enlace_auth.stores.scope import in_scope
 from enlace_auth.stores.validation import sanitize_key
 
 #: The path segment of the server-only stores: ``{user}/_server/{app}/``. Both
@@ -153,6 +154,9 @@ PRIVATE_HEADERS = {
 OWNER_HEADER = "X-Store-Owner"
 #: Request header: refuse this write (409 ``owner_changed``) unless the store's
 #: :func:`owner_tag` is this one.
+#: The header a share link's token travels in (never the query string: logs, history).
+SHARE_TOKEN_HEADER = "X-Share-Token"
+
 EXPECT_OWNER_HEADER = "X-Expect-Owner"
 OWNER_CHANGED = "owner_changed"
 
@@ -226,6 +230,8 @@ def make_store_router(
     base_store_getter: Callable[[], Optional[MutableMapping]],
     protected_apps: Union[Iterable[str], Callable[[], Iterable[str]]],
     share_access: Optional[Callable[[str, str, str], Optional[str]]] = None,
+    share_scope: Optional[Callable[[str, str, str], Optional[Sequence[str]]]] = None,
+    link_access: Optional[Callable[[str, str], Optional[dict]]] = None,
     max_items: int = DEFAULT_MAX_ITEMS,
     owner_key: Optional[str] = None,
     max_value_bytes: Optional[int] = DEFAULT_MAX_VALUE_BYTES,
@@ -265,6 +271,15 @@ def make_store_router(
     had nothing. Without ``share_access`` every ``?owner=`` naming someone else
     is 404. See ``misc/docs/decisions/0001-owner-granted-data-shares.md``.
 
+    ``share_scope(app_id, owner, caller)`` narrows a share to key prefixes: ``None``
+    (or no ``share_scope``) is the whole store, a list is those prefixes only
+    (:func:`enlace_auth.stores.scope.in_scope`); a key outside them is 404
+    ``no_access``, and a listing returns only keys inside. ``link_access(app_id,
+    token)`` opens a share link: a request carrying ``X-Share-Token`` is answered, for
+    GET only, from the owner and prefixes the link names (``{"owner", "prefixes"}``),
+    signed in or not; a bad, expired or other-app token is 404 ``no_access``, and a
+    link never writes. Both seams are optional: without them behaviour is as before.
+
     The router assumes ``PlatformAuthMiddleware`` has set ``request.state.user_id``
     (public apps get it too, when the visitor is signed in). CSRF on writes is the
     ``CSRFMiddleware``'s, through its ``enforce_prefixes``.
@@ -279,30 +294,52 @@ def make_store_router(
             raise HTTPException(
                 status_code=404, detail=f"No user store for app '{app_id}'"
             )
-        user_id = getattr(request.state, "user_id", None)
-        if not user_id or user_id == "shared":
-            raise HTTPException(status_code=401, detail="Not authenticated")
-        base = base_store_getter()
-        if base is None:
-            raise HTTPException(status_code=503, detail="User data store disabled")
-        owner = (request.query_params.get("owner") or "").strip().lower()
-        me = str(user_id).lower()
-        if owner and owner != me:
-            granted = share_access(app_id, owner, me) if share_access else None
-            if granted not in ("rw", "ro") or (write and granted != "rw"):
-                # 404, not 403: a caller probing for owners learns nothing. Detail is
-                # "no_access", so a grantee's client can tell a revoked share from a
-                # missing key (which says "no_key"); a stranger never gets past here.
+        token = request.headers.get(SHARE_TOKEN_HEADER.lower())
+        request.state.store_scope = None
+        if token is not None:
+            link = link_access(app_id, token.strip()) if link_access else None
+            if write or not link or not link.get("owner"):
                 raise HTTPException(status_code=404, detail=NO_ACCESS)
-            whose = owner
+            asked = (request.query_params.get("owner") or "").strip().lower()
+            if asked and asked != link["owner"]:
+                raise HTTPException(status_code=404, detail=NO_ACCESS)
+            if base_store_getter() is None:
+                raise HTTPException(status_code=503, detail="User data store disabled")
+            me, whose = "link", link["owner"]
+            scope = link.get("prefixes")
+            if scope is not None and not (
+                isinstance(scope, list) and all(isinstance(x, str) and x for x in scope)
+            ):
+                scope = []  # malformed: reaches nothing
+            request.state.store_scope = scope
         else:
-            whose = me
+            user_id = getattr(request.state, "user_id", None)
+            if not user_id or user_id == "shared":
+                raise HTTPException(status_code=401, detail="Not authenticated")
+            if base_store_getter() is None:
+                raise HTTPException(status_code=503, detail="User data store disabled")
+            owner = (request.query_params.get("owner") or "").strip().lower()
+            me = str(user_id).lower()
+            if owner and owner != me:
+                granted = share_access(app_id, owner, me) if share_access else None
+                if granted not in ("rw", "ro") or (write and granted != "rw"):
+                    # 404, not 403: a caller probing for owners learns nothing. Detail
+                    # is "no_access", so a grantee's client can tell a revoked share
+                    # from a missing key (which says "no_key"); a stranger never gets
+                    # past here.
+                    raise HTTPException(status_code=404, detail=NO_ACCESS)
+                whose = owner
+                scope = share_scope(app_id, owner, me) if share_scope else None
+                request.state.store_scope = None if scope is None else list(scope)
+            else:
+                whose = me
+        base = base_store_getter()
         try:
             prefix = user_store_prefix(whose, app_id)
         except ValueError as e:
             raise HTTPException(status_code=400, detail=str(e)) from e
         tag = owner_tag(me, whose, app_id, key=owner_key)
-        request.state.store_owner_tag = tag
+        request.state.store_owner_tag = None if me == "link" else tag
         expected = request.headers.get(EXPECT_OWNER_HEADER.lower())
         if write and expected is not None and expected.strip() != tag:
             # The page loaded this document as someone else (another account signed
@@ -321,6 +358,11 @@ def make_store_router(
             sanitize_key(key, prefix=prefix)
         except ValueError as e:
             raise HTTPException(status_code=400, detail=str(e)) from e
+
+    def _check_scope(request: Request, key: str) -> None:
+        """404 ``no_access`` for a key outside a scoped share's prefixes."""
+        if not in_scope(key, getattr(request.state, "store_scope", None)):
+            raise HTTPException(status_code=404, detail=NO_ACCESS)
 
     def _over(limit: str, most: int, message: str) -> HTTPException:
         return HTTPException(
@@ -441,7 +483,16 @@ def make_store_router(
             _check_key(prefix, prefix=True)
         items: dict[str, Any] = {}
         truncated = False
-        for key in sorted(store.keys_under(prefix)):
+        scope = getattr(request.state, "store_scope", None)
+        if scope is None:
+            candidates = set(store.keys_under(prefix))
+        else:
+            # Only keys inside the scope, whatever the prefix asked for.
+            starts = [prefix] if prefix else scope
+            candidates = {
+                k for p in starts for k in store.keys_under(p) if in_scope(k, scope)
+            }
+        for key in sorted(candidates):
             if len(items) >= max_items:
                 truncated = True
                 break
@@ -454,6 +505,7 @@ def make_store_router(
     async def get_value(app_id: str, key: str, request: Request):
         store = _scoped_store(request, app_id, write=False)
         _check_key(key)
+        _check_scope(request, key)
         value, etag = _current(store, key)
         if etag is None:
             raise HTTPException(status_code=404, detail=NO_KEY)
@@ -465,6 +517,7 @@ def make_store_router(
     async def put_value(app_id: str, key: str, request: Request):
         store = _scoped_store(request, app_id, write=True)
         _check_key(key)
+        _check_scope(request, key)
         try:
             raw = await _bounded_body(request)
             body = json.loads(raw, parse_constant=_refuse_constant)
@@ -502,6 +555,7 @@ def make_store_router(
     async def delete_value(app_id: str, key: str, request: Request):
         store = _scoped_store(request, app_id, write=True)
         _check_key(key)
+        _check_scope(request, key)
 
         def check_then_delete() -> None:
             _precondition(request, store, key)
