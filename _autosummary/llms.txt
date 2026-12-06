@@ -51,6 +51,7 @@
 - [enlace_auth.signup](enlace_auth.signup.html.md): Self-service sign-up and email-code sign-in.
 - [enlace_auth.signup.botcheck](enlace_auth.signup.botcheck.html.md): A cheap check that a sign-up form was sent by a person.
 - [enlace_auth.signup.codes](enlace_auth.signup.codes.html.md): One-time codes mailed for sign-in, sign-up and account deletion.
+- [enlace_auth.signup.invite_tokens](enlace_auth.signup.invite_tokens.html.md): Invitation links: a single-use, expiring token that admits whoever holds it.
 - [enlace_auth.signup.pages](enlace_auth.signup.pages.html.md): Markup for the sign-up flow: the “continue with email” step, the link page,
 - [enlace_auth.signup.policy](enlace_auth.signup.policy.html.md): Who may create an account, from which app.
 - [enlace_auth.signup.routes](enlace_auth.signup.routes.html.md): &#96;/auth/email/&#42;&#96;, the verify-first &#96;/auth/register&#96;, and self-service deletion.

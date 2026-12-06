@@ -41,7 +41,7 @@
   <link rel="preload" as="script" href="../../../_static/scripts/bootstrap.js?digest=75c7c72ae941e8b558d8" />
 <link rel="preload" as="script" href="../../../_static/scripts/pydata-sphinx-theme.js?digest=75c7c72ae941e8b558d8" />
 
-    <script src="../../../_static/documentation_options.js?v=6d3ab3d9"></script>
+    <script src="../../../_static/documentation_options.js?v=c94237c0"></script>
     <script src="../../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -411,7 +411,7 @@ window.runMermaid = runMermaid;</script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.1.88" />
+  <meta name="docsearch:version" content="0.1.89" />
   
     
     <script src="../../../_static/searchtools.js"></script>
@@ -774,6 +774,7 @@ window.runMermaid = runMermaid;</script>
         <span class="n">allowlist</span><span class="p">:</span> <span class="n">Iterable</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="p">(),</span>
         <span class="n">invites</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">MutableMapping</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
         <span class="n">admin_emails</span><span class="p">:</span> <span class="n">Iterable</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="p">(),</span>
+        <span class="n">tokens</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
     <span class="p">):</span>
         <span class="k">for</span> <span class="n">mode</span> <span class="ow">in</span> <span class="p">(</span><span class="n">default</span><span class="p">,</span> <span class="o">*</span><span class="p">(</span><span class="n">apps</span> <span class="ow">or</span> <span class="p">{})</span><span class="o">.</span><span class="n">values</span><span class="p">()):</span>
             <span class="k">if</span> <span class="n">mode</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">SIGNUP_MODES</span><span class="p">:</span>
@@ -790,6 +791,9 @@ window.runMermaid = runMermaid;</script>
             <span class="k">for</span> <span class="n">s</span> <span class="ow">in</span> <span class="n">account_spellings</span><span class="p">(</span><span class="n">e</span><span class="o">.</span><span class="n">strip</span><span class="p">()</span><span class="o">.</span><span class="n">lower</span><span class="p">())</span>
         <span class="p">)</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">invites</span> <span class="o">=</span> <span class="p">{}</span> <span class="k">if</span> <span class="n">invites</span> <span class="ow">is</span> <span class="kc">None</span> <span class="k">else</span> <span class="n">invites</span>
+        <span class="c1"># Invitation links (enlace_auth.signup.invite_tokens.InviteTokenStore);</span>
+        <span class="c1"># None: only address-list invitations exist.</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">tokens</span> <span class="o">=</span> <span class="n">tokens</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">_admins</span> <span class="o">=</span> <span class="nb">frozenset</span><span class="p">(</span><span class="n">s</span> <span class="k">for</span> <span class="n">e</span> <span class="ow">in</span> <span class="n">admin_emails</span> <span class="k">for</span> <span class="n">s</span> <span class="ow">in</span> <span class="n">account_spellings</span><span class="p">(</span><span class="n">e</span><span class="p">))</span>
 
 <div class="viewcode-block" id="SignupPolicy.mode">
@@ -801,8 +805,21 @@ window.runMermaid = runMermaid;</script>
 
 <div class="viewcode-block" id="SignupPolicy.is_invited">
 <a class="viewcode-back" href="../../../_autosummary/enlace_auth.signup.policy.html#enlace_auth.signup.SignupPolicy.is_invited">[docs]</a>
-    <span class="k">def</span><span class="w"> </span><span class="nf">is_invited</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">email</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">app</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
-<span class="w">        </span><span class="sd">"""True when *email* holds an invitation for *app*, or is allowlisted."""</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">is_invited</span><span class="p">(</span>
+        <span class="bp">self</span><span class="p">,</span>
+        <span class="n">email</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
+        <span class="n">app</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">],</span>
+        <span class="n">invite</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+        <span class="o">*</span><span class="p">,</span>
+        <span class="n">invite_key</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""True when *email* holds an invitation for *app*, is allowlisted, or</span>
+<span class="sd">        presents a live invitation-link token (*invite*) that names *app*."""</span>
+        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">tokens</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="k">if</span> <span class="n">invite</span> <span class="ow">and</span> <span class="bp">self</span><span class="o">.</span><span class="n">tokens</span><span class="o">.</span><span class="n">resolve</span><span class="p">(</span><span class="n">app</span><span class="p">,</span> <span class="n">invite</span><span class="p">)</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+                <span class="k">return</span> <span class="kc">True</span>
+            <span class="k">if</span> <span class="n">invite_key</span> <span class="ow">and</span> <span class="bp">self</span><span class="o">.</span><span class="n">tokens</span><span class="o">.</span><span class="n">resolve_key</span><span class="p">(</span><span class="n">app</span><span class="p">,</span> <span class="n">invite_key</span><span class="p">)</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+                <span class="k">return</span> <span class="kc">True</span>
         <span class="k">if</span> <span class="n">email</span><span class="o">.</span><span class="n">strip</span><span class="p">()</span><span class="o">.</span><span class="n">lower</span><span class="p">()</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">allowlist</span><span class="p">:</span>
             <span class="k">return</span> <span class="kc">True</span>
         <span class="n">e</span> <span class="o">=</span> <span class="n">_normal</span><span class="p">(</span><span class="n">email</span><span class="p">)</span>
@@ -820,8 +837,19 @@ window.runMermaid = runMermaid;</script>
 
 <div class="viewcode-block" id="SignupPolicy.allows">
 <a class="viewcode-back" href="../../../_autosummary/enlace_auth.signup.policy.html#enlace_auth.signup.SignupPolicy.allows">[docs]</a>
-    <span class="k">def</span><span class="w"> </span><span class="nf">allows</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">email</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">app</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
-<span class="w">        </span><span class="sd">"""May *email* create an account by signing up from *app*?"""</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">allows</span><span class="p">(</span>
+        <span class="bp">self</span><span class="p">,</span>
+        <span class="n">email</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
+        <span class="n">app</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">],</span>
+        <span class="n">invite</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+        <span class="o">*</span><span class="p">,</span>
+        <span class="n">invite_key</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""May *email* create an account by signing up from *app*?</span>
+
+<span class="sd">        *invite* is an invitation-link token; it counts under the ``invite``</span>
+<span class="sd">        mode only (a closed or allowlist app is not opened by a link).</span>
+<span class="sd">        """</span>
         <span class="n">e</span> <span class="o">=</span> <span class="n">_normal</span><span class="p">(</span><span class="n">email</span><span class="p">)</span>
         <span class="k">if</span> <span class="n">e</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">_admins</span> <span class="ow">or</span> <span class="n">email</span><span class="o">.</span><span class="n">strip</span><span class="p">()</span><span class="o">.</span><span class="n">lower</span><span class="p">()</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">_admins</span><span class="p">:</span>
             <span class="k">return</span> <span class="kc">False</span>
@@ -831,7 +859,33 @@ window.runMermaid = runMermaid;</script>
         <span class="k">if</span> <span class="n">mode</span> <span class="o">==</span> <span class="s2">"allowlist"</span><span class="p">:</span>
             <span class="k">return</span> <span class="n">email</span><span class="o">.</span><span class="n">strip</span><span class="p">()</span><span class="o">.</span><span class="n">lower</span><span class="p">()</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">allowlist</span>
         <span class="k">if</span> <span class="n">mode</span> <span class="o">==</span> <span class="s2">"invite"</span><span class="p">:</span>
-            <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">is_invited</span><span class="p">(</span><span class="n">e</span><span class="p">,</span> <span class="n">app</span><span class="p">)</span>
+            <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">is_invited</span><span class="p">(</span><span class="n">e</span><span class="p">,</span> <span class="n">app</span><span class="p">,</span> <span class="n">invite</span><span class="p">,</span> <span class="n">invite_key</span><span class="o">=</span><span class="n">invite_key</span><span class="p">)</span>
+        <span class="k">return</span> <span class="kc">False</span></div>
+
+
+<div class="viewcode-block" id="SignupPolicy.admit">
+<a class="viewcode-back" href="../../../_autosummary/enlace_auth.signup.policy.html#enlace_auth.signup.SignupPolicy.admit">[docs]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">admit</span><span class="p">(</span>
+        <span class="bp">self</span><span class="p">,</span>
+        <span class="n">email</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
+        <span class="n">app</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">],</span>
+        <span class="n">invite</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+        <span class="o">*</span><span class="p">,</span>
+        <span class="n">invite_key</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">""":meth:`allows`, spending the link token when it is what admits *email*.</span>
+
+<span class="sd">        Call this where the account is about to be created: a token admits one</span>
+<span class="sd">        sign-up, and of two concurrent ones only one gets True.</span>
+<span class="sd">        """</span>
+        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">allows</span><span class="p">(</span><span class="n">email</span><span class="p">,</span> <span class="n">app</span><span class="p">):</span>
+            <span class="k">return</span> <span class="kc">True</span>
+        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">tokens</span> <span class="ow">is</span> <span class="kc">None</span> <span class="ow">or</span> <span class="ow">not</span> <span class="p">(</span><span class="n">invite</span> <span class="ow">or</span> <span class="n">invite_key</span><span class="p">):</span>
+            <span class="k">return</span> <span class="kc">False</span>
+        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">allows</span><span class="p">(</span><span class="n">email</span><span class="p">,</span> <span class="n">app</span><span class="p">,</span> <span class="n">invite</span><span class="p">,</span> <span class="n">invite_key</span><span class="o">=</span><span class="n">invite_key</span><span class="p">):</span>
+            <span class="k">if</span> <span class="n">invite_key</span><span class="p">:</span>
+                <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">tokens</span><span class="o">.</span><span class="n">redeem_key</span><span class="p">(</span><span class="n">app</span><span class="p">,</span> <span class="n">invite_key</span><span class="p">)</span>
+            <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">tokens</span><span class="o">.</span><span class="n">redeem</span><span class="p">(</span><span class="n">app</span><span class="p">,</span> <span class="n">invite</span><span class="p">)</span>
         <span class="k">return</span> <span class="kc">False</span></div>
 
 

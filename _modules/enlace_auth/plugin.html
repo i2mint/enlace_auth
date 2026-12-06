@@ -41,7 +41,7 @@
   <link rel="preload" as="script" href="../../_static/scripts/bootstrap.js?digest=75c7c72ae941e8b558d8" />
 <link rel="preload" as="script" href="../../_static/scripts/pydata-sphinx-theme.js?digest=75c7c72ae941e8b558d8" />
 
-    <script src="../../_static/documentation_options.js?v=6d3ab3d9"></script>
+    <script src="../../_static/documentation_options.js?v=c94237c0"></script>
     <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -411,7 +411,7 @@ window.runMermaid = runMermaid;</script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.1.88" />
+  <meta name="docsearch:version" content="0.1.89" />
   
     
     <script src="../../_static/searchtools.js"></script>
@@ -1330,7 +1330,9 @@ window.runMermaid = runMermaid;</script>
     <span class="k">return</span> <span class="kc">None</span>
 
 
-<span class="k">def</span><span class="w"> </span><span class="nf">_build_signup_policy</span><span class="p">(</span><span class="n">auth_cfg</span><span class="p">,</span> <span class="n">admin_emails</span><span class="p">:</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="o">...</span><span class="p">],</span> <span class="o">*</span><span class="p">,</span> <span class="n">invites</span><span class="o">=</span><span class="kc">None</span><span class="p">):</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">_build_signup_policy</span><span class="p">(</span>
+    <span class="n">auth_cfg</span><span class="p">,</span> <span class="n">admin_emails</span><span class="p">:</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="o">...</span><span class="p">],</span> <span class="o">*</span><span class="p">,</span> <span class="n">invites</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">tokens</span><span class="o">=</span><span class="kc">None</span>
+<span class="p">):</span>
 <span class="w">    </span><span class="sd">"""The :class:`~enlace_auth.signup.policy.SignupPolicy` of ``[auth.signup]``.</span>
 
 <span class="sd">    The platform-wide default is ``[auth.signup] default``, else the legacy</span>
@@ -1370,6 +1372,7 @@ window.runMermaid = runMermaid;</script>
         <span class="n">allowlist</span><span class="o">=</span><span class="n">allowlist</span><span class="p">,</span>
         <span class="n">invites</span><span class="o">=</span><span class="n">invites</span><span class="p">,</span>
         <span class="n">admin_emails</span><span class="o">=</span><span class="n">admin_emails</span><span class="p">,</span>
+        <span class="n">tokens</span><span class="o">=</span><span class="n">tokens</span><span class="p">,</span>
     <span class="p">)</span>
 
 
@@ -1819,7 +1822,14 @@ window.runMermaid = runMermaid;</script>
         <span class="n">user_data_backend</span> <span class="o">=</span> <span class="n">user_data_factory</span><span class="p">(</span><span class="s2">"user_data"</span><span class="p">)</span>
 
     <span class="n">invites</span> <span class="o">=</span> <span class="n">platform_factory</span><span class="p">(</span><span class="s2">"invites"</span><span class="p">)</span>
-    <span class="n">signup_policy</span> <span class="o">=</span> <span class="n">_build_signup_policy</span><span class="p">(</span><span class="n">auth_cfg</span><span class="p">,</span> <span class="n">admin_emails</span><span class="p">,</span> <span class="n">invites</span><span class="o">=</span><span class="n">invites</span><span class="p">)</span>
+    <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.signup.invite_tokens</span><span class="w"> </span><span class="kn">import</span> <span class="n">InviteTokenStore</span>
+
+    <span class="n">signup_policy</span> <span class="o">=</span> <span class="n">_build_signup_policy</span><span class="p">(</span>
+        <span class="n">auth_cfg</span><span class="p">,</span>
+        <span class="n">admin_emails</span><span class="p">,</span>
+        <span class="n">invites</span><span class="o">=</span><span class="n">invites</span><span class="p">,</span>
+        <span class="n">tokens</span><span class="o">=</span><span class="n">InviteTokenStore</span><span class="p">(</span><span class="n">platform_factory</span><span class="p">(</span><span class="s2">"invite_tokens"</span><span class="p">)),</span>
+    <span class="p">)</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">can_register</span><span class="p">(</span><span class="n">email</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
         <span class="k">return</span> <span class="n">signup_policy</span><span class="o">.</span><span class="n">allows</span><span class="p">(</span><span class="n">email</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span>

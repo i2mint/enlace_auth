@@ -53,6 +53,7 @@
 - [enlace_auth.signup](_autosummary/enlace_auth.signup.html.md): Self-service sign-up and email-code sign-in.
 - [enlace_auth.signup.botcheck](_autosummary/enlace_auth.signup.botcheck.html.md): A cheap check that a sign-up form was sent by a person.
 - [enlace_auth.signup.codes](_autosummary/enlace_auth.signup.codes.html.md): One-time codes mailed for sign-in, sign-up and account deletion.
+- [enlace_auth.signup.invite_tokens](_autosummary/enlace_auth.signup.invite_tokens.html.md): Invitation links: a single-use, expiring token that admits whoever holds it.
 - [enlace_auth.signup.pages](_autosummary/enlace_auth.signup.pages.html.md): Markup for the sign-up flow: the “continue with email” step, the link page,
 - [enlace_auth.signup.policy](_autosummary/enlace_auth.signup.policy.html.md): Who may create an account, from which app.
 - [enlace_auth.signup.routes](_autosummary/enlace_auth.signup.routes.html.md): &#96;/auth/email/&#42;&#96;, the verify-first &#96;/auth/register&#96;, and self-service deletion.
@@ -64,7 +65,7 @@
 - [enlace_auth.stores.scope](_autosummary/enlace_auth.stores.scope.html.md): Which keys of a per-user store a scoped share reaches.
 - [enlace_auth.stores.validation](_autosummary/enlace_auth.stores.validation.html.md): Key sanitization for user-supplied store keys.
 - [For AI agents](ai-agents.html.md): &#96;enlace_auth&#96; ships artifacts for coding agents alongside its code. This page lists
-- [About this build](about-this-build.html.md): This documentation was built on &#42;&#42;2026-12-06 05:56 UTC&#42;&#42; from commit &lt;a href="https://github.com/i2m...
+- [About this build](about-this-build.html.md): This documentation was built on &#42;&#42;2026-12-06 18:58 UTC&#42;&#42; from commit &lt;a href="https://github.com/i2m...
 
 ## Optional
 

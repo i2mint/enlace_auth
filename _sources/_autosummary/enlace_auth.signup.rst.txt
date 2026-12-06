@@ -27,6 +27,7 @@ enlace\_auth.signup
 
    botcheck
    codes
+   invite_tokens
    pages
    policy
    routes

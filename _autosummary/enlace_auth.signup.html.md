@@ -68,15 +68,28 @@ A signed token carrying *email* and *code*, for the emailed link.
 * **Return type:**
   [`Optional`](https://docs.python.org/3/library/typing.html#typing.Optional)[[`tuple`](https://docs.python.org/3/builtins/stdtypes.html#tuple)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)]]
 
-### *class* enlace_auth.signup.SignupPolicy(, default='closed', apps=None, allowlist=(), invites=None, admin_emails=())
+### *class* enlace_auth.signup.SignupPolicy(, default='closed', apps=None, allowlist=(), invites=None, admin_emails=(), tokens=None)
 
 Bases: [`object`](https://docs.python.org/3/builtins/functions.html#object)
 
 The per-app sign-up policy of `[auth.signup]`. See the module docstring.
 
-#### allows(email, app)
+#### admit(email, app, invite=None, , invite_key=None)
+
+[`allows()`](#enlace_auth.signup.SignupPolicy.allows), spending the link token when it is what admits *email*.
+
+Call this where the account is about to be created: a token admits one
+sign-up, and of two concurrent ones only one gets True.
+
+* **Return type:**
+  [`bool`](https://docs.python.org/3/builtins/functions.html#bool)
+
+#### allows(email, app, invite=None, , invite_key=None)
 
 May *email* create an account by signing up from *app*?
+
+*invite* is an invitation-link token; it counts under the `invite`
+mode only (a closed or allowlist app is not opened by a link).
 
 * **Return type:**
   [`bool`](https://docs.python.org/3/builtins/functions.html#bool)
@@ -88,9 +101,10 @@ True for an admin address, in either spelling.
 * **Return type:**
   [`bool`](https://docs.python.org/3/builtins/functions.html#bool)
 
-#### is_invited(email, app)
+#### is_invited(email, app, invite=None, , invite_key=None)
 
-True when *email* holds an invitation for *app*, or is allowlisted.
+True when *email* holds an invitation for *app*, is allowlisted, or
+presents a live invitation-link token (*invite*) that names *app*.
 
 * **Return type:**
   [`bool`](https://docs.python.org/3/builtins/functions.html#bool)
@@ -145,10 +159,11 @@ Invite *email* to sign up from *apps* (merged with any earlier invitation).
 
 ### Modules
 
-| [`botcheck`](enlace_auth.signup.botcheck.html.md#module-enlace_auth.signup.botcheck)   | A cheap check that a sign-up form was sent by a person.                                                    |
-|------------------------------------------------------------------------------------------------|------------------------------------------------------------------------------------------------------------|
-| [`codes`](enlace_auth.signup.codes.html.md#module-enlace_auth.signup.codes)         | One-time codes mailed for sign-in, sign-up and account deletion.                                           |
-| [`pages`](enlace_auth.signup.pages.html.md#module-enlace_auth.signup.pages)         | Markup for the sign-up flow: the "continue with email" step, the link page, and the account-deletion card. |
-| [`policy`](enlace_auth.signup.policy.html.md#module-enlace_auth.signup.policy)       | Who may create an account, from which app.                                                                 |
-| [`routes`](enlace_auth.signup.routes.html.md#module-enlace_auth.signup.routes)       | `/auth/email/*`, the verify-first `/auth/register`, and self-service deletion.                             |
-| [`texts`](enlace_auth.signup.texts.html.md#module-enlace_auth.signup.texts)         | What the sign-up flow says, in English and French: page text and emails.                                   |
+| [`botcheck`](enlace_auth.signup.botcheck.html.md#module-enlace_auth.signup.botcheck)           | A cheap check that a sign-up form was sent by a person.                                                    |
+|--------------------------------------------------------------------------------------------------------|------------------------------------------------------------------------------------------------------------|
+| [`codes`](enlace_auth.signup.codes.html.md#module-enlace_auth.signup.codes)                 | One-time codes mailed for sign-in, sign-up and account deletion.                                           |
+| [`invite_tokens`](enlace_auth.signup.invite_tokens.html.md#module-enlace_auth.signup.invite_tokens) | Invitation links: a single-use, expiring token that admits whoever holds it.                               |
+| [`pages`](enlace_auth.signup.pages.html.md#module-enlace_auth.signup.pages)                 | Markup for the sign-up flow: the "continue with email" step, the link page, and the account-deletion card. |
+| [`policy`](enlace_auth.signup.policy.html.md#module-enlace_auth.signup.policy)               | Who may create an account, from which app.                                                                 |
+| [`routes`](enlace_auth.signup.routes.html.md#module-enlace_auth.signup.routes)               | `/auth/email/*`, the verify-first `/auth/register`, and self-service deletion.                             |
+| [`texts`](enlace_auth.signup.texts.html.md#module-enlace_auth.signup.texts)                 | What the sign-up flow says, in English and French: page text and emails.                                   |

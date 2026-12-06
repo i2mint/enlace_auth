@@ -1,0 +1,20 @@
+enlace\_auth.signup.invite\_tokens
+==================================
+
+.. automodule:: enlace_auth.signup.invite_tokens
+
+   
+   .. rubric:: Module Attributes
+
+   .. autosummary::
+   
+      MAX_TTL
+      TOKEN_BYTES
+      ALL_APPS
+   
+   .. rubric:: Classes
+
+   .. autosummary::
+   
+      InviteTokenStore
+   

@@ -41,7 +41,7 @@
   <link rel="preload" as="script" href="../../../_static/scripts/bootstrap.js?digest=75c7c72ae941e8b558d8" />
 <link rel="preload" as="script" href="../../../_static/scripts/pydata-sphinx-theme.js?digest=75c7c72ae941e8b558d8" />
 
-    <script src="../../../_static/documentation_options.js?v=6d3ab3d9"></script>
+    <script src="../../../_static/documentation_options.js?v=c94237c0"></script>
     <script src="../../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -411,7 +411,7 @@ window.runMermaid = runMermaid;</script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.1.88" />
+  <meta name="docsearch:version" content="0.1.89" />
   
     
     <script src="../../../_static/searchtools.js"></script>
@@ -759,7 +759,7 @@ window.runMermaid = runMermaid;</script>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">fastapi</span><span class="w"> </span><span class="kn">import</span> <span class="n">APIRouter</span><span class="p">,</span> <span class="n">BackgroundTasks</span><span class="p">,</span> <span class="n">HTTPException</span><span class="p">,</span> <span class="n">Request</span><span class="p">,</span> <span class="n">Response</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">fastapi.responses</span><span class="w"> </span><span class="kn">import</span> <span class="n">HTMLResponse</span><span class="p">,</span> <span class="n">JSONResponse</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">pydantic</span><span class="w"> </span><span class="kn">import</span> <span class="n">BaseModel</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">pydantic</span><span class="w"> </span><span class="kn">import</span> <span class="n">BaseModel</span><span class="p">,</span> <span class="n">Field</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">starlette.concurrency</span><span class="w"> </span><span class="kn">import</span> <span class="n">run_in_threadpool</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.auth.accounts</span><span class="w"> </span><span class="kn">import</span> <span class="n">open_session</span>
@@ -773,6 +773,7 @@ window.runMermaid = runMermaid;</script>
     <span class="n">password_length_problem</span><span class="p">,</span>
     <span class="n">password_problem_async</span><span class="p">,</span>
 <span class="p">)</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.auth.share_links</span><span class="w"> </span><span class="kn">import</span> <span class="n">hash_token</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.emails</span><span class="w"> </span><span class="kn">import</span> <span class="n">normalize_email</span><span class="p">,</span> <span class="n">resolve_account</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.ratelimit</span><span class="w"> </span><span class="kn">import</span> <span class="n">RateLimiter</span><span class="p">,</span> <span class="n">SlidingWindowLimiter</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.signup</span><span class="w"> </span><span class="kn">import</span> <span class="n">pages</span> <span class="k">as</span> <span class="n">signup_pages</span>
@@ -875,6 +876,8 @@ window.runMermaid = runMermaid;</script>
     <span class="n">lang</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span>
     <span class="n">challenge</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">""</span>
     <span class="n">website</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">""</span>
+    <span class="c1"># An invitation-link token (from the URL fragment).</span>
+    <span class="n">invite</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="n">Field</span><span class="p">(</span><span class="n">default</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">max_length</span><span class="o">=</span><span class="mi">256</span><span class="p">)</span>
 
 
 <span class="k">class</span><span class="w"> </span><span class="nc">_RegisterBody</span><span class="p">(</span><span class="n">_StartBody</span><span class="p">):</span>
@@ -1029,10 +1032,18 @@ window.runMermaid = runMermaid;</script>
         <span class="c1"># Admin accounts sign in with their password or a provider, never by a</span>
         <span class="c1"># mailed code: they are the accounts worth guessing codes for.</span>
         <span class="n">usable</span> <span class="o">=</span> <span class="ow">not</span> <span class="n">policy</span><span class="o">.</span><span class="n">is_admin</span><span class="p">(</span><span class="n">email</span><span class="p">)</span> <span class="ow">and</span> <span class="p">(</span>
-            <span class="n">existing</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">or</span> <span class="n">policy</span><span class="o">.</span><span class="n">allows</span><span class="p">(</span><span class="n">email</span><span class="p">,</span> <span class="n">app</span><span class="p">)</span>
+            <span class="n">existing</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">or</span> <span class="n">policy</span><span class="o">.</span><span class="n">allows</span><span class="p">(</span><span class="n">email</span><span class="p">,</span> <span class="n">app</span><span class="p">,</span> <span class="n">body</span><span class="o">.</span><span class="n">invite</span><span class="p">)</span>
         <span class="p">)</span>
         <span class="n">nonce</span> <span class="o">=</span> <span class="n">secrets</span><span class="o">.</span><span class="n">token_urlsafe</span><span class="p">(</span><span class="mi">24</span><span class="p">)</span>  <span class="c1"># fresh: a planted value names nothing</span>
         <span class="n">data</span> <span class="o">=</span> <span class="p">{</span><span class="s2">"app"</span><span class="p">:</span> <span class="n">app</span><span class="p">,</span> <span class="s2">"next"</span><span class="p">:</span> <span class="n">next_url</span><span class="p">,</span> <span class="s2">"lang"</span><span class="p">:</span> <span class="n">lang</span><span class="p">,</span> <span class="o">**</span><span class="p">(</span><span class="n">extra</span> <span class="ow">or</span> <span class="p">{})}</span>
+        <span class="k">if</span> <span class="p">(</span>
+            <span class="n">usable</span>
+            <span class="ow">and</span> <span class="n">body</span><span class="o">.</span><span class="n">invite</span>
+            <span class="ow">and</span> <span class="n">existing</span> <span class="ow">is</span> <span class="kc">None</span>
+            <span class="ow">and</span> <span class="ow">not</span> <span class="n">policy</span><span class="o">.</span><span class="n">allows</span><span class="p">(</span><span class="n">email</span><span class="p">,</span> <span class="n">app</span><span class="p">)</span>  <span class="c1"># the link is what admits</span>
+        <span class="p">):</span>
+            <span class="c1"># Only its hash is kept, as in the invitation store.</span>
+            <span class="n">data</span><span class="p">[</span><span class="s2">"invite"</span><span class="p">]</span> <span class="o">=</span> <span class="n">hash_token</span><span class="p">(</span><span class="n">body</span><span class="o">.</span><span class="n">invite</span><span class="p">)</span>
         <span class="n">code</span> <span class="o">=</span> <span class="n">codes</span><span class="o">.</span><span class="n">issue</span><span class="p">(</span><span class="n">email</span><span class="p">,</span> <span class="n">nonce</span><span class="o">=</span><span class="n">nonce</span><span class="p">,</span> <span class="n">data</span><span class="o">=</span><span class="n">data</span> <span class="k">if</span> <span class="n">usable</span> <span class="k">else</span> <span class="p">{</span><span class="s2">"decoy"</span><span class="p">:</span> <span class="mi">1</span><span class="p">})</span>
         <span class="k">if</span> <span class="n">usable</span><span class="p">:</span>
             <span class="n">link</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">base</span><span class="si">}</span><span class="s2">/auth/email/link#t=</span><span class="si">{</span><span class="n">codes</span><span class="o">.</span><span class="n">link_token</span><span class="p">(</span><span class="n">email</span><span class="p">,</span><span class="w"> </span><span class="n">code</span><span class="p">)</span><span class="si">}</span><span class="s2">"</span>
@@ -1118,7 +1129,7 @@ window.runMermaid = runMermaid;</script>
         <span class="k">if</span> <span class="n">created</span><span class="p">:</span>
             <span class="c1"># Re-checked now: the policy (or the admin list) may have changed</span>
             <span class="c1"># since the code was sent.</span>
-            <span class="k">if</span> <span class="ow">not</span> <span class="n">policy</span><span class="o">.</span><span class="n">allows</span><span class="p">(</span><span class="n">email</span><span class="p">,</span> <span class="n">data</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"app"</span><span class="p">)):</span>
+            <span class="k">if</span> <span class="ow">not</span> <span class="n">policy</span><span class="o">.</span><span class="n">admit</span><span class="p">(</span><span class="n">email</span><span class="p">,</span> <span class="n">data</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"app"</span><span class="p">),</span> <span class="n">invite_key</span><span class="o">=</span><span class="n">data</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"invite"</span><span class="p">)):</span>
                 <span class="k">raise</span> <span class="n">HTTPException</span><span class="p">(</span>
                     <span class="n">status_code</span><span class="o">=</span><span class="mi">403</span><span class="p">,</span>
                     <span class="n">detail</span><span class="o">=</span><span class="n">t</span><span class="p">(</span><span class="n">data</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"lang"</span><span class="p">)</span> <span class="ow">or</span> <span class="s2">"en"</span><span class="p">,</span> <span class="s2">"signup_closed"</span><span class="p">),</span>

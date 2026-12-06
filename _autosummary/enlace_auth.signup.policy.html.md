@@ -42,15 +42,28 @@ False
 | [`SignupPolicy`](#enlace_auth.signup.policy.SignupPolicy)(\*[, default, apps, allowlist, ...])   | The per-app sign-up policy of `[auth.signup]`.   |
 |------------------------------------------------------------------------------------------------------|--------------------------------------------------|
 
-### *class* enlace_auth.signup.policy.SignupPolicy(, default='closed', apps=None, allowlist=(), invites=None, admin_emails=())
+### *class* enlace_auth.signup.policy.SignupPolicy(, default='closed', apps=None, allowlist=(), invites=None, admin_emails=(), tokens=None)
 
 Bases: [`object`](https://docs.python.org/3/builtins/functions.html#object)
 
 The per-app sign-up policy of `[auth.signup]`. See the module docstring.
 
-#### allows(email, app)
+#### admit(email, app, invite=None, , invite_key=None)
+
+[`allows()`](#enlace_auth.signup.policy.SignupPolicy.allows), spending the link token when it is what admits *email*.
+
+Call this where the account is about to be created: a token admits one
+sign-up, and of two concurrent ones only one gets True.
+
+* **Return type:**
+  [`bool`](https://docs.python.org/3/builtins/functions.html#bool)
+
+#### allows(email, app, invite=None, , invite_key=None)
 
 May *email* create an account by signing up from *app*?
+
+*invite* is an invitation-link token; it counts under the `invite`
+mode only (a closed or allowlist app is not opened by a link).
 
 * **Return type:**
   [`bool`](https://docs.python.org/3/builtins/functions.html#bool)
@@ -62,9 +75,10 @@ True for an admin address, in either spelling.
 * **Return type:**
   [`bool`](https://docs.python.org/3/builtins/functions.html#bool)
 
-#### is_invited(email, app)
+#### is_invited(email, app, invite=None, , invite_key=None)
 
-True when *email* holds an invitation for *app*, or is allowlisted.
+True when *email* holds an invitation for *app*, is allowlisted, or
+presents a live invitation-link token (*invite*) that names *app*.
 
 * **Return type:**
   [`bool`](https://docs.python.org/3/builtins/functions.html#bool)

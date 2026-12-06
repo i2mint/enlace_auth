@@ -44,7 +44,7 @@
   <link rel="preload" as="script" href="_static/scripts/bootstrap.js?digest=75c7c72ae941e8b558d8" />
 <link rel="preload" as="script" href="_static/scripts/pydata-sphinx-theme.js?digest=75c7c72ae941e8b558d8" />
 
-    <script src="_static/documentation_options.js?v=6d3ab3d9"></script>
+    <script src="_static/documentation_options.js?v=c94237c0"></script>
     <script src="_static/doctools.js?v=fd6eb6e6"></script>
     <script src="_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="_static/clipboard.min.js?v=a7894cd8"></script>
@@ -57,7 +57,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.1.88" />
+  <meta name="docsearch:version" content="0.1.89" />
   
     
     <script src="_static/searchtools.js"></script>
@@ -501,6 +501,9 @@ skill<span class="w"> </span>link-skills<span class="w"> </span><span class="s2"
 </div>
 <ul class="simple">
 <li><p><code class="docutils literal notranslate"><span class="pre">open</span></code> admits anyone, and the page says sign-up is for people aged 15 and over. <code class="docutils literal notranslate"><span class="pre">invite</span></code> admits invited addresses (<code class="docutils literal notranslate"><span class="pre">enlace-auth</span> <span class="pre">invite</span> <span class="pre">friend&#64;example.com</span> <span class="pre">--apps</span> <span class="pre">studio</span></code>) and allowlisted ones. <code class="docutils literal notranslate"><span class="pre">allowlist</span></code> admits only the allowlist. An admin address is never created this way.</p></li>
+</ul>
+<p><strong>Invitation links.</strong> <code class="docutils literal notranslate"><span class="pre">enlace-auth</span> <span class="pre">invite-link</span> <span class="pre">--apps</span> <span class="pre">studio</span> <span class="pre">--days</span> <span class="pre">7</span> <span class="pre">--next</span> <span class="pre">/studio/</span></code> prints a single-use link that names no address: whoever opens it may create one account from the <code class="docutils literal notranslate"><span class="pre">invite</span></code>-mode apps it names, once, before it expires (at most 30 days). Only the token’s SHA-256 is stored, and the token travels in the URL fragment (<code class="docutils literal notranslate"><span class="pre">#invite=...</span></code>), so no server or log sees it. The sign-in page sends it with the sign-up request; the account’s creation spends it, and of two people holding the link only the first to verify an emailed code gets in. A link does not open a <code class="docutils literal notranslate"><span class="pre">closed</span></code> or <code class="docutils literal notranslate"><span class="pre">allowlist</span></code> app, never creates an admin account, and leaves the address-list invitations (<code class="docutils literal notranslate"><span class="pre">enlace-auth</span> <span class="pre">invite</span></code>) as they are.</p>
+<ul class="simple">
 <li><p>The account is platform-wide; which apps it opens is still each app’s <code class="docutils literal notranslate"><span class="pre">access</span></code> and <code class="docutils literal notranslate"><span class="pre">allowed_users</span></code>. A <code class="docutils literal notranslate"><span class="pre">protected:user</span></code> app with no <code class="docutils literal notranslate"><span class="pre">allowed_users</span></code> opens to every account, so give it one before opening sign-up anywhere: <code class="docutils literal notranslate"><span class="pre">enlace</span> <span class="pre">doctor</span></code> fails until you do, and warns about the app whatever the sign-up policy.</p></li>
 <li><p>The mail goes through <code class="docutils literal notranslate"><span class="pre">ENLACE_SMTP_*</span></code> (SMTP). Without it the sign-in page does not offer the email step, and the code only reaches the server log. Set SPF, DKIM and DMARC for the sending domain.</p></li>
 <li><p>Mail and code checks are rate-limited per address, per IP and overall (<code class="docutils literal notranslate"><span class="pre">[auth.signup.limits]</span></code>), and the form carries a honeypot plus a time-to-submit check. Behind a proxy, run uvicorn with <code class="docutils literal notranslate"><span class="pre">--forwarded-allow-ips</span></code> set to the proxy so the per-IP limit sees real clients.</p></li>
@@ -759,7 +762,7 @@ python<span class="w"> </span>-m<span class="w"> </span>pytest<span class="w"> <
 </section>
 </section>
 
-<p class="epythet-provenance" style="font-size:.8em;opacity:.65;margin-top:2.5em;text-align:right">built 2026-12-06 05:56 UTC from <a href="https://github.com/i2mint/enlace_auth/commit/caaa738743ccdaeb0f8980d42cb03ce9b373a685">caaa738</a> (main) · enlace_auth 0.1.88 · <a href="about-this-build.html">about this build</a></p>
+<p class="epythet-provenance" style="font-size:.8em;opacity:.65;margin-top:2.5em;text-align:right">built 2026-12-06 18:58 UTC from <a href="https://github.com/i2mint/enlace_auth/commit/4e3b37a7c2137d1bef3bda277cee9aea51c24a08">4e3b37a</a> (main) · enlace_auth 0.1.89 · <a href="about-this-build.html">about this build</a></p>
 
                 </article>
               
