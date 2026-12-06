@@ -1042,6 +1042,7 @@ def wire(parent: "FastAPI", config) -> None:
     )
     from enlace_auth.auth.accounts import make_account_deleter, make_account_records
     from enlace_auth.auth.middleware import AccessRule
+    from enlace_auth.auth.share_links import ShareLinkStore
     from enlace_auth.auth.share_routes import make_share_router
     from enlace_auth.auth.shares import ShareStore
     from enlace_auth.stores import (
@@ -1084,6 +1085,7 @@ def wire(parent: "FastAPI", config) -> None:
         platform_factory("shares"),
         root=Path(os.path.expanduser(auth_cfg.stores.path)) / "shares",
         account_exists=lambda email: email in user_backend,
+        links=ShareLinkStore(platform_factory("share_links")),
     )
 
     def grants_resolver(app_id: str) -> set[str]:
@@ -1443,6 +1445,12 @@ def wire(parent: "FastAPI", config) -> None:
         share_access=lambda app_id, owner, grantee: share_store.access(
             app_id, owner, grantee
         ),
+        share_scope=lambda app_id, owner, grantee: share_store.scope(
+            app_id, owner, grantee
+        ),
+        link_access=lambda app_id, token: (
+            lambda rec: rec if rec and rec["owner"] in user_backend else None
+        )(share_store.links.resolve(app_id, token)),
         owner_key=signing_key,
         **auth_cfg.user_store_limits.as_router_kwargs(),
     )
