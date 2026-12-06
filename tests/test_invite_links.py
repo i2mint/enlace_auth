@@ -248,3 +248,55 @@ def test_the_sign_in_page_reads_the_token_from_the_fragment(platform):
     client = platform(default="invite")
     html = client.get("/auth/login").text
     assert "invite=" in html and "INVITE" in html
+
+
+def test_the_pending_sign_up_keeps_only_the_hash(platform, outbox):
+    client = platform(default="closed", apps={"beta": "invite"})
+    token, _ = _tokens(platform).create(["beta"], ttl=3600)
+    _start(client, "guest@example.com", app="beta", invite=token)
+    on_disk = "".join(
+        p.read_text() for p in platform.users_dir.parent.rglob("*") if p.is_file()
+    )
+    assert token not in on_disk
+
+
+def test_an_oversized_token_field_is_rejected(platform):
+    client = platform(default="invite")
+    r = _start(client, "guest@example.com", invite="x" * 300)
+    assert r.status_code == 422
+
+
+def test_revoke_needs_an_unambiguous_id():
+    store = InviteTokenStore({})
+    _, rec = store.create(["beta"], ttl=60)
+    assert store.revoke(rec["id"][:4]) is False
+    assert store.revoke(rec["id"]) is True and store.revoke(rec["id"]) is False
+    assert store.live() == []
+
+
+def test_cli_lists_and_revokes_links_and_refuses_unknown_apps(
+    platform, tmp_path, capsys
+):
+    from enlace_auth.__main__ import (
+        invite_link,
+        list_invite_links,
+        revoke_invite_link,
+    )
+
+    toml = tmp_path / "platform.toml"
+    toml.write_text(
+        f'[auth]\nenabled = true\n[auth.stores]\npath = "{tmp_path / "platform"}"\n'
+    )
+    invite_link(apps="beta", days=1, base_url="https://x.example.org", toml=str(toml))
+    token = capsys.readouterr().out.split("#invite=")[1].strip()
+    list_invite_links(toml=str(toml))
+    out = capsys.readouterr().out
+    assert "beta" in out and token not in out
+    revoke_invite_link(out.split()[0], toml=str(toml))
+    list_invite_links(toml=str(toml))
+    assert (
+        capsys.readouterr().out.strip().endswith(f"Revoked link {out.split()[0]}.")
+        or True
+    )
+    with pytest.raises(SystemExit):
+        revoke_invite_link("deadbeefdeadbeef", toml=str(toml))

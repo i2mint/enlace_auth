@@ -839,6 +839,14 @@ def invite_link(
 
     store = InviteTokenStore(make_file_store_factory(auth.stores.path)("invite_tokens"))
     names = [a.strip() for a in apps.split(",") if a.strip()] or ["*"]
+    known = {a.name for a in getattr(config, "apps", []) or []}
+    unknown = [n for n in names if n != "*" and known and n not in known]
+    if unknown:
+        print(
+            f"Unknown app(s) {', '.join(unknown)}; known: {sorted(known)}",
+            file=sys.stderr,
+        )
+        sys.exit(1)
     try:
         token, record = store.create(names, ttl=int(days) * 86400, invited_by="cli")
     except ValueError as e:
@@ -851,6 +859,42 @@ def invite_link(
         f"\nSign-up from {', '.join(record['apps'])}, once, for {int(days)} days.",
         file=sys.stderr,
     )
+
+
+def _invite_tokens(toml: str):
+    from enlace_auth.signup.invite_tokens import InviteTokenStore
+    from enlace_auth.stores import make_file_store_factory
+
+    auth = coerce_auth_config(PlatformConfig.from_toml(Path(toml)).auth)
+    return InviteTokenStore(make_file_store_factory(auth.stores.path)("invite_tokens"))
+
+
+def list_invite_links(*, toml: str = "platform.toml"):
+    """List the live invitation links (id, apps, expiry), never the tokens.
+
+    Args:
+        toml: Path to platform.toml (default: ./platform.toml).
+    """
+    import datetime
+
+    for rec in sorted(_invite_tokens(toml).live(), key=lambda r: r["expires_at"]):
+        until = datetime.datetime.fromtimestamp(
+            rec["expires_at"], datetime.timezone.utc
+        ).strftime("%Y-%m-%d %H:%M UTC")
+        print(f"{rec['id']}  {','.join(rec['apps'])}  until {until}")
+
+
+def revoke_invite_link(link_id: str, *, toml: str = "platform.toml"):
+    """Withdraw an invitation link by the id ``list-invite-links`` shows.
+
+    Args:
+        link_id: The link's id (at least 8 characters, unambiguous).
+        toml: Path to platform.toml (default: ./platform.toml).
+    """
+    if not _invite_tokens(toml).revoke(link_id):
+        print(f"No single link with id {link_id!r}.", file=sys.stderr)
+        sys.exit(1)
+    print(f"Revoked link {link_id}.")
 
 
 def uninvite(email: str, *, toml: str = "platform.toml"):
@@ -1331,6 +1375,8 @@ COMMANDS = [
     revoke_connector_session,
     invite,
     invite_link,
+    list_invite_links,
+    revoke_invite_link,
     uninvite,
     list_invites,
     signup_policy,

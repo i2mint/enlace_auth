@@ -85,12 +85,19 @@ class SignupPolicy:
         return self.apps.get(app, self.default) if app else self.default
 
     def is_invited(
-        self, email: str, app: Optional[str], invite: Optional[str] = None
+        self,
+        email: str,
+        app: Optional[str],
+        invite: Optional[str] = None,
+        *,
+        invite_key: Optional[str] = None,
     ) -> bool:
         """True when *email* holds an invitation for *app*, is allowlisted, or
         presents a live invitation-link token (*invite*) that names *app*."""
-        if invite and self.tokens is not None:
-            if self.tokens.resolve(app, invite) is not None:
+        if self.tokens is not None:
+            if invite and self.tokens.resolve(app, invite) is not None:
+                return True
+            if invite_key and self.tokens.resolve_key(app, invite_key) is not None:
                 return True
         if email.strip().lower() in self.allowlist:
             return True
@@ -107,7 +114,12 @@ class SignupPolicy:
         return ALL_APPS in apps or (app is not None and app in apps)
 
     def allows(
-        self, email: str, app: Optional[str], invite: Optional[str] = None
+        self,
+        email: str,
+        app: Optional[str],
+        invite: Optional[str] = None,
+        *,
+        invite_key: Optional[str] = None,
     ) -> bool:
         """May *email* create an account by signing up from *app*?
 
@@ -123,11 +135,16 @@ class SignupPolicy:
         if mode == "allowlist":
             return email.strip().lower() in self.allowlist
         if mode == "invite":
-            return self.is_invited(e, app, invite)
+            return self.is_invited(e, app, invite, invite_key=invite_key)
         return False
 
     def admit(
-        self, email: str, app: Optional[str], invite: Optional[str] = None
+        self,
+        email: str,
+        app: Optional[str],
+        invite: Optional[str] = None,
+        *,
+        invite_key: Optional[str] = None,
     ) -> bool:
         """:meth:`allows`, spending the link token when it is what admits *email*.
 
@@ -136,8 +153,12 @@ class SignupPolicy:
         """
         if self.allows(email, app):
             return True
-        if invite and self.allows(email, app, invite):
-            return bool(self.tokens.redeem(app, invite))
+        if self.tokens is None or not (invite or invite_key):
+            return False
+        if self.allows(email, app, invite, invite_key=invite_key):
+            if invite_key:
+                return self.tokens.redeem_key(app, invite_key)
+            return self.tokens.redeem(app, invite)
         return False
 
     def is_admin(self, email: str) -> bool:

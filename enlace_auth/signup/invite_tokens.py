@@ -28,11 +28,12 @@ True
 
 from __future__ import annotations
 
-import hashlib
 import secrets
 import time
 from collections.abc import Iterable, MutableMapping
 from typing import Optional
+
+from enlace_auth.auth.share_links import hash_token
 
 #: An invitation link is valid for at most this long (seconds): 30 days.
 MAX_TTL = 30 * 24 * 3600
@@ -40,11 +41,6 @@ MAX_TTL = 30 * 24 * 3600
 TOKEN_BYTES = 32
 #: ``apps`` entry meaning every app (as for an address invitation).
 ALL_APPS = "*"
-
-
-def hash_token(token: str) -> str:
-    """The key a token is stored under: its SHA-256 hex."""
-    return hashlib.sha256(token.encode("utf-8", "surrogatepass")).hexdigest()
 
 
 class InviteTokenStore:
@@ -87,8 +83,16 @@ class InviteTokenStore:
         """The record a live token opens for *app*, else ``None`` (fail closed)."""
         if not isinstance(token, str) or not token or len(token) > 256:
             return None
+        return self.resolve_key(app, hash_token(token), now=now)
+
+    def resolve_key(
+        self, app: Optional[str], key: object, *, now: Optional[float] = None
+    ) -> Optional[dict]:
+        """:meth:`resolve` for a token's hash (what a pending sign-up keeps)."""
+        if not isinstance(key, str) or not key:
+            return None
         try:
-            record = self._store[hash_token(token)]
+            record = self._store[key]
         except KeyError:
             return None
         except Exception:  # noqa: BLE001 - an unreadable record admits nobody
@@ -103,31 +107,60 @@ class InviteTokenStore:
         self, app: Optional[str], token: object, *, now: Optional[float] = None
     ) -> bool:
         """Use the token up: True for exactly one caller, False for every other."""
-        if self.resolve(app, token, now=now) is None:
+        if not isinstance(token, str) or not token or len(token) > 256:
+            return False
+        return self.redeem_key(app, hash_token(token), now=now)
+
+    def redeem_key(
+        self, app: Optional[str], key: str, *, now: Optional[float] = None
+    ) -> bool:
+        """:meth:`redeem` for a token's hash."""
+        if self.resolve_key(app, key, now=now) is None:
             return False
         try:
-            del self._store[hash_token(token)]  # type: ignore[arg-type]
+            del self._store[key]
         except KeyError:
             return False  # another request spent it first
         return True
 
-    def revoke(self, link_id: str) -> bool:
-        """Delete the link whose ``id`` is *link_id*; whether there was one."""
+    def live(self, *, now: Optional[float] = None) -> list[dict]:
+        """The unexpired link records (never a token)."""
+        now = time.time() if now is None else now
+        out = []
         for key in list(self._store):
-            if isinstance(key, str) and key.startswith(link_id) and len(link_id) >= 8:
-                try:
-                    del self._store[key]
-                except KeyError:
-                    return False
-                return True
-        return False
+            try:
+                rec = self._store[key]
+            except KeyError:
+                continue
+            if isinstance(rec, dict) and self._live(rec, now):
+                out.append(rec)
+        return out
+
+    def revoke(self, link_id: str) -> bool:
+        """Delete the link whose ``id`` is *link_id*; False if none or ambiguous."""
+        if not isinstance(link_id, str) or len(link_id) < 8:
+            return False
+        hits = [
+            k for k in list(self._store) if isinstance(k, str) and k.startswith(link_id)
+        ]
+        if len(hits) != 1:
+            return False
+        try:
+            del self._store[hits[0]]
+        except KeyError:
+            return False
+        return True
+
+    @staticmethod
+    def _live(record: dict, now: float) -> bool:
+        exp = record.get("expires_at")
+        return not isinstance(exp, bool) and isinstance(exp, (int, float)) and exp > now
 
     @staticmethod
     def _admits(record: object, app: Optional[str], now: float) -> bool:
         if not isinstance(record, dict):
             return False
-        exp = record.get("expires_at")
-        if isinstance(exp, bool) or not isinstance(exp, (int, float)) or exp <= now:
+        if not InviteTokenStore._live(record, now):
             return False
         apps = record.get("apps")
         if not isinstance(apps, list):

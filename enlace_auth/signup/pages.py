@@ -132,7 +132,7 @@ let INVITE = '';
 (function(){{
   const m = /(?:^#|&)invite=([^&]+)/.exec(location.hash);
   if (m) {{
-    INVITE = decodeURIComponent(m[1]);
+    try {{ INVITE = decodeURIComponent(m[1]); }} catch (e) {{ INVITE = ''; }}
     const rest = location.hash.replace(/(^#|&)invite=[^&]+&?/, '$1').replace(/[#&]$/, '');
     history.replaceState(null, '', location.pathname + location.search + rest);
   }}
