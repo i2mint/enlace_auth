@@ -987,8 +987,13 @@ def features(
     """
     from enlace.discover import discover_apps
 
-    from enlace_auth.features import Principal, enabled_features, parse_features
-    from enlace_auth.plugin import platform_admin_emails, user_groups_resolver
+    from enlace_auth.features import Principal, parse_features
+    from enlace_auth.plugin import (
+        FEATURE_RESOLVERS,
+        platform_admin_emails,
+        platform_features_of,
+        user_groups_resolver,
+    )
 
     config = discover_apps(PlatformConfig.from_toml(Path(toml)))
     auth = coerce_auth_config(config.auth)
@@ -999,12 +1004,13 @@ def features(
     table, problems = parse_features(
         getattr(by_name[app], "features", None),
         rings=rings,
-        default_ring=auth.default_ring,
+        default_ring=auth.resolved_default_ring,
         where=f"app {app!r} [features]",
+        kinds=FEATURE_RESOLVERS,
     )
     out = {
         "rings": {name: list(audience) for name, audience in rings.items()},
-        "default_ring": auth.default_ring or next(iter(rings), None),
+        "default_ring": auth.resolved_default_ring,
         "features": {name: list(audience) for name, audience in table.items()},
         "problems": problems,
     }
@@ -1013,7 +1019,8 @@ def features(
         principal = Principal(email, frozenset(groups_of(email)))
         out["email"] = email
         out["groups"] = sorted(principal.groups)
-        out["enabled"] = sorted(enabled_features(table, principal, app=app))
+        features_of = platform_features_of(config, auth)  # the gate's own resolver
+        out["enabled"] = sorted(features_of(app, principal))
     if json:
         print(json_module.dumps(out, indent=2))
         return

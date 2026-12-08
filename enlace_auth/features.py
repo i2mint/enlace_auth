@@ -38,7 +38,12 @@ Semantics, chosen to fail closed:
 grant): an entry ``kind:value`` (``pct:10``, ``tier:pro``) is decided by
 ``resolvers[kind](value, principal, key)``, where ``key`` is ``(app, feature)`` so a
 canary can hash per feature (each experiment gets its own slice, not the same users
-every time). No resolver ships in v1; an entry with no resolver matches nobody.
+every time). No resolver ships in v1; an entry with no resolver matches nobody, and
+:func:`parse_features` reports it. The platform's resolvers are assembled in one place,
+:func:`enlace_auth.plugin.platform_features_of`, which the gate and the CLI share; when
+the first one ships (a paid tier needs the host's billing), it is named there from
+config (``[auth.feature_resolvers] tier = "module:callable"``), not by editing the
+plugin.
 
 Pure functions and one dataclass, no web imports, so the config model, the
 middleware, the CLI and the tests read features the same way.
@@ -165,11 +170,13 @@ def parse_features(
     rings: Mapping[str, tuple[str, ...]],
     default_ring: Optional[str] = None,
     where: str = "[features]",
+    kinds: Iterable[str] = (),
 ) -> tuple[dict[str, tuple[str, ...]], list[str]]:
     """An app's ``[features]`` as ``{feature: audience}``, plus the problems found.
 
     A value is a ring name, a list of entries (ring names, ``@group``, emails,
     ``"*"``, ``kind:value``), ``true`` (the default ring) or ``false`` (nobody).
+    A ``kind:value`` whose kind is not in *kinds* (the resolvers wired) is reported.
     Never raises on an app's own table: a bad value admits nobody and is reported,
     so one app's typo cannot stop the platform (the ``allowed_users`` rule).
 
@@ -203,19 +210,28 @@ def parse_features(
             continue
         audience: list[str] = []
         for entry in value:
-            expanded = _feature_entry(entry, rings, at=at, problems=problems)
+            expanded = _feature_entry(
+                entry, rings, at=at, problems=problems, kinds=frozenset(kinds)
+            )
             audience.extend(e for e in expanded if e not in audience)
         out[str(feature)] = tuple(audience)
     return out, problems
 
 
-def _feature_entry(entry, rings, *, at: str, problems: list) -> list[str]:
+def _feature_entry(entry, rings, *, at: str, problems: list, kinds) -> list[str]:
     """One ``[features]`` list entry as audience entries (a ring expands)."""
     if not isinstance(entry, str) or not entry.strip():
         problems.append(f"{at}: {entry!r} is not a ring, @group, email or '*'")
         return []
     entry = entry.strip()
-    if entry == ANY_ACCOUNT or is_group_ref(entry) or _KIND_RE.match(entry):
+    if m := _KIND_RE.match(entry):
+        if m.group(1) not in kinds:
+            problems.append(
+                f"{at}: {entry!r}: no resolver for {m.group(1)!r} is wired; "
+                "it admits nobody"
+            )
+        return [entry]
+    if entry == ANY_ACCOUNT or is_group_ref(entry):
         return [entry]
     if "@" in entry:  # an email
         if problem := bare_address_problem(entry):

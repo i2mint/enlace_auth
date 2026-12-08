@@ -268,3 +268,12 @@ def test_the_cli_shows_the_ladder_and_what_an_account_gets(
     assert out["rings"]["alpha"] == ["@admins", "@family", "@testers"]
     assert out["enabled"] == ["beta_thing", "cam", "dflt", "open"]
     assert any("famly" in p for p in out["problems"])
+
+
+def test_a_kind_with_no_resolver_is_reported():
+    _, problems = parse_features(
+        {"a": ["teir:pro"], "b": ["pct:5"]},
+        rings=parse_rings(RINGS, groups=GROUPS),
+        kinds={"pct"},
+    )
+    assert len(problems) == 1 and "teir" in problems[0]

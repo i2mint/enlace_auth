@@ -657,6 +657,11 @@ class AuthConfig(_StrictModel):
         """``{ring: audience}``, each ring containing the inner ones."""
         return parse_rings(self.rings, groups=self.groups)
 
+    @property
+    def resolved_default_ring(self) -> Optional[str]:
+        """``default_ring``, else the innermost ring: what ``feature = true`` means."""
+        return self.default_ring or next(iter(self.resolved_rings), None)
+
     @model_validator(mode="after")
     def _check_signup_alias(self) -> "AuthConfig":
         """``registration_open`` is the old name for ``[auth.signup] default = "open"``.

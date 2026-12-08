@@ -521,7 +521,7 @@ def features_resolver(
     >>> of("other", Principal("a@x.io", frozenset({"admins"})))
     frozenset()
     """
-    from enlace.access import granted_users, is_user_allowed
+    from enlace.access import can_open_app, granted_users
 
     tables: dict[str, dict[str, tuple[str, ...]]] = {}
     for app in apps:
@@ -533,6 +533,7 @@ def features_resolver(
             rings=rings,
             default_ring=default_ring,
             where=f"app {app.name!r} [features]",
+            kinds=resolvers,
         )
         for problem in problems:
             _logger.warning("enlace_auth: %s; that feature admits nobody", problem)
@@ -544,10 +545,12 @@ def features_resolver(
         if not table or not principal.email:
             return frozenset()
         if gate:
+            # enlace core's one predicate (the launcher's, and the gate's
+            # is_user_allowed for protected:user); a shared password names no
+            # person, and an unknown level opens to nobody.
             rule = gates.get(app_id)
-            if rule is None or rule.level == "protected:shared":
-                return frozenset()
-            if rule.level == "protected:user" and not is_user_allowed(
+            if rule is None or not can_open_app(
+                rule.level,
                 principal.email,
                 principal.email,
                 allowed_users=rule.allowed_users,
@@ -558,6 +561,26 @@ def features_resolver(
 
     features_of.declared = frozenset(tables)
     return features_of
+
+
+#: The audience resolvers the platform wires (``kind -> Resolver``, see
+#: :mod:`enlace_auth.features`). Empty in v1; read only through
+#: :func:`platform_features_of`, so the gate, ``/auth/whoami`` and the CLI agree.
+FEATURE_RESOLVERS: Mapping[str, Resolver] = {}
+
+
+def platform_features_of(config, auth_cfg, *, rules=(), grants=None):
+    """The platform's one ``features_of``: its apps' ``[features]`` against its rings
+    and resolvers. Called by :func:`wire` (with the gate's rules and grants) and by
+    the ``enlace-auth features`` CLI (without), so both answer alike."""
+    return features_resolver(
+        getattr(config, "apps", []),
+        rings=auth_cfg.resolved_rings,
+        default_ring=auth_cfg.resolved_default_ring,
+        rules=rules,
+        grants=grants,
+        resolvers=FEATURE_RESOLVERS,
+    )
 
 
 def _require_user_gate_for_admins_alias(app) -> None:
@@ -1284,12 +1307,8 @@ def wire(parent: "FastAPI", config) -> None:
 
     # request.state.features and /auth/whoami?app=: each app's [features] against
     # the platform's [auth.rings] (enlace_auth.features).
-    features_of = features_resolver(
-        getattr(config, "apps", []),
-        rings=auth_cfg.resolved_rings,
-        default_ring=auth_cfg.default_ring,
-        rules=access_rules,
-        grants=grants_resolver,
+    features_of = platform_features_of(
+        config, auth_cfg, rules=access_rules, grants=grants_resolver
     )
 
     # One hook for every path that changes an account's credentials: browser

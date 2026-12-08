@@ -113,6 +113,9 @@ def test_a_tampered_session_cookie_gives_no_group(client):
     _sign_in(client, "ann@x.io")
     token = client.cookies.get("enlace_session")
     forged = token[:-2] + ("AA" if token[-2:] != "AA" else "BB")
+    # Replace, not add: httpx keeps the real cookie (domain testserver.local) beside
+    # one set with no domain and would still send it, so the test proved nothing.
+    client.cookies.clear()
     client.cookies.set("enlace_session", forged)
     assert client.get("/api/pub/me").json() == {"groups": [], "email": None}
     assert client.get("/api/priv/me").status_code == 401  # the gate still denies

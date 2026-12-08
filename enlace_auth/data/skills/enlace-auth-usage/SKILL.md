@@ -190,6 +190,7 @@ A feature the table does not name is off, and an empty audience admits nobody (t
 ```python
 import os
 
+
 def has_feature(request, name):
     feats = getattr(request.state, "features", None)
     return name in feats if feats is not None else not os.environ.get("ENLACE_MANAGED")
