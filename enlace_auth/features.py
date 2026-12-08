@@ -1,0 +1,313 @@
+"""Per-user features and release rings: "feature X is for ring R".
+
+An app names its features and who gets each, in its ``app.toml``::
+
+    [features]
+    camera_describe = "family"              # a ring
+    studio_daw = ["family", "@alpha_crew"]  # an audience: rings, @groups, emails, "*"
+    experiment = true                       # the platform's default ring
+    retired = false                         # nobody (a kill switch)
+
+and the platform names its rings once, innermost first, in ``platform.toml``::
+
+    [auth]
+    default_ring = "family"
+    [auth.rings]
+    owner = ["@admins"]
+    family = ["@family"]
+    alpha = []            # inner rings only, until members are named
+    beta = []
+    everyone = ["*"]      # every signed-in account
+
+A ring contains every ring above it, so ``"alpha"`` admits owner, family and alpha.
+Membership has one source: rings are written in terms of ``[auth.groups]``
+(:mod:`enlace_auth.groups`) and emails, so moving a person is one edit and moving a
+feature outward is one word.
+
+Semantics, chosen to fail closed:
+
+- a feature an app does not declare is off;
+- an empty audience (``[]``, ``false``) admits nobody (unlike ``allowed_users``,
+  where an empty list admits every account);
+- an unknown ring or group in an ``app.toml`` matches nobody and is reported
+  (:func:`parse_features` returns the problems); in ``platform.toml`` it is an error
+  (:func:`parse_rings` raises), as every malformed group is;
+- a visitor with no account (anonymous, shared password) has no features.
+
+**The seam for later audiences** (a canary percentage, a paid tier, a per-feature
+grant): an entry ``kind:value`` (``pct:10``, ``tier:pro``) is decided by
+``resolvers[kind](value, principal, key)``, where ``key`` is ``(app, feature)`` so a
+canary can hash per feature (each experiment gets its own slice, not the same users
+every time). No resolver ships in v1; an entry with no resolver matches nobody, and
+:func:`parse_features` reports it. The platform's resolvers are assembled in one place,
+:func:`enlace_auth.plugin.platform_features_of`, which the gate and the CLI share; when
+the first one ships (a paid tier needs the host's billing), it is named there from
+config (``[auth.feature_resolvers] tier = "module:callable"``), not by editing the
+plugin.
+
+Pure functions and one dataclass, no web imports, so the config model, the
+middleware, the CLI and the tests read features the same way.
+"""
+
+from __future__ import annotations
+
+import re
+from collections.abc import Callable, Iterable, Mapping
+from dataclasses import dataclass, field
+from typing import Optional
+
+from enlace_auth.emails import account_spellings, bare_address_problem
+from enlace_auth.groups import GROUP_PREFIX, RESERVED_GROUPS, is_group_ref
+
+__all__ = [
+    "ANY_ACCOUNT",
+    "DEFAULT_RINGS",
+    "Principal",
+    "Resolver",
+    "admits",
+    "enabled_features",
+    "parse_features",
+    "parse_rings",
+]
+
+#: every signed-in account
+ANY_ACCOUNT = "*"
+#: the rings a platform has when ``[auth.rings]`` is absent: the admins, then everyone
+DEFAULT_RINGS: Mapping[str, tuple[str, ...]] = {
+    "owner": (GROUP_PREFIX + "admins",),
+    "everyone": (ANY_ACCOUNT,),
+}
+_NAME_RE = re.compile(r"^[a-z0-9][a-z0-9_-]*$")
+_KIND_RE = re.compile(r"^([a-z][a-z0-9_]*):(.+)$")
+
+
+@dataclass(frozen=True)
+class Principal:
+    """Who is asking: an email (``None`` for no account) and its group names.
+
+    ``groups`` is exactly ``request.state.user_groups`` (``[auth.groups]`` names
+    plus ``"admins"``), so ``@x`` in an audience matches exactly when
+    ``allowed_users = ["@x"]`` would.
+    """
+
+    email: Optional[str] = None
+    groups: frozenset = field(default_factory=frozenset)
+
+    @classmethod
+    def from_state(cls, state) -> "Principal":
+        """From a request's ``state`` (a dict or an object with attributes)."""
+        get = (
+            state.get
+            if isinstance(state, Mapping)
+            else (lambda k, d=None: getattr(state, k, d))
+        )
+        return cls(get("user_email"), frozenset(get("user_groups") or ()))
+
+
+#: ``(value, principal, (app, feature)) -> bool``, for an entry ``kind:value``
+Resolver = Callable[[str, Principal, tuple], bool]
+
+
+def _entry_problem(entry: object, groups: Mapping[str, object]) -> Optional[str]:
+    """Why *entry* cannot stand in a ring (``None`` when it can)."""
+    if not isinstance(entry, str):
+        return f"{entry!r} is not a string"
+    if entry == ANY_ACCOUNT:
+        return None
+    if is_group_ref(entry):
+        name = entry[len(GROUP_PREFIX) :]
+        if name in groups or name in RESERVED_GROUPS:
+            return None
+        known = ", ".join("@" + g for g in sorted([*groups, *RESERVED_GROUPS]))
+        return f"{entry!r} names no group in [auth.groups] (known: {known})"
+    if problem := bare_address_problem(entry.strip()):
+        return f"{entry!r} is {problem} (a ring lists @groups, emails and '*')"
+    return None
+
+
+def parse_rings(
+    raw: Optional[Mapping[str, object]], *, groups: Mapping[str, object] = {}
+) -> dict[str, tuple[str, ...]]:
+    """Validate ``[auth.rings]`` into ``{ring: audience}``, each audience containing
+    every ring above it (innermost first), or ``ValueError`` naming the entry.
+
+    ``None`` (the table absent) gives :data:`DEFAULT_RINGS`.
+
+    >>> raw = {"owner": ["@admins"], "family": ["@family"], "alpha": []}
+    >>> rings = parse_rings({**raw, "everyone": ["*"]}, groups={"family": ["a@x.io"]})
+    >>> rings["alpha"]
+    ('@admins', '@family')
+    >>> rings["everyone"]
+    ('@admins', '@family', '*')
+    """
+    if raw is None:
+        return dict(DEFAULT_RINGS)
+    if not isinstance(raw, Mapping):
+        raise ValueError(f"[auth.rings] must be a table of lists, got {raw!r}")
+    out: dict[str, tuple[str, ...]] = {}
+    inner: list[str] = []
+    for name, members in raw.items():
+        where = f"[auth.rings] {name!r}"
+        if not isinstance(name, str) or not _NAME_RE.match(name):
+            raise ValueError(
+                f"{where}: a ring name is lowercase letters, digits, '-' and '_'"
+            )
+        if isinstance(members, (str, bytes)) or not isinstance(members, (list, tuple)):
+            raise ValueError(
+                f"{where} must be a list of @groups, emails or '*', got {members!r}"
+            )
+        for entry in members:
+            if problem := _entry_problem(entry, groups):
+                raise ValueError(f"{where}: {problem}")
+        inner.extend(e.strip() for e in members if e.strip() not in inner)
+        out[name] = tuple(inner)
+    return out
+
+
+def parse_features(
+    raw: object,
+    *,
+    rings: Mapping[str, tuple[str, ...]],
+    default_ring: Optional[str] = None,
+    where: str = "[features]",
+    kinds: Iterable[str] = (),
+) -> tuple[dict[str, tuple[str, ...]], list[str]]:
+    """An app's ``[features]`` as ``{feature: audience}``, plus the problems found.
+
+    A value is a ring name, a list of entries (ring names, ``@group``, emails,
+    ``"*"``, ``kind:value``), ``true`` (the default ring) or ``false`` (nobody).
+    A ``kind:value`` whose kind is not in *kinds* (the resolvers wired) is reported.
+    Never raises on an app's own table: a bad value admits nobody and is reported,
+    so one app's typo cannot stop the platform (the ``allowed_users`` rule).
+
+    >>> rings = parse_rings({"owner": ["@admins"], "family": ["@family"]},
+    ...                     groups={"family": ["ann@x.io"]})
+    >>> feats, problems = parse_features(
+    ...     {"cam": "family", "daw": ["owner", "bob@x.io"], "x": "nope"}, rings=rings)
+    >>> feats["cam"], feats["daw"], feats["x"]
+    (('@admins', '@family'), ('@admins', 'bob@x.io'), ())
+    >>> problems
+    ["[features] 'x': 'nope' names no ring in [auth.rings] (known: owner, family)"]
+    """
+    problems: list[str] = []
+    if raw is None:
+        return {}, problems
+    if not isinstance(raw, Mapping):
+        return {}, [f"{where} must be a table, got {raw!r}; no feature is on"]
+    default_ring = default_ring or next(iter(rings), None)
+    out: dict[str, tuple[str, ...]] = {}
+    for feature, value in raw.items():
+        at = f"{where} {feature!r}"
+        if value is True:
+            value = [default_ring] if default_ring else []
+        elif value is False:
+            value = []
+        elif isinstance(value, str):
+            value = [value]
+        if not isinstance(value, (list, tuple)):
+            problems.append(f"{at}: {value!r} is not a ring, a list or a boolean")
+            out[str(feature)] = ()
+            continue
+        audience: list[str] = []
+        for entry in value:
+            expanded = _feature_entry(
+                entry, rings, at=at, problems=problems, kinds=frozenset(kinds)
+            )
+            audience.extend(e for e in expanded if e not in audience)
+        out[str(feature)] = tuple(audience)
+    return out, problems
+
+
+def _feature_entry(entry, rings, *, at: str, problems: list, kinds) -> list[str]:
+    """One ``[features]`` list entry as audience entries (a ring expands)."""
+    if not isinstance(entry, str) or not entry.strip():
+        problems.append(f"{at}: {entry!r} is not a ring, @group, email or '*'")
+        return []
+    entry = entry.strip()
+    if m := _KIND_RE.match(entry):
+        if m.group(1) not in kinds:
+            problems.append(
+                f"{at}: {entry!r}: no resolver for {m.group(1)!r} is wired; "
+                "it admits nobody"
+            )
+        return [entry]
+    if entry == ANY_ACCOUNT or is_group_ref(entry):
+        return [entry]
+    if "@" in entry:  # an email
+        if problem := bare_address_problem(entry):
+            problems.append(f"{at}: {entry!r} is {problem}")
+            return []
+        return [entry]
+    if entry in rings:
+        return list(rings[entry])
+    known = ", ".join(rings) or "none"
+    problems.append(f"{at}: {entry!r} names no ring in [auth.rings] (known: {known})")
+    return []
+
+
+def admits(
+    audience: Iterable[str],
+    principal: Principal,
+    *,
+    key: tuple = (),
+    resolvers: Mapping[str, Resolver] = {},
+) -> bool:
+    """Whether *audience* (a parsed one: no ring names left) admits *principal*.
+
+    No email (no account) is admitted by nothing. ``@x`` is a group of the
+    principal, ``*`` any account, an email compares in every spelling
+    (case, Unicode and punycode domain), ``kind:value`` asks ``resolvers[kind]``
+    (absent: no). A resolver that raises admits nobody (fail closed).
+
+    >>> ann = Principal("Ann@x.io", frozenset({"family"}))
+    >>> admits(("@family",), ann), admits(("ann@x.io",), ann)
+    (True, True)
+    >>> admits(("*",), Principal())
+    False
+    >>> yes = {"pct": lambda value, principal, key: True}
+    >>> admits(("pct:10",), ann), admits(("pct:10",), ann, resolvers=yes)
+    (False, True)
+    """
+    if not principal.email:
+        return False
+    spellings: Optional[set] = None
+    for entry in audience:
+        if entry == ANY_ACCOUNT:
+            return True
+        if is_group_ref(entry):
+            if entry[len(GROUP_PREFIX) :] in principal.groups:
+                return True
+            continue
+        if m := _KIND_RE.match(entry):
+            resolver = resolvers.get(m.group(1))
+            try:
+                if resolver is not None and resolver(m.group(2), principal, key):
+                    return True
+            except Exception:  # noqa: BLE001 - fail closed, never break a request
+                pass
+            continue
+        if spellings is None:
+            spellings = {s.lower() for s in account_spellings(principal.email)}
+        if any(s.lower() in spellings for s in account_spellings(entry)):
+            return True
+    return False
+
+
+def enabled_features(
+    features: Mapping[str, Iterable[str]],
+    principal: Principal,
+    *,
+    app: str = "",
+    resolvers: Mapping[str, Resolver] = {},
+) -> frozenset:
+    """The names of *features* (``{feature: audience}``) that admit *principal*.
+
+    >>> feats = {"cam": ("@family",), "daw": ("@admins",)}
+    >>> sorted(enabled_features(feats, Principal("a@x.io", frozenset({"family"}))))
+    ['cam']
+    """
+    return frozenset(
+        name
+        for name, audience in features.items()
+        if admits(audience, principal, key=(app, name), resolvers=resolvers)
+    )

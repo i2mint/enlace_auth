@@ -24,6 +24,7 @@ from pydantic import (
     model_validator,
 )
 
+from enlace_auth.features import parse_rings
 from enlace_auth.groups import expand_groups, parse_groups
 from enlace_auth.resource_policy import (
     check_require_consent,
@@ -589,6 +590,22 @@ class AuthConfig(_StrictModel):
             "is built in. See enlace_auth.groups."
         ),
     )
+    rings: Optional[dict[str, list[str]]] = Field(
+        default=None,
+        description=(
+            "Release rings, innermost first ([auth.rings] owner = ['@admins'], "
+            "family = ['@family'], ..., everyone = ['*']); each contains the rings "
+            "above it. An app's [features] names a ring per feature. Absent: owner "
+            "(the admins) and everyone. See enlace_auth.features."
+        ),
+    )
+    default_ring: Optional[str] = Field(
+        default=None,
+        description=(
+            "The ring `feature = true` means in an app's [features]; default the "
+            "innermost ring. What is not ready for everyone ships to this ring."
+        ),
+    )
 
     @model_validator(mode="before")
     @classmethod
@@ -623,6 +640,27 @@ class AuthConfig(_StrictModel):
             for resource, entries in osc["resource_allowlist"].items()
         }
         return {**data, "oauth_server": {**osc, "resource_allowlist": allowlist}}
+
+    @model_validator(mode="after")
+    def _check_rings(self) -> "AuthConfig":
+        """``[auth.rings]`` names only known groups, and ``default_ring`` a ring."""
+        rings = parse_rings(self.rings, groups=self.groups)
+        if self.default_ring is not None and self.default_ring not in rings:
+            raise ValueError(
+                f"[auth] default_ring = {self.default_ring!r} names no ring "
+                f"(rings: {', '.join(rings)})"
+            )
+        return self
+
+    @property
+    def resolved_rings(self) -> dict[str, tuple[str, ...]]:
+        """``{ring: audience}``, each ring containing the inner ones."""
+        return parse_rings(self.rings, groups=self.groups)
+
+    @property
+    def resolved_default_ring(self) -> Optional[str]:
+        """``default_ring``, else the innermost ring: what ``feature = true`` means."""
+        return self.default_ring or next(iter(self.resolved_rings), None)
 
     @model_validator(mode="after")
     def _check_signup_alias(self) -> "AuthConfig":

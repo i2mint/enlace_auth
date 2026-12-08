@@ -40,10 +40,18 @@ from enlace.access import GRANTS_STATE_ATTR
 
 from enlace_auth.config import coerce_auth_config, coerce_stores_map
 from enlace_auth.emails import account_spellings, lowercase_changes_letter
+from enlace_auth.features import (
+    Principal,
+    Resolver,
+    enabled_features,
+    parse_features,
+)
 from enlace_auth.groups import expand_groups, is_group_ref
 
 if TYPE_CHECKING:
     from fastapi import FastAPI
+
+    from enlace_auth.auth.middleware import AccessRule
 
 
 _logger = logging.getLogger("enlace_auth")
@@ -481,6 +489,98 @@ def user_groups_resolver(
         return frozenset(name for name, emails in members.items() if key in emails)
 
     return groups_of
+
+
+def features_resolver(
+    apps: Iterable,
+    *,
+    rings: Mapping[str, tuple[str, ...]],
+    default_ring: Optional[str] = None,
+    rules: Iterable["AccessRule"] = (),
+    grants: Optional[Callable[[str], set[str]]] = None,
+    resolvers: Mapping[str, Resolver] = {},
+) -> Callable[..., frozenset]:
+    """``features_of(app_id, principal, *, gate=False) -> frozenset`` of the app's
+    ``[features]`` (its ``app.toml`` table) that admit *principal*.
+
+    Each app's table is parsed once, here; its problems (an unknown ring, a bad
+    value) are logged, and the feature admits nobody. With ``gate=True`` the app's
+    own gate is checked first, by the same predicate the middleware uses, so an
+    account that cannot open the app learns none of its features (``/auth/whoami
+    ?app=``). ``resolvers`` is the seam for later audiences (canary, paid tier):
+    see :mod:`enlace_auth.features`. ``features_of.declared`` is the set of apps
+    with a ``[features]`` table: for the others, ``/auth/whoami?app=`` leaves
+    ``features`` out, so a page can tell "no feature policy" from "none for you".
+
+    >>> class App:
+    ...     name, features = "cam", {"describe": "family", "daw": "owner"}
+    >>> of = features_resolver([App()], rings={"owner": ("@admins",),
+    ...                         "family": ("@admins", "@family")})
+    >>> sorted(of("cam", Principal("a@x.io", frozenset({"family"}))))
+    ['describe']
+    >>> of("other", Principal("a@x.io", frozenset({"admins"})))
+    frozenset()
+    """
+    from enlace.access import can_open_app, granted_users
+
+    tables: dict[str, dict[str, tuple[str, ...]]] = {}
+    for app in apps:
+        raw = getattr(app, "features", None)
+        if raw is None:
+            continue
+        table, problems = parse_features(
+            raw,
+            rings=rings,
+            default_ring=default_ring,
+            where=f"app {app.name!r} [features]",
+            kinds=resolvers,
+        )
+        for problem in problems:
+            _logger.warning("enlace_auth: %s; that feature admits nobody", problem)
+        tables[app.name] = table
+    gates = {r.app_id: r for r in rules}
+
+    def features_of(app_id: str, principal: Principal, *, gate: bool = False):
+        table = tables.get(app_id)
+        if not table or not principal.email:
+            return frozenset()
+        if gate:
+            # enlace core's one predicate (the launcher's, and the gate's
+            # is_user_allowed for protected:user); a shared password names no
+            # person, and an unknown level opens to nobody.
+            rule = gates.get(app_id)
+            if rule is None or not can_open_app(
+                rule.level,
+                principal.email,
+                principal.email,
+                allowed_users=rule.allowed_users,
+                granted=granted_users(grants, app_id),
+            ):
+                return frozenset()
+        return enabled_features(table, principal, app=app_id, resolvers=resolvers)
+
+    features_of.declared = frozenset(tables)
+    return features_of
+
+
+#: The audience resolvers the platform wires (``kind -> Resolver``, see
+#: :mod:`enlace_auth.features`). Empty in v1; read only through
+#: :func:`platform_features_of`, so the gate, ``/auth/whoami`` and the CLI agree.
+FEATURE_RESOLVERS: Mapping[str, Resolver] = {}
+
+
+def platform_features_of(config, auth_cfg, *, rules=(), grants=None):
+    """The platform's one ``features_of``: its apps' ``[features]`` against its rings
+    and resolvers. Called by :func:`wire` (with the gate's rules and grants) and by
+    the ``enlace-auth features`` CLI (without), so both answer alike."""
+    return features_resolver(
+        getattr(config, "apps", []),
+        rings=auth_cfg.resolved_rings,
+        default_ring=auth_cfg.resolved_default_ring,
+        rules=rules,
+        grants=grants,
+        resolvers=FEATURE_RESOLVERS,
+    )
 
 
 def _require_user_gate_for_admins_alias(app) -> None:
@@ -1205,6 +1305,12 @@ def wire(parent: "FastAPI", config) -> None:
     # beneath a more specific prefix via longest-prefix match.
     access_rules.append(AccessRule(prefix="/", level="public", app_id="_root"))
 
+    # request.state.features and /auth/whoami?app=: each app's [features] against
+    # the platform's [auth.rings] (enlace_auth.features).
+    features_of = platform_features_of(
+        config, auth_cfg, rules=access_rules, grants=grants_resolver
+    )
+
     # One hook for every path that changes an account's credentials: browser
     # sessions always go; the account's OAuth connector refresh families go too
     # when the OAuth server keeps them (i2mint/enlace_auth#26).
@@ -1317,6 +1423,7 @@ def wire(parent: "FastAPI", config) -> None:
         account_page_extras=_with_username_link(
             passkey_pages["account_page_extras"], enabled=handles is not None
         ),
+        features_of=features_of,
     )
     parent.include_router(auth_router)
     if signup["router"] is not None:
@@ -1618,6 +1725,8 @@ def wire(parent: "FastAPI", config) -> None:
         cookie_domain=auth_cfg.cookie_domain,
         # request.state.user_groups: [auth.groups] names + "admins" (#108).
         groups_of=user_groups_resolver(auth_cfg.groups, admin_emails),
+        # request.state.features: the app's [features] this account gets.
+        features_of=features_of,
     )
 
 

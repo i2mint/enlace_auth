@@ -154,6 +154,54 @@ For `protected:user` apps (and public apps with `user_store = true`), read `requ
 
 To let only some signed-in people do something (edit a public app, say), read `request.state.user_groups`: a `frozenset[str]` of the account's `[auth.groups]` names, plus `"admins"` for a platform admin, set on every `public` and `protected:user` app whenever there is a session, empty otherwise (and always empty on a `protected:shared` app, which reads no user session). Write `"editors" in request.state.user_groups` and declare `editors = [...]` under `[auth.groups]` in `platform.toml`, rather than keeping an allowlist in the app: membership then has one source, and it matches `allowed_users = ["@editors"]` exactly. `GET /auth/whoami` returns the same names as `groups`, for a frontend deciding whether to show edit controls (the backend still checks). Make every gated write a POST, PUT or DELETE, never a GET, and set `csrf = true` (or list the write sub-paths) in the app's `app.toml`: without it the platform does not check CSRF under `/api/<app>/` (outside the per-user store), and `SameSite=Lax` does not stop a page on a sibling host from posting with the visitor's session. The check never covers GET, so a write that a link or top-level navigation can trigger stays open to any site.
 
+## 5b. Features and rings: "feature X is for ring R"
+
+Use this whenever part of an app is not ready for everyone (an experiment, a feature that stores recordings, a paid extra): **deploy it, behind a ring**, rather than holding the deploy or building a second app. Merged work then always reaches the innermost rings (the operator and the people closest to them), and only the widening waits; hold the deploy itself only for a reason that applies to them too (privacy, cost, legal, safety).
+
+**The platform names its rings once**, innermost first, in `platform.toml`. Each ring contains every ring above it, and is written in `[auth.groups]` names, emails and `*` (every signed-in account):
+
+```toml
+[auth]
+default_ring = "family"      # what `feature = true` means; the default for not-ready features
+[auth.rings]
+owner = ["@admins"]
+family = ["@family"]
+alpha = []                   # inner rings only, until members are named ("@testers")
+beta = []
+everyone = ["*"]
+```
+
+With no `[auth.rings]` the rings are `owner` (`@admins`) and `everyone`. An unknown group in a ring, or a `default_ring` naming no ring, stops the platform loading.
+
+**An app says who gets each feature**, in its `app.toml`:
+
+```toml
+[features]
+camera_describe = "family"                       # a ring (and every ring above it)
+studio_daw = ["family", "@testers"]              # an audience: rings, @groups, emails, "*"
+experiment = true                                # the default ring
+retired = false                                  # nobody: a kill switch
+```
+
+A feature the table does not name is off, and an empty audience admits nobody (the opposite of `allowed_users`, where empty admits everyone). An unknown ring or group here admits nobody and is logged, without stopping the platform. Visitors with no account, and `protected:shared` apps, get no features. A feature also reaches only people who can open the app: its `access` and `allowed_users` still apply first. To move a feature outward, change one word (`"family"` to `"alpha"`). To move a person, edit their group.
+
+**The backend** reads `request.state.features`, a `frozenset` of the names this account gets in this app, set on every request to an app (empty without an account). Check it on the route that does the gated thing (the upload, the paid call), not only in the page. To keep the app working standalone (enlace's rule), fall back when no platform is present:
+
+```python
+import os
+
+
+def has_feature(request, name):
+    feats = getattr(request.state, "features", None)
+    return name in feats if feats is not None else not os.environ.get("ENLACE_MANAGED")
+```
+
+**The page** asks `GET /auth/whoami?app=<app>`. When the app declares `[features]`, the answer carries `"features": [...]`, the same set, and `[]` for an account the app's gate refuses. When it declares none (or no such app), the field is absent, so the page can tell "no policy here" from "nothing for you". Show a gated control only once that answer is in and lists the feature: render nothing while it loads, so it never flashes. The backend still decides; hiding the button is not the gate.
+
+**Check before deploying**: `enlace-auth features APP [--email E] [--json]` prints the resolved rings, the app's features with their audiences, any problems, and what one account gets.
+
+**Later, with no core change**: an audience entry `kind:value` (`pct:10` for a canary, `tier:pro` for a paid tier) is decided by a resolver registered for `kind` (`enlace_auth.features.admits(..., resolvers=...)`, wired in `enlace_auth.plugin.features_resolver`). A resolver gets `(value, principal, (app, feature))`, so a canary can hash per feature. None ships yet, and an entry with no resolver admits nobody.
+
 ## 6. Usernames (handles): show "by @name", never an email
 
 Every account has a handle: lowercase `a-z0-9` with `.` `_` `-` as separators, 3 to 30 characters, unique ignoring case, separators and look-alikes (`th0r.whalen` is `thorwhalen`). The email stays the account key (`request.state.user_id`). The default handle is the email's local part (`ann.lee`, then `ann.lee1`, `ann.lee2` ...), and it is **private until the person confirms it**: no lookup returns it and the availability check calls its name free, because a name made from an email gives part of the address away.
