@@ -156,7 +156,7 @@ To let only some signed-in people do something (edit a public app, say), read `r
 
 ## 5b. Features and rings: "feature X is for ring R"
 
-Use this whenever part of an app is not ready for everyone (an experiment, a feature that stores recordings, a paid extra): **deploy it, behind a ring**, rather than holding the deploy or building a second app. The owner's rule (2026-12-08): merged work always deploys, at least to the owner and his family; the `landing-a-branch` skill has the reasons that do justify a hold.
+Use this whenever part of an app is not ready for everyone (an experiment, a feature that stores recordings, a paid extra): **deploy it, behind a ring**, rather than holding the deploy or building a second app. Merged work then always reaches the innermost rings (the operator and the people closest to them), and only the widening waits; hold the deploy itself only for a reason that applies to them too (privacy, cost, legal, safety).
 
 **The platform names its rings once**, innermost first, in `platform.toml`. Each ring contains every ring above it, and is written in `[auth.groups]` names, emails and `*` (every signed-in account):
 
@@ -166,7 +166,7 @@ default_ring = "family"      # what `feature = true` means; the default for not-
 [auth.rings]
 owner = ["@admins"]
 family = ["@family"]
-alpha = []                   # inner rings only, until members are named ("@somaphone_alpha")
+alpha = []                   # inner rings only, until members are named ("@testers")
 beta = []
 everyone = ["*"]
 ```
@@ -178,7 +178,7 @@ With no `[auth.rings]` the rings are `owner` (`@admins`) and `everyone`. An unkn
 ```toml
 [features]
 camera_describe = "family"                       # a ring (and every ring above it)
-studio_daw = ["family", "@somaphone_alpha"]      # an audience: rings, @groups, emails, "*"
+studio_daw = ["family", "@testers"]              # an audience: rings, @groups, emails, "*"
 experiment = true                                # the default ring
 retired = false                                  # nobody: a kill switch
 ```

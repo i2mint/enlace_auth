@@ -603,8 +603,7 @@ class AuthConfig(_StrictModel):
         default=None,
         description=(
             "The ring `feature = true` means in an app's [features]; default the "
-            "innermost ring. The owner's rule: what is not ready for everyone "
-            "ships to this ring."
+            "innermost ring. What is not ready for everyone ships to this ring."
         ),
     )
 
