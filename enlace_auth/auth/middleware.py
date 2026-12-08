@@ -26,6 +26,10 @@ account they are empty. A ``protected:shared`` app reads no user session, so its
 ``user_groups`` is always empty (i2mint/enlace_auth#108) and its ``user_slug`` is
 ``None``: the shared password names no person.
 
+``features`` (``request.state.features``) is the ``frozenset`` of the app's
+``[features]`` this account gets (:mod:`enlace_auth.features`), set once the request
+has passed its app's gate; empty for no account and on ``protected:shared`` apps.
+
 Browser vs. API deny behavior: GET/HEAD navigations that look like a browser
 (``Accept`` header contains ``text/html``) get a 303 redirect to the login
 page with ``?login_required=1&next=<original-path>``, so the user lands
@@ -52,6 +56,7 @@ from enlace.identity import user_slug_from_state
 from enlace_auth.auth.cookies import verify_cookie
 from enlace_auth.auth.revocation import shared_cookie_valid
 from enlace_auth.auth.sessions import SessionStore
+from enlace_auth.features import Principal
 
 _logger = logging.getLogger("enlace_auth.middleware")
 
@@ -333,6 +338,7 @@ class PlatformAuthMiddleware:
         dynamic_allowed_users: Optional[Callable[[str], set[str]]] = None,
         cookie_domain: Optional[str] = None,
         groups_of: Optional[Callable[[Optional[str]], frozenset[str]]] = None,
+        features_of: Optional[Callable[..., frozenset]] = None,
     ):
         self.app = app
         self._rules = list(access_rules)
@@ -357,6 +363,10 @@ class PlatformAuthMiddleware:
         # ``email -> frozenset[group name]`` for ``request.state.user_groups``
         # (#108); None means no groups are configured, so every account is in none.
         self._groups_of = groups_of
+        # ``(app_id, Principal) -> frozenset`` for ``request.state.features``: the
+        # app's [features] this account gets (enlace_auth.features). Set only once
+        # the request has passed its app's gate; None means no features anywhere.
+        self._features_of = features_of
 
     def _set_identity(self, state, session) -> None:
         """Copy the session's account into *state*, with its groups and slug."""
@@ -371,6 +381,17 @@ class PlatformAuthMiddleware:
             state["user_slug"] = None
         if self._groups_of is not None:
             state["user_groups"] = frozenset(self._groups_of(state["user_email"]))
+
+    def _set_features(self, state, rule: Optional[AccessRule]) -> None:
+        """``request.state.features`` for a request that passed *rule*'s gate."""
+        if self._features_of is None or rule is None or not state.get("user_email"):
+            return
+        try:
+            state["features"] = frozenset(
+                self._features_of(rule.app_id, Principal.from_state(state))
+            )
+        except Exception:  # noqa: BLE001 - fail closed: no features, never a 500
+            _logger.warning("features lookup failed for %r", rule.app_id, exc_info=True)
 
     async def __call__(self, scope, receive, send):
         if scope["type"] not in ("http", "websocket"):
@@ -395,6 +416,7 @@ class PlatformAuthMiddleware:
         state["user_email"] = None
         state["user_slug"] = None
         state["user_groups"] = frozenset()
+        state["features"] = frozenset()
 
         # /auth/* endpoints bypass the access-rule check (login/register/etc.
         # must stay reachable to anonymous users), but we still opportunistically
@@ -436,6 +458,7 @@ class PlatformAuthMiddleware:
                 session = self._sessions.get(session_id) if session_id else None
                 if session is not None:
                     self._set_identity(state, session)
+            self._set_features(state, rule)
             await self.app(scope, receive, send)
             return
 
@@ -481,6 +504,7 @@ class PlatformAuthMiddleware:
                 return await self._deny(
                     scope, send, "forbidden", signed_in_403=rule.deny_signed_in
                 )
+            self._set_features(state, rule)
             await self.app(scope, receive, send)
             return
 

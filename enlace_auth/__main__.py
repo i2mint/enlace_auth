@@ -967,6 +967,72 @@ def signup_policy(*, json: bool = False, toml: str = "platform.toml"):
         print(f"{name}\t{mode}")
 
 
+def features(
+    app: str, *, email: str = "", json: bool = False, toml: str = "platform.toml"
+):
+    """Show the platform's rings and an app's [features]: who gets what.
+
+    Each ring is listed with everything it admits (it contains the rings above it),
+    each feature with its resolved audience. With ``--email``, the features that
+    account gets in this app, by its groups (the app's own gate is not applied: the
+    account must also be able to open the app). Check a ring or feature change here
+    before deploying it. Problems in the app's table (an unknown ring) are listed;
+    such a feature admits nobody.
+
+    Args:
+        app: The app's name (its directory).
+        email: An account to evaluate.
+        json: Print JSON instead of a table.
+        toml: Path to platform.toml (default: ./platform.toml).
+    """
+    from enlace.discover import discover_apps
+
+    from enlace_auth.features import Principal, enabled_features, parse_features
+    from enlace_auth.plugin import platform_admin_emails, user_groups_resolver
+
+    config = discover_apps(PlatformConfig.from_toml(Path(toml)))
+    auth = coerce_auth_config(config.auth)
+    rings = auth.resolved_rings
+    by_name = {a.name: a for a in config.apps}
+    if app not in by_name:
+        raise SystemExit(f"no app named {app!r} (apps: {', '.join(sorted(by_name))})")
+    table, problems = parse_features(
+        getattr(by_name[app], "features", None),
+        rings=rings,
+        default_ring=auth.default_ring,
+        where=f"app {app!r} [features]",
+    )
+    out = {
+        "rings": {name: list(audience) for name, audience in rings.items()},
+        "default_ring": auth.default_ring or next(iter(rings), None),
+        "features": {name: list(audience) for name, audience in table.items()},
+        "problems": problems,
+    }
+    if email:
+        groups_of = user_groups_resolver(auth.groups, platform_admin_emails(auth))
+        principal = Principal(email, frozenset(groups_of(email)))
+        out["email"] = email
+        out["groups"] = sorted(principal.groups)
+        out["enabled"] = sorted(enabled_features(table, principal, app=app))
+    if json:
+        print(json_module.dumps(out, indent=2))
+        return
+    print("rings (innermost first; each contains those above it):")
+    for name, audience in out["rings"].items():
+        print(f"  {name}\t{', '.join(audience) or '(nobody)'}")
+    print(f"default ring\t{out['default_ring']}")
+    print(f"features of {app}:" if table else f"{app} declares no [features]")
+    for name, audience in out["features"].items():
+        print(f"  {name}\t{', '.join(audience) or '(nobody)'}")
+    for problem in problems:
+        print(f"  problem: {problem}")
+    if email:
+        print(
+            f"{email} (groups: {', '.join(out['groups']) or 'none'}) gets: "
+            f"{', '.join(out['enabled']) or 'nothing'}"
+        )
+
+
 def _load_passkeys(toml_path: Path = Path("platform.toml")):
     """Open the platform's passkey records (as the plugin does, without a router)."""
     import os
@@ -1380,6 +1446,7 @@ COMMANDS = [
     uninvite,
     list_invites,
     signup_policy,
+    features,
     list_passkeys,
     remove_passkey,
     step_up_key,

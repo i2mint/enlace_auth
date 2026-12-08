@@ -54,6 +54,7 @@ from enlace_auth.auth.revocation import (
     shared_password_fingerprint,
 )
 from enlace_auth.auth.sessions import SessionStore
+from enlace_auth.features import Principal
 
 
 @functools.lru_cache(maxsize=1)
@@ -103,6 +104,7 @@ def make_auth_router(
     reset_allowed: Callable[[str, Request], bool] = lambda _email, _request: True,
     login_page_extras: Optional[Callable[[Request, str], dict]] = None,
     account_page_extras: Optional[Callable[[Request, str], dict]] = None,
+    features_of: Optional[Callable[..., frozenset]] = None,
 ) -> APIRouter:
     """Build a FastAPI router exposing ``/auth/*`` endpoints.
 
@@ -139,6 +141,10 @@ def make_auth_router(
         login_page_extras / account_page_extras: ``(request, next_url or
             email) -> kwargs`` added to the sign-in and account pages (the
             sign-up router's "continue with email" step and deletion card).
+        features_of: ``(app_id, principal, *, gate) -> frozenset``
+            (:func:`enlace_auth.plugin.features_resolver`); ``/auth/whoami?app=``
+            returns its answer as ``features``, for an app in its ``declared``
+            set only. ``None``: never a ``features`` field.
     """
     router = APIRouter(prefix="/auth")
     credentials_changed: CredentialsChanged = (
@@ -268,13 +274,21 @@ def make_auth_router(
         return {"ok": True, "app": body.app}
 
     @router.get("/whoami")
-    async def whoami(request: Request) -> dict[str, Any]:
-        return {
+    async def whoami(request: Request, app: Optional[str] = None) -> dict[str, Any]:
+        out = {
             "user_id": getattr(request.state, "user_id", None),
             "email": getattr(request.state, "user_email", None),
             # [auth.groups] names + "admins" (#108), so a frontend can show edit UI.
             "groups": sorted(getattr(request.state, "user_groups", ()) or ()),
         }
+        declared = getattr(features_of, "declared", frozenset())
+        if app is not None and app in declared:
+            # The app's [features] this account gets (enlace_auth.features), checked
+            # against the app's own gate: none for an app it cannot open. Absent for
+            # an app with no [features] table ("no policy", not "nothing for you").
+            principal = Principal.from_state(request.state)
+            out["features"] = sorted(features_of(app, principal, gate=True))
+        return out
 
     @router.post("/me/password")
     async def change_own_password(
