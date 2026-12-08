@@ -44,7 +44,7 @@ changes platform behavior unless the operator opts in.
 | [`EnlaceAuthConfigError`](#enlace_auth.EnlaceAuthConfigError)   | Raised when auth configuration is unusable at startup.   |
 |--------------------------------------------------------------------------|----------------------------------------------------------|
 
-### *class* enlace_auth.AuthConfig(\*, enabled=False, session_cookie_name='enlace_session', session_max_age_seconds=86400, signing_key_env='ENLACE_SIGNING_KEY', secure_cookies=True, cookie_domain=None, password_breach_check=False, stores=<factory>, user_store_limits=<factory>, oauth=<factory>, oauth_server=<factory>, admin_emails=<factory>, admin_emails_env='ENLACE_ADMIN_EMAILS', registration_open=False, registration_allowlist_env='ENLACE_REGISTRATION_ALLOWLIST', signup=<factory>, passkeys=<factory>, handles=<factory>, groups=<factory>)
+### *class* enlace_auth.AuthConfig(\*, enabled=False, session_cookie_name='enlace_session', session_max_age_seconds=86400, signing_key_env='ENLACE_SIGNING_KEY', secure_cookies=True, cookie_domain=None, password_breach_check=False, stores=<factory>, user_store_limits=<factory>, oauth=<factory>, oauth_server=<factory>, admin_emails=<factory>, admin_emails_env='ENLACE_ADMIN_EMAILS', registration_open=False, registration_allowlist_env='ENLACE_REGISTRATION_ALLOWLIST', signup=<factory>, passkeys=<factory>, handles=<factory>, groups=<factory>, rings=None, default_ring=None)
 
 Bases: `_StrictModel`
 
@@ -53,6 +53,17 @@ Platform-wide authentication configuration.
 #### model_config *: [ClassVar](https://docs.python.org/3/library/typing.html#typing.ClassVar)[ConfigDict]* *= {'extra': 'forbid'}*
 
 Configuration for the model, should be a dictionary conforming to [`ConfigDict`][pydantic.config.ConfigDict].
+
+#### *property* resolved_default_ring *: [Optional](https://docs.python.org/3/library/typing.html#typing.Optional)[[str](https://docs.python.org/3/builtins/stdtypes.html#str)]*
+
+what `feature = true` means.
+
+* **Type:**
+  `default_ring`, else the innermost ring
+
+#### *property* resolved_rings *: [dict](https://docs.python.org/3/builtins/stdtypes.html#dict)[[str](https://docs.python.org/3/builtins/stdtypes.html#str), [tuple](https://docs.python.org/3/builtins/stdtypes.html#tuple)[[str](https://docs.python.org/3/builtins/stdtypes.html#str), ...]]*
+
+`{ring: audience}`, each ring containing the inner ones.
 
 #### signup_default()
 
@@ -114,6 +125,7 @@ Plugin entry point. Safe to call when auth is disabled — does nothing.
 | [`config`](enlace_auth.config.html.md#module-enlace_auth.config)                   | Auth-side configuration models.                                                                |
 | [`diagnostics`](enlace_auth.diagnostics.html.md#module-enlace_auth.diagnostics)         | Auth-specific doctor checks that plug into `enlace.doctor.run_doctor`.                         |
 | [`emails`](enlace_auth.emails.html.md#module-enlace_auth.emails)                   | One normal form for an email address, wherever one is compared.                                |
+| [`features`](enlace_auth.features.html.md#module-enlace_auth.features)               | Per-user features and release rings: "feature X is for ring R".                                |
 | [`groups`](enlace_auth.groups.html.md#module-enlace_auth.groups)                   | Named groups of accounts: one list of emails, referenced as `@name` wherever an email list is. |
 | [`handles`](enlace_auth.handles.html.md#module-enlace_auth.handles)                 | Handles (usernames): the public, unique, case-insensitive name of an account.                  |
 | [`oauth_rules`](enlace_auth.oauth_rules.html.md#module-enlace_auth.oauth_rules)         | The stateless rules of the OAuth 2.1 authorization server, importable alone.                   |

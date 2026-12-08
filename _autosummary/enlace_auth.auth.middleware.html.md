@@ -28,6 +28,10 @@ account they are empty. A `protected:shared` app reads no user session, so its
 `user_groups` is always empty (i2mint/enlace_auth#108) and its `user_slug` is
 `None`: the shared password names no person.
 
+`features` (`request.state.features`) is the `frozenset` of the app’s
+`[features]` this account gets ([`enlace_auth.features`](enlace_auth.features.html.md#module-enlace_auth.features)), set once the request
+has passed its app’s gate; empty for no account and on `protected:shared` apps.
+
 Browser vs. API deny behavior: GET/HEAD navigations that look like a browser
 (`Accept` header contains `text/html`) get a 303 redirect to the login
 page with `?login_required=1&next=<original-path>`, so the user lands
@@ -84,7 +88,7 @@ pre-enlace apps working out of the box without each having to implement
 the `/auth/csrf` double-submit flow. The auth endpoints themselves
 (`/auth/login`, `/auth/register`, `/auth/logout`) stay protected.
 
-### *class* enlace_auth.auth.middleware.PlatformAuthMiddleware(app, , access_rules, session_store, signing_key, cookie_name='enlace_session', max_age=86400, auth_path_prefix='/auth', login_redirect_path='/', shared_login_path=None, dynamic_allowed_users=None, cookie_domain=None, groups_of=None)
+### *class* enlace_auth.auth.middleware.PlatformAuthMiddleware(app, , access_rules, session_store, signing_key, cookie_name='enlace_session', max_age=86400, auth_path_prefix='/auth', login_redirect_path='/', shared_login_path=None, dynamic_allowed_users=None, cookie_domain=None, groups_of=None, features_of=None)
 
 Bases: [`object`](https://docs.python.org/3/builtins/functions.html#object)
 

@@ -1,0 +1,29 @@
+enlace\_auth.features
+=====================
+
+.. automodule:: enlace_auth.features
+
+   
+   .. rubric:: Module Attributes
+
+   .. autosummary::
+   
+      ANY_ACCOUNT
+      DEFAULT_RINGS
+      Resolver
+   
+   .. rubric:: Functions
+
+   .. autosummary::
+   
+      admits
+      enabled_features
+      parse_features
+      parse_rings
+   
+   .. rubric:: Classes
+
+   .. autosummary::
+   
+      Principal
+   

@@ -37,6 +37,7 @@
    config
    diagnostics
    emails
+   features
    groups
    handles
    oauth_rules

@@ -30,8 +30,8 @@
   </noscript>
   
   <!-- Loaded before other Sphinx assets -->
-  <link href="_static/styles/theme.css?digest=75c7c72ae941e8b558d8" rel="stylesheet" />
-<link href="_static/styles/pydata-sphinx-theme.css?digest=75c7c72ae941e8b558d8" rel="stylesheet" />
+  <link href="_static/styles/theme.css?digest=635c5482e65e7b04ff08" rel="stylesheet" />
+<link href="_static/styles/pydata-sphinx-theme.css?digest=635c5482e65e7b04ff08" rel="stylesheet" />
 
     <link rel="stylesheet" type="text/css" href="_static/pygments.css?v=d75fae25" />
     <link rel="stylesheet" type="text/css" href="_static/sphinx_autodoc_typehints.css?v=057ac668" />
@@ -39,12 +39,12 @@
     <link rel="stylesheet" type="text/css" href="_static/epythet.css?v=d146b16c" />
   
   <!-- So that users can add custom icons -->
-  <script defer src="_static/scripts/fontawesome.js?digest=75c7c72ae941e8b558d8"></script>
+  <script defer src="_static/scripts/fontawesome.js?digest=635c5482e65e7b04ff08"></script>
   <!-- Pre-loaded scripts that we'll load fully later -->
-  <link rel="preload" as="script" href="_static/scripts/bootstrap.js?digest=75c7c72ae941e8b558d8" />
-<link rel="preload" as="script" href="_static/scripts/pydata-sphinx-theme.js?digest=75c7c72ae941e8b558d8" />
+  <link rel="preload" as="script" href="_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
+<link rel="preload" as="script" href="_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="_static/documentation_options.js?v=c94237c0"></script>
+    <script src="_static/documentation_options.js?v=2a665092"></script>
     <script src="_static/doctools.js?v=fd6eb6e6"></script>
     <script src="_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="_static/clipboard.min.js?v=a7894cd8"></script>
@@ -57,7 +57,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.1.89" />
+  <meta name="docsearch:version" content="0.1.90" />
   
     
     <script src="_static/searchtools.js"></script>
@@ -696,6 +696,7 @@ app admits nobody. Because <code class="docutils literal notranslate"><span clas
 <code class="docutils literal notranslate"><span class="pre">protected:user</span></code>, an app using the alias is treated as <code class="docutils literal notranslate"><span class="pre">protected:user</span></code> even if
 its <code class="docutils literal notranslate"><span class="pre">access</span></code> says otherwise (an error is logged) — it never falls open.</p>
 <p>A team listed once in <code class="docutils literal notranslate"><span class="pre">platform.toml</span></code> (<code class="docutils literal notranslate"><span class="pre">[auth.groups]</span> <span class="pre">acme</span> <span class="pre">=</span> <span class="pre">[&quot;ann&#64;acme.com&quot;,</span> <span class="pre">&quot;bob&#64;acme.com&quot;]</span></code>) is written <code class="docutils literal notranslate"><span class="pre">&quot;&#64;acme&quot;</span></code> in any app’s <code class="docutils literal notranslate"><span class="pre">allowed_users</span></code> and in any <code class="docutils literal notranslate"><span class="pre">[auth.oauth_server.resource_allowlist]</span></code> entry, so adding or removing a person is one edit. An undefined group admits nobody in <code class="docutils literal notranslate"><span class="pre">allowed_users</span></code> and stops the config from loading in an allowlist; an empty group is refused (an empty <code class="docutils literal notranslate"><span class="pre">allowed_users</span></code> would admit everyone); <code class="docutils literal notranslate"><span class="pre">admins</span></code> is reserved, and <code class="docutils literal notranslate"><span class="pre">&#64;admins</span></code> is not expanded in an allowlist. A host that decides from <code class="docutils literal notranslate"><span class="pre">app.toml</span></code> alone whether an app is public (a deploy writing an edge config) must treat any <code class="docutils literal notranslate"><span class="pre">&#64;name</span></code> entry as <code class="docutils literal notranslate"><span class="pre">protected:user</span></code>, as enlace_auth does.</p>
+<p><strong>Features and release rings.</strong> Part of an app can be for fewer people than the app: <code class="docutils literal notranslate"><span class="pre">platform.toml</span></code> names rings once, innermost first, each containing the ones above it (<code class="docutils literal notranslate"><span class="pre">[auth.rings]</span> <span class="pre">owner</span> <span class="pre">=</span> <span class="pre">[&quot;&#64;admins&quot;]</span></code>, <code class="docutils literal notranslate"><span class="pre">family</span> <span class="pre">=</span> <span class="pre">[&quot;&#64;family&quot;]</span></code>, …, <code class="docutils literal notranslate"><span class="pre">everyone</span> <span class="pre">=</span> <span class="pre">[&quot;*&quot;]</span></code>; <code class="docutils literal notranslate"><span class="pre">[auth]</span> <span class="pre">default_ring</span></code>), and an app’s <code class="docutils literal notranslate"><span class="pre">app.toml</span></code> names who gets each feature (<code class="docutils literal notranslate"><span class="pre">[features]</span> <span class="pre">camera_describe</span> <span class="pre">=</span> <span class="pre">&quot;family&quot;</span></code>, a list of rings, <code class="docutils literal notranslate"><span class="pre">&#64;groups</span></code> and emails, <code class="docutils literal notranslate"><span class="pre">true</span></code> for the default ring, <code class="docutils literal notranslate"><span class="pre">false</span></code> for nobody). The app’s backend reads <code class="docutils literal notranslate"><span class="pre">request.state.features</span></code>, its page <code class="docutils literal notranslate"><span class="pre">GET</span> <span class="pre">/auth/whoami?app=&lt;app&gt;</span></code> (<code class="docutils literal notranslate"><span class="pre">features</span></code>, present only when the app declares the table). An undeclared feature is off and an unknown ring admits nobody. <code class="docutils literal notranslate"><span class="pre">enlace-auth</span> <span class="pre">features</span> <span class="pre">APP</span> <span class="pre">--email</span> <span class="pre">E</span></code> prints who gets what. Entries <code class="docutils literal notranslate"><span class="pre">kind:value</span></code> (a canary percentage, a paid tier) are decided by a resolver passed in, none shipped yet. See <code class="docutils literal notranslate"><span class="pre">enlace_auth.features</span></code>.</p>
 <p>A signed-in user who is not on <code class="docutils literal notranslate"><span class="pre">allowed_users</span></code> (or an active grant) gets a <strong>403</strong> (a 403 page in a browser, JSON <code class="docutils literal notranslate"><span class="pre">{&quot;auth&quot;:</span> <span class="pre">&quot;forbidden&quot;}</span></code> otherwise), not the sign-in redirect or a 401; a signed-out request still gets the redirect or 401. This is <code class="docutils literal notranslate"><span class="pre">AccessRule.deny_signed_in</span></code>, now <code class="docutils literal notranslate"><span class="pre">True</span></code> by default for every rule (it was admin-only). Upgrade note: a frontend that treats any 401 as “go sign in” will now see a 403 for a signed-in user who lacks access, and should show a “not allowed for this account” message instead.</p>
 <p>On top of that baseline you can grant access <strong>at runtime — no redeploy</strong> — from
 the admin dashboard or the CLI. Runtime grants are <em>additive</em> (effective access =
@@ -762,7 +763,7 @@ python<span class="w"> </span>-m<span class="w"> </span>pytest<span class="w"> <
 </section>
 </section>
 
-<p class="epythet-provenance" style="font-size:.8em;opacity:.65;margin-top:2.5em;text-align:right">built 2026-12-06 18:58 UTC from <a href="https://github.com/i2mint/enlace_auth/commit/4e3b37a7c2137d1bef3bda277cee9aea51c24a08">4e3b37a</a> (main) · enlace_auth 0.1.89 · <a href="about-this-build.html">about this build</a></p>
+<p class="epythet-provenance" style="font-size:.8em;opacity:.65;margin-top:2.5em;text-align:right">built 2026-12-08 17:17 UTC from <a href="https://github.com/i2mint/enlace_auth/commit/dd5a18a1228f263f07e081e2a14727c0eb26acd9">dd5a18a</a> (main) · enlace_auth 0.1.90 · <a href="about-this-build.html">about this build</a></p>
 
                 </article>
               
@@ -846,8 +847,8 @@ python<span class="w"> </span>-m<span class="w"> </span>pytest<span class="w"> <
   </div>
   
   <!-- Scripts loaded after <body> so the DOM is not blocked -->
-  <script defer src="_static/scripts/bootstrap.js?digest=75c7c72ae941e8b558d8"></script>
-<script defer src="_static/scripts/pydata-sphinx-theme.js?digest=75c7c72ae941e8b558d8"></script>
+  <script defer src="_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08"></script>
+<script defer src="_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08"></script>
 
   <footer class="bd-footer">
 <div class="bd-footer__inner bd-page-width">
@@ -859,7 +860,7 @@ python<span class="w"> </span>-m<span class="w"> </span>pytest<span class="w"> <
         <div class="footer-item">
 <p class="theme-version">
   <!-- # L10n: Setting the PST URL as an argument as this does not need to be localized -->
-  Built with the <a href="https://pydata-sphinx-theme.readthedocs.io/en/stable/index.html">PyData Sphinx Theme</a> 0.24.0.
+  Built with the <a href="https://pydata-sphinx-theme.readthedocs.io/en/stable/index.html">PyData Sphinx Theme</a> 0.25.0.
 </p></div>
       
     </div>
