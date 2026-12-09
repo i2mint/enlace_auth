@@ -66,3 +66,16 @@ The version of a value is the `etag` in the response body, not the `ETag` header
 ## Testing
 
 `npm test` runs the unit tests against an in-memory copy of the server's routes, plus zodal's own `providerContract` cases for the provider. To run the same client against a real enlace gateway, start one with `python js/scripts/live_server.py` (from the repo root, with `enlace_auth` installed) and set `ENLACE_STORE_LIVE_URL` to the URL it prints.
+
+## No bundler: vendor one file
+
+For a plain page with classic `<script>` tags there is a self-contained browser build. `npm run build:iife` writes `dist/enlace-store.min.js` (about 16 KB, 6 KB gzipped, ES2020), an IIFE that defines the global `EnlaceStore` with every export of `enlace-store` and `enlace-store/zodal` (`createStoreClient`, `createUserDoc`, `createUserStoreProvider`, `OwnerChanged`, ...). `@zodal/store`'s `applyQuery` and `WriteConflict` are bundled in, so nothing else needs loading.
+
+```html
+<script src="vendor/enlace-store.min.js"></script>
+<script>
+  const notes = EnlaceStore.createUserStoreProvider({ app: "notes", prefix: "note/" });
+</script>
+```
+
+The file is not committed: build it here and copy it into your app, noting the source commit next to it. ESM and CommonJS consumers are unaffected.
