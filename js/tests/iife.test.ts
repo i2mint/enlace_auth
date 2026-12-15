@@ -18,7 +18,7 @@ describe("no-bundler IIFE build", () => {
     const ctx: any = vm.createContext({ fetch, Response, Headers, URL, console });
     vm.runInContext(readFileSync(FILE, "utf8"), ctx);
     const E = ctx.EnlaceStore;
-    for (const name of ["createStoreClient", "createUserDoc", "createUserStoreProvider", "OwnerChanged"]) {
+    for (const name of ["createStoreClient", "createUserDoc", "createPersonalDoc", "createUserStoreProvider", "OwnerChanged"]) {
       expect(E[name], name).toBeDefined();
     }
     const p = E.createUserStoreProvider({ app: "x", prefix: "p/" });

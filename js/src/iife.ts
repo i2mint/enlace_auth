@@ -2,8 +2,9 @@
  * Entry point of the no-bundler browser build (`dist/enlace-store.min.js`).
  *
  * The IIFE defines one global, `EnlaceStore`, holding every public export of
- * the package: the client and `createUserDoc` (from `enlace-store`) and
- * `createUserStoreProvider` with its helpers (from `enlace-store/zodal`).
+ * the package: the client, `createUserDoc` and `createPersonalDoc` (from
+ * `enlace-store`) and `createUserStoreProvider` with its helpers (from
+ * `enlace-store/zodal`).
  * `@zodal/store`'s runtime pieces (`applyQuery`, `WriteConflict`) are bundled in.
  */
 export * from "./index.js";

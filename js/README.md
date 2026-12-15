@@ -6,7 +6,7 @@ The browser client for [enlace_auth](https://github.com/i2mint/enlace_auth)'s pe
 import { z } from "zod";
 import { createUserDoc } from "enlace-store";
 
-const Prefs = z.object({ theme: z.enum(["light", "dark"]).default("light") });
+const Prefs = z.looseObject({ theme: z.enum(["light", "dark"]).default("light") });
 const prefs = createUserDoc({ app: "notes", key: "prefs", schema: Prefs });
 
 await prefs.load();                                  // null when signed out
@@ -19,15 +19,49 @@ prefs.subscribe(() => render(prefs.get().value));
 `createUserDoc` keeps one document in sync with the server, and gets the subtle parts right:
 
 - **No lost updates.** Changes are functions (`doc => doc`). When another tab or device saved first, the server answers 412 with its newer copy, and the same function is re-applied to that copy and saved again. No merge UI is needed.
-- **Optimistic, in order.** The page shows the confirmed copy with every pending change on top. Saves go one at a time, each starting from the copy the previous one confirmed. A failed save rolls the screen back and sets `error`.
+- **Optimistic, in order.** The page shows the confirmed copy with every pending change on top. Saves go one at a time, each starting from the copy the previous one confirmed. A failed save rolls the screen back and sets `error`, which stays until the next `change()` or `load()`, whatever the saves queued behind it do.
+- **Never saves what it could not read back.** A change whose result your schema rejects is refused with `error`, and nothing is sent.
 - **Never overwrites what it cannot read.** A stored document your schema rejects (written by a newer version of the page, or edited by hand) is shown as defaults, and the document goes `readOnly`: it is never saved over.
 - **Refresh without losing anything.** `load()` again takes its turn after the saves already queued, reads the server's copy, and keeps every unsaved change on top of it (they re-apply).
-- **One account's change never reaches another.** The server names whose store each reply comes from, and every write says which store it expects. When another account signs in (in another tab, say), this page's next write is refused instead of landing in that account's store. The page then reloads as the new account, and `error` says how many unsaved changes were dropped. A refresh that finds a new account, and a sign-out, do the same. When the page itself knows the account changed, `load({ reset: true })` clears the old document from the screen at once.
+- **One account's change never reaches another.** The server names whose store each reply comes from, and every write says which store it expects. When another account signs in (in another tab, say), this page's next write is refused instead of landing in that account's store. The page then reloads as the new account, and `error` says how many unsaved changes were dropped. A refresh that finds a new account does the same, and so does a sign-out, whether a refresh or a save finds it: the document leaves the screen. When the page itself knows the account changed, `load({ reset: true })` clears the old document from the screen at once.
 - **A throwing change cannot wedge the queue.**
 
 The state (`get()`) is `{loaded, value, saving, error, readOnly}`, and `subscribe(listener)` returns an unsubscribe function: the pair React's `useSyncExternalStore` and zustand both consume.
 
 The schema can be any object with `parse` and `safeParse` (zod 3 or 4 fit as they are). `schema.parse({})` must give the empty document, so the schema owns the defaults.
+
+**Use a loose schema, not a plain `z.object`**: `z.looseObject({...})` (`.passthrough()` in zod 3), at every level of the document. A plain `z.object` silently drops the fields it does not know, so a page still open from before an update would erase, at its next save, what the newer page added. A loose schema keeps those fields. A strict one (`z.strictObject`, `.strict()`) is safe too: the older page then shows the document read-only.
+
+## A document for everyone: on the device, or in the account
+
+For a public app where accounts are optional, `createPersonalDoc` keeps a visitor's document on the device and a signed-in person's in their account. It has the same `load`, `change`, `subscribe` and `get` as `createUserDoc` (which does all the account work), so the page is written once:
+
+```ts
+import { createPersonalDoc } from "enlace-store";
+
+const Stars = z.looseObject({ ids: z.array(z.string()).default([]) });
+const merge = (account, device) => ({
+  ...device, ...account, ids: [...new Set([...account.ids, ...device.ids])],
+});
+const stars = createPersonalDoc({ app: "notes", key: "stars", schema: Stars, merge });
+
+stars.subscribe(() => render(stars.get()));          // .where is "device" or "account"
+await stars.load();                                  // again after a sign-in or a sign-out: load({ reset: true })
+stars.change((s) => ({ ...s, ids: [...s.ids, "n1"] }));
+
+// After a sign-in, when this device holds something the account does not:
+if (stars.get().deviceCopy) showBanner({ add: stars.adoptDeviceCopy, notMine: stars.dismissDeviceCopy });
+```
+
+- **Where it lives** is decided at each `load()` by who answers. Signed out (401) or no platform there (local development, offline): the device. A platform that fails (5xx) does not say who is there: `load()` rejects, and `where` stays `null` on a first load. While `where` is `null`, changes are ignored.
+- **On the device** the same rules hold as on the server: a copy the schema rejects is `readOnly` and never written over, a failed save (storage full or blocked) sets `error` and leaves the screen on what is stored, and another tab's change shows up. The entry is `enlace-store/device/{app}/{key}` in `localStorage` (`deviceDocKey(app, key)`; pass `storage` for another place), holding `{"value": <document>}`.
+- **`adoptDeviceCopy()`** saves `merge(account, device)` as one change, and clears the device copy only once the server has confirmed it. It resolves to whether it was saved; when not, `error` says why and the copy is still there and still offered.
+- **`dismissDeviceCopy()`** leaves the account alone and keeps the device copy. The same account is not asked again about that copy; another account is, and so is everyone once the copy changes.
+- **`merge`** must not modify its arguments, and merging the same copy twice must give the same result (a union by id, not a sum): it runs again after a conflict, and to see whether the device holds anything new. Start it from `{ ...device, ...account }`, so that fields this page does not know are kept from both sides.
+
+**Privacy.** A device may be shared, so its copy is never assumed to belong to whoever signs in: it enters an account only when the page calls `adoptDeviceCopy()`, and the page should ask first, in words that fit a shared computer ("Add the 3 stars saved on this device to your account?"). Nothing of the account's document is written to the device, and after a sign-out the page is back on the device copy. Two things do stay on the device: a visitor's own document, readable by anyone who uses that browser, and, after a dismissal, the server's opaque tag of the account that declined (never an address). A signed-in person who opens the page offline is shown the device copy, with `error` saying the account could not be reached.
+
+Create the document once per page, not in a component: it listens to `storage` events for as long as the page lives.
 
 ## A collection: the zodal provider
 
@@ -42,7 +76,7 @@ await notes.update(id, { title: "edited" });          // If-Match; re-merged aft
 const { data, total } = await notes.getList({ search: "first", sort: [{ id: "title", desc: false }] });
 ```
 
-Listing reads the whole prefix in one request and filters, searches, sorts and pages in the browser with zodal's `applyQuery`. When the server returns only part of the collection (its per-listing item cap), the provider warns on the console and calls `onTruncated`, and `total` counts only what came back. The ETag is exposed as zodal's version (`getVersioned`, `updateIfVersion`, `deleteIfVersion`), for callers who would rather get a `WriteConflict` than have their change re-applied. Items the schema rejects are left out of lists, and are never written over.
+Listing reads the whole prefix in one request and filters, searches, sorts and pages in the browser with zodal's `applyQuery`. When the server returns only part of the collection (its per-listing item cap), the provider warns on the console and calls `onTruncated`, and `total` counts only what came back. The ETag is exposed as zodal's version (`getVersioned`, `updateIfVersion`, `deleteIfVersion`), for callers who would rather get a `WriteConflict` than have their change re-applied. Items the schema rejects are left out of lists, and are never written over. Here too, use a loose schema (or a strict one), so that an update keeps the fields a newer page added.
 
 Writes name the account whose store the view last listed. When another account signs in (in another tab, say), a write from a form drawn for the old one, or a `getOne` that finds the new account's store, is refused with `OwnerChanged` (exported from `enlace-store/zodal`) instead of touching the new account's data. To recover, call `getList()` again: writes then follow the new account. List before the first write: a write made before any listing is not guarded.
 
@@ -58,7 +92,7 @@ The version of a value is the `etag` in the response body, not the `ETag` header
 
 | Option | Default | What for |
 |---|---|---|
-| `owner` | the signed-in user | Work on a store someone shared with you (`?owner=`); a revoked share reads as `no_access`. |
+| `owner` | the signed-in user | (Not for `createPersonalDoc`.) Work on a store someone shared with you (`?owner=`); a revoked share reads as `no_access`. |
 | `fetch` | the global `fetch` | Tests, or a fetch that adds headers. |
 | `csrf` | reads `GET /auth/csrf` once, refreshes once on a 403 | Another token source (enlace's double-submit CSRF). |
 | `client` | built from the options above | Share one client between several documents. |
@@ -69,7 +103,7 @@ The version of a value is the `etag` in the response body, not the `ETag` header
 
 ## No bundler: vendor one file
 
-For a plain page with classic `<script>` tags there is a self-contained browser build. `npm run build:iife` writes `dist/enlace-store.min.js` (about 16 KB, 6 KB gzipped, ES2020), an IIFE that defines the global `EnlaceStore` with every export of `enlace-store` and `enlace-store/zodal` (`createStoreClient`, `createUserDoc`, `createUserStoreProvider`, `OwnerChanged`, ...). `@zodal/store`'s `applyQuery` and `WriteConflict` are bundled in, so nothing else needs loading.
+For a plain page with classic `<script>` tags there is a self-contained browser build. `npm run build:iife` writes `dist/enlace-store.min.js` (about 20 KB, 8 KB gzipped, ES2020), an IIFE that defines the global `EnlaceStore` with every export of `enlace-store` and `enlace-store/zodal` (`createStoreClient`, `createUserDoc`, `createPersonalDoc`, `createUserStoreProvider`, `OwnerChanged`, ...). `@zodal/store`'s `applyQuery` and `WriteConflict` are bundled in, so nothing else needs loading.
 
 ```html
 <script src="vendor/enlace-store.min.js"></script>

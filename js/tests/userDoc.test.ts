@@ -1,7 +1,7 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 
-import { createUserDoc } from "../src/index";
+import { createUserDoc, DEFAULT_READ_ONLY_MESSAGE } from "../src/index";
 import { type FakeEnlace, fakeEnlace } from "./fakeEnlace";
 
 const Schema = z.object({ n: z.number().default(0), tags: z.array(z.string()).default([]) });
@@ -110,6 +110,122 @@ describe("createUserDoc", () => {
     await doc.load();
     await doc.change((d) => ({ ...d, n: 2 }));
     expect(server.value("k")).toEqual({ n: 2, future: "keep me" });
+  });
+
+  it("refuses a change whose result the schema rejects: nothing is sent, nothing is locked", async () => {
+    const { server, doc } = setup({ n: 1, tags: ["a"] });
+    await doc.load();
+    const refused = doc.change(() => ({ n: "bad" }) as unknown as Doc);
+    expect(doc.get()).toMatchObject({ value: { n: 1, tags: ["a"] }, saving: false }); // never on screen
+    await refused;
+    expect(doc.get().error).toMatch(/cannot read/);
+    await doc.change(() => undefined as unknown as Doc);
+    expect(doc.get().error).toMatch(/cannot read/);
+    expect(puts(server)).toHaveLength(0);
+    await doc.load();
+    expect(doc.get()).toMatchObject({ value: { n: 1, tags: ["a"] }, readOnly: false, error: null });
+  });
+
+  it("refuses it too when only the newer copy after a 412 makes the result unreadable", async () => {
+    const Short = z.object({ tags: z.array(z.string()).max(2).default([]) });
+    const server = fakeEnlace();
+    server.write("k", { tags: ["a"] });
+    const doc = createUserDoc({ app: "notes", key: "k", schema: Short, fetch: server.fetch });
+    await doc.load();
+    server.write("k", { tags: ["a", "phone"] });
+    await doc.change((d) => ({ tags: [...d.tags, "laptop"] }));
+    expect(server.value("k")).toEqual({ tags: ["a", "phone"] });
+    expect(doc.get()).toMatchObject({ value: { tags: ["a", "phone"] }, readOnly: false, saving: false });
+    expect(doc.get().error).toMatch(/cannot read/);
+  });
+
+  it("a lost change is still said after the saves queued behind it succeed, until the next change", async () => {
+    const { server, doc } = setup({ n: 0, tags: [] });
+    await doc.load();
+    server.fail(500);
+    const lost = doc.change((d) => ({ ...d, n: 9 }));
+    const kept = doc.change((d) => ({ ...d, tags: ["kept"] }));
+    await Promise.all([lost, kept]);
+    expect(doc.get()).toMatchObject({ value: { n: 0, tags: ["kept"] }, saving: false });
+    expect(doc.get().error).toMatch(/500/);
+    const next = doc.change((d) => ({ ...d, n: 1 }));
+    expect(doc.get().error).toBeNull();
+    await next;
+  });
+
+  it("a load called after a loss clears it; one already waiting behind the save does not", async () => {
+    const { server, doc } = setup({ n: 0, tags: [] });
+    await doc.load();
+    server.fail(500);
+    const lost = doc.change((d) => ({ ...d, n: 9 }));
+    await Promise.all([lost, doc.load()]);
+    expect(doc.get().error).toMatch(/500/);
+    await doc.load();
+    expect(doc.get().error).toBeNull();
+  });
+
+  it("a load's failure is cleared by a save that works", async () => {
+    const { server, doc } = setup({ n: 0, tags: [] });
+    await doc.load();
+    server.fail(503);
+    await expect(doc.load()).rejects.toThrow(/503/);
+    await doc.change((d) => ({ ...d, n: 1 }));
+    expect(doc.get()).toMatchObject({ value: { n: 1 }, error: null });
+  });
+
+  it("a save refused with 401 (signed out in another tab) takes the document off the screen", async () => {
+    const { server, doc } = setup({ n: 5, tags: ["private"] });
+    await doc.load();
+    server.signIn(null);
+    await Promise.all([doc.change((d) => ({ ...d, n: 6 })), doc.change((d) => ({ ...d, n: 7 }))]);
+    expect(doc.get()).toMatchObject({ loaded: true, value: null, saving: false });
+    expect(doc.get().error).toBe("Signed out: 2 unsaved changes were not saved.");
+    expect(puts(server)).toHaveLength(1); // the queued one is not tried
+  });
+
+  it("a late 401 to the previous account's save does not touch the next account's document", async () => {
+    const { server, doc } = setup({ n: 1, tags: [] });
+    await doc.load();
+    let release!: () => void;
+    let arrived!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    const putArrived = new Promise<void>((r) => (arrived = r));
+    server.holdWith(async ({ method }) => {
+      if (method !== "PUT") return;
+      server.holdWith(null);
+      arrived();
+      await gate;
+    });
+    const old = doc.change((d) => ({ ...d, n: 2 }));
+    await putArrived;
+    server.signIn("bob@example.com");
+    server.write("prefs", { n: 7, tags: ["bob"] });
+    await doc.load({ reset: true });
+    server.fail(401); // the answer to the save still on the wire
+    const changed = vi.fn();
+    doc.subscribe(changed);
+    release();
+    await old;
+    expect(changed).not.toHaveBeenCalled();
+    expect(doc.get()).toMatchObject({ loaded: true, value: { n: 7, tags: ["bob"] } });
+  });
+
+  it("a change ignored while the new account's document loads does not erase what was lost", async () => {
+    const { doc } = setup({ n: 1, tags: [] });
+    await doc.load();
+    void doc.change((d) => ({ ...d, n: 2 }));
+    const loading = doc.load({ reset: true });
+    await doc.change((d) => ({ ...d, n: 3 }));
+    await loading;
+    expect(doc.get().error).toBe("The account changed: one unsaved change was not saved.");
+  });
+
+  it("an unreadable copy found by a save and by the refresh behind it is said once", async () => {
+    const { server, doc } = setup({ n: 0, tags: [] });
+    await doc.load();
+    server.write("prefs", { n: "newer" });
+    await Promise.all([doc.change((d) => ({ ...d, n: 1 })), doc.load()]);
+    expect(doc.get()).toMatchObject({ readOnly: true, error: DEFAULT_READ_ONLY_MESSAGE });
   });
 
   it("load({reset}) (another account) drops saves queued by the previous one", async () => {

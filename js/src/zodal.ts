@@ -65,7 +65,11 @@ export interface UserStoreProviderOptions<T> {
   prefix: string;
   /** The item field that carries its id (the key without the prefix). Default `"id"`. */
   idField?: string;
-  /** Validates each stored item; items it rejects are never shown or written over. */
+  /**
+   * Validates each stored item; items it rejects are never shown or written over.
+   * Loose or strict, never a plain `z.object`, which would drop a newer page's
+   * fields at the next update (see `UserDocOptions.schema`).
+   */
   schema?: DocSchema<T>;
   /** Fields `search` looks in. Default: every string field. */
   searchFields?: readonly string[];
