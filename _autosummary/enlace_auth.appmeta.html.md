@@ -41,7 +41,7 @@ Empty records are deleted, so “no overlay” and “empty overlay” coincide.
 |------------------------------------------------------------------------------------------------|----------------------------------------------------------------------------------------------------------------------------------------------|
 | [`make_appmeta_router`](#enlace_auth.appmeta.make_appmeta_router)(\*, apps, config, ...)    | Build the `PATCH/DELETE /_apps/{name}/meta` router (CSRF-gated by the plugin's middleware, since `/_apps/*` is not in the CSRF-exempt list). |
 
-### enlace_auth.appmeta.make_appmeta_can_edit(editors, , widen=True)
+### enlace_auth.appmeta.make_appmeta_can_edit(editors, `*`, widen=True)
 
 Build the `app_meta_can_edit` closure over a normalized editor set.
 
@@ -55,7 +55,7 @@ rather than open).
 * **Return type:**
   [`Callable`](https://docs.python.org/3/library/typing.html#typing.Callable)[[[`Optional`](https://docs.python.org/3/library/typing.html#typing.Optional)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str)]], [`bool`](https://docs.python.org/3/builtins/functions.html#bool)]
 
-### enlace_auth.appmeta.make_appmeta_router(, apps, config, overlay_store, can_edit)
+### enlace_auth.appmeta.make_appmeta_router(`*`, apps, config, overlay_store, can_edit)
 
 Build the `PATCH/DELETE /_apps/{name}/meta` router (CSRF-gated by the
 plugin’s middleware, since `/_apps/*` is not in the CSRF-exempt list).

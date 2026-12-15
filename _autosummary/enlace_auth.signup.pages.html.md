@@ -17,14 +17,14 @@ handed to [`render_login_page()`](enlace_auth.auth.pages.html.md#enlace_auth.aut
 | [`render_email_section`](#enlace_auth.signup.pages.render_email_section)(\*, lang, next_url, app, ...) | The "continue with email" step: address, then the 6-digit code.           |
 | [`render_link_page`](#enlace_auth.signup.pages.render_link_page)(\*, lang)                         | The page an emailed link opens: one button that spends the token by POST. |
 
-### enlace_auth.signup.pages.render_delete_section(, lang, email)
+### enlace_auth.signup.pages.render_delete_section(`*`, lang, email)
 
 The account page’s “delete my account” card: send a code, then confirm.
 
 * **Return type:**
   [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)
 
-### enlace_auth.signup.pages.render_email_section(, lang, next_url, app, challenge, min_seconds, mode, code_minutes, terms_url=None, privacy_url=None, providers=())
+### enlace_auth.signup.pages.render_email_section(`*`, lang, next_url, app, challenge, min_seconds, mode, code_minutes, terms_url=None, privacy_url=None, providers=())
 
 The “continue with email” step: address, then the 6-digit code.
 
@@ -36,7 +36,7 @@ admin. *providers* are `(label, href)` pairs for external sign-in.
 * **Return type:**
   [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)
 
-### enlace_auth.signup.pages.render_link_page(, lang)
+### enlace_auth.signup.pages.render_link_page(`*`, lang)
 
 The page an emailed link opens: one button that spends the token by POST.
 

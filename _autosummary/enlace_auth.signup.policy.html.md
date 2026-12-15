@@ -42,13 +42,13 @@ False
 | [`SignupPolicy`](#enlace_auth.signup.policy.SignupPolicy)(\*[, default, apps, allowlist, ...])   | The per-app sign-up policy of `[auth.signup]`.   |
 |------------------------------------------------------------------------------------------------------|--------------------------------------------------|
 
-### *class* enlace_auth.signup.policy.SignupPolicy(, default='closed', apps=None, allowlist=(), invites=None, admin_emails=(), tokens=None)
+### *class* enlace_auth.signup.policy.SignupPolicy(`*`, default='closed', apps=None, allowlist=(), invites=None, admin_emails=(), tokens=None)
 
 Bases: [`object`](https://docs.python.org/3/builtins/functions.html#object)
 
 The per-app sign-up policy of `[auth.signup]`. See the module docstring.
 
-#### admit(email, app, invite=None, , invite_key=None)
+#### admit(email, app, invite=None, `*`, invite_key=None)
 
 [`allows()`](#enlace_auth.signup.policy.SignupPolicy.allows), spending the link token when it is what admits *email*.
 
@@ -58,7 +58,7 @@ sign-up, and of two concurrent ones only one gets True.
 * **Return type:**
   [`bool`](https://docs.python.org/3/builtins/functions.html#bool)
 
-#### allows(email, app, invite=None, , invite_key=None)
+#### allows(email, app, invite=None, `*`, invite_key=None)
 
 May *email* create an account by signing up from *app*?
 
@@ -75,7 +75,7 @@ True for an admin address, in either spelling.
 * **Return type:**
   [`bool`](https://docs.python.org/3/builtins/functions.html#bool)
 
-#### is_invited(email, app, invite=None, , invite_key=None)
+#### is_invited(email, app, invite=None, `*`, invite_key=None)
 
 True when *email* holds an invitation for *app*, is allowlisted, or
 presents a live invitation-link token (*invite*) that names *app*.
@@ -120,7 +120,7 @@ Drop *email*’s invitation once its account exists (a missing one is fine).
 * **Return type:**
   [`None`](https://docs.python.org/3/builtins/constants.html#None)
 
-### enlace_auth.signup.policy.invite(invites, email, , apps=('\*',), invited_by=None, now=None)
+### enlace_auth.signup.policy.invite(invites, email, `*`, apps=('\*',), invited_by=None, now=None)
 
 Invite *email* to sign up from *apps* (merged with any earlier invitation).
 

@@ -84,7 +84,7 @@ A callable that says why a handle should be reviewed, or `None`.
     name without separators (`officialthor`; `badminton` passes)
   * **allow** ([`frozenset`](https://docs.python.org/3/builtins/stdtypes.html#frozenset)) – never flagged, as a list entry or as the whole name (folded)
 
-### enlace_auth.handles.screen.default_screen(, languages=('en', 'es', 'fr', 'de', 'it', 'pt', 'nl'), extra_words=(), substrings=frozenset({'admin', 'moderator', 'official', 'security', 'staff', 'support'}), extra_substrings=(), allow=frozenset({'con', 'cu', 'del', 'gat', 'hol', 'pau', 'pis', 'pot'}), extra_allow=())
+### enlace_auth.handles.screen.default_screen(`*`, languages=('en', 'es', 'fr', 'de', 'it', 'pt', 'nl'), extra_words=(), substrings=frozenset({'admin', 'moderator', 'official', 'security', 'staff', 'support'}), extra_substrings=(), allow=frozenset({'con', 'cu', 'del', 'gat', 'hol', 'pau', 'pis', 'pot'}), extra_allow=())
 
 The platform’s screen: the shipped lists plus what config adds.
 

@@ -60,7 +60,7 @@ round trip is human: the admin sends it, the recipient reads it later.
 Absolute ceiling on any reset link, enforced at the signature layer as a
 second bound independent of the expiry inside the payload.
 
-### enlace_auth.auth.reset_tokens.mint_reset_token(, record, email, signing_key, ttl_seconds=1800)
+### enlace_auth.auth.reset_tokens.mint_reset_token(`*`, record, email, signing_key, ttl_seconds=1800)
 
 Return a signed reset token for `email`, valid for `ttl_seconds`.
 
@@ -92,7 +92,7 @@ Return the full `/auth/reset-password` link carrying `token`.
 * **Return type:**
   [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)
 
-### enlace_auth.auth.reset_tokens.verify_reset_token(token, , signing_key, user_store)
+### enlace_auth.auth.reset_tokens.verify_reset_token(token, `*`, signing_key, user_store)
 
 Return `(email, record)` for a valid token, else `(None, None)`.
 

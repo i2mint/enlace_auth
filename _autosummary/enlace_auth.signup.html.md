@@ -30,7 +30,7 @@ Bases: [`object`](https://docs.python.org/3/builtins/functions.html#object)
 
 Issue and check one-time codes. See the module docstring.
 
-#### check(email, code, , purpose='signin', nonce='')
+#### check(email, code, `*`, purpose='signin', nonce='')
 
 Spend *code* for *email* and *nonce*; return its data, else `None`.
 
@@ -40,21 +40,21 @@ expired, wrong, too many attempts, already spent).
 * **Return type:**
   [`Optional`](https://docs.python.org/3/library/typing.html#typing.Optional)[[`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)]
 
-#### discard(email, , purpose='signin', nonce='')
+#### discard(email, `*`, purpose='signin', nonce='')
 
 Forget any pending code for *email* and *nonce*.
 
 * **Return type:**
   [`None`](https://docs.python.org/3/builtins/constants.html#None)
 
-#### issue(email, , purpose='signin', nonce='', data=None)
+#### issue(email, `*`, purpose='signin', nonce='', data=None)
 
 Store a fresh code for *email* and *nonce* (replacing theirs); return it.
 
 * **Return type:**
   [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)
 
-#### link_token(email, code, , purpose='signin')
+#### link_token(email, code, `*`, purpose='signin')
 
 A signed token carrying *email* and *code*, for the emailed link.
 
@@ -68,13 +68,13 @@ A signed token carrying *email* and *code*, for the emailed link.
 * **Return type:**
   [`Optional`](https://docs.python.org/3/library/typing.html#typing.Optional)[[`tuple`](https://docs.python.org/3/builtins/stdtypes.html#tuple)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)]]
 
-### *class* enlace_auth.signup.SignupPolicy(, default='closed', apps=None, allowlist=(), invites=None, admin_emails=(), tokens=None)
+### *class* enlace_auth.signup.SignupPolicy(`*`, default='closed', apps=None, allowlist=(), invites=None, admin_emails=(), tokens=None)
 
 Bases: [`object`](https://docs.python.org/3/builtins/functions.html#object)
 
 The per-app sign-up policy of `[auth.signup]`. See the module docstring.
 
-#### admit(email, app, invite=None, , invite_key=None)
+#### admit(email, app, invite=None, `*`, invite_key=None)
 
 [`allows()`](#enlace_auth.signup.SignupPolicy.allows), spending the link token when it is what admits *email*.
 
@@ -84,7 +84,7 @@ sign-up, and of two concurrent ones only one gets True.
 * **Return type:**
   [`bool`](https://docs.python.org/3/builtins/functions.html#bool)
 
-#### allows(email, app, invite=None, , invite_key=None)
+#### allows(email, app, invite=None, `*`, invite_key=None)
 
 May *email* create an account by signing up from *app*?
 
@@ -101,7 +101,7 @@ True for an admin address, in either spelling.
 * **Return type:**
   [`bool`](https://docs.python.org/3/builtins/functions.html#bool)
 
-#### is_invited(email, app, invite=None, , invite_key=None)
+#### is_invited(email, app, invite=None, `*`, invite_key=None)
 
 True when *email* holds an invitation for *app*, is allowlisted, or
 presents a live invitation-link token (*invite*) that names *app*.
@@ -129,7 +129,7 @@ Bases: [`object`](https://docs.python.org/3/builtins/functions.html#object)
 
 Honeypot field plus a signed time-to-submit token. See the module docstring.
 
-#### challenge(, issued_at=None)
+#### challenge(`*`, issued_at=None)
 
 A token recording when the form was rendered (*issued_at*: now).
 
@@ -150,7 +150,7 @@ Drop *email*’s invitation once its account exists (a missing one is fine).
 * **Return type:**
   [`None`](https://docs.python.org/3/builtins/constants.html#None)
 
-### enlace_auth.signup.invite(invites, email, , apps=('\*',), invited_by=None, now=None)
+### enlace_auth.signup.invite(invites, email, `*`, apps=('\*',), invited_by=None, now=None)
 
 Invite *email* to sign up from *apps* (merged with any earlier invitation).
 

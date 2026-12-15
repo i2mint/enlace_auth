@@ -48,7 +48,7 @@ Bases: [`object`](https://docs.python.org/3/builtins/functions.html#object)
 
 Issue and check one-time codes. See the module docstring.
 
-#### check(email, code, , purpose='signin', nonce='')
+#### check(email, code, `*`, purpose='signin', nonce='')
 
 Spend *code* for *email* and *nonce*; return its data, else `None`.
 
@@ -58,21 +58,21 @@ expired, wrong, too many attempts, already spent).
 * **Return type:**
   [`Optional`](https://docs.python.org/3/library/typing.html#typing.Optional)[[`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)]
 
-#### discard(email, , purpose='signin', nonce='')
+#### discard(email, `*`, purpose='signin', nonce='')
 
 Forget any pending code for *email* and *nonce*.
 
 * **Return type:**
   [`None`](https://docs.python.org/3/builtins/constants.html#None)
 
-#### issue(email, , purpose='signin', nonce='', data=None)
+#### issue(email, `*`, purpose='signin', nonce='', data=None)
 
 Store a fresh code for *email* and *nonce* (replacing theirs); return it.
 
 * **Return type:**
   [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)
 
-#### link_token(email, code, , purpose='signin')
+#### link_token(email, code, `*`, purpose='signin')
 
 A signed token carrying *email* and *code*, for the emailed link.
 

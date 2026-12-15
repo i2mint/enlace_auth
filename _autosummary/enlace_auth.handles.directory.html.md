@@ -28,7 +28,7 @@ False
 |---------------------------------------------------------------------------------------------------|--------------------------------------------------------------------------|
 | [`HandleDirectoryMiddleware`](#enlace_auth.handles.directory.HandleDirectoryMiddleware)(app, \*, directory)    | Pure-ASGI middleware that sets `request.state.handles` on every request. |
 
-### *class* enlace_auth.handles.directory.HandleDirectory(registry, , display_names=None)
+### *class* enlace_auth.handles.directory.HandleDirectory(registry, `*`, display_names=None)
 
 Bases: [`object`](https://docs.python.org/3/builtins/functions.html#object)
 
@@ -91,7 +91,7 @@ The public handle of *account* (a `request.state.user_id`), or `None`.
 * **Return type:**
   [`Optional`](https://docs.python.org/3/library/typing.html#typing.Optional)[[`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)]
 
-### *class* enlace_auth.handles.directory.HandleDirectoryMiddleware(app, , directory)
+### *class* enlace_auth.handles.directory.HandleDirectoryMiddleware(app, `*`, directory)
 
 Bases: [`object`](https://docs.python.org/3/builtins/functions.html#object)
 

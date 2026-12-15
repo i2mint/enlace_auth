@@ -42,7 +42,7 @@ Bases: [`Protocol`](https://docs.python.org/3/library/typing.html#typing.Protoco
 *keep* names one browser session id to spare (the browser that just changed
 its own password stays signed in).
 
-### enlace_auth.auth.revocation.make_on_credentials_changed(session_store, , refresh_store=None, code_store=None, tombstone_ttl=0, marker_ttl=0, reason="the account's credentials changed")
+### enlace_auth.auth.revocation.make_on_credentials_changed(session_store, `*`, refresh_store=None, code_store=None, tombstone_ttl=0, marker_ttl=0, reason="the account's credentials changed")
 
 Return the hook every credential-changing path calls.
 
@@ -55,14 +55,14 @@ which has already been written by the caller.
 * **Return type:**
   [`CredentialsChanged`](#enlace_auth.auth.revocation.CredentialsChanged)
 
-### enlace_auth.auth.revocation.refresh_tombstone_ttl(, refresh_token_ttl, refresh_reuse_detection)
+### enlace_auth.auth.revocation.refresh_tombstone_ttl(`*`, refresh_token_ttl, refresh_reuse_detection)
 
 How long a family tombstone must live: past every token of the family.
 
 * **Return type:**
   [`int`](https://docs.python.org/3/builtins/functions.html#int)
 
-### enlace_auth.auth.revocation.revoke_refresh_family(refresh_store, family, , reason, tombstone_ttl, now=None)
+### enlace_auth.auth.revocation.revoke_refresh_family(refresh_store, family, `*`, reason, tombstone_ttl, now=None)
 
 Revoke one refresh-token family; return how many token records went.
 
@@ -74,7 +74,7 @@ grant refuses any record whose family carries one.
 * **Return type:**
   [`int`](https://docs.python.org/3/builtins/functions.html#int)
 
-### enlace_auth.auth.revocation.revoke_refresh_subject(refresh_store, email, , reason, tombstone_ttl, code_store=None, marker_ttl=0, now=None)
+### enlace_auth.auth.revocation.revoke_refresh_subject(refresh_store, email, `*`, reason, tombstone_ttl, code_store=None, marker_ttl=0, now=None)
 
 Revoke every refresh family issued to *email*; return how many families.
 

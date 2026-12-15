@@ -51,7 +51,7 @@ Pure functions, no web imports, so the config model can use them.
 
 names enlace_auth defines itself (`@admins`), not redefinable in [auth.groups]
 
-### enlace_auth.groups.expand_groups(entries, groups, , where='', unknown='raise')
+### enlace_auth.groups.expand_groups(entries, groups, `*`, where='', unknown='raise')
 
 *entries* with every `@name` of *groups* replaced by its emails, in order,
 deduplicated.

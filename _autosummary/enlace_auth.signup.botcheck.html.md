@@ -58,7 +58,7 @@ Bases: [`object`](https://docs.python.org/3/builtins/functions.html#object)
 
 Honeypot field plus a signed time-to-submit token. See the module docstring.
 
-#### challenge(, issued_at=None)
+#### challenge(`*`, issued_at=None)
 
 A token recording when the form was rendered (*issued_at*: now).
 

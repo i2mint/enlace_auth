@@ -49,7 +49,7 @@ Bases: [`ValueError`](https://docs.python.org/3/builtins/exceptions.html#ValueEr
 
 Raised when a grant argument is invalid (bad email/app_id, past expiry).
 
-### *class* enlace_auth.auth.grants.GrantStore(backend, , root=None)
+### *class* enlace_auth.auth.grants.GrantStore(backend, `*`, root=None)
 
 Bases: [`object`](https://docs.python.org/3/builtins/functions.html#object)
 
@@ -63,7 +63,7 @@ Thin adapter over a `MutableMapping` that speaks grant semantics.
     storage codec stays in one place. When `None` (e.g. a dict backend
     in tests), listing falls back to filtering the backend’s keys.
 
-#### active_emails_for_app(app_id, , now=None)
+#### active_emails_for_app(app_id, `*`, now=None)
 
 The currently-active granted emails for `app_id` (hot path).
 
@@ -73,7 +73,7 @@ domain admits the account keyed in Unicode, and vice versa.
 * **Return type:**
   [`set`](https://docs.python.org/3/builtins/stdtypes.html#set)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str)]
 
-#### grant(app_id, email, , expires_at=None, granted_by=None, note=None, now=None)
+#### grant(app_id, email, `*`, expires_at=None, granted_by=None, note=None, now=None)
 
 Create or replace a grant. `expires_at` is epoch seconds UTC or None.
 
@@ -111,7 +111,7 @@ Unicode), which is why the caller is told which.
 * **Return type:**
   [`list`](https://docs.python.org/3/builtins/stdtypes.html#list)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str)]
 
-### enlace_auth.auth.grants.parse_expires_at(value, , now=None)
+### enlace_auth.auth.grants.parse_expires_at(value, `*`, now=None)
 
 Coerce a user-supplied expiry into epoch seconds (UTC), or `None`.
 

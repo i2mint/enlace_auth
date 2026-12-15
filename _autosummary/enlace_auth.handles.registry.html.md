@@ -55,7 +55,7 @@ True
 | [`HandleError`](#enlace_auth.handles.registry.HandleError)(code, message, \*[, suggestions])   | A handle could not be set.   |
 |--------------------------------------------------------------------------------------------------|------------------------------|
 
-### *exception* enlace_auth.handles.registry.HandleError(code, message, , suggestions=())
+### *exception* enlace_auth.handles.registry.HandleError(code, message, `*`, suggestions=())
 
 Bases: [`ValueError`](https://docs.python.org/3/builtins/exceptions.html#ValueError)
 
@@ -64,7 +64,7 @@ A handle could not be set. *code* says why, *message* says it to a person.
 Codes: `invalid`, `reserved`, `taken`, `cooldown`, `no-account`,
 `exhausted`.
 
-### *class* enlace_auth.handles.registry.HandleRegistry(handles, owners, \*, policy=HandlePolicy(min_length=3, max_length=30, reserved=frozenset({'settings', 'store', 'signout', 'auth', 'mail', 'app', 'privacy', 'deleted', 'mailer-daemon', 'moderator', 'test', 'mods', 'home', 'guest', 'noreply', 'true', 'team', 'security', 'status', 'system', 'unknown', 'autoconfig', 'administrator', 'favicon', 'robots', 'logout', 'callback', 'blog', 'new', 'root', 'contact', 'well-known', 'nobody', 'all', 'superuser', 'www', 'static', 'users', 'about', 'terms', 'staff', 'support', 'postmaster', 'user', 'false', 'oauth', 'autodiscover', 'api', 'localhost', 'undefined', 'choose', 'signin', 'sysadmin', 'info', 'everyone', 'here', 'webmaster', 'docs', 'operator', 'noc', 'xrpc', 'official', 'signup', 'login', 'me', 'owner', 'csrf', 'null', 'help', 'anonymous', 'none', 'wpad', 'dashboard', 'check', 'removed', 'account', 'accounts', 'search', 'mod', 'admin', 'register', 'hostmaster', 'apps', 'no-reply', 'you', 'admins', 'abuse'}), fallback_base='user', max_sequential=99, random_suffix_digits=6, random_tries=1000), lock=None, account_exists=<function HandleRegistry.<lambda>>, quarantine_seconds=7776000.0, rename_cooldown_seconds=2592000.0, stale_grace_seconds=86400.0, screen=None, clock=<built-in function time>)
+### *class* enlace_auth.handles.registry.HandleRegistry(handles, owners, \*, policy=HandlePolicy(min_length=3, max_length=30, reserved=frozenset({'mailer-daemon', 'status', 'signout', 'docs', 'contact', 'account', 'apps', 'you', 'no-reply', 'oauth', 'security', 'abuse', 'sysadmin', 'staff', 'noc', 'mail', 'guest', 'superuser', 'localhost', 'mods', 'unknown', 'everyone', 'users', 'mod', 'owner', 'store', 'null', 'support', 'root', 'webmaster', 'signup', 'accounts', 'noreply', 'about', 'none', 'csrf', 'hostmaster', 'postmaster', 'well-known', 'user', 'true', 'register', 'check', 'api', 'deleted', 'settings', 'logout', 'undefined', 'blog', 'xrpc', 'help', 'admin', 'auth', 'system', 'callback', 'wpad', 'home', 'robots', 'privacy', 'all', 'here', 'administrator', 'choose', 'favicon', 'anonymous', 'removed', 'admins', 'static', 'operator', 'autodiscover', 'nobody', 'app', 'me', 'official', 'login', 'new', 'signin', 'www', 'false', 'search', 'team', 'autoconfig', 'terms', 'info', 'test', 'moderator', 'dashboard'}), fallback_base='user', max_sequential=99, random_suffix_digits=6, random_tries=1000), lock=None, account_exists=<function HandleRegistry.<lambda>>, quarantine_seconds=7776000.0, rename_cooldown_seconds=2592000.0, stale_grace_seconds=86400.0, screen=None, clock=<built-in function time>)
 
 Bases: [`object`](https://docs.python.org/3/builtins/functions.html#object)
 
@@ -105,7 +105,7 @@ The account holding *handle* publicly (any spelling of it), or `None`.
 * **Return type:**
   [`Optional`](https://docs.python.org/3/library/typing.html#typing.Optional)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str)]
 
-#### admin_release(account, , block=False, reason='')
+#### admin_release(account, `*`, block=False, reason='')
 
 An admin takes *account*’s public handle away: the account goes back to
 a private default (which it can confirm, or replace, as on its first
@@ -122,7 +122,7 @@ unconfirmed and gets a new default on its next visit), then the record.
 * **Return type:**
   [`Optional`](https://docs.python.org/3/library/typing.html#typing.Optional)[[`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)]
 
-#### admin_rename(account, wanted, , skip_reserved=False, take_quarantined=False, block_old=False, reason='')
+#### admin_rename(account, wanted, `*`, skip_reserved=False, take_quarantined=False, block_old=False, reason='')
 
 An admin gives *account* the public handle *wanted*.
 
@@ -162,7 +162,7 @@ notice. Raises [`HandleError`](#enlace_auth.handles.registry.HandleError) `no-re
 * **Return type:**
   [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)
 
-#### block(handle, , reason='')
+#### block(handle, `*`, reason='')
 
 Block *handle* for everyone (no one can claim it, and it never frees)
 until [`unblock()`](#enlace_auth.handles.registry.HandleRegistry.unblock); return whether it was newly blocked.
@@ -182,7 +182,7 @@ account first ([`admin_rename()`](#enlace_auth.handles.registry.HandleRegistry.a
 * **Return type:**
   [`list`](https://docs.python.org/3/builtins/stdtypes.html#list)
 
-#### check(wanted, , account=None)
+#### check(wanted, `*`, account=None)
 
 What a “choose your username” field shows while the person types.
 
@@ -200,7 +200,7 @@ the normalised form (show it as the preview), *problem* a sentence or
 * **Return type:**
   [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)
 
-#### claim(account, wanted, , force=False)
+#### claim(account, wanted, `*`, force=False)
 
 Publish *wanted* as *account*’s handle (also: confirm its default).
 
@@ -223,7 +223,7 @@ Forget *account*’s notice (it has read it); return whether there was one.
 * **Return type:**
   [`bool`](https://docs.python.org/3/builtins/functions.html#bool)
 
-#### ensure(account, , missing_ok=False)
+#### ensure(account, `*`, missing_ok=False)
 
 The handle record of *account*, giving it a private default if needed.
 
@@ -250,7 +250,7 @@ The public handle of *account*: `None` until it has confirmed one.
 * **Return type:**
   [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)
 
-#### is_free(handle, , account=None)
+#### is_free(handle, `*`, account=None)
 
 Whether *handle* could be claimed by *account* (by anyone, if `None`).
 
@@ -292,7 +292,7 @@ interrupted half-way shows as not chosen, and the account confirms again).
 * **Return type:**
   [`Optional`](https://docs.python.org/3/library/typing.html#typing.Optional)[[`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)]
 
-#### reject(account, , reason='', block=False)
+#### reject(account, `*`, reason='', block=False)
 
 Refuse the name *account* chose and the screen held; return whether
 there was one. It does not count against the account’s cooldown. The
@@ -363,7 +363,7 @@ back to a process-local lock.
 * **Return type:**
   [`Callable`](https://docs.python.org/3/library/collections.abc.html#collections.abc.Callable)[[], [`ContextManager`](https://docs.python.org/3/library/typing.html#typing.ContextManager)]
 
-### enlace_auth.handles.registry.make_handle_registry(handles_cfg, , store_factory, store_root, account_exists, groups=(), lock=None)
+### enlace_auth.handles.registry.make_handle_registry(handles_cfg, `*`, store_factory, store_root, account_exists, groups=(), lock=None)
 
 The platform’s registry, from `[auth.handles]` (a `HandlesConfig`).
 

@@ -23,7 +23,7 @@ See `misc/docs/decisions/0001-owner-granted-data-shares.md`.
 | [`make_share_router`](#enlace_auth.auth.share_routes.make_share_router)(\*, share_store, store_apps)   | Build the `/auth/shares` router.   |
 |---------------------------------------------------------------------------------------------------|------------------------------------|
 
-### enlace_auth.auth.share_routes.make_share_router(, share_store, store_apps)
+### enlace_auth.auth.share_routes.make_share_router(`*`, share_store, store_apps)
 
 Build the `/auth/shares` router.
 

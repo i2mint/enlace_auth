@@ -88,7 +88,7 @@ Configuration for a single OAuth2/OIDC provider.
 
 Configuration for the model, should be a dictionary conforming to [`ConfigDict`][pydantic.config.ConfigDict].
 
-### *class* enlace_auth.StoreBackendConfig(, backend='file', path='~/.enlace/platform_store')
+### *class* enlace_auth.StoreBackendConfig(`*`, backend='file', path='~/.enlace/platform_store')
 
 Bases: `_StrictModel`
 

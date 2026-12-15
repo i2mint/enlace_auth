@@ -96,7 +96,7 @@ Mint and redeem step-up proofs; sign and read step-up requests.
   * **request_ttl** ([`int`](https://docs.python.org/3/builtins/functions.html#int)) – how long a step-up request is valid, in seconds.
   * **clock** ([`Callable`](https://docs.python.org/3/library/collections.abc.html#collections.abc.Callable)[[], [`float`](https://docs.python.org/3/builtins/functions.html#float)]) – `() -> epoch seconds`.
 
-#### create_request(, email, action, audience, key, return_url=None, purpose=None)
+#### create_request(`*`, email, action, audience, key, return_url=None, purpose=None)
 
 A signed step-up request, for a backend holding *audience*’s key.
 
@@ -106,7 +106,7 @@ the backend wrote and nothing a page chose.
 * **Return type:**
   [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)
 
-#### mint(email, action, , method, audience=None, ref=None, purpose=None)
+#### mint(email, action, `*`, method, audience=None, ref=None, purpose=None)
 
 A proof that *email* confirmed *action* by *method*.
 
@@ -126,7 +126,7 @@ redemption so the method can check it still stands.
 * **Return type:**
   [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)
 
-#### redeem(proof, action, , email, audience=None, methods=None, still_valid=None, purpose=None)
+#### redeem(proof, action, `*`, email, audience=None, methods=None, still_valid=None, purpose=None)
 
 Spend *proof* for *action* by *email*; return what it proves.
 

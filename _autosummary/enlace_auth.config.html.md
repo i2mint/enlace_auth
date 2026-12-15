@@ -133,7 +133,7 @@ sign-up anywhere; `enlace doctor` fails until you do.
 
 Configuration for the model, should be a dictionary conforming to [`ConfigDict`][pydantic.config.ConfigDict].
 
-### *class* enlace_auth.config.SignupLimitsConfig(, window_seconds=3600, mail_per_address=5, mail_per_ip=20, mail_global=500, verify_per_address=10, verify_per_ip=50, verify_global=300)
+### *class* enlace_auth.config.SignupLimitsConfig(`*`, window_seconds=3600, mail_per_address=5, mail_per_ip=20, mail_global=500, verify_per_address=10, verify_per_ip=50, verify_global=300)
 
 Bases: `_StrictModel`
 
@@ -157,7 +157,7 @@ invited addresses (an allowlisted address counts as invited), or anyone.
 
 alias of [`Literal`](https://docs.python.org/3/library/typing.html#typing.Literal)[‘closed’, ‘allowlist’, ‘invite’, ‘open’]
 
-### *class* enlace_auth.config.StoreBackendConfig(, backend='file', path='~/.enlace/platform_store')
+### *class* enlace_auth.config.StoreBackendConfig(`*`, backend='file', path='~/.enlace/platform_store')
 
 Bases: `_StrictModel`
 
@@ -167,7 +167,7 @@ Backend configuration for a MutableMapping-backed store.
 
 Configuration for the model, should be a dictionary conforming to [`ConfigDict`][pydantic.config.ConfigDict].
 
-### *class* enlace_auth.config.UserStoreLimits(, max_value_bytes=1000000, max_keys=10000, max_total_bytes=50000000)
+### *class* enlace_auth.config.UserStoreLimits(`*`, max_value_bytes=1000000, max_keys=10000, max_total_bytes=50000000)
 
 Bases: `_StrictModel`
 

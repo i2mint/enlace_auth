@@ -156,7 +156,7 @@ Returns the stored form. Raises [`DisplayNameError`](#enlace_auth.handles.displa
 
 Display names that would read as the platform speaking (exact, case-blind).
 
-### enlace_auth.handles.display.display_name_problem(name, , max_length=50)
+### enlace_auth.handles.display.display_name_problem(name, `*`, max_length=50)
 
 Why *name* (already normalised) cannot be a display name, or `None`.
 

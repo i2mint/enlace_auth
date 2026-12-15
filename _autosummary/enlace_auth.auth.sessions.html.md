@@ -16,7 +16,7 @@ store (and [`SessionStore.revoke_user()`](#enlace_auth.auth.sessions.SessionStor
 | [`SessionStore`](#enlace_auth.auth.sessions.SessionStore)(store, \*[, max_age, ...])   | Thin adapter around a MutableMapping that speaks session semantics.   |
 |--------------------------------------------------------------------------------------------|-----------------------------------------------------------------------|
 
-### *class* enlace_auth.auth.sessions.SessionStore(store, , max_age=None, sweep_batch=100, sweep_interval=3600.0, sign_ins=None, admit=None)
+### *class* enlace_auth.auth.sessions.SessionStore(store, `*`, max_age=None, sweep_batch=100, sweep_interval=3600.0, sign_ins=None, admit=None)
 
 Bases: [`object`](https://docs.python.org/3/builtins/functions.html#object)
 
@@ -29,7 +29,7 @@ When *user* last opened a session (epoch seconds), if recorded.
 * **Return type:**
   [`Optional`](https://docs.python.org/3/library/typing.html#typing.Optional)[[`float`](https://docs.python.org/3/builtins/functions.html#float)]
 
-#### revoke_user(user, , keep=None)
+#### revoke_user(user, `*`, keep=None)
 
 Delete every session belonging to *user*; return how many went.
 
@@ -47,7 +47,7 @@ Without it a session outlives the change for the full cookie lifetime.
 * **Return type:**
   [`int`](https://docs.python.org/3/builtins/functions.html#int)
 
-#### sweep_expired(, now=None)
+#### sweep_expired(`*`, now=None)
 
 Delete up to *sweep_batch* records older than *max_age*; return count.
 

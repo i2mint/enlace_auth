@@ -22,28 +22,28 @@ chooses from the request’s `Accept-Language` (or an explicit `lang`).
 | [`refused_email`](#enlace_auth.signup.texts.refused_email)(lang, \*, site)                     | `(subject, body)` of the mail to an address the policy does not admit.      |
 | [`t`](#enlace_auth.signup.texts.t)(lang, key, \*\*values)                          | The *key* string in *lang* (English when missing), formatted with *values*. |
 
-### enlace_auth.signup.texts.code_email(lang, , code, link, site, minutes)
+### enlace_auth.signup.texts.code_email(lang, `*`, code, link, site, minutes)
 
 `(subject, body)` of the mail carrying a sign-in code.
 
 * **Return type:**
   [`tuple`](https://docs.python.org/3/builtins/stdtypes.html#tuple)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)]
 
-### enlace_auth.signup.texts.delete_email(lang, , code, site, minutes)
+### enlace_auth.signup.texts.delete_email(lang, `*`, code, site, minutes)
 
 `(subject, body)` of the mail confirming an account deletion.
 
 * **Return type:**
   [`tuple`](https://docs.python.org/3/builtins/stdtypes.html#tuple)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)]
 
-### enlace_auth.signup.texts.pick_lang(accept_language, , explicit=None)
+### enlace_auth.signup.texts.pick_lang(accept_language, `*`, explicit=None)
 
 The first supported language in *explicit*, else in `Accept-Language`.
 
 * **Return type:**
   [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)
 
-### enlace_auth.signup.texts.refused_email(lang, , site)
+### enlace_auth.signup.texts.refused_email(lang, `*`, site)
 
 `(subject, body)` of the mail to an address the policy does not admit.
 

@@ -80,7 +80,7 @@ Move marks written into records (before #71) to *disabled*; return how many.
 * **Return type:**
   [`int`](https://docs.python.org/3/builtins/functions.html#int)
 
-#### set_disabled(email, disabled, , now=None)
+#### set_disabled(email, disabled, `*`, now=None)
 
 Mark *email* disabled (or not); return its record as now read.
 
@@ -105,7 +105,7 @@ True when *record* is a user record marked disabled.
 * **Return type:**
   [`bool`](https://docs.python.org/3/builtins/functions.html#bool)
 
-### enlace_auth.auth.accounts.make_account_deleter(, user_store, credentials_changed, share_store=None, grant_store=None, user_data=None, sign_ins=None, passkeys=None, handles=None, display_names=None)
+### enlace_auth.auth.accounts.make_account_deleter(`*`, user_store, credentials_changed, share_store=None, grant_store=None, user_data=None, sign_ins=None, passkeys=None, handles=None, display_names=None)
 
 Return `delete(email)`: remove an account and what hangs off it.
 
@@ -154,7 +154,7 @@ Marks still inside records (written before #71) are moved out first.
 * **Return type:**
   [`AccountRecords`](#enlace_auth.auth.accounts.AccountRecords)
 
-### enlace_auth.auth.accounts.open_session(session_store, user_store, email, , method='unknown')
+### enlace_auth.auth.accounts.open_session(session_store, user_store, email, `*`, method='unknown')
 
 Create a session for *email* and return its id, unless it is disabled.
 
@@ -173,7 +173,7 @@ new session is deleted here and the sign-in refused. Raises
 * **Return type:**
   [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)
 
-### enlace_auth.auth.accounts.set_disabled(user_store, email, disabled, , now=None)
+### enlace_auth.auth.accounts.set_disabled(user_store, email, disabled, `*`, now=None)
 
 Mark *email*’s record disabled (or not); return the new record.
 

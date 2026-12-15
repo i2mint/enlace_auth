@@ -61,7 +61,7 @@ credential dump. Hashing means the store holds only something that can
 * **Return type:**
   [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)
 
-### enlace_auth.oauth_rules.redirect_uri_problem(uri, , https_hosts=None, allow_loopback=True, allow_private_schemes=True)
+### enlace_auth.oauth_rules.redirect_uri_problem(uri, `*`, https_hosts=None, allow_loopback=True, allow_private_schemes=True)
 
 Why *uri* is not an acceptable registered redirect URI, or `None`.
 

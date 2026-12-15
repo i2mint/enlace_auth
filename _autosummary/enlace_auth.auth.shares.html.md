@@ -69,13 +69,13 @@ keep the existing share’s prefixes (None if new).
 
 The longest `label` a share may carry (the grantee sees it as the space’s name).
 
-### *exception* enlace_auth.auth.shares.ShareError(message, , code='invalid')
+### *exception* enlace_auth.auth.shares.ShareError(message, `*`, code='invalid')
 
 Bases: [`ValueError`](https://docs.python.org/3/builtins/exceptions.html#ValueError)
 
 An invalid share. `code` says which: `"no_account"` or `"invalid"`.
 
-### *class* enlace_auth.auth.shares.ShareStore(backend, , root=None, account_exists=None, links=None)
+### *class* enlace_auth.auth.shares.ShareStore(backend, `*`, root=None, account_exists=None, links=None)
 
 Bases: [`object`](https://docs.python.org/3/builtins/functions.html#object)
 
@@ -89,14 +89,14 @@ Share semantics over a `MutableMapping`.
   * **account_exists** ([`Optional`](https://docs.python.org/3/library/typing.html#typing.Optional)[[`Callable`](https://docs.python.org/3/library/typing.html#typing.Callable)[[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str)], [`bool`](https://docs.python.org/3/builtins/functions.html#bool)]]) – `email -> bool`. When given, [`share()`](#enlace_auth.auth.shares.ShareStore.share) refuses an
     owner or grantee with no account. `None` skips the check (tests).
 
-#### access(app_id, owner, grantee, , now=None)
+#### access(app_id, owner, grantee, `*`, now=None)
 
 `"rw"`, `"ro"` or `None`: what `grantee` may do with the data.
 
 * **Return type:**
   [`Optional`](https://docs.python.org/3/library/typing.html#typing.Optional)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str)]
 
-#### granted(app_id, owner, , now=None)
+#### granted(app_id, owner, `*`, now=None)
 
 Every share `owner` made in `app_id`, each with `"active"`.
 
@@ -114,7 +114,7 @@ damaged, or disagrees with its key, grants nothing, and callers can index
 * **Return type:**
   [`list`](https://docs.python.org/3/builtins/stdtypes.html#list)[[`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)]
 
-#### received(app_id, grantee, , now=None)
+#### received(app_id, grantee, `*`, now=None)
 
 The **active** shares made to `grantee` in `app_id`.
 
@@ -133,7 +133,7 @@ Account deletion never raises on a damaged record.
 * **Return type:**
   [`int`](https://docs.python.org/3/builtins/functions.html#int)
 
-#### revoke(app_id, owner, grantee, , widen_owner=False, widen_grantee=False, first_only=False)
+#### revoke(app_id, owner, grantee, `*`, widen_owner=False, widen_grantee=False, first_only=False)
 
 Delete the share `owner` -> `grantee`; return the `(owner, grantee)`
 pairs removed (empty, so falsy, when there was none).
@@ -150,7 +150,7 @@ though the two spellings may be two accounts. An admin revokes both.
 * **Return type:**
   [`list`](https://docs.python.org/3/builtins/stdtypes.html#list)[[`tuple`](https://docs.python.org/3/builtins/stdtypes.html#tuple)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)]]
 
-#### scope(app_id, owner, grantee, , now=None)
+#### scope(app_id, owner, grantee, `*`, now=None)
 
 The key prefixes `grantee`’s share reaches: `None` is the whole store,
 a list is those prefixes only. A malformed `prefixes` field reaches nothing

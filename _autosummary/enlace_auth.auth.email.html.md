@@ -43,7 +43,7 @@ reset link — is logged at WARNING so it stands out in `journalctl`.
 * **Return type:**
   [`EmailSender`](#enlace_auth.auth.email.EmailSender)
 
-### enlace_auth.auth.email.make_smtp_sender(, host, port=587, username=None, password=None, from_addr, use_tls=True, timeout=15.0)
+### enlace_auth.auth.email.make_smtp_sender(`*`, host, port=587, username=None, password=None, from_addr, use_tls=True, timeout=15.0)
 
 Return a sender that delivers via SMTP.
 

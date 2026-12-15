@@ -108,7 +108,7 @@ From a request’s `state` (a dict or an object with attributes).
 
 alias of [`Callable`](https://docs.python.org/3/library/collections.abc.html#collections.abc.Callable)[[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`Principal`](#enlace_auth.features.Principal), [`tuple`](https://docs.python.org/3/builtins/stdtypes.html#tuple)], [`bool`](https://docs.python.org/3/builtins/functions.html#bool)]
 
-### enlace_auth.features.admits(audience, principal, , key=(), resolvers={})
+### enlace_auth.features.admits(audience, principal, `*`, key=(), resolvers={})
 
 Whether *audience* (a parsed one: no ring names left) admits *principal*.
 
@@ -131,7 +131,7 @@ False
 * **Return type:**
   [`bool`](https://docs.python.org/3/builtins/functions.html#bool)
 
-### enlace_auth.features.enabled_features(features, principal, , app='', resolvers={})
+### enlace_auth.features.enabled_features(features, principal, `*`, app='', resolvers={})
 
 The names of *features* (`{feature: audience}`) that admit *principal*.
 
@@ -144,7 +144,7 @@ The names of *features* (`{feature: audience}`) that admit *principal*.
 * **Return type:**
   [`frozenset`](https://docs.python.org/3/builtins/stdtypes.html#frozenset)
 
-### enlace_auth.features.parse_features(raw, , rings, default_ring=None, where='[features]', kinds=())
+### enlace_auth.features.parse_features(raw, `*`, rings, default_ring=None, where='[features]', kinds=())
 
 An app’s `[features]` as `{feature: audience}`, plus the problems found.
 
@@ -168,7 +168,7 @@ so one app’s typo cannot stop the platform (the `allowed_users` rule).
 * **Return type:**
   [`tuple`](https://docs.python.org/3/builtins/stdtypes.html#tuple)[[`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`tuple`](https://docs.python.org/3/builtins/stdtypes.html#tuple)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`...`](https://docs.python.org/3/builtins/constants.html#Ellipsis)]], [`list`](https://docs.python.org/3/builtins/stdtypes.html#list)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str)]]
 
-### enlace_auth.features.parse_rings(raw, , groups={})
+### enlace_auth.features.parse_rings(raw, `*`, groups={})
 
 Validate `[auth.rings]` into `{ring: audience}`, each audience containing
 every ring above it (innermost first), or `ValueError` naming the entry.

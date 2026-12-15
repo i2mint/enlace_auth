@@ -14,7 +14,7 @@ stdlib implementation so the core package keeps working.
 | [`make_file_store_factory`](#enlace_auth.stores.backends.make_file_store_factory)(root, \*[, use_dol])   | Return a `StoreFactory` backed by JSON files under `root`.   |
 |-------------------------------------------------------------------------------------------------|--------------------------------------------------------------|
 
-### enlace_auth.stores.backends.make_file_store_factory(root, , use_dol=False)
+### enlace_auth.stores.backends.make_file_store_factory(root, `*`, use_dol=False)
 
 Return a `StoreFactory` backed by JSON files under `root`.
 

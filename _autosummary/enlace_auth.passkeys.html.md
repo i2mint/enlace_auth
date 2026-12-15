@@ -91,7 +91,7 @@ Register, sign in, step up, redeem and remove passkeys.
     backend’s step-up request must outlive a sign-in on the way).
   * **clock** ([`Callable`](https://docs.python.org/3/library/collections.abc.html#collections.abc.Callable)[[], [`float`](https://docs.python.org/3/builtins/functions.html#float)]) – `() -> epoch seconds`; tests pass a fake.
 
-#### count(email, , rp_id=None, purpose=None)
+#### count(email, `*`, rp_id=None, purpose=None)
 
 How many general passkeys *email* has (for *rp_id*, if given).
 
@@ -151,7 +151,7 @@ A damaged record is skipped, never raised: the store is hand-editable.
 * **Return type:**
   [`list`](#enlace_auth.passkeys.PasskeyService.list)[[`tuple`](https://docs.python.org/3/builtins/stdtypes.html#tuple)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)]]
 
-#### redeem(proof, action, , email, audience=None, methods=None, purpose=None)
+#### redeem(proof, action, `*`, email, audience=None, methods=None, purpose=None)
 
 Spend a step-up proof for *action* by *email*; return what it proves.
 
@@ -165,7 +165,7 @@ owner confirmed”.
 * **Return type:**
   [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)
 
-#### register(email, credential, rp, , name='', purpose=None)
+#### register(email, credential, rp, `*`, name='', purpose=None)
 
 Verify a registration answer and store the passkey; return its view.
 
@@ -175,7 +175,7 @@ commits to it).
 * **Return type:**
   [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)
 
-#### registration_options(email, rp, , purpose=None, label='')
+#### registration_options(email, rp, `*`, purpose=None, label='')
 
 `PublicKeyCredentialCreationOptionsJSON` for adding a passkey to *email*.
 
@@ -202,7 +202,7 @@ Remove every passkey of *email*; return how many went.
 * **Return type:**
   [`int`](https://docs.python.org/3/builtins/functions.html#int)
 
-#### step_up(email, action, credential, rp, , audience=None, purpose=None)
+#### step_up(email, action, credential, rp, `*`, audience=None, purpose=None)
 
 Verify a step-up for *action*; return `{proof, action, expires_in}`.
 
@@ -213,7 +213,7 @@ used must be of *purpose* (`None`: a general one).
 * **Return type:**
   [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)
 
-#### step_up_options(email, action, rp, , audience=None, purpose=None)
+#### step_up_options(email, action, rp, `*`, audience=None, purpose=None)
 
 Request options for confirming *action* with one of *email*’s passkeys.
 
@@ -224,7 +224,7 @@ one). Raises [`PasskeyError`](#enlace_auth.passkeys.PasskeyError) when the accou
 * **Return type:**
   [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)
 
-#### synced(email, , rp_id=None)
+#### synced(email, `*`, rp_id=None)
 
 Whether one of *email*’s passkeys is synced (backed up by its provider).
 
@@ -261,7 +261,7 @@ Traceback (most recent call last):
 ValueError: origin 'https://evil.com' is not on 'example.com' or a subdomain of it
 ```
 
-#### *classmethod* for_origin(origin, , rp_id=None, name=None)
+#### *classmethod* for_origin(origin, `*`, rp_id=None, name=None)
 
 The relying party of one origin (RP ID: its host, unless given).
 

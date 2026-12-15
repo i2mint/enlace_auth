@@ -53,42 +53,42 @@ Bases: [`object`](https://docs.python.org/3/builtins/functions.html#object)
 
 Invitation-link semantics over a `MutableMapping` (`backend`).
 
-#### create(apps=('\*',), , ttl, invited_by=None, now=None)
+#### create(apps=('\*',), `*`, ttl, invited_by=None, now=None)
 
 Mint a link token: `(token, record)`. Shown once, never stored.
 
 * **Return type:**
   [`tuple`](https://docs.python.org/3/builtins/stdtypes.html#tuple)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)]
 
-#### live(, now=None)
+#### live(`*`, now=None)
 
 The unexpired link records (never a token).
 
 * **Return type:**
   [`list`](https://docs.python.org/3/builtins/stdtypes.html#list)[[`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)]
 
-#### redeem(app, token, , now=None)
+#### redeem(app, token, `*`, now=None)
 
 Use the token up: True for exactly one caller, False for every other.
 
 * **Return type:**
   [`bool`](https://docs.python.org/3/builtins/functions.html#bool)
 
-#### redeem_key(app, key, , now=None)
+#### redeem_key(app, key, `*`, now=None)
 
 [`redeem()`](#enlace_auth.signup.invite_tokens.InviteTokenStore.redeem) for a token’s hash.
 
 * **Return type:**
   [`bool`](https://docs.python.org/3/builtins/functions.html#bool)
 
-#### resolve(app, token, , now=None)
+#### resolve(app, token, `*`, now=None)
 
 The record a live token opens for *app*, else `None` (fail closed).
 
 * **Return type:**
   [`Optional`](https://docs.python.org/3/library/typing.html#typing.Optional)[[`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)]
 
-#### resolve_key(app, key, , now=None)
+#### resolve_key(app, key, `*`, now=None)
 
 [`resolve()`](#enlace_auth.signup.invite_tokens.InviteTokenStore.resolve) for a token’s hash (what a pending sign-up keeps).
 

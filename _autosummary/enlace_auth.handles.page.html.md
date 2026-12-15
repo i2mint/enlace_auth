@@ -28,7 +28,7 @@ stylesheet as the other auth pages ([`enlace_auth.auth.pages`](enlace_auth.auth.
 
 Milliseconds after the last keystroke before the availability check runs.
 
-### enlace_auth.handles.page.render_choose_page(, next_url='/', cooldown_days=30)
+### enlace_auth.handles.page.render_choose_page(`*`, next_url='/', cooldown_days=30)
 
 The “choose your username” page; *next_url* (already made safe with
 [`safe_next()`](enlace_auth.auth.pages.html.md#enlace_auth.auth.pages.safe_next)) is where it returns to;

@@ -57,14 +57,14 @@ Bases: [`object`](https://docs.python.org/3/builtins/functions.html#object)
 
 Share-link semantics over a `MutableMapping` (`backend`).
 
-#### create(app_id, owner, , expires_at, prefixes=None, label=None, now=None)
+#### create(app_id, owner, `*`, expires_at, prefixes=None, label=None, now=None)
 
 Mint a link: `(token, record)`. The token is shown once and not stored.
 
 * **Return type:**
   [`tuple`](https://docs.python.org/3/builtins/stdtypes.html#tuple)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)]
 
-#### granted(app_id, owner, , now=None)
+#### granted(app_id, owner, `*`, now=None)
 
 The links `owner` made in `app_id`, each with `"active"` (no token).
 
@@ -78,7 +78,7 @@ Delete every link `email` made. Returns how many.
 * **Return type:**
   [`int`](https://docs.python.org/3/builtins/functions.html#int)
 
-#### resolve(app_id, token, , now=None)
+#### resolve(app_id, token, `*`, now=None)
 
 The record a live token opens in `app_id`, else `None` (fail closed).
 

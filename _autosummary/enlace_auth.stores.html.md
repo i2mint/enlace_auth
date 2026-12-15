@@ -70,13 +70,13 @@ sums file sizes); otherwise reads each value and measures its JSON.
 * **Return type:**
   [`tuple`](https://docs.python.org/3/builtins/stdtypes.html#tuple)[[`int`](https://docs.python.org/3/builtins/functions.html#int), [`int`](https://docs.python.org/3/builtins/functions.html#int)]
 
-### *class* enlace_auth.stores.StoreInjectionMiddleware(app, , base_store=None)
+### *class* enlace_auth.stores.StoreInjectionMiddleware(app, `*`, base_store=None)
 
 Bases: [`object`](https://docs.python.org/3/builtins/functions.html#object)
 
 Pure-ASGI middleware injecting `request.state.store` and `server_store`.
 
-### enlace_auth.stores.make_file_store_factory(root, , use_dol=False)
+### enlace_auth.stores.make_file_store_factory(root, `*`, use_dol=False)
 
 Return a `StoreFactory` backed by JSON files under `root`.
 
@@ -90,7 +90,7 @@ directories on write. Pass `use_dol=True` to use `dol.Files` instead
 * **Return type:**
   [`Callable`](https://docs.python.org/3/library/typing.html#typing.Callable)[[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str)], [`MutableMapping`](https://docs.python.org/3/library/collections.abc.html#collections.abc.MutableMapping)]
 
-### enlace_auth.stores.make_store_router(, base_store_getter, protected_apps, share_access=None, share_scope=None, link_access=None, max_items=5000, owner_key=None, max_value_bytes=1000000, max_keys=10000, max_total_bytes=50000000)
+### enlace_auth.stores.make_store_router(`*`, base_store_getter, protected_apps, share_access=None, share_scope=None, link_access=None, max_items=5000, owner_key=None, max_value_bytes=1000000, max_keys=10000, max_total_bytes=50000000)
 
 Return a router exposing the per-user store of each app that has one.
 
@@ -141,7 +141,7 @@ The router assumes `PlatformAuthMiddleware` has set `request.state.user_id`
 * **Return type:**
   `APIRouter`
 
-### enlace_auth.stores.sanitize_key(key, , prefix=False)
+### enlace_auth.stores.sanitize_key(key, `*`, prefix=False)
 
 Return `key` unchanged if safe for use as a store path component.
 

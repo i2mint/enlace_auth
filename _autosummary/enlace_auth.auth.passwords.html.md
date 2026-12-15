@@ -65,7 +65,7 @@ Return an argon2id hash string for `password`.
 * **Return type:**
   [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)
 
-### enlace_auth.auth.passwords.hibp_breach_check(, fetch=None, timeout=3.0)
+### enlace_auth.auth.passwords.hibp_breach_check(`*`, fetch=None, timeout=3.0)
 
 A [`BreachCheck`](#enlace_auth.auth.passwords.BreachCheck) over the HIBP k-anonymity range API.
 
@@ -86,14 +86,14 @@ False
 * **Return type:**
   [`Callable`](https://docs.python.org/3/library/typing.html#typing.Callable)[[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str)], [`bool`](https://docs.python.org/3/builtins/functions.html#bool)]
 
-### enlace_auth.auth.passwords.password_length_problem(password, , min_length=15)
+### enlace_auth.auth.passwords.password_length_problem(password, `*`, min_length=15)
 
 Only the length rule: cheap, no network. Run it before anything costly.
 
 * **Return type:**
   [`str`](https://docs.python.org/3/builtins/stdtypes.html#str) | [`None`](https://docs.python.org/3/builtins/constants.html#None)
 
-### enlace_auth.auth.passwords.password_problem(password, , min_length=15, breached=None)
+### enlace_auth.auth.passwords.password_problem(password, `*`, min_length=15, breached=None)
 
 Why *password* may not be set, or `None` if it may.
 
@@ -114,7 +114,7 @@ to the check installed by [`configure_breach_check()`](#enlace_auth.auth.passwor
 * **Return type:**
   [`str`](https://docs.python.org/3/builtins/stdtypes.html#str) | [`None`](https://docs.python.org/3/builtins/constants.html#None)
 
-### *async* enlace_auth.auth.passwords.password_problem_async(password, , min_length=15)
+### *async* enlace_auth.auth.passwords.password_problem_async(password, `*`, min_length=15)
 
 [`password_problem()`](#enlace_auth.auth.passwords.password_problem) for async routes: the breach query (a blocking
 network call) runs in a worker thread, never on the event loop.

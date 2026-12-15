@@ -48,7 +48,7 @@ Bases: [`object`](https://docs.python.org/3/builtins/functions.html#object)
 
 Auth policy for a single mount prefix.
 
-### *class* enlace_auth.auth.CSRFMiddleware(app, , signing_key, cookie_name='enlace_csrf', header_name='X-CSRF-Token', exempt_prefixes=('/auth/callback', '/auth/login/', '/api/'), enforce_prefixes=(), mint_prefixes=None, secure=False)
+### *class* enlace_auth.auth.CSRFMiddleware(app, `*`, signing_key, cookie_name='enlace_csrf', header_name='X-CSRF-Token', exempt_prefixes=('/auth/callback', '/auth/login/', '/api/'), enforce_prefixes=(), mint_prefixes=None, secure=False)
 
 Bases: [`object`](https://docs.python.org/3/builtins/functions.html#object)
 
@@ -72,7 +72,7 @@ pre-enlace apps working out of the box without each having to implement
 the `/auth/csrf` double-submit flow. The auth endpoints themselves
 (`/auth/login`, `/auth/register`, `/auth/logout`) stay protected.
 
-### *class* enlace_auth.auth.GrantStore(backend, , root=None)
+### *class* enlace_auth.auth.GrantStore(backend, `*`, root=None)
 
 Bases: [`object`](https://docs.python.org/3/builtins/functions.html#object)
 
@@ -86,7 +86,7 @@ Thin adapter over a `MutableMapping` that speaks grant semantics.
     storage codec stays in one place. When `None` (e.g. a dict backend
     in tests), listing falls back to filtering the backend’s keys.
 
-#### active_emails_for_app(app_id, , now=None)
+#### active_emails_for_app(app_id, `*`, now=None)
 
 The currently-active granted emails for `app_id` (hot path).
 
@@ -96,7 +96,7 @@ domain admits the account keyed in Unicode, and vice versa.
 * **Return type:**
   [`set`](https://docs.python.org/3/builtins/stdtypes.html#set)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str)]
 
-#### grant(app_id, email, , expires_at=None, granted_by=None, note=None, now=None)
+#### grant(app_id, email, `*`, expires_at=None, granted_by=None, note=None, now=None)
 
 Create or replace a grant. `expires_at` is epoch seconds UTC or None.
 
@@ -134,13 +134,13 @@ Unicode), which is why the caller is told which.
 * **Return type:**
   [`list`](https://docs.python.org/3/builtins/stdtypes.html#list)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str)]
 
-### *class* enlace_auth.auth.PlatformAuthMiddleware(app, , access_rules, session_store, signing_key, cookie_name='enlace_session', max_age=86400, auth_path_prefix='/auth', login_redirect_path='/', shared_login_path=None, dynamic_allowed_users=None, cookie_domain=None, groups_of=None, features_of=None)
+### *class* enlace_auth.auth.PlatformAuthMiddleware(app, `*`, access_rules, session_store, signing_key, cookie_name='enlace_session', max_age=86400, auth_path_prefix='/auth', login_redirect_path='/', shared_login_path=None, dynamic_allowed_users=None, cookie_domain=None, groups_of=None, features_of=None)
 
 Bases: [`object`](https://docs.python.org/3/builtins/functions.html#object)
 
 Pure-ASGI auth middleware. See module docstring for behavior.
 
-### *class* enlace_auth.auth.SessionStore(store, , max_age=None, sweep_batch=100, sweep_interval=3600.0, sign_ins=None, admit=None)
+### *class* enlace_auth.auth.SessionStore(store, `*`, max_age=None, sweep_batch=100, sweep_interval=3600.0, sign_ins=None, admit=None)
 
 Bases: [`object`](https://docs.python.org/3/builtins/functions.html#object)
 
@@ -153,7 +153,7 @@ When *user* last opened a session (epoch seconds), if recorded.
 * **Return type:**
   [`Optional`](https://docs.python.org/3/library/typing.html#typing.Optional)[[`float`](https://docs.python.org/3/builtins/functions.html#float)]
 
-#### revoke_user(user, , keep=None)
+#### revoke_user(user, `*`, keep=None)
 
 Delete every session belonging to *user*; return how many went.
 
@@ -171,7 +171,7 @@ Without it a session outlives the change for the full cookie lifetime.
 * **Return type:**
   [`int`](https://docs.python.org/3/builtins/functions.html#int)
 
-#### sweep_expired(, now=None)
+#### sweep_expired(`*`, now=None)
 
 Delete up to *sweep_batch* records older than *max_age*; return count.
 
@@ -182,7 +182,7 @@ record without a numeric `created_at` is left alone.
 * **Return type:**
   [`int`](https://docs.python.org/3/builtins/functions.html#int)
 
-### *exception* enlace_auth.auth.ShareError(message, , code='invalid')
+### *exception* enlace_auth.auth.ShareError(message, `*`, code='invalid')
 
 Bases: [`ValueError`](https://docs.python.org/3/builtins/exceptions.html#ValueError)
 
@@ -194,14 +194,14 @@ Bases: [`object`](https://docs.python.org/3/builtins/functions.html#object)
 
 Share-link semantics over a `MutableMapping` (`backend`).
 
-#### create(app_id, owner, , expires_at, prefixes=None, label=None, now=None)
+#### create(app_id, owner, `*`, expires_at, prefixes=None, label=None, now=None)
 
 Mint a link: `(token, record)`. The token is shown once and not stored.
 
 * **Return type:**
   [`tuple`](https://docs.python.org/3/builtins/stdtypes.html#tuple)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)]
 
-#### granted(app_id, owner, , now=None)
+#### granted(app_id, owner, `*`, now=None)
 
 The links `owner` made in `app_id`, each with `"active"` (no token).
 
@@ -215,7 +215,7 @@ Delete every link `email` made. Returns how many.
 * **Return type:**
   [`int`](https://docs.python.org/3/builtins/functions.html#int)
 
-#### resolve(app_id, token, , now=None)
+#### resolve(app_id, token, `*`, now=None)
 
 The record a live token opens in `app_id`, else `None` (fail closed).
 
@@ -229,7 +229,7 @@ Delete `owner`’s link `link_id` in `app_id`; whether there was one.
 * **Return type:**
   [`bool`](https://docs.python.org/3/builtins/functions.html#bool)
 
-### *class* enlace_auth.auth.ShareStore(backend, , root=None, account_exists=None, links=None)
+### *class* enlace_auth.auth.ShareStore(backend, `*`, root=None, account_exists=None, links=None)
 
 Bases: [`object`](https://docs.python.org/3/builtins/functions.html#object)
 
@@ -243,14 +243,14 @@ Share semantics over a `MutableMapping`.
   * **account_exists** ([`Optional`](https://docs.python.org/3/library/typing.html#typing.Optional)[[`Callable`](https://docs.python.org/3/library/typing.html#typing.Callable)[[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str)], [`bool`](https://docs.python.org/3/builtins/functions.html#bool)]]) – `email -> bool`. When given, [`share()`](#enlace_auth.auth.ShareStore.share) refuses an
     owner or grantee with no account. `None` skips the check (tests).
 
-#### access(app_id, owner, grantee, , now=None)
+#### access(app_id, owner, grantee, `*`, now=None)
 
 `"rw"`, `"ro"` or `None`: what `grantee` may do with the data.
 
 * **Return type:**
   [`Optional`](https://docs.python.org/3/library/typing.html#typing.Optional)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str)]
 
-#### granted(app_id, owner, , now=None)
+#### granted(app_id, owner, `*`, now=None)
 
 Every share `owner` made in `app_id`, each with `"active"`.
 
@@ -268,7 +268,7 @@ damaged, or disagrees with its key, grants nothing, and callers can index
 * **Return type:**
   [`list`](https://docs.python.org/3/builtins/stdtypes.html#list)[[`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)]
 
-#### received(app_id, grantee, , now=None)
+#### received(app_id, grantee, `*`, now=None)
 
 The **active** shares made to `grantee` in `app_id`.
 
@@ -287,7 +287,7 @@ Account deletion never raises on a damaged record.
 * **Return type:**
   [`int`](https://docs.python.org/3/builtins/functions.html#int)
 
-#### revoke(app_id, owner, grantee, , widen_owner=False, widen_grantee=False, first_only=False)
+#### revoke(app_id, owner, grantee, `*`, widen_owner=False, widen_grantee=False, first_only=False)
 
 Delete the share `owner` -> `grantee`; return the `(owner, grantee)`
 pairs removed (empty, so falsy, when there was none).
@@ -304,7 +304,7 @@ though the two spellings may be two accounts. An admin revokes both.
 * **Return type:**
   [`list`](https://docs.python.org/3/builtins/stdtypes.html#list)[[`tuple`](https://docs.python.org/3/builtins/stdtypes.html#tuple)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)]]
 
-#### scope(app_id, owner, grantee, , now=None)
+#### scope(app_id, owner, grantee, `*`, now=None)
 
 The key prefixes `grantee`’s share reaches: `None` is the whole store,
 a list is those prefixes only. A malformed `prefixes` field reaches nothing
@@ -374,7 +374,7 @@ Build a FastAPI router exposing `/auth/*` endpoints.
 * **Return type:**
   `APIRouter`
 
-### enlace_auth.auth.parse_expires_at(value, , now=None)
+### enlace_auth.auth.parse_expires_at(value, `*`, now=None)
 
 Coerce a user-supplied expiry into epoch seconds (UTC), or `None`.
 
@@ -393,14 +393,14 @@ Raises `GrantError` for unparseable input or an already-past expiry.
 * **Return type:**
   [`Optional`](https://docs.python.org/3/library/typing.html#typing.Optional)[[`float`](https://docs.python.org/3/builtins/functions.html#float)]
 
-### enlace_auth.auth.sign_cookie(value, signing_key, , salt='enlace-cookie')
+### enlace_auth.auth.sign_cookie(value, signing_key, `*`, salt='enlace-cookie')
 
 Return a signed, URL-safe token carrying `value`.
 
 * **Return type:**
   [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)
 
-### enlace_auth.auth.verify_cookie(token, signing_key, , max_age=None, salt='enlace-cookie')
+### enlace_auth.auth.verify_cookie(token, signing_key, `*`, max_age=None, salt='enlace-cookie')
 
 Return the original value iff the token is valid and unexpired.
 

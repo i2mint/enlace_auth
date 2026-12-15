@@ -50,14 +50,14 @@ The attributes of the platform’s sign-in cookies.
 
 `secure` adds `Secure`; `domain` is `[auth] cookie_domain`.
 
-#### clear_cookie(response, name, , path='/')
+#### clear_cookie(response, name, `*`, path='/')
 
 Append [`clear_headers()`](#enlace_auth.auth.cookie_policy.CookiePolicy.clear_headers) to a Starlette *response*.
 
 * **Return type:**
   [`None`](https://docs.python.org/3/builtins/constants.html#None)
 
-#### clear_headers(name, , path='/')
+#### clear_headers(name, `*`, path='/')
 
 `Set-Cookie` values that remove *name*: host-only, and the Domain form.
 
@@ -81,14 +81,14 @@ Append [`set_headers()`](#enlace_auth.auth.cookie_policy.CookiePolicy.set_header
 * **Return type:**
   [`None`](https://docs.python.org/3/builtins/constants.html#None)
 
-#### set_header(name, value, , max_age, host=None, path='/')
+#### set_header(name, value, `*`, max_age, host=None, path='/')
 
 The `Set-Cookie` value for a sign-in cookie sent to *host*.
 
 * **Return type:**
   [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)
 
-#### set_headers(name, value, , max_age, host=None, path='/')
+#### set_headers(name, value, `*`, max_age, host=None, path='/')
 
 The `Set-Cookie` values that leave exactly one *name* cookie in place.
 

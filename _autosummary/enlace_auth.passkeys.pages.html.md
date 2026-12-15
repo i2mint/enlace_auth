@@ -22,7 +22,7 @@ run in `/auth/passkeys/passkeys.js`; these fragments only wire buttons to it.
 
 The fragment key the confirmation page hands a proof back under.
 
-### enlace_auth.passkeys.pages.render_account_section(, lang)
+### enlace_auth.passkeys.pages.render_account_section(`*`, lang)
 
 The account page’s passkey card: the list, add, remove, sign in again.
 
@@ -33,7 +33,7 @@ refusal there (an old or password sign-in) shows “sign in again” at once.
 * **Return type:**
   [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)
 
-### enlace_auth.passkeys.pages.render_confirm_section(, lang, request_id, action, audience, return_url)
+### enlace_auth.passkeys.pages.render_confirm_section(`*`, lang, request_id, action, audience, return_url)
 
 The platform’s confirmation page body: the action, as the backend wrote it.
 
@@ -45,7 +45,7 @@ never reaches a server log; with no *return_url* the page says it is done.
 * **Return type:**
   [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)
 
-### enlace_auth.passkeys.pages.render_signin_section(, lang, next_url)
+### enlace_auth.passkeys.pages.render_signin_section(`*`, lang, next_url)
 
 The sign-in page’s passkey button, plus passkey autofill on its email fields.
 

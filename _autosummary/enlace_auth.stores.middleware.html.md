@@ -101,7 +101,7 @@ The header a share link’s token travels in (never the query string: logs, hist
 * **Type:**
   Request header
 
-### *class* enlace_auth.stores.middleware.StoreInjectionMiddleware(app, , base_store=None)
+### *class* enlace_auth.stores.middleware.StoreInjectionMiddleware(app, `*`, base_store=None)
 
 Bases: [`object`](https://docs.python.org/3/builtins/functions.html#object)
 
@@ -114,7 +114,7 @@ A strong ETag for a stored JSON value: a hash of its canonical serialisation.
 * **Return type:**
   [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)
 
-### enlace_auth.stores.middleware.make_store_router(, base_store_getter, protected_apps, share_access=None, share_scope=None, link_access=None, max_items=5000, owner_key=None, max_value_bytes=1000000, max_keys=10000, max_total_bytes=50000000)
+### enlace_auth.stores.middleware.make_store_router(`*`, base_store_getter, protected_apps, share_access=None, share_scope=None, link_access=None, max_items=5000, owner_key=None, max_value_bytes=1000000, max_keys=10000, max_total_bytes=50000000)
 
 Return a router exposing the per-user store of each app that has one.
 
@@ -165,7 +165,7 @@ The router assumes `PlatformAuthMiddleware` has set `request.state.user_id`
 * **Return type:**
   `APIRouter`
 
-### enlace_auth.stores.middleware.owner_tag(caller, whose, app_id, , key=None)
+### enlace_auth.stores.middleware.owner_tag(caller, whose, app_id, `*`, key=None)
 
 An opaque name for “*caller* working on *whose* store in *app_id*”.
 

@@ -59,7 +59,7 @@ Canonical form of a resource URL: the key both maps use, and the token `aud`.
 * **Return type:**
   [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)
 
-### enlace_auth.resource_policy.parse_resource_allowlist(raw, , allow_unlisted_resources=False)
+### enlace_auth.resource_policy.parse_resource_allowlist(raw, `*`, allow_unlisted_resources=False)
 
 Validate *raw* and return `{normalized resource: lowercased emails}`.
 
