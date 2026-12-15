@@ -41,6 +41,7 @@ import {
 } from "./client.js";
 import {
   type Change,
+  checkReadable,
   createUserDoc,
   DEFAULT_READ_ONLY_MESSAGE,
   type UserDoc,
@@ -56,7 +57,8 @@ export interface PersonalDocOptions<T> extends Omit<UserDocOptions<T>, "owner"> 
    * The account's document with the device's put into it. Like a change, it must
    * not modify its arguments, and it may run several times (after a conflict, and
    * to see whether the device holds anything new), so merging the same copy twice
-   * must give the same result: a union by id, not a sum.
+   * must give the same result: a union by id, not a sum. Start from
+   * `{ ...device, ...account }`, so that fields this page does not know are kept.
    */
   merge: (account: T, device: T) => T;
   /** Where a visitor's document is kept; the default is `localStorage`. */
@@ -112,7 +114,14 @@ interface Adoption {
   done: Promise<boolean>;
 }
 
-const sameJson = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+/** `value` as JSON with every object's keys in order, so equal documents give equal text. */
+const canonical = (value: unknown) =>
+  JSON.stringify(value, (_, v) =>
+    v !== null && typeof v === "object" && !Array.isArray(v)
+      ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : 1)))
+      : v,
+  );
+const sameJson = (a: unknown, b: unknown) => canonical(a) === canonical(b);
 const messageOf = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 export function createPersonalDoc<T>(options: PersonalDocOptions<T>): PersonalDoc<T> {
@@ -129,19 +138,17 @@ export function createPersonalDoc<T>(options: PersonalDocOptions<T>): PersonalDo
   /** Counts reads: a reply to an older one says nothing about who is there now. */
   let reads = 0;
   let adoption: Adoption | null = null;
-  /** The reload started by a save that found nobody signed in. */
-  let leaving: Promise<void> = Promise.resolve();
   let device: DeviceCopy<T> | null = null;
   /** A dismissal the storage refused to keep: remembered for this page at least. */
   let dismissedHere: string | null = null;
   /** A failure of the device half, shown until the next change or load. */
   let deviceError: string | null = null;
-  /** The account half's last error, once the visitor has moved on from it. */
-  let seenError: string | null = null;
+  /** What the account half last reported, until the visitor moves on from it. */
+  let accountError: string | null = null;
 
   // --- The account half: createUserDoc, over a client that notes what it learns ---
 
-  /** The client, watched: who answers a read, and which saves are confirmed or find nobody. */
+  /** The client, watched: who answers a read, and whether the adoption is confirmed. */
   const watched: StoreClient = {
     ...client,
     app: client.app,
@@ -175,29 +182,17 @@ export function createPersonalDoc<T>(options: PersonalDocOptions<T>): PersonalDo
 
     async put(k, value, conditions) {
       const adopting = adoption?.merged === value ? adoption : null;
-      const asOf = reads;
-      try {
-        const etag = await client.put(k, value, conditions);
-        if (adopting) adopting.saved = true;
-        return etag;
-      } catch (e) {
-        // Signed out since the last read (in another tab, say): the document must
-        // leave the screen. Unless a newer read already settled who is there.
-        if (isStoreError(e) && e.status === 401 && asOf === reads) {
-          leaving = inner.load({ reset: true }).then(
-            () => undefined,
-            () => undefined,
-          );
-        }
-        throw e;
-      }
+      const etag = await client.put(k, value, conditions);
+      if (adopting) adopting.saved = true;
+      return etag;
     },
   };
 
   const inner = createUserDoc<T>({ ...options, client: watched });
 
   inner.subscribe(() => {
-    const { loaded, value } = inner.get();
+    const { loaded, value, error } = inner.get();
+    accountError = error;
     if (value !== null) where = "account";
     else if (!loaded) {
       // The identity is changing: what is on screen, and any hand-over, was the old one's.
@@ -253,21 +248,15 @@ export function createPersonalDoc<T>(options: PersonalDocOptions<T>): PersonalDo
     return device!;
   }
 
-  /** Refuse a document that could not be read back: saving it would lock the real one. */
-  function checkReadable(value: T): T {
-    const kept = JSON.parse(JSON.stringify({ value })) as { value?: unknown };
-    if ("value" in kept && schema.safeParse(kept.value ?? {}).success) return value;
-    throw new Error("This change was not saved: it gives a document the page cannot read.");
-  }
-
   function changeOnDevice(change: Change<T>) {
     const now = readDevice();
     deviceError = now.unavailable ?? (now.readOnly ? readOnlyMessage : null);
     if (deviceError === null) {
       try {
-        const value = checkReadable(change(now.value));
+        const value = checkReadable(schema, change(now.value));
         storage().setItem(deviceKey, JSON.stringify({ value }));
-        seenError = inner.get().error;
+        accountError = null;
+        void inner.change((doc) => doc); // no document there: only tells it that its notice was seen
       } catch (e) {
         deviceError = messageOf(e); // nothing was written: the screen stays on what is stored
       }
@@ -294,15 +283,16 @@ export function createPersonalDoc<T>(options: PersonalDocOptions<T>): PersonalDo
 
   async function adopt(copy: DeviceCopy<T>, run: Adoption): Promise<boolean> {
     await inner.change((doc) => {
-      const merged = checkReadable(merge(doc, copy.value));
+      const merged = merge(doc, copy.value);
       run.merged = merged;
       return merged;
     });
-    await leaving;
     if (adoption === run) adoption = null;
     if (run.saved) {
       try {
         // Only the copy that was saved: a signed-out tab may have changed it since.
+        // (A change landing between these two calls would be lost: accepted, since
+        // storage has no atomic check-and-remove and nothing runs between them here.)
         if (storage().getItem(deviceKey) === copy.raw) storage().removeItem(deviceKey);
       } catch (e) {
         deviceError = `Saved to the account, but still on this device too: ${messageOf(e)}`;
@@ -318,12 +308,11 @@ export function createPersonalDoc<T>(options: PersonalDocOptions<T>): PersonalDo
     const account = inner.get();
     if (where !== "device") {
       const copy = offered();
-      const error = deviceError ?? account.error;
+      const error = deviceError ?? accountError;
       return { ...account, error, where, ...(copy ? { deviceCopy: copy.value } : {}) };
     }
     const { value, readOnly, unavailable } = readDevice();
-    const earlier = account.error === seenError ? null : account.error;
-    const error = deviceError ?? unavailable ?? (readOnly ? readOnlyMessage : earlier);
+    const error = deviceError ?? unavailable ?? (readOnly ? readOnlyMessage : accountError);
     return { loaded: true, value, saving: false, error, readOnly, where };
   }
 
@@ -357,7 +346,6 @@ export function createPersonalDoc<T>(options: PersonalDocOptions<T>): PersonalDo
       if (where === "device") return changeOnDevice(change);
       deviceError = null;
       await inner.change(change);
-      await leaving;
     },
 
     adoptDeviceCopy() {

@@ -26,11 +26,16 @@
  *   write is refused (409) instead of landing in that account's store, the
  *   document is reloaded as the new account's, and the error says the unsaved
  *   changes were dropped. A refresh that finds a new account, and a 401 (signed
- *   out), drop them the same way. `load({ reset: true })` does it at once, when
+ *   out) on a refresh or a save, drop them the same way. `load({ reset: true })` does it at once, when
  *   the page itself knows the account changed: the old document leaves the
  *   screen before the new one is read.
  * - A change function that throws is dropped with an error, never left pending
- *   (where every later render would throw again).
+ *   (where every later render would throw again). So is one whose result the
+ *   schema rejects: saved, it would be unreadable at the next load, and lock the
+ *   document.
+ * - A lost change is said until the person acts again: `error` keeps it until a
+ *   `change()` or a `load()` called after the loss, whatever the saves already
+ *   queued behind it do.
  *
  * Changes made while there is no document (before the first `load()` settles,
  * during a reset, while signed out) are ignored: `get().loaded` is false or
@@ -52,7 +57,8 @@ import {
 
 /**
  * What a schema must offer: zod (3 or 4) schemas fit as they are. `parse({})`
- * must give the empty document, so the schema owns the defaults too.
+ * must give the empty document, so the schema owns the defaults too. It must not
+ * drop the fields it does not know (see {@link UserDocOptions.schema}).
  */
 export interface DocSchema<T> {
   parse(raw: unknown): T;
@@ -64,7 +70,15 @@ export interface UserDocOptions<T> {
   app: string;
   /** The document's key inside that store, e.g. `"prefs"`. */
   key: string;
-  /** Owns the document's shape and its defaults: `schema.parse({})` is the empty document. */
+  /**
+   * Owns the document's shape and its defaults: `schema.parse({})` is the empty document.
+   *
+   * Use a LOOSE schema (`z.looseObject`, or `.passthrough()` in zod 3) or a strict
+   * one (`z.strictObject`, `.strict()`), at every level, never a plain `z.object`:
+   * that one silently drops the fields it does not know, so a page still open from
+   * before an update would erase, at its next save, what the newer page added. A
+   * loose schema keeps those fields; a strict one makes the document read-only.
+   */
   schema: DocSchema<T>;
   /** Edit the document `owner` shared with you, rather than your own. */
   owner?: string;
@@ -89,7 +103,10 @@ export interface UserDocState<T> {
   value: T | null;
   /** Whether a save is queued or in flight. */
   saving: boolean;
-  /** The last failure, cleared by the next successful save or load. */
+  /**
+   * What went wrong last. A change that was lost is said until the next `change()`
+   * or `load()`; a failed load, until the next save or load that works.
+   */
   error: string | null;
   /** The stored document failed validation: shown as defaults, never saved over. */
   readOnly: boolean;
@@ -123,6 +140,16 @@ interface Confirmed<T> {
 
 export const DEFAULT_READ_ONLY_MESSAGE =
   "This was saved by a newer version of the page; reload to edit it.";
+
+/**
+ * `value`, or a throw when the schema would reject it once stored: saved, it
+ * would be unreadable at the next load, in place of the person's real document.
+ */
+export function checkReadable<T>(schema: DocSchema<T>, value: T): T {
+  const stored = JSON.parse(JSON.stringify({ value })) as { value?: unknown };
+  if ("value" in stored && schema.safeParse(stored.value ?? {}).success) return value;
+  throw new Error("This change was not saved: it gives a document the page cannot read.");
+}
 
 export function createUserDoc<T>(options: UserDocOptions<T>): UserDoc<T> {
   const { key, schema, maxRebases = 3, readOnlyMessage = DEFAULT_READ_ONLY_MESSAGE } = options;
@@ -170,30 +197,38 @@ export function createUserDoc<T>(options: UserDocOptions<T>): UserDoc<T> {
     return null;
   }
 
-  function publish(patch: Partial<UserDocState<T>>) {
-    let value: T | null = null;
-    let error = patch.error;
-    if (confirmed) {
-      value = confirmed.value;
-      for (const p of pending) {
-        try {
-          value = p.fn(value);
-        } catch (e) {
-          // Never leave a throwing change pending: it would throw on every render.
-          pending = pending.filter((q) => q !== p);
-          error = (e as Error).message;
-        }
-      }
-    }
-    state = { ...state, ...patch, ...(error !== undefined ? { error } : {}), value, readOnly };
-    listeners.forEach((l) => l());
-  }
+  /** `change` applied to `doc`; throws when it does, or when the result could not be read back. */
+  const apply = (change: Change<T>, doc: T) => checkReadable(schema, change(doc));
 
+  // What `error` says: up to three sentences, each with its own lifetime.
   /**
    * What the last identity change dropped, said in every state published until
    * the user changes something again: a refresh must not erase it unread.
    */
   let notice: string | null = null;
+  /** Why the last lost change was lost, until a `change()` or `load()` called after it. */
+  let lost: string | null = null;
+  /** What the last load found wrong, until a save or a load works. */
+  let trouble: string | null = null;
+
+  function publish(loaded = state.loaded) {
+    let value: T | null = null;
+    if (confirmed) {
+      value = confirmed.value;
+      for (const p of pending) {
+        try {
+          value = apply(p.fn, value);
+        } catch (e) {
+          // Never leave a throwing change pending: it would throw on every render.
+          pending = pending.filter((q) => q !== p);
+          lost = (e as Error).message;
+        }
+      }
+    }
+    const error = [...new Set([notice, lost, trouble])].filter(Boolean).join(" ") || null;
+    state = { loaded, value, saving: pending.length > 0, error, readOnly };
+    listeners.forEach((l) => l());
+  }
 
   /** The identity changed: forget the document and every change made under the old one. */
   function forget(why: string) {
@@ -221,7 +256,7 @@ export function createUserDoc<T>(options: UserDocOptions<T>): UserDoc<T> {
       // Checked before every write: a change queued behind the one that found an
       // unreadable copy must not write over it either.
       if (readOnly) throw new Error(readOnlyMessage);
-      const next = change(base.value);
+      const next = apply(change, base.value);
       try {
         const etag = await client.put(key, next, {
           ...(base.etag === null ? { ifNoneMatch: "*" as const } : { ifMatch: base.etag }),
@@ -249,8 +284,6 @@ export function createUserDoc<T>(options: UserDocOptions<T>): UserDoc<T> {
     }
   }
 
-  /** Both sentences, when both are said (dropped changes, and a read-only document). */
-  const both = (...parts: (string | null)[]) => parts.filter(Boolean).join(" ") || null;
   let warnedNoOwner = false;
 
   /** Read the server's copy, keeping the current identity's unsaved changes on top. */
@@ -258,12 +291,13 @@ export function createUserDoc<T>(options: UserDocOptions<T>): UserDoc<T> {
     const ticket = ++loadTicket;
     if (reset) {
       forget("The account changed");
-      publish({ loaded: false, saving: false, error: notice });
+      publish(false);
     }
     /** Settle this load: keep the current identity's changes on top, and publish. */
-    const settle = (patch: Partial<UserDocState<T>>) => {
+    const settle = (problem: string | null) => {
       pending = pending.filter((p) => p.gen === generation);
-      publish({ loaded: true, saving: pending.length > 0, ...patch });
+      trouble = problem;
+      publish(true);
     };
     let read: Awaited<ReturnType<StoreClient["read"]>>;
     try {
@@ -271,7 +305,7 @@ export function createUserDoc<T>(options: UserDocOptions<T>): UserDoc<T> {
     } catch (e) {
       if (ticket !== loadTicket) return state.value; // a newer load() superseded this one
       if (!isStoreError(e) || ![401, 404].includes(e.status)) {
-        settle({ error: both(notice, (e as Error).message) });
+        settle((e as Error).message);
         throw e;
       }
       // 401: signed out. 404 no_access: a share that was revoked. Any other 404:
@@ -280,8 +314,7 @@ export function createUserDoc<T>(options: UserDocOptions<T>): UserDoc<T> {
         console.error(`${where}: no per-user store (${String(e.detail)}); set user_store = true`);
       }
       forget(e.status === 401 ? "Signed out" : "No longer shared with you");
-      const noAccess = e.detail === NO_ACCESS ? "This document is no longer shared with you." : null;
-      settle({ error: both(notice, noAccess) });
+      settle(e.detail === NO_ACCESS ? "This document is no longer shared with you." : null);
       return null;
     }
     if (ticket !== loadTicket) return state.value;
@@ -305,12 +338,13 @@ export function createUserDoc<T>(options: UserDocOptions<T>): UserDoc<T> {
       confirmed = { value: value ?? schema.parse({}), etag: stored.etag };
     }
     if (readOnly) pending = [];
-    settle({ error: both(notice, readOnly ? readOnlyMessage : null) });
+    settle(readOnly ? readOnlyMessage : null);
     return state.value;
   }
 
   return {
     load({ reset = false } = {}) {
+      lost = null; // said until now; a save that fails from here on is said after this load
       // A reset does not wait for the old identity's saves: their results are
       // dropped anyway. A refresh takes its turn after the saves already queued.
       if (reset) {
@@ -328,46 +362,48 @@ export function createUserDoc<T>(options: UserDocOptions<T>): UserDoc<T> {
     },
 
     change(change) {
+      // The user acts on what is on screen now: what was lost before was seen. (Not
+      // while a load is settling: nothing has been shown yet.)
+      if (state.loaded) notice = lost = null;
       if (!confirmed) return Promise.resolve(); // signed out, or not loaded yet
-      notice = null; // the user acts on what is on screen now: that notice was seen
       if (readOnly) {
-        publish({ error: readOnlyMessage });
+        trouble = readOnlyMessage;
+        publish();
         return Promise.resolve();
       }
       const gen = generation;
       const entry: Pending = { fn: change, gen };
       pending = [...pending, entry];
-      publish({ saving: true });
-      if (!pending.includes(entry)) {
-        // It threw; publish reported it. Nothing left to save unless others queued.
-        publish({ saving: pending.length > 0 });
-        return Promise.resolve();
-      }
+      publish();
+      if (!pending.includes(entry)) return Promise.resolve(); // it threw; publish reported it
       // One save at a time, in order: each starts from the copy the previous one
       // confirmed (or a load brought), so quick edits never race into a 412 loop.
       queue = queue
         .then(async () => {
           if (!pending.includes(entry)) return; // dropped meanwhile (identity change, read-only)
-          let error: string | null = null;
           try {
             if (!(await save(change, gen))) return; // the identity changed meanwhile
           } catch (e) {
-            if (isOwnerChanged(e) && gen === generation) {
-              // Another account signed in (another tab): nothing of ours is written
-              // into its store. Say what was dropped, and load the new account's
-              // copy here, in the queue, so no refresh can race it or erase that.
-              forget("Signed in as someone else");
-              publish({ loaded: false, saving: false, error: notice });
+            if (gen !== generation) return;
+            const signedOut = isStoreError(e) && e.status === 401;
+            if (signedOut || isOwnerChanged(e)) {
+              // Signed out, or another account signed in (another tab): nothing of
+              // ours is written into its store, or stays on its screen. Say what was
+              // dropped, and load what there is now here, in the queue, so no
+              // refresh can race it or erase that.
+              forget(signedOut ? "Signed out" : "Signed in as someone else");
+              publish(false);
               await loadOnce(false).catch(() => undefined);
               return;
             }
             // Drop the change that could not be saved: the screen returns to what
             // the server holds, and the error says why.
-            error = (e as Error).message;
+            lost = (e as Error).message;
           }
           if (gen !== generation) return;
+          trouble = null;
           pending = pending.filter((p) => p !== entry);
-          publish({ saving: pending.length > 0, error });
+          publish();
         })
         // Nothing may reject the chain: one rejection would skip every later save.
         .catch((e) => console.error(`${where}: save queue`, e));

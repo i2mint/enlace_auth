@@ -285,6 +285,16 @@ describe("createPersonalDoc, signed in", () => {
     expect(device.entries.size).toBe(0);
   });
 
+  it("refuses a change whose result the schema rejects, as the device does", async () => {
+    const { server, doc } = setup({ user: ANN, account: { stars: ["a", "b"] } });
+    await doc.load();
+    await doc.change(() => ({ stars: 3 }) as unknown as Doc);
+    expect(doc.get().error).toMatch(/cannot read/);
+    expect(server.value("stars")).toEqual({ stars: ["a", "b"] });
+    await doc.load();
+    expect(doc.get()).toMatchObject({ readOnly: false, value: { stars: ["a", "b"] } });
+  });
+
   it("re-applies a change over what another tab saved to the account", async () => {
     const { server, device, doc } = setup({ user: ANN, account: { stars: [] } });
     const other = openTab({ server, device });
@@ -366,11 +376,15 @@ describe("the hand-over at sign-in", () => {
     expect(server.value("stars")).toEqual({ stars: ["a", "b", "d"] });
   });
 
-  it("says why an adoption failed", async () => {
+  it("says why an adoption failed, also after a change queued behind it was saved", async () => {
     const { server, doc } = setup({ user: ANN, held: { stars: ["d"] } });
     await doc.load();
     server.fail(413);
-    expect(await doc.adoptDeviceCopy()).toBe(false);
+    const adopted = doc.adoptDeviceCopy();
+    const later = doc.change(star("b"));
+    expect(await adopted).toBe(false);
+    await later;
+    expect(server.value("stars")).toEqual({ stars: ["b"] });
     expect(doc.get().error).toMatch(/413/);
   });
 
@@ -539,6 +553,50 @@ describe("the hand-over at sign-in", () => {
   });
 });
 
+describe("fields written by a newer version of the page", () => {
+  const Loose = z.looseObject({ stars: z.array(z.string()).default([]) });
+  type LooseDoc = z.infer<typeof Loose>;
+  const open = (server: FakeEnlace, device: Device) =>
+    createPersonalDoc<LooseDoc>({
+      app: "notes",
+      key: "stars",
+      schema: Loose,
+      merge: (a, d) => ({ ...d, ...a, stars: [...new Set([...a.stars, ...d.stars])] }),
+      storage: device.tab(),
+      fetch: server.fetch,
+    });
+
+  it("survive a device change, an adoption and an account change with a loose schema", async () => {
+    const { server, device } = setup({ held: { notes: { d: "v2" }, stars: ["d"] } });
+    const doc = open(server, device);
+    await doc.load();
+    await doc.change((d) => ({ ...d, stars: [...d.stars, "x"] }));
+    expect(device.value()).toEqual({ stars: ["d", "x"], notes: { d: "v2" } });
+
+    server.signIn(ANN);
+    server.write("stars", { stars: ["a"], colour: "v2 too" });
+    await doc.load();
+    expect(await doc.adoptDeviceCopy()).toBe(true);
+    const all = { stars: ["a", "d", "x"], notes: { d: "v2" }, colour: "v2 too" };
+    expect(server.value("stars")).toEqual(all);
+
+    await doc.change((d) => ({ ...d, stars: [...d.stars, "y"] }));
+    expect(server.value("stars")).toEqual({ ...all, stars: ["a", "d", "x", "y"] });
+  });
+
+  it("a merge that only reorders the fields is nothing new to offer", async () => {
+    const { server, device } = setup({
+      user: ANN,
+      account: { stars: ["a"], p: 1, q: 2 },
+      held: { stars: ["a"], q: 2, p: 1 },
+    });
+    const doc = open(server, device);
+    await doc.load();
+    expect(doc.get()).toMatchObject({ where: "account" });
+    expect(doc.get().deviceCopy).toBeUndefined();
+  });
+});
+
 describe("signing out", () => {
   it("is back on the device copy, with nothing of the account's on screen or on the device", async () => {
     const { server, device, doc } = setup({ user: ANN, account: { stars: ["private"] }, held: { stars: ["d"] } });
@@ -564,6 +622,24 @@ describe("signing out", () => {
     expect(doc.get()).toMatchObject({ value: { stars: ["z"] }, error: null });
     await doc.load();
     expect(doc.get().error).toBeNull(); // said once, not at every refresh
+  });
+
+  it("the same loss twice is said twice", async () => {
+    const { server, doc } = setup({ user: ANN, account: { stars: ["p"] } });
+    await doc.load();
+    const loseOne = async () => {
+      server.signIn(null);
+      await doc.change(star("x"));
+      return doc.get().error;
+    };
+    const first = await loseOne();
+    expect(first).toMatch(/one unsaved change was not saved/);
+    await doc.change(star("v")); // on the device: the visitor has moved on
+    expect(doc.get().error).toBeNull();
+    server.signIn(ANN);
+    await doc.load();
+    expect(doc.get()).toMatchObject({ where: "account", error: null });
+    expect(await loseOne()).toBe(first);
   });
 
   it("found by the adoption itself: the device copy is still there", async () => {
