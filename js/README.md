@@ -29,6 +29,35 @@ The state (`get()`) is `{loaded, value, saving, error, readOnly}`, and `subscrib
 
 The schema can be any object with `parse` and `safeParse` (zod 3 or 4 fit as they are). `schema.parse({})` must give the empty document, so the schema owns the defaults.
 
+## A document for everyone: on the device, or in the account
+
+For a public app where accounts are optional, `createPersonalDoc` keeps a visitor's document on the device and a signed-in person's in their account. It has the same `load`, `change`, `subscribe` and `get` as `createUserDoc` (which does all the account work), so the page is written once:
+
+```ts
+import { createPersonalDoc } from "enlace-store";
+
+const Stars = z.object({ ids: z.array(z.string()).default([]) });
+const merge = (account, device) => ({ ...account, ids: [...new Set([...account.ids, ...device.ids])] });
+const stars = createPersonalDoc({ app: "notes", key: "stars", schema: Stars, merge });
+
+stars.subscribe(() => render(stars.get()));          // .where is "device" or "account"
+await stars.load();                                  // again after a sign-in or a sign-out: load({ reset: true })
+stars.change((s) => ({ ...s, ids: [...s.ids, "n1"] }));
+
+// After a sign-in, when this device holds something the account does not:
+if (stars.get().deviceCopy) showBanner({ add: stars.adoptDeviceCopy, notMine: stars.dismissDeviceCopy });
+```
+
+- **Where it lives** is decided at each `load()` by who answers. Signed out (401) or no platform there (local development, offline): the device. A platform that fails (5xx) does not say who is there: `load()` rejects, and `where` stays `null` on a first load. While `where` is `null`, changes are ignored.
+- **On the device** the same rules hold as on the server: a copy the schema rejects is `readOnly` and never written over, a failed save (storage full or blocked) sets `error` and leaves the screen on what is stored, and another tab's change shows up. The entry is `enlace-store/device/{app}/{key}` in `localStorage` (`deviceDocKey(app, key)`; pass `storage` for another place), holding `{"value": <document>}`.
+- **`adoptDeviceCopy()`** saves `merge(account, device)` as one change, and clears the device copy only once the server has confirmed it. It resolves to whether it was saved; when not, `error` says why and the copy is still there and still offered.
+- **`dismissDeviceCopy()`** leaves the account alone and keeps the device copy. The same account is not asked again about that copy; another account is, and so is everyone once the copy changes.
+- **`merge`** must not modify its arguments, and merging the same copy twice must give the same result (a union by id, not a sum): it runs again after a conflict, and to see whether the device holds anything new.
+
+**Privacy.** A device may be shared, so its copy is never assumed to belong to whoever signs in: it enters an account only when the page calls `adoptDeviceCopy()`, and the page should ask first, in words that fit a shared computer ("Add the 3 stars saved on this device to your account?"). Nothing of the account's document is written to the device, and after a sign-out the page is back on the device copy. Two things do stay on the device: a visitor's own document, readable by anyone who uses that browser, and, after a dismissal, the server's opaque tag of the account that declined (never an address). A signed-in person who opens the page offline is shown the device copy, with `error` saying the account could not be reached.
+
+Create the document once per page, not in a component: it listens to `storage` events for as long as the page lives.
+
 ## A collection: the zodal provider
 
 For many items under one key prefix, `enlace-store/zodal` gives a [zodal](https://github.com/i2mint/zodal) `DataProvider` (it needs `@zodal/store` installed):
@@ -58,7 +87,7 @@ The version of a value is the `etag` in the response body, not the `ETag` header
 
 | Option | Default | What for |
 |---|---|---|
-| `owner` | the signed-in user | Work on a store someone shared with you (`?owner=`); a revoked share reads as `no_access`. |
+| `owner` | the signed-in user | (Not for `createPersonalDoc`.) Work on a store someone shared with you (`?owner=`); a revoked share reads as `no_access`. |
 | `fetch` | the global `fetch` | Tests, or a fetch that adds headers. |
 | `csrf` | reads `GET /auth/csrf` once, refreshes once on a 403 | Another token source (enlace's double-submit CSRF). |
 | `client` | built from the options above | Share one client between several documents. |
@@ -69,7 +98,7 @@ The version of a value is the `etag` in the response body, not the `ETag` header
 
 ## No bundler: vendor one file
 
-For a plain page with classic `<script>` tags there is a self-contained browser build. `npm run build:iife` writes `dist/enlace-store.min.js` (about 16 KB, 6 KB gzipped, ES2020), an IIFE that defines the global `EnlaceStore` with every export of `enlace-store` and `enlace-store/zodal` (`createStoreClient`, `createUserDoc`, `createUserStoreProvider`, `OwnerChanged`, ...). `@zodal/store`'s `applyQuery` and `WriteConflict` are bundled in, so nothing else needs loading.
+For a plain page with classic `<script>` tags there is a self-contained browser build. `npm run build:iife` writes `dist/enlace-store.min.js` (about 20 KB, 8 KB gzipped, ES2020), an IIFE that defines the global `EnlaceStore` with every export of `enlace-store` and `enlace-store/zodal` (`createStoreClient`, `createUserDoc`, `createPersonalDoc`, `createUserStoreProvider`, `OwnerChanged`, ...). `@zodal/store`'s `applyQuery` and `WriteConflict` are bundled in, so nothing else needs loading.
 
 ```html
 <script src="vendor/enlace-store.min.js"></script>
