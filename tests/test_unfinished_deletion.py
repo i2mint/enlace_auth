@@ -20,6 +20,7 @@ from enlace_auth.auth.accounts import (
     ADDRESS_HELD_DETAIL,
     AccountRecords,
     AddressHeld,
+    account_to_delete,
     accounts_lock,
     deletions_lock,
     make_account_deleter,
@@ -422,21 +423,22 @@ def test_what_can_never_be_removed_is_given_up_by_name(tmp_path, monkeypatch, ca
     toml = _make_platform_toml(tmp_path)
     users = cli._load_user_store(toml)
     users[ANN] = {"password_hash": "x"}
-    monkeypatch.setattr(ShareStore, "remove_account", _broken)
+    monkeypatch.setattr(DisplayNames, "release_account", _broken)
     for other in ("", "handle, grants"):  # not what failed: still held
         with pytest.raises(SystemExit):
             cli.delete_user(ANN, give_up=other, toml=str(toml))
         assert "--give-up" in capsys.readouterr().err
         with pytest.raises(AddressHeld):
             users.add(ANN, {})
-    cli.delete_user(ANN, give_up="shares", toml=str(toml))
-    assert "shares: FAILED" in capsys.readouterr().out
+    cli.delete_user(ANN, give_up="display name", toml=str(toml))
+    assert "display name: FAILED" in capsys.readouterr().out
     assert users.add(ANN, {})
     for refused, said in {
         "sessions": "cannot be given up",
-        "shares, connector sessions": "cannot be given up",
+        "grants, connector sessions": "cannot be given up",
+        "shares": "cannot be given up",  # a link of theirs still reads
         "passkeys": "cannot be given up",  # the old device would open the next account
-        "Shares": "not one of shares, grants",
+        "Grants": "not one of grants, user data",
     }.items():
         with pytest.raises(SystemExit):
             cli.delete_user(ANN, give_up=refused, toml=str(toml))
@@ -616,6 +618,48 @@ def test_the_command_does_not_say_that_a_deleted_account_is_there(
         cli.delete_user(ANN, toml=str(toml))
     said = capsys.readouterr().err
     assert "is still not finished: the disk" in said and "its account" not in said
+
+
+def test_a_hold_that_is_damaged_does_not_erase_what_was_to_be_kept(tmp_path, capsys):
+    toml = _make_platform_toml(tmp_path)
+    users = cli._load_user_store(toml)
+    users[ANN] = {"password_hash": "x"}
+    users.start_deletion(ANN, keep_data=True)
+    hold = tmp_path / "platform_store" / "unfinished_deletions" / ANN
+    hold.write_text("{")
+    with pytest.raises(SystemExit):
+        cli.delete_user(ANN, toml=str(toml))
+    assert "--keep-data to keep it, or write {}" in capsys.readouterr().err
+    assert users.is_being_deleted(ANN)
+    hold.write_text("{}")
+    cli.delete_user(ANN, toml=str(toml))
+    assert not users.is_being_deleted(ANN)
+
+
+@pytest.mark.parametrize("odd", ["Ann@example.com", " ann@example.com"])
+def test_an_account_is_deleted_under_the_very_key_that_is_listed(tmp_path, capsys, odd):
+    """Of two that read the same, the one that was typed."""
+    records = AccountRecords({ANN: {}, odd: {}}, {})
+    assert account_to_delete(records, odd) == odd
+    assert account_to_delete(records, ANN) == ANN
+    del records[odd]
+    assert account_to_delete(records, odd) == ANN  # typed so, as before
+    toml = _make_platform_toml(tmp_path)
+    cli._load_user_store(toml)[odd] = {"password_hash": "x"}
+    cli.delete_user(odd, toml=str(toml))
+    assert f"Deleted {odd}." in capsys.readouterr().out
+    assert not list(cli._load_user_store(toml))
+
+
+def test_the_page_asks_for_the_very_account_it_lists(platform):  # noqa: F811
+    app = platform()
+    boss, _ = _login(app, BOSS)
+    page = boss.get("/_admin/").text
+    assert "`/users/${encodeURIComponent(email)}?exact=true`" in page
+    # A disk that ignores case has a file for this one too.
+    other = BOSS.replace("b", "B", 1)
+    assert boss.delete(f"/_admin/api/users/{other}?exact=true").status_code == 404
+    assert BOSS in platform.users
 
 
 def test_a_deletion_that_removed_nothing_yet_decides_nothing():

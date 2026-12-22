@@ -440,10 +440,14 @@ def delete_user(
         give_up: Comma-separated steps, named as this prints them, that can never be
             done (``conditions`` when their key is lost, say). The address is then free
             again, and whoever signs up with it next may get what they left behind. Not
-            for what would let the old holder in (sessions, passkeys).
+            for what would let the old holder in (sessions, passkeys, shares).
         toml: Path to platform.toml (default: ./platform.toml).
     """
-    from enlace_auth.auth.accounts import account_to_delete, make_account_deleter
+    from enlace_auth.auth.accounts import (
+        account_to_delete,
+        is_listed,
+        make_account_deleter,
+    )
     from enlace_auth.conditions.service import make_forgetter
     from enlace_auth.handles import DisplayNames
     from enlace_auth.stores import make_file_store_factory
@@ -452,7 +456,7 @@ def delete_user(
     users = _load_user_store(toml_path)
     # Exactly as stored, as the admin page resolves it: normalizing first would
     # fold a look-alike spelling onto someone else's account.
-    typed = email.strip()
+    typed = email if is_listed(users, email) else email.strip()
     key = account_to_delete(users, typed)
     if key not in (typed, typed.lower()):
         # Never by itself: this may be a retry of a deletion that somebody finished.

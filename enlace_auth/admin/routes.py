@@ -66,6 +66,7 @@ from enlace_auth.auth.accounts import (
     add_account,
     is_being_deleted,
     is_disabled,
+    is_listed,
     revise_account,
     set_disabled,
     unfinished_deletions,
@@ -372,11 +373,13 @@ def make_admin_router(
 
     def _changing(target: str):
         """Its turn, for an admin's account; nobody waits to disable another one."""
-        return changing_admins if target in admin_set else contextlib.nullcontext()
+        if target.lower() in admin_set:
+            return changing_admins
+        return contextlib.nullcontext()
 
     def _another_admin(target: str) -> bool:
         """Whether an admin other than *target* has an account that can sign in."""
-        for other in admin_set - {target}:
+        for other in admin_set - {target.lower()}:
             with contextlib.suppress(OSError):  # one that cannot be read cannot sign in
                 record = user_store.get(other)
                 if isinstance(record, dict) and not is_disabled(record):
@@ -390,6 +393,8 @@ def make_admin_router(
         """Delete an account. With *exact*, the one stored under that very spelling: a
         retry of a finished deletion must not find the other spelling's account."""
         _require_admin(request)
+        if exact and not is_listed(user_store, email):
+            raise HTTPException(status_code=404, detail="User not found")
         target = email if exact else account_to_delete(user_store, email)
         # The deleter ends its sessions (an actor deleting themselves is logged out),
         # then removes its record and everything else. A share or grant never outlives
@@ -402,7 +407,8 @@ def make_admin_router(
                 there = target in user_store
                 if not there and not is_being_deleted(user_store, target):
                     raise HTTPException(status_code=404, detail="User not found")
-                if there and target in admin_set and not _another_admin(target):
+                is_admin = target.lower() in admin_set
+                if there and is_admin and not _another_admin(target):
                     raise HTTPException(
                         status_code=409, detail="Cannot delete the last admin user"
                     )

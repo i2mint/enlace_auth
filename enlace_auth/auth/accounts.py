@@ -249,9 +249,15 @@ class AccountRecords(MutableMapping):
         True
         """
         with self._lock():
-            before = (
-                None if _is_stored(self.users, email) else self.deletions.get(email)
-            )
+            gone = not _is_stored(self.users, email)
+            before = self.deletions.get(email) if gone else None
+            if gone and before is None and not keep_data:
+                if _is_stored(self.deletions, email):
+                    raise OSError(
+                        "whether its data was to be kept cannot be read: run "
+                        "delete-user with --keep-data to keep it, or write {} into the "
+                        "address's file in unfinished_deletions to erase it"
+                    )
             keep = keep_data or (
                 isinstance(before, dict) and before.get("keep_data") is True
             )
@@ -437,11 +443,26 @@ def check_address_is_free(user_store: MutableMapping, email: str) -> None:
         raise AddressHeld(email)
 
 
+def is_listed(user_store: MutableMapping, key: str) -> bool:
+    """Whether *key* is, letter for letter, an account's or an unfinished deletion's.
+
+    Not ``in``: where file names ignore case, a file store has ``Ann@x.io`` when it has
+    ``ann@x.io``, and everything else of that account is under the second.
+
+    >>> is_listed(AccountRecords({"ann@x.io": {}}, {}), "Ann@x.io")
+    False
+    """
+    held = getattr(user_store, "deletions", ())
+    return any(key == stored for store in (user_store, held) for stored in store)
+
+
 def account_to_delete(user_store: MutableMapping, email: str) -> str:
     """The key that a request to delete a written *email* is about: an account, or one
     whose deletion is unfinished.
 
-    An exact match wins, whichever of the two it is: the other spelling of an
+    The very key that is listed wins, even one that no address is written like today
+    (capitals, a space). Then an exact match, whichever of the two it is: the other
+    spelling of an
     internationalized domain can be another account. When there is none, *email* in
     lower case, which names nobody.
 
@@ -457,6 +478,8 @@ def account_to_delete(user_store: MutableMapping, email: str) -> str:
     def known(key: str) -> bool:
         return key in user_store or is_being_deleted(user_store, key)
 
+    if is_listed(user_store, email):
+        return email
     return resolve_account(email, known) or email.strip().lower()
 
 
@@ -573,7 +596,8 @@ _STEPS = (
     "conditions",
 )
 #: What lets the old holder in: the next account of the address would be open to them.
-_NEVER_GIVEN_UP = frozenset({"sessions", "connector sessions", "passkeys"})
+#: A share link, or a share with another account of theirs, reads its data.
+_NEVER_GIVEN_UP = frozenset({"sessions", "connector sessions", "passkeys", "shares"})
 
 
 def _check_given_up(names: frozenset[str]) -> None:
@@ -625,7 +649,7 @@ def make_account_deleter(
     repair): they are tried and reported like the others, and hold the address no more.
     What they leave is the next account's of that address, so only an operator who has
     looked says so. ``ValueError`` for a step that lets its old holder in (sessions,
-    connector sessions, passkeys), and for a name that is no step.
+    connector sessions, passkeys, shares), and for a name that is no step.
 
     It returns what it removed: ``{what: count}`` for each store it was given (without
     ``"user data"`` when that is kept), and ``None`` for a step that failed (logged), so
