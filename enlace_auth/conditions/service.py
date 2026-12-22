@@ -11,19 +11,23 @@ asks of this person, here and now (an :class:`Ask`), and the page reads that.
 
 from __future__ import annotations
 
+import hmac
 import json
 import logging
 import os
+import secrets
 from dataclasses import dataclass
+from hashlib import sha256
 from pathlib import Path
-from typing import Any, Callable, Mapping, Optional
+from typing import Any, Callable, Iterable, Mapping, Optional
 
 from enlace_auth.auth.cookies import sign_cookie, verify_cookie
-from enlace_auth.emails import normalize_email
 
 _logger = logging.getLogger("enlace_auth")
 
 CONDITIONS_PATH = "/auth/conditions"
+#: A signed question longer than this is asked without where they were going.
+LONGEST_ASK = 8_000
 _SALT = "conditions-ask"
 
 
@@ -43,9 +47,13 @@ class Refusal:
 
 @dataclass(frozen=True)
 class Ask:
-    """What the gate asked of one person: signed, so the page asks that and no more."""
+    """What the gate asked of one person: signed, so the page asks that and no more.
 
-    subject: str
+    ``who`` tells whether it was asked of a given subject, and nothing else: the
+    question is part of an address, which ends up in logs and histories.
+    """
+
+    who: str
     app: str
     require: tuple[str, ...]
     offer: tuple[str, ...] = ()
@@ -66,14 +74,12 @@ class AppConditions:
         subject_of: Optional[Callable[[str], str]] = None,
         signing_key: str,
         ask_ttl: int = 3600,
-        keep_facts: bool = False,
     ):
         self.registry = registry
         self.ledger = ledger
         self._subject_of = subject_of
         self._key = signing_key
         self._ask_ttl = ask_ttl
-        self._keep_facts = keep_facts
         #: For each app with rules, what decides for it; ``None`` when it is shut.
         self._apps = {
             app: None if table is None else make(_rules_of(table))
@@ -88,18 +94,29 @@ class AppConditions:
         return frozenset(self._apps)
 
     def subject(self, email: str) -> str:
-        """The name the ledger knows an account by: a keyed hash, never the address."""
-        return self._subject_of(normalize_email(email))
+        """The name the ledger knows an account by: a keyed hash, never the address.
+
+        *email* is the account's key exactly as it is stored: two accounts may have
+        addresses that read the same (:mod:`enlace_auth.emails`).
+        """
+        return self._subject_of(email)
 
     # --- the gate
 
     def check(
-        self, app: str, *, mount: str, path: str, normalized: str, email: Optional[str]
+        self,
+        app: str,
+        *,
+        mounts: Iterable[str],
+        path: str,
+        normalized: str,
+        email: Optional[str],
     ) -> Optional[Refusal]:
         """``None`` when the request may go on, else why not.
 
-        ``path`` is the request's, ``normalized`` the one the gate matched ``mount``
-        (the prefix the app is served under) against.
+        ``path`` is the request's, ``normalized`` the one the gate matched. ``mounts``
+        are all the prefixes the app may be served under: which one the router took is
+        not known here, so a rule holds when the path is under it from any of them.
         """
         if app not in self._apps:
             return None
@@ -107,7 +124,7 @@ class AppConditions:
         if conditions is None:
             return Refusal("unavailable")
         subject = self.subject(email) if email else None
-        asked = "\n".join(_under(mount, path, normalized))
+        asked = "\n".join(_under(mounts, path, normalized))
         decision = conditions.decide(subject, asked, allowed=True)
         if decision.outcome == "allow":
             return None
@@ -116,7 +133,7 @@ class AppConditions:
                 "pending",
                 pending=tuple(decision.to_dict()["pending"]),
                 ask=Ask(
-                    subject=subject,
+                    who=self._mark(subject),
                     app=app,
                     require=tuple(p.condition for p in decision.pending),
                     offer=tuple(p.condition for p in decision.offered),
@@ -147,34 +164,79 @@ class AppConditions:
             **{k: tuple(v) if isinstance(v, list) else v for k, v in given.items()}
         )
 
-    # --- an account that is deleted
+    def _mark(self, subject: str, nonce: Optional[str] = None) -> str:
+        nonce = nonce or secrets.token_hex(8)
+        said = f"{_SALT}:{nonce}:{subject}".encode()
+        return f"{nonce}.{hmac.new(self._key.encode(), said, sha256).hexdigest()}"
 
-    def forget(self, email: str) -> int:
-        """Forget a deleted account; how many conditions it had answered."""
-        subject = self.subject(email)
+    def was_asked(self, ask: Ask, subject: str) -> bool:
+        """Whether *ask* was put to *subject*."""
+        nonce = ask.who.partition(".")[0]
+        return hmac.compare_digest(ask.who, self._mark(subject, nonce))
+
+
+def _ledger_folder(store_root) -> Path:
+    return Path(store_root).expanduser() / "conditions"
+
+
+def _subject_key(cfg) -> bytes:
+    """The key that names accounts in the ledger; ``ValueError`` without a good one."""
+    key = os.environ.get(cfg.subject_key_env, "")
+    if len(key) < 32:
+        raise ValueError(
+            f"needs a key of at least 32 characters in {cfg.subject_key_env}"
+        )
+    return key.encode()
+
+
+def make_forgetter(cfg, *, store_root) -> Callable[[str], int]:
+    """``forget(email)`` for an account that is deleted: how many answers it had.
+
+    It works from the ledger that is there, whether or not conditions are on now: what
+    was accepted last month is erased all the same. When it cannot be (no key, no
+    package), it raises, and the deletion says so.
+    """
+    folder = _ledger_folder(store_root)
+
+    def forget(email: str) -> int:
+        if not folder.exists():
+            return 0
+        import enlace_conditions as ec
+
+        subject = ec.subject_of(_subject_key(cfg))(email)
+        ledger = ec.Ledger(ec.JsonFolder(folder))
         try:
-            answered = len(self.ledger.standing(subject))
+            answered = len(ledger.standing(subject))
         except Exception:  # noqa: BLE001 - unreadable facts are removed all the same
             answered = 1
-        self.ledger.forget(subject, facts=not self._keep_facts)
+        ledger.forget(subject, facts=not cfg.keep_facts)
         return answered
 
+    return forget
 
-def _under(mount: str, path: str, normalized: str) -> list[str]:
-    """The ways to read *path*, each from where the app is mounted.
+
+def _under(mounts: Iterable[str], path: str, normalized: str) -> list[str]:
+    """The ways to read *path*, each from where the app may be mounted.
 
     A rule holds when any of them is under it: what an app behind makes of ``%2F``, a
     double slash, a ``;`` or a capital is not known here, and each reading only adds.
 
-    >>> _under("/notes", "/notes/Packs;v=1/x", "/notes/Packs;v=1/x")
+    >>> _under(["/notes"], "/notes/Packs;v=1/x", "/notes/Packs;v=1/x")
     ['/packs/x', '/packs;v=1/x']
+    >>> _under(["/", "/notes"], "/notes/a", "/notes/a")
+    ['/a', '/notes/a']
     """
     from enlace_auth.auth.middleware import _path_spellings
 
-    start = mount.rstrip("/").lower()
     readings = _path_spellings(path) | {normalized.lower()}
+    starts = {mount.rstrip("/").lower() for mount in mounts}
     return sorted(
-        {r[len(start) :] or "/" for r in readings if f"{r}/".startswith(f"{start}/")}
+        {
+            r[len(start) :] or "/"
+            for r in readings
+            for start in starts
+            if f"{r}/".startswith(f"{start}/")
+        }
     )
 
 
@@ -229,12 +291,11 @@ def load_conditions(
         signing_key=signing_key,
         ask_ttl=cfg.ask_ttl_seconds,
     )
-    key = os.environ.get(cfg.subject_key_env, "")
-    if len(key) < 32:
+    try:
+        key = _subject_key(cfg)
+    except ValueError as error:
         _logger.error(
-            "enlace_auth: [auth.conditions] needs a key of at least 32 characters in "
-            "%s. The apps with rules are shut.",
-            cfg.subject_key_env,
+            "enlace_auth: [auth.conditions] %s. The apps with rules are shut.", error
         )
         return shut
     try:
@@ -249,12 +310,12 @@ def load_conditions(
         registry = ec.Registry.from_sources(
             {owner: Path(folder).expanduser() for owner, folder in cfg.sources.items()}
         )
-    except (ec.ConditionError, OSError) as error:
+    except Exception as error:  # noqa: BLE001 - whatever a file holds, only these shut
         _logger.error(
             "enlace_auth: [auth.conditions] %s. The apps with rules are shut.", error
         )
         return shut
-    ledger = ec.Ledger(ec.JsonFolder(Path(store_root).expanduser() / "conditions"))
+    ledger = ec.Ledger(ec.JsonFolder(_ledger_folder(store_root)))
     return AppConditions(
         tables={
             app: table if _usable(app, table, registry) else None
@@ -263,21 +324,18 @@ def load_conditions(
         make=lambda rules: ec.Conditions(registry=registry, ledger=ledger, rules=rules),
         registry=registry,
         ledger=ledger,
-        subject_of=ec.subject_of(key.encode()),
+        subject_of=ec.subject_of(key),
         signing_key=signing_key,
         ask_ttl=cfg.ask_ttl_seconds,
-        keep_facts=cfg.keep_facts,
     )
 
 
 def _usable(app: str, table: Mapping[str, Any], registry) -> bool:
     """Whether an app's rules can be applied as written; if not, it is said."""
-    from enlace_conditions import RuleError
-
     problem = None
     try:
         ids = _rules_of(table).ids
-    except RuleError as error:
+    except ValueError as error:  # RuleError, or UnclearPath for a '..' in a prefix
         problem = str(error)
     else:
         if unknown := sorted(ids - set(registry)):

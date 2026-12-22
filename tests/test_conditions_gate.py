@@ -7,6 +7,7 @@ the package, is in ``test_conditions.py``.
 
 from __future__ import annotations
 
+import secrets
 import sys
 
 import pytest
@@ -34,7 +35,7 @@ def answering(make_platform, monkeypatch):  # noqa: F811
 
         class Always(AppConditions):
             def check(self, app, **about):
-                asked.append((app, about["email"], about["mount"]))
+                asked.append((app, about["email"], tuple(sorted(about["mounts"]))))
                 if isinstance(answer, Exception):
                     raise answer
                 return answer
@@ -52,7 +53,7 @@ def answering(make_platform, monkeypatch):  # noqa: F811
 PENDING = Refusal(
     "pending",
     pending=({"condition": "notes.terms", "version": 1, "reason": "never"},),
-    ask=Ask(subject="s", app="notes", require=("notes.terms",)),
+    ask=Ask(who="n.s", app="notes", require=("notes.terms",)),
 )
 
 
@@ -82,7 +83,7 @@ def test_something_to_accept(answering):
     assert said["auth"] == "conditions_required"
     assert [p["condition"] for p in said["pending"]] == ["notes.terms"]
     assert asks.unseal(said["accept_url"].partition("?ask=")[2]).next is None
-    assert set(asked) == {("notes", ANN, "/api/notes")}
+    assert set(asked) == {("notes", ANN, ("/api/notes", "/notes"))}
     with pytest.raises(WebSocketDisconnect):
         with client.websocket_connect("/api/notes/live"):
             pass
@@ -107,6 +108,31 @@ def test_every_other_answer_keeps_out(answering, answer, status, said):
         with pytest.raises(WebSocketDisconnect):
             with client.websocket_connect(path.replace("/x", "/live")):
                 pass
+
+
+def test_an_address_too_long_to_send_on_is_left_out(answering):
+    client, _ = answering(PENDING)
+    sign_in(client)
+    asks = AppConditions(tables={}, signing_key="conditions-key-32-bytes-minimum!!")
+    long = secrets.token_hex(9_000)  # random: what is signed is compressed first
+    for path, back in (
+        ("/api/notes/x?q=" + long, "/api/notes/x"),
+        ("/api/notes/" + long, None),
+    ):
+        where = client.get(path, headers=HTML).headers["location"]
+        assert len(where) < 9_000
+        assert asks.unseal(where.partition("?ask=")[2]).next == back
+
+
+def test_the_ask_does_not_name_who_was_asked():
+    asks = AppConditions(tables={}, signing_key="k" * 40)
+    one, two = (
+        Ask(who=asks._mark("the-subject"), app="notes", require=()) for _ in range(2)
+    )
+    assert one.who != two.who and "the-subject" not in one.who
+    assert asks.was_asked(one, "the-subject") and asks.was_asked(two, "the-subject")
+    assert not asks.was_asked(one, "another")
+    assert not asks.was_asked(Ask(who="", app="notes", require=()), "")
 
 
 def test_a_shared_app_is_asked_about_the_account(answering):

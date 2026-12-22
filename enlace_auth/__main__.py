@@ -402,6 +402,7 @@ def delete_user(email: str, *, keep_data: bool = False, toml: str = "platform.to
         toml: Path to platform.toml (default: ./platform.toml).
     """
     from enlace_auth.auth.accounts import make_account_deleter
+    from enlace_auth.conditions.service import make_forgetter
     from enlace_auth.emails import resolve_account
     from enlace_auth.stores import make_file_store_factory
 
@@ -435,6 +436,7 @@ def delete_user(email: str, *, keep_data: bool = False, toml: str = "platform.to
         sign_ins=make_file_store_factory(auth.stores.path)("sign_ins"),
         passkeys=_load_passkeys(toml_path),
         handles=_load_handles(toml_path),  # also when off: erase what it kept
+        forget_conditions=make_forgetter(auth.conditions, store_root=auth.stores.path),
     )
     try:
         removed = {**ended, **delete(key)}

@@ -212,7 +212,9 @@ It needs the `enlace_conditions` package, which is not on PyPI yet, and a key of
 - **Rules add up.** A deeper prefix adds to those above it, under every prefix the app is served at (`/notes/`, `/api/notes/`, its store). `offer` is shown apart, unticked, and never needed: a consent to a use of data that the page can do without belongs there.
 - **`/auth/conditions`** shows an account what it accepted, and lets it withdraw what can be withdrawn. `GET /auth/conditions/mine` is the same as JSON.
 - **When something is wrong** (no package, no key, a file or a rule that cannot be read), the apps with rules answer 503 and the others go on. The log says why. A rule for a name that is no app is only logged.
-- **Deleting an account** removes what it accepted. Set `keep_facts = true` to keep it, without a name, when your retention rule asks for proof.
+- **Deleting an account** removes what it accepted, also while `[auth.conditions]` is off. If that cannot be done (no key, no package), the answer names `conditions` under `failed`: put it right and remove the record by hand. Set `keep_facts = true` to keep it, without a name, when your retention rule asks for proof: an account made again with that address has then accepted it.
+- **An `offer` is only shown beside something to accept.** Alone, it stops nobody and is not shown.
+- **Connectors** (the authorization server below) are not covered: a token is given to an account that accepted nothing, and a connector on a public app that has a rule gets 401, since nobody is signed in to accept it. Write such an app's rules on the paths its pages use, not on `/`.
 - A condition asked each time (`mode = "per_use"`) cannot be used in a rule yet.
 
 ### OAuth 2.1 authorization server (MCP connectors)

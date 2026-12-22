@@ -1443,7 +1443,7 @@ def wire(parent: "FastAPI", config) -> None:
         max_length=auth_cfg.handles.display_name_max_length,
     )
     handles = handles_registry if auth_cfg.handles.enabled else None
-    from enlace_auth.conditions.service import load_conditions
+    from enlace_auth.conditions.service import load_conditions, make_forgetter
 
     conditions = load_conditions(
         auth_cfg.conditions,
@@ -1461,13 +1461,20 @@ def wire(parent: "FastAPI", config) -> None:
         passkeys=passkey_records,
         handles=handles_registry,
         display_names=display_names,
-        conditions=conditions if conditions and conditions.ledger else None,
+        forget_conditions=make_forgetter(
+            auth_cfg.conditions, store_root=auth_cfg.stores.path
+        ),
     )
     if conditions and conditions.ledger:
         from enlace_auth.conditions.routes import make_conditions_router
+        from enlace_auth.ratelimit import SlidingWindowLimiter
 
         parent.include_router(
-            make_conditions_router(conditions, cookie_domain=auth_cfg.cookie_domain)
+            make_conditions_router(
+                conditions,
+                cookie_domain=auth_cfg.cookie_domain,
+                rate_limiter=SlidingWindowLimiter(platform_factory("rate_limits")),
+            )
         )
     if handles is not None:
         from enlace_auth.handles.routes import make_handle_router

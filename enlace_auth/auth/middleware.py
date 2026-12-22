@@ -390,6 +390,11 @@ class PlatformAuthMiddleware:
         # What else must hold once an app's gate said yes: a condition to accept
         # (enlace_auth.conditions.service.AppConditions). None means nothing.
         self._conditions = conditions
+        # Every prefix each app may be served at: an app at "/" also has a rule for
+        # "/{app}", and what is under that may be a path of its own.
+        self._mounts: dict[str, set[str]] = {}
+        for rule in self._rules:
+            self._mounts.setdefault(rule.app_id, set()).add(_mount_of(rule))
 
     def _session_of(self, cookies: Mapping[str, str]) -> Optional[Mapping]:
         """The live session of the request's cookie, or None."""
@@ -412,7 +417,7 @@ class PlatformAuthMiddleware:
         try:
             refusal = self._conditions.check(
                 rule.app_id,
-                mount=_mount_of(rule),
+                mounts=self._mounts[rule.app_id],
                 path=scope.get("path", "/"),
                 normalized=normalized,
                 email=email if isinstance(email, str) else None,
@@ -447,15 +452,21 @@ class PlatformAuthMiddleware:
         """Send a browser to the page that asks; tell anything else what is asked."""
         from dataclasses import replace
 
-        from enlace_auth.conditions.service import CONDITIONS_PATH
+        from enlace_auth.conditions.service import CONDITIONS_PATH, LONGEST_ASK
 
         page, going = "", _original_target(scope)
         if origins := _sign_in_origins(scope, self._cookie_domain):
             page, going = origins[1], origins[0] + going
         # A fetch is no place to send a person back to: its page says where to go.
         html = _wants_html(scope)
-        ask = replace(refusal.ask, next=going if html else None)
-        url = f"{page}{CONDITIONS_PATH}?ask={self._conditions.seal(ask)}"
+        # Nor is an address too long to be sent on: they come back to the page alone.
+        for target in (going, going.partition("?")[0], None):
+            sealed = self._conditions.seal(
+                replace(refusal.ask, next=target if html else None)
+            )
+            if len(sealed) <= LONGEST_ASK:
+                break
+        url = f"{page}{CONDITIONS_PATH}?ask={sealed}"
         if html:
             await _send_redirect(send, url)
             return

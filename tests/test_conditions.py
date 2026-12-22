@@ -5,10 +5,11 @@ from __future__ import annotations
 import html
 import json
 import re
+import time
 
 import pytest
 
-from enlace_auth.conditions.service import AppConditions
+from enlace_auth.conditions.service import AppConditions, Ask
 from tests.conditions_helpers import (  # noqa: F401
     ANN,
     BOB,
@@ -238,8 +239,11 @@ def test_an_account_that_is_deleted_is_forgotten(make_platform, keep):  # noqa: 
         {"rules": {"notes": {"/": {"requires": ["notes.terms"]}}}},
         {"rules": {"notes": {"/A/": ["notes.terms"], "/a/": []}}},
         {"rules": {"notes": {"family": ["notes.terms"]}}},
+        {"rules": {"notes": {"/a/../b/": ["notes.terms"]}}},
+        {"rules": {"notes": {"/./": ["notes.terms"]}}},
         {"sources": {}},
         {"sources": {"notes": "/nowhere/at/all"}},
+        {"sources": {"notes": "~nobody-of-that-name/x"}},
     ],
 )
 def test_a_mistake_shuts_the_app_and_no_other(make_platform, said):  # noqa: F811
@@ -256,11 +260,166 @@ def test_one_bad_table_leaves_the_others(make_platform):  # noqa: F811
 
 
 def test_an_ask_that_is_too_old_says_so(make_platform, monkeypatch):  # noqa: F811
-    client = sign_in(make_platform())
-    _, ask, _ = _asked(client)
-    monkeypatch.setattr(AppConditions, "unseal", lambda *_: None)
+    client = sign_in(make_platform({"ask_ttl_seconds": 1}))
+    _, ask, shown = _asked(client)
+    later = time.time() + 5
+    monkeypatch.setattr("itsdangerous.timed.time.time", lambda: later)
     r = client.get(f"/auth/conditions?ask={ask}")
     assert r.status_code == 400 and "out of date" in r.text
+    assert _accept(client, ask, shown["notes.terms"][0]).status_code == 409
+
+
+def test_an_app_at_the_root_keeps_its_rules_under_its_own_name(
+    make_platform,  # noqa: F811
+):
+    """The gate has a rule for ``/whole`` too, but the app is served from ``/``."""
+    folder = make_platform.root / "apps" / "whole"
+    folder.mkdir()
+    (folder / "app.toml").write_text('route = "/"\naccess = "public"\n')
+    server = make_platform.root / "apps" / "open" / "server.py"
+    (folder / "server.py").write_text(server.read_text().replace('"/{', '"/whole/{'))
+    client = sign_in(
+        make_platform({"rules": {"whole": {"/whole/private/": ["notes.terms"]}}})
+    )
+    assert client.get("/whole/private/1").status_code == 403
+    assert client.get("/whole/other/1").status_code != 403
+
+
+def test_a_very_long_path_holds_nobody_up(make_platform):  # noqa: F811
+    client = make_platform(rules_for_all())
+    started = time.perf_counter()
+    assert client.get("/api/open/" + "a/" * 30_000).status_code == 401
+    assert time.perf_counter() - started < 2
+
+
+def test_two_accounts_whose_addresses_read_the_same(make_platform):  # noqa: F811
+    client = make_platform()
+    conditions = AppConditions(
+        tables={}, signing_key="k", subject_of=ec.subject_of(b"s" * 40)
+    )
+    one, other = "a@xn--bcher-kva.example", "a@b\u00fccher.example"
+    assert conditions.subject(one) != conditions.subject(other)
+    assert conditions.subject("root@localhost")  # no address, but an account's key
+    # However it is typed at sign-in, it is the one account.
+    _accept_all(sign_in(client, ANN.upper()))
+    assert sign_in(make_platform()).get("/api/notes/x").status_code == 200
+
+
+def test_an_answer_is_recorded_once(make_platform):  # noqa: F811
+    client = sign_in(make_platform())
+    _, ask, shown = _asked(client, "/api/notes/family/1")
+    yes = [shown[c][0] for c in ("notes.terms", "notes.family")]
+    for _ in range(3):
+        assert _accept(client, ask, *yes, declined=["notes.share"]).status_code == 200
+    assert len(_facts(make_platform)) == 3
+    codes = {_accept(client, ask, *yes).status_code for _ in range(60)}
+    assert codes == {200, 429}
+
+
+def _facts(make_platform):  # noqa: F811
+    folder = make_platform.root / "platform" / "conditions" / "ledger"
+    return [p for p in folder.rglob("*") if p.is_file()]
+
+
+def test_a_no_is_not_an_older_yes(make_platform):  # noqa: F811
+    """Only somebody who accepted older words is told that they changed."""
+    share = {"rules": {"notes": {"/": ["notes.share"]}}}
+    client = sign_in(make_platform())
+    _, ask, shown = _asked(client, "/api/notes/family/1")
+    yes = [shown[c][0] for c in ("notes.terms", "notes.family")]
+    assert _accept(client, ask, *yes, declined=["notes.share"]).status_code == 200
+    client = sign_in(make_platform(share))
+    assert "changed since" not in _asked(client)[0]
+    _accept_all(client)
+    r = client.post(
+        "/auth/conditions/withdraw",
+        json={"condition": "notes.share"},
+        headers=token(client),
+    )
+    assert r.status_code == 200
+    assert "changed since" not in _asked(client)[0]
+
+
+@pytest.mark.parametrize("now", ["off", "no key"])
+def test_a_deletion_while_conditions_are_off(
+    make_platform,  # noqa: F811
+    monkeypatch,
+    now,
+):
+    from tests.test_admin import _seed_account
+
+    _accept_all(sign_in(make_platform()))
+    assert _facts(make_platform)
+    if now == "no key":
+        monkeypatch.delenv("ENLACE_CONDITIONS_KEY")
+    boss = make_platform({"enabled": False})
+    _seed_account(make_platform.root / "platform", "boss@example.com", PASSWORD)
+    sign_in(boss, "boss@example.com")
+    r = boss.delete(f"/_admin/api/users/{ANN}", headers=token(boss)).json()
+    assert r["failed"] == (["conditions"] if now == "no key" else [])
+    assert bool(_facts(make_platform)) is (now == "no key")
+
+
+def test_the_command_forgets_too(make_platform, capsys):  # noqa: F811
+    from enlace_auth.__main__ import delete_user
+
+    _accept_all(sign_in(make_platform()))
+    toml = make_platform.root / "platform.toml"
+    toml.write_text(
+        '[auth]\nenabled = true\n[auth.stores]\nbackend = "file"\n'
+        f'path = "{make_platform.root / "platform"}"\n'
+        '[stores.user_data]\nbackend = "file"\n'
+        f'path = "{make_platform.root / "ud"}"\n'
+    )
+    delete_user(ANN, toml=str(toml))
+    assert "conditions: 1" in capsys.readouterr().out
+    assert not _facts(make_platform)
+
+
+@pytest.mark.parametrize(
+    "where, going",
+    [("https://elsewhere.example/x", "/"), ("//elsewhere.example", "/"), ("/x", "/x")],
+)
+def test_nobody_is_sent_elsewhere(make_platform, where, going):  # noqa: F811
+    client = sign_in(make_platform())
+    _accept_all(client)
+    r = client.get(
+        "/auth/conditions",
+        params={"ask": _seal_for_nobody(next=where)},
+    )
+    assert (r.status_code, r.headers["location"]) == (303, going)
+
+
+def _seal_for_nobody(**given):
+    asks = AppConditions(tables={}, signing_key="conditions-key-32-bytes-minimum!!")
+    return asks.seal(Ask(who="n.x", app="notes", require=("notes.terms",), **given))
+
+
+def test_the_page_of_a_sibling_host_is_gone_back_to(make_platform):  # noqa: F811
+    client = sign_in(make_platform(cookie_domain="testserver.example"))
+    there = "https://notes.testserver.example/x"
+    r = client.get("/auth/conditions", params={"ask": _seal_for_nobody(next=there)})
+    assert r.headers["location"] == there
+
+
+def test_both_pages_are_private_and_never_framed(make_platform):  # noqa: F811
+    client = sign_in(make_platform())
+    url = client.get("/api/notes/x", headers=HTML).headers["location"]
+    for page in (client.get(url), client.get("/auth/conditions")):
+        assert page.status_code == 200
+        assert page.headers["x-frame-options"] == "DENY"
+        assert page.headers["cache-control"] == "no-store"
+
+
+def test_what_the_page_does_with_the_boxes(make_platform):  # noqa: F811
+    """What it sends, and where it goes then (with the fragment the browser kept)."""
+    client = sign_in(make_platform())
+    page, _, shown = _asked(client, "/api/notes/family/1?a=1")
+    assert re.findall(r"data-offer", page.partition("<script>")[0]) == ["data-offer"]
+    assert shown["notes.share"][1] is False
+    assert "b.dataset.offer && !b.checked" in page
+    assert '"/api/notes/family/1?a=1"' in page
+    assert "location.replace(nextUrl(NEXT))" in page and "function nextUrl" in page
 
 
 def test_a_french_reader_reads_french(make_platform):  # noqa: F811
@@ -270,3 +429,10 @@ def test_a_french_reader_reads_french(make_platform):  # noqa: F811
     assert "Les mots terms." in page and "Avant de continuer" in page
     assert shown["notes.terms"][0]["locale"] == "fr"
     assert _accept(client, ask, shown["notes.terms"][0]).status_code == 200
+
+
+def test_the_first_language_there_are_words_in(make_platform):  # noqa: F811
+    client = sign_in(make_platform())
+    for asked, locale in (("de,fr;q=0.8,en;q=0.5", "fr"), ("de,it", "en"), ("", "en")):
+        client.headers["Accept-Language"] = asked
+        assert _asked(client)[2]["notes.terms"][0]["locale"] == locale

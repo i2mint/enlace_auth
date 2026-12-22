@@ -12,6 +12,7 @@ from typing import Any, Iterable, Mapping
 
 from enlace_auth.auth.pages import (
     _CSRF_JS,
+    _NEXT_JS,
     _RELOAD_RESTORED_JS,
     _js_string,
     _page,
@@ -162,6 +163,7 @@ def render_ask_page(
     script = f"""<script>
 {_CSRF_JS}
 {_RELOAD_RESTORED_JS}
+{_NEXT_JS}
 (function(){{
 const T = JSON.parse({said});
 const ASK = {_js_string(ask)}, NEXT = {_js_string(next_url)};
@@ -183,7 +185,7 @@ form.addEventListener('submit', async (e) => {{
         .map((b) => shown(b).condition),
     }});
   }} catch (_) {{ res = {{ok: false, status: 0}}; }}
-  if (res.ok) {{ window.location.replace(NEXT); return; }}
+  if (res.ok) {{ window.location.replace(nextUrl(NEXT)); return; }}
   if (res.status === 409 || res.status === 401) {{
     say(T.changed); setTimeout(() => window.location.reload(), 1200); return;
   }}
