@@ -232,6 +232,16 @@ def _claims(tmp_path):
     return [_make_file_claim(tmp_path / "claims") for _ in range(2)]
 
 
+def test_a_claim_can_be_looked_at(tmp_path):
+    one, other = _claims(tmp_path)
+    assert not one.taken("a") and one("a")
+    assert one.taken("a") and other.taken("a") and not other.taken("b")
+    one.release("a")
+    assert not other.taken("a")
+    old = _make_file_claim(tmp_path / "claims", keep_seconds=-1)
+    assert one("a") and not old.taken("a")  # as claiming it would find
+
+
 def test_an_invitation_is_used_once(tmp_path, at_removal):
     backend = make_file_store_factory(str(tmp_path))("invite_tokens")
     one, other = (InviteTokenStore(backend, claim_once=c) for c in _claims(tmp_path))

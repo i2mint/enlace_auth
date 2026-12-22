@@ -182,7 +182,8 @@ class StepUpProofs:
     Args:
         signing_key: the platform's HMAC key.
         claim_once: ``claim(key) -> bool``, True the first time; spends proofs
-            (default: in-process, right for one worker and tests).
+            and requests (default: in-process, right for one worker and tests). With
+            ``claim.taken(key)``, a used request is refused before the passkey is asked.
         ttl: how long a proof is valid, in seconds.
         request_ttl: how long a step-up request is valid, in seconds.
         clock: ``() -> epoch seconds``.
@@ -369,9 +370,20 @@ class StepUpProofs:
         One request, one proof: a backend that acts once per redeemed proof must
         not be handed two for one request.
         """
+        self._if_free(request_id, self._claim)
+
+    def check_unspent(self, request_id: str) -> None:
+        """Refuse a request that was confirmed already; any other is left as it is.
+
+        Only to say so early: :meth:`spend_request` is what decides.
+        """
+        if taken := getattr(self._claim, "taken", None):
+            self._if_free(request_id, lambda key: not taken(key))
+
+    def _if_free(self, request_id: str, is_free: Callable[[str], bool]) -> None:
         payload = self._load(request_id, _REQUEST_SALT, "request")
         nonce = str(payload.get("n", ""))
-        if not self._claim(hashlib.sha256(b"request|" + nonce.encode()).hexdigest()):
+        if not is_free(hashlib.sha256(b"request|" + nonce.encode()).hexdigest()):
             raise StepUpError("This confirmation request was already used.")
 
     def read_request(self, request_id: Any) -> dict:

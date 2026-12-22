@@ -47,6 +47,10 @@ _TEXTS: dict[str, dict[str, str]] = {
         ),
         "confirm_switch": "Sign in as {email}",
         "confirm_invalid": "This confirmation link is not valid or has expired.",
+        "confirm_used": (
+            "This was already confirmed. If nothing came of it, go back to where you "
+            "were asked and start again."
+        ),
         "mail_added_subject": "A passkey was added to your account",
         "mail_added_body": (
             "A passkey named “{name}” was just added to your account {email} on "
@@ -102,6 +106,10 @@ _TEXTS: dict[str, dict[str, str]] = {
         ),
         "confirm_switch": "Se connecter en tant que {email}",
         "confirm_invalid": "Ce lien de confirmation n'est pas valide ou a expiré.",
+        "confirm_used": (
+            "Cette demande a déjà été confirmée. Si rien ne s'est passé, retournez là "
+            "où on vous l'a posée et recommencez."
+        ),
         "mail_added_subject": "Une clé d'accès a été ajoutée à votre compte",
         "mail_added_body": (
             "Une clé d'accès nommée « {name} » vient d'être ajoutée à votre compte "

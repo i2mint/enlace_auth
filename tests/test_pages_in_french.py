@@ -23,7 +23,7 @@ import enlace_auth
 from enlace_auth.auth.pages import _said_js
 from enlace_auth.auth.passwords import hash_password
 from enlace_auth.auth.reset_tokens import mint_reset_token
-from enlace_auth.auth.step_up import audience_key
+from enlace_auth.auth.step_up import StepUpError, StepUpProofs, audience_key
 from enlace_auth.handles import texts as handles_texts
 from enlace_auth.passkeys import texts as passkeys_texts
 from enlace_auth.passkeys.pages import render_confirm_section
@@ -61,6 +61,7 @@ PAGES = {
     "confirm": ("Confirmer une action", {"passkeys"}),
     "confirm, another's": ("Confirmer une action", set()),
     "confirm, bad link": ("Confirmer une action", set()),
+    "confirm, used": ("Confirmer une action", set()),
 }
 WHERE = {
     "sign in": "/auth/login",
@@ -74,6 +75,10 @@ WHERE = {
     "username": "/auth/handles/choose",
     "confirm, bad link": "/auth/passkeys/confirm?r=no",
 }
+
+
+def _used(self, request_id):
+    raise StepUpError("used")
 
 
 @pytest.fixture
@@ -95,13 +100,15 @@ def open_page(make_client, tmp_path, monkeypatch):  # noqa: F811
             ]
             minted = dict(record=record, email=_EMAIL, signing_key=KEY, ttl_seconds=60)
             return f"/auth/reset-password?token={mint_reset_token(**minted)}"
-        if page in ("confirm", "confirm, another's"):
-            who = _EMAIL if page == "confirm" else "bob@example.com"
+        if page in ("confirm", "confirm, another's", "confirm, used"):
+            who = "bob@example.com" if "another" in page else _EMAIL
             asked = client.post(
                 "/auth/passkeys/step-up/request",
                 json={"email": who, "action": "42", "audience": "jobs"},
                 headers={"Authorization": f"Bearer {audience_key(KEY, 'jobs')}"},
             )
+            if page == "confirm, used":
+                monkeypatch.setattr(StepUpProofs, "check_unspent", _used)
             return f"/auth/passkeys/confirm?r={asked.json()['request']}"
         return WHERE[page]
 
