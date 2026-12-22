@@ -77,8 +77,8 @@ def test_sessions_that_cannot_be_ended_stop_it_before_anything_is_removed(
     _share(platform)
     with monkeypatch.context() as patch:
         patch.setattr(SessionStore, "revoke_user", _broken)
-        with pytest.raises(OSError):  # a 500, where a server answers
-            boss.delete(URL)
+        r = boss.delete(URL)
+    assert r.status_code == 500 and "the disk" in r.json()["detail"]
     assert ANN in platform.users and list(_shares(platform))
     assert boss.get("/_admin/api/users").json()["unfinished_deletions"] == []
 
