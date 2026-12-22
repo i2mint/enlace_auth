@@ -97,9 +97,9 @@ It takes care of what an app otherwise finds out by losing somebody's work:
 
 What it offers to the page:
 
-- `undoable(edit)` makes an edit that takes something away and returns its undo, which puts back what that edit removed and leaves alone what came since, here or in another tab. It is `null` before the document has been read: do not offer a reset then.
+- `undoable(edit)` makes an edit that takes something away and returns its undo, which puts back what that edit removed and leaves alone what came since, here or in another tab. It is `null` before the document has been read, and after `close()`: do not offer a reset then. An undo made before `close()` still works, and is saved.
 - `signOut()` saves what is waiting, signs out and takes the document off the screen. It answers `"unsaved"`, having done nothing, when that would lose an edit: ask, then `signOut({ force: true })`. It is for the whole page: every other keeper is saved first and emptied after, also one that is closed. When nothing on screen says why it answers `"unsaved"`, look at `get().problem` of the others. Keep the page from being edited until it answers: what is typed while the request is on its way is gone.
-- `close()`, when the page that shows the document is left, saves and stops keeping. The app may then empty that part of its state; what it puts there is not saved. `open()` puts the document back.
+- `close()`, when the page that shows the document is left, saves and stops keeping. The app may then empty that part of its state; what it puts there is not saved. `open()` puts the document back as it was, then reads: an app with a sign-out of its own should call `signOut()` for it, or the last person's document is on screen until that read answers.
 - `offer`, `deviceCopy()`, `addDeviceCopy()` and `dismissDeviceCopy()` are the hand-over of `createPersonalDoc`.
 - `startAgain()` is the way out of a copy on this device that cannot be read (`problem: "damaged"`), and does nothing otherwise. It returns the text the copy held, so the page can still give it to the person.
 - `carryOver: { key, read }` brings over, once, what an earlier version of the app kept under another key of the browser's storage. The old entry stays as it is. Coming from zustand's `persist`, read its entry this way and take `persist` out: the first read replaces what the store starts with.

@@ -978,6 +978,21 @@ describe("createKeeper, the page goes away", () => {
     }
   });
 
+  it.each(["left alone", "emptied"])("an undo tapped after the page was left is kept, the app's part %s", async (what) => {
+    const { server, store, stars, keeper } = await setup({ account: doc(["a", "b"]) });
+    const undo = keeper.undoable(() => store.setState({ stars: [] }))!;
+    keeper.close();
+    if (what === "emptied") store.setState(doc());
+    await pass(RETRY);
+    expect(held(server)).toEqual([]);
+    expect(undo()).toBe(true);
+    await pass(RETRY);
+    expect(held(server)).toEqual(["a", "b"]);
+    expect(keeper.undoable(() => expect.fail("nothing keeps it"))).toBe(null);
+    await keeper.open();
+    expect(stars()).toEqual(["a", "b"]);
+  });
+
   it("closed for a visitor, it takes nothing to the device that came after somebody signed in", async () => {
     const { server, device, star, keeper } = await setup({ user: null });
     const bar = openTab({ server, device }, { key: "other" });

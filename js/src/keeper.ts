@@ -143,7 +143,8 @@ export type SignedOut = "done" | "unsaved" | "failed";
 export interface Keeper<T> {
   /**
    * Read the document, then keep every edit. After a `close()` it starts again, and puts
-   * the document back into the store, whatever the app did with that part meanwhile.
+   * the document back into the store, whatever the app did with that part meanwhile. It
+   * is the one it closed with until the first read: sign people out with `signOut()`.
    */
   open(): Promise<void>;
   /**
@@ -720,13 +721,15 @@ export function createKeeper<T, S>(options: KeeperOptions<T, S>): Keeper<T> {
     refresh,
     save,
     undoable(edit) {
-      if (base === null || doc.get().readOnly) return null;
+      if (base === null || closed || doc.get().readOnly) return null;
       const [before, mine] = [live(), visit];
       edit();
       const after = live();
       return () => {
         if (mine !== visit || base === null) return false;
+        if (last !== null) last = level(rebase(last, after, before)); // closed since
         store.setState(write(rebase(live(), after, before)));
+        if (closed) void save(); // nobody else will
         return true;
       };
     },
