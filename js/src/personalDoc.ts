@@ -39,6 +39,7 @@ import {
   type StoreClient,
   StoreError,
 } from "./client.js";
+import { sameJson } from "./json.js";
 import {
   type Change,
   checkReadable,
@@ -69,6 +70,21 @@ export interface PersonalDocState<T> extends UserDocState<T> {
   /** Where the document on screen is kept; `null`: not known yet, so changes are ignored. */
   where: "device" | "account" | null;
   /**
+   * The server's opaque tag of the store the account's document is in (never an
+   * address); `null` on the device, or when the server does not say.
+   */
+  owner: string | null;
+  /**
+   * Whether a platform with a store for this app answers behind the page, so that signing
+   * in is possible. `null`: not known (nothing answered yet).
+   */
+  platform: boolean | null;
+  /**
+   * Whether the last read got an answer. When not, `where: "device"` is only what was
+   * assumed for want of one: somebody may be signed in. Load again.
+   */
+  reached: boolean;
+  /**
    * Signed in only: a document on this device that is not in the account. Offer
    * it, and call `adoptDeviceCopy()` or `dismissDeviceCopy()`.
    */
@@ -85,6 +101,13 @@ export interface PersonalDoc<T> extends Omit<UserDoc<T>, "get"> {
   adoptDeviceCopy(): Promise<boolean>;
   /** Leave the account alone, keep the device copy, and stop offering it to this account. */
   dismissDeviceCopy(): void;
+  /**
+   * Take the device copy away for good, also one that is `readOnly` because it cannot be
+   * read: the way to start again from a damaged one, after asking. Returns the text it
+   * held, so that the page can still give it to the person; `null` when there was none,
+   * or when the storage refused (see `error`).
+   */
+  discardDeviceCopy(): string | null;
 }
 
 /** The storage key of the device copy: `enlace-store/device/{app}/{key}`. */
@@ -114,14 +137,6 @@ interface Adoption {
   done: Promise<boolean>;
 }
 
-/** `value` as JSON with every object's keys in order, so equal documents give equal text. */
-const canonical = (value: unknown) =>
-  JSON.stringify(value, (_, v) =>
-    v !== null && typeof v === "object" && !Array.isArray(v)
-      ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : 1)))
-      : v,
-  );
-const sameJson = (a: unknown, b: unknown) => canonical(a) === canonical(b);
 const messageOf = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 export function createPersonalDoc<T>(options: PersonalDocOptions<T>): PersonalDoc<T> {
@@ -135,6 +150,8 @@ export function createPersonalDoc<T>(options: PersonalDocOptions<T>): PersonalDo
   let answer: PersonalDocState<T>["where"] = null;
   /** The server's opaque tag of the signed-in account (`""`: it does not say). */
   let account = "";
+  let platform: boolean | null = null;
+  let reached = true;
   /** Counts reads: a reply to an older one says nothing about who is there now. */
   let reads = 0;
   let adoption: Adoption | null = null;
@@ -155,27 +172,32 @@ export function createPersonalDoc<T>(options: PersonalDocOptions<T>): PersonalDo
 
     async read<V>(k: string) {
       const mine = ++reads;
-      const learn = (now: typeof answer, tag = "") => {
-        if (mine === reads) [answer, account] = [now, tag];
+      const learn = (now: typeof answer, tag = "", there = platform) => {
+        if (mine === reads) [answer, account, platform] = [now, tag, there];
       };
       deviceError = null;
+      const answered = (yes: boolean) => {
+        if (mine === reads) reached = yes;
+      };
       try {
         const read = await client.read<V>(k);
-        learn("account", read.owner ?? "");
+        answered(true);
+        learn("account", read.owner ?? "", true);
         return read;
       } catch (e) {
         const status = isStoreError(e) ? e.status : null;
-        if (isStoreError(e) && e.detail === NO_ACCESS) learn("account");
-        else if (status === 401 || status === 404) learn("device");
+        answered(status !== null || e instanceof SyntaxError);
+        if (isStoreError(e) && e.detail === NO_ACCESS) learn("account", "", true);
+        else if (status === 401 || status === 404) learn("device", "", status === 401);
         else if (status === null && inner.get().value === null) {
           // Not a refusal from the store: the request got no answer, or the answer
           // is not the store's (a development server's page). Same as signed out.
-          learn("device");
+          learn("device", "", e instanceof SyntaxError ? false : platform);
           if (mine === reads && !(e instanceof SyntaxError)) {
             deviceError = `The account could not be reached: ${messageOf(e)}`;
           }
           throw new StoreError("Nobody is signed in", 401);
-        } else learn(null);
+        } else learn(null, account); // no answer: whose document is on screen has not changed
         throw e;
       }
     },
@@ -304,16 +326,19 @@ export function createPersonalDoc<T>(options: PersonalDocOptions<T>): PersonalDo
 
   // --- What the page sees ---
 
+  const tag = () => account;
+
   function view(): PersonalDocState<T> {
     const account = inner.get();
     if (where !== "device") {
       const copy = offered();
       const error = deviceError ?? accountError;
-      return { ...account, error, where, ...(copy ? { deviceCopy: copy.value } : {}) };
+      const owner = (where === "account" && tag()) || null;
+      return { ...account, error, where, owner, platform, reached, ...(copy ? { deviceCopy: copy.value } : {}) };
     }
     const { value, readOnly, unavailable } = readDevice();
     const error = deviceError ?? unavailable ?? (readOnly ? readOnlyMessage : accountError);
-    return { loaded: true, value, saving: false, error, readOnly, where };
+    return { loaded: true, value, saving: false, error, readOnly, where, owner: null, platform, reached };
   }
 
   const listeners = new Set<() => void>();
@@ -357,6 +382,20 @@ export function createPersonalDoc<T>(options: PersonalDocOptions<T>): PersonalDo
       adoption = run;
       run.done = adopt(copy, run);
       return run.done;
+    },
+
+    discardDeviceCopy() {
+      deviceError = null;
+      let raw: string | null = null;
+      try {
+        raw = storage().getItem(deviceKey);
+        storage().removeItem(deviceKey);
+      } catch (e) {
+        raw = null;
+        deviceError = `The copy on this device is still there: ${messageOf(e)}`;
+      }
+      publish();
+      return raw;
     },
 
     dismissDeviceCopy() {

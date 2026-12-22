@@ -174,8 +174,9 @@ export function checkKey(key: string): string {
   if (key.includes("..") || key.includes("\\")) refuse("it holds '..' or a backslash");
   if (/[\u0000-\u001f\u007f]/.test(key)) refuse("it holds a control character");
   if (/%[0-9a-fA-F]{2}/.test(key)) refuse("it holds a percent-escape");
-  // A lone surrogate cannot be put in a URL (encodeURIComponent throws on it).
-  if (/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/.test(key)) {
+  // A lone surrogate cannot be put in a URL (encodeURIComponent throws on it). Without a
+  // lookbehind: Safari before 16.4 cannot even load a script that holds one.
+  if (/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?:^|[^\uD800-\uDBFF])[\uDC00-\uDFFF]/.test(key)) {
     refuse("it holds a lone surrogate (text that is not valid Unicode)");
   }
   if (key.split("/").some((seg) => seg === "" || seg === ".")) refuse("it has an empty or '.' segment");

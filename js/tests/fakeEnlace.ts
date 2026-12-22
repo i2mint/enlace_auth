@@ -69,7 +69,8 @@ export function fakeEnlace(options: FakeEnlaceOptions = {}) {
     options.user === undefined ? "ann@example.com" : (options.user?.toLowerCase() ?? null);
   let csrf = "token-1";
   let failNext: number[] = [];
-  const requests: { method: string; url: string; headers: Headers; body?: Json }[] = [];
+  let platform = true;
+  const requests: { method: string; url: string; headers: Headers; body?: Json; keepalive?: boolean }[] = [];
   let hold: ((req: { method: string; url: string }) => Promise<void> | void) | null = null;
 
   const slot = (owner: string, app: string, key: string) => `${owner}\n${app}\n${key}`;
@@ -79,10 +80,16 @@ export function fakeEnlace(options: FakeEnlaceOptions = {}) {
     const url = new URL(input, "http://platform.test");
     const headers = new Headers(init.headers);
     const body = init.body === undefined ? undefined : JSON.parse(String(init.body));
-    requests.push({ method, url: input, headers, body });
+    requests.push({ method, url: input, headers, body, keepalive: init.keepalive });
     if (hold) await hold({ method, url: input });
 
+    if (!platform) return new Response("<!doctype html>", { status: 404 });
     if (url.pathname === "/auth/csrf") return json(200, { csrf });
+    if (url.pathname === "/auth/logout" && method === "POST") {
+      if (headers.get("X-CSRF-Token") !== csrf) return json(403, { detail: "CSRF check failed" });
+      user = null;
+      return json(200, { ok: true });
+    }
     const m = url.pathname.match(/^\/api\/([^/]+)\/store(?:\/(.*))?$/);
     if (!m) return json(404, { detail: "Not Found" });
     const failure = failNext.shift();
@@ -194,6 +201,10 @@ export function fakeEnlace(options: FakeEnlaceOptions = {}) {
     /** The next store requests answer these statuses, in order. */
     fail(...statuses: number[]) {
       failNext = statuses;
+    },
+    /** No enlace behind the page: every address answers with a page of HTML. */
+    gone() {
+      platform = false;
     },
     /** Await `fn` before answering each request (to hold one in flight). */
     holdWith(fn: typeof hold) {

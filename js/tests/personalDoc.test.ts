@@ -5,10 +5,10 @@ import {
   createPersonalDoc,
   createStoreClient,
   deviceDocKey,
-  type DeviceStorage,
   type FetchLike,
   type PersonalDocOptions,
 } from "../src/index";
+import { type Device, fakeDevice } from "./fakeDevice";
 import { type FakeEnlace, fakeEnlace } from "./fakeEnlace";
 
 const Schema = z.object({ stars: z.array(z.string()).default([]) });
@@ -20,45 +20,6 @@ const KEY = deviceDocKey("notes", "stars");
 const union = (a: Doc, b: Doc): Doc => ({ ...a, stars: [...new Set([...a.stars, ...b.stars])] });
 const star = (id: string) => (d: Doc): Doc => ({ ...d, stars: [...d.stars, id] });
 
-/** One device: entries shared by its tabs; a write in one tab fires `storage` in the others. */
-function fakeDevice() {
-  const entries = new Map<string, string>();
-  const tabs: DeviceStorage[] = [];
-  const broken = { read: false, write: false, remove: false };
-  function tab(): DeviceStorage {
-    const tellOthers = (key: string) => {
-      for (const other of tabs.filter((t) => t !== self)) {
-        globalThis.dispatchEvent(Object.assign(new Event("storage"), { key, storageArea: other }));
-      }
-    };
-    const self: DeviceStorage = {
-      getItem(k) {
-        if (broken.read) throw new Error("storage is blocked");
-        return entries.get(k) ?? null;
-      },
-      setItem(k, v) {
-        if (broken.write) throw new Error("the quota has been exceeded");
-        entries.set(k, v);
-        tellOthers(k);
-      },
-      removeItem(k) {
-        if (broken.remove) throw new Error("storage is blocked");
-        entries.delete(k);
-        tellOthers(k);
-      },
-    };
-    tabs.push(self);
-    return self;
-  }
-  return {
-    entries,
-    broken,
-    tab,
-    put: (value: unknown) => entries.set(KEY, JSON.stringify({ value })),
-    value: () => (entries.has(KEY) ? JSON.parse(entries.get(KEY)!).value : undefined),
-  };
-}
-type Device = ReturnType<typeof fakeDevice>;
 
 function openTab(
   { server, device }: { server: FakeEnlace; device: Device },
@@ -77,7 +38,7 @@ function openTab(
 
 function setup({ user = null as string | null, account = undefined as unknown, held = undefined as unknown } = {}) {
   const server = fakeEnlace({ user });
-  const device = fakeDevice();
+  const device = fakeDevice(KEY);
   if (account !== undefined) server.write("stars", account, { owner: user ?? ANN });
   if (held !== undefined) device.put(held);
   return { server, device, doc: openTab({ server, device }) };
@@ -122,7 +83,8 @@ describe("createPersonalDoc, signed out", () => {
     const { server, device, doc } = setup();
     expect(await doc.load()).toEqual({ stars: [] });
     expect(doc.get()).toEqual({
-      loaded: true, value: { stars: [] }, saving: false, error: null, readOnly: false, where: "device",
+      reached: true,
+      loaded: true, value: { stars: [] }, saving: false, error: null, owner: null, platform: true, readOnly: false, where: "device",
     });
     await doc.change(star("a"));
     expect(doc.get().value).toEqual({ stars: ["a"] });
@@ -136,7 +98,7 @@ describe("createPersonalDoc, signed out", () => {
   });
 
   it("defaults to localStorage", async () => {
-    const device = fakeDevice();
+    const device = fakeDevice(KEY);
     vi.stubGlobal("localStorage", device.tab());
     const doc = openTab({ server: fakeEnlace({ user: null }), device }, { storage: undefined });
     await doc.load();
@@ -203,7 +165,7 @@ describe("createPersonalDoc, signed out", () => {
         throw new Error("access is denied");
       },
     });
-    const ctx = { server: fakeEnlace({ user: null }), device: fakeDevice() };
+    const ctx = { server: fakeEnlace({ user: null }), device: fakeDevice(KEY) };
     const doc = openTab(ctx, { storage: undefined });
     expect(await doc.load()).toEqual({ stars: [] });
     expect(doc.get().error).toMatch(/access is denied/);
@@ -274,6 +236,33 @@ describe("createPersonalDoc, signed out", () => {
 });
 
 describe("createPersonalDoc, signed in", () => {
+  it("a refresh that fails does not forget whose document it shows, nor offer again what they declined", async () => {
+    const { server, doc } = setup({ user: ANN, held: { stars: ["d"] } });
+    await doc.load();
+    const { owner } = doc.get();
+    expect(owner).toBeTruthy();
+    doc.dismissDeviceCopy();
+    server.fail(500);
+    await expect(doc.load()).rejects.toThrow(/500/);
+    expect(doc.get()).toMatchObject({ where: "account", owner });
+    expect(doc.get().deviceCopy).toBeUndefined();
+  });
+
+  it("starts again from a damaged copy, giving back what it held", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const { device, doc } = setup();
+    device.entries.set(KEY, "{oops");
+    await doc.load();
+    device.broken.remove = true;
+    expect(doc.discardDeviceCopy()).toBeNull();
+    expect(doc.get()).toMatchObject({ readOnly: true, error: expect.stringMatching(/still there/) });
+    device.broken.remove = false;
+    expect(doc.discardDeviceCopy()).toBe("{oops");
+    expect(doc.get()).toMatchObject({ readOnly: false, error: null });
+    await doc.change(star("a"));
+    expect(device.value()).toEqual({ stars: ["a"] });
+  });
+
   it("goes through the account, and writes nothing to the device", async () => {
     const { server, device, doc } = setup({ user: ANN, account: { stars: ["a"] } });
     expect(await doc.load()).toEqual({ stars: ["a"] });

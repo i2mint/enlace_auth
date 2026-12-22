@@ -16,6 +16,21 @@ describe("createStoreClient", () => {
     expect(await client.get("prefs")).toEqual({ value: { theme: "dark" }, etag });
   });
 
+  it.each(["\uDC00", "a\uDC00", "\uD83D", "\uD83Da", "\uD83D\uDE00\uDE00"])(
+    "refuses a key with half a character in it (%j), before sending anything",
+    async (key) => {
+      const { server, client } = make();
+      await expect(client.get(key)).rejects.toThrow(/surrogate|character/i);
+      expect(server.calls()).toEqual([]);
+    },
+  );
+
+  it("takes a key with a whole one", async () => {
+    const { client } = make();
+    await client.put("a\u{1F600}\u{1F600}b", 1);
+    expect((await client.get("a\u{1F600}\u{1F600}b"))?.value).toBe(1);
+  });
+
   it("encodes each segment of a key and keeps / as a separator", async () => {
     const { server, client } = make();
     await client.put("note/a b?#", 1);

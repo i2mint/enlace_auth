@@ -7,11 +7,13 @@ import { describe, expect, it } from "vitest";
 import { z } from "zod";
 
 import {
+  createKeeper,
   createPersonalDoc,
   createStoreClient,
   createUserDoc,
   type FetchLike,
   PreconditionFailed,
+  storedSize,
 } from "../src/index";
 import { createUserStoreProvider } from "../src/zodal";
 
@@ -147,5 +149,47 @@ describe.skipIf(!BASE)("against a live enlace gateway", () => {
       { id: "a", title: "first, edited" },
       { id: "b", title: "second" },
     ]);
+  });
+
+  it("the keeper saves up to the very size the server counts, and signs out", async () => {
+    const Note = z.object({ text: z.string().default("") });
+    let state = { text: "" };
+    const listeners = new Set<() => void>();
+    const store = {
+      getState: () => state,
+      setState: (partial: Partial<typeof state>) => {
+        state = { ...state, ...partial };
+        listeners.forEach((l) => l());
+      },
+      subscribe: (l: () => void) => (listeners.add(l), () => listeners.delete(l)),
+    };
+    const http = await signedIn();
+    const entries = new Map<string, string>();
+    const key = `${run}/kept`;
+    const keeper = createKeeper({
+      app: "notes", key, schema: Note, fetch: http, store,
+      merge: (a) => a, read: (s) => s, write: (d) => d,
+      maxBytes: Infinity, // so that the server is the one to refuse
+      storage: {
+        getItem: (k) => entries.get(k) ?? null,
+        setItem: (k, v) => void entries.set(k, v),
+        removeItem: (k) => void entries.delete(k),
+      },
+    });
+    await keeper.open();
+    const fill = 1_000_000 - storedSize({ text: "é: \u{1F600}\n" });
+    store.setState({ text: `é: \u{1F600}\n${"x".repeat(fill)}` });
+    await keeper.save();
+    expect(keeper.get()).toMatchObject({ where: "account", problem: null, saving: false });
+    const kept = await createStoreClient({ app: "notes", fetch: http }).get<{ text: string }>(key);
+    expect(kept?.value).toEqual(state);
+    store.setState({ text: `${state.text}x` });
+    await keeper.save();
+    expect(keeper.get()).toMatchObject({ problem: "too-large" });
+    expect(await keeper.signOut()).toBe("unsaved");
+    expect(await keeper.signOut({ force: true })).toBe("done");
+    expect(keeper.get()).toMatchObject({ where: "device", canSignIn: true, visit: 1 });
+    expect(state).toEqual({ text: "" });
+    keeper.close();
   });
 });
