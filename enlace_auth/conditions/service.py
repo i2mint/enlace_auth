@@ -21,9 +21,10 @@ from dataclasses import dataclass
 from functools import cache
 from hashlib import sha256
 from pathlib import Path
-from typing import Any, Callable, Iterable, Mapping, Optional
+from typing import Any, Callable, ContextManager, Iterable, Mapping, Optional
 
 from enlace_auth.auth.cookies import sign_cookie, verify_cookie
+from enlace_auth.locks import file_lock, thread_lock
 
 _logger = logging.getLogger("enlace_auth")
 
@@ -77,7 +78,10 @@ class AppConditions:
         signing_key: str,
         ask_ttl: int = 3600,
         problem: Optional[str] = None,
+        lock: Optional[Callable[[], ContextManager]] = None,
     ):
+        #: Held from reading what somebody answered to writing what follows.
+        self.lock = lock or thread_lock()
         #: Why nothing can be read (then ``ledger`` is ``None``).
         self.problem = problem
         self.registry = registry
@@ -232,13 +236,9 @@ class Accepted:
         def accepted(condition: str, _principal, key: tuple = ()) -> bool:
             if self.problem(condition, key) is not None:
                 return False
-            declared = conditions.registry[condition]
-            stands = standing().get(condition)
-            if declared.revocable and stands and stands.refused is not None:
-                return False  # their last word was a no, however it was written down
             return is_accepted(
-                declared,
-                stands,
+                conditions.registry[condition],
+                standing().get(condition),
                 now=answers.now(),
                 restricted=answers.restricted(subject),
             )
@@ -435,6 +435,7 @@ def load_conditions(
         subject_of=ec.subject_of(key),
         signing_key=signing_key,
         ask_ttl=cfg.ask_ttl_seconds,
+        lock=file_lock(ledger_folder(store_root), folder=True),
     )
 
 

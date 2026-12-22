@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import html
 import json
+import os
 import re
 import time
 
@@ -589,58 +590,71 @@ def test_a_no_after_a_yes_turns_the_feature_off(make_platform):  # noqa: F811
     assert _on(client) == ["tips"]
 
 
-def test_a_no_ends_a_yes_that_comes_at_the_same_moment(
+def test_a_no_ends_a_yes_that_is_being_written(
     make_platform,  # noqa: F811
     monkeypatch,
 ):
-    """The yes lands once the no was found to have nothing to take back."""
+    """The no comes while the yes, dated already, is on its way to the disk."""
+    import threading
+
     import enlace_conditions as ec
 
     make = _with_features(make_platform, tips="accepted:notes.share")
     client = sign_in(make(_FAMILY_ONLY))
     _, ask, shown = _asked(client, "/api/notes/family/1")
-    decline = ec.Conditions.decline
+    head, write = token(client), ec.Ledger.write
+    said_no, answers = threading.Event(), []
 
-    def late(self, subject, condition, **more):
-        words = {k: v for k, v in shown["notes.share"][0].items()}
-        self.accept(subject, **words)
-        return decline(self, subject, condition, **more)
+    def slow(self, fact):
+        if fact.type == "accepted":
+            no.start()
+            said_no.wait(0.5)  # long enough for a no that waits for nobody
+        return write(self, fact)
 
-    monkeypatch.setattr(ec.Conditions, "decline", late)
-    assert _accept(client, ask, declined=["notes.share"]).status_code == 200
-    assert _on(client) == []
+    def say_no():
+        body = {"ask": ask, "accepted": [], "declined": ["notes.share"]}
+        r = client.post("/auth/conditions/accept", headers=head, json=body)
+        answers.append(r.status_code)
+        said_no.set()
+
+    no = threading.Thread(target=say_no)
+    monkeypatch.setattr(ec.Ledger, "write", slow)
+    assert _accept(client, ask, shown["notes.share"][0]).status_code == 200
+    no.join(10)
+    assert answers == [200] and _on(client) == []
     [mine] = client.get("/auth/conditions/mine").json()["conditions"]
     assert mine["accepted"] is False
+    types = {json.loads(f.read_text())["type"] for f in _facts(make)}
+    assert types == {"accepted", "withdrawn"}
 
 
-def test_a_no_written_down_as_no_more_than_that_ends_it_too(
+def test_a_second_no_takes_back_a_paper_recorded_after_the_first(
     make_platform,  # noqa: F811
 ):
-    """A yes, then "declined", as a ledger may have it: the last word counts, and
-    saying no again takes the yes back."""
-    from enlace_conditions import Ledger
-
-    make = _with_features(make_platform, tips="accepted:notes.share")
-    client = sign_in(make(_FAMILY_ONLY))
-    _, ask, shown = _asked(client, "/api/notes/family/1")
-    _accept(client, ask, shown["notes.share"][0])
-    [fact] = [json.loads(f.read_text()) for f in _facts(make)]
-    from enlace_conditions import JsonFolder
+    """A paper signed before the first no counts once it is recorded."""
+    import enlace_conditions as ec
 
     from enlace_auth.conditions.service import ledger_folder
 
-    ledger = Ledger(JsonFolder(ledger_folder(make.root / "platform")))
+    make = _with_features(make_platform, tips="accepted:notes.share")
+    client = sign_in(make(_FAMILY_ONLY))
+    _, ask, _shown = _asked(client, "/api/notes/family/1")
+    _accept(client, ask, declined=["notes.share"])
+    [no] = [json.loads(f.read_text()) for f in _facts(make)]
+    ledger = ec.Ledger(ec.JsonFolder(ledger_folder(make.root / "platform")))
     ledger.record(
-        "declined",
-        subject=fact["subject"],
+        "recorded_offline",
+        subject=no["subject"],
         condition="notes.share",
         version=1,
-        at="2999-01-01T00:00:00+00:00",
-        method="button",
+        at="2020-01-01T00:00:00+00:00",
+        method="offline_signed",
+        actor="desk",
+        evidence_ref="sha256:1",
     )
-    assert _on(client) == []
+    assert _on(client) == ["tips"]
     _accept(client, ask, declined=["notes.share"])
-    assert "withdrawn" in {json.loads(f.read_text())["type"] for f in _facts(make)}
+    assert _on(client) == []
 
 
 def test_the_command_writes_nothing_at_all(
@@ -677,11 +691,29 @@ def test_the_command_writes_nothing_at_all(
     old = store / "users" / ANN  # a record as an older version wrote it
     old.write_text('{"password_hash": "x", "disabled_at": 1.0}')
     features("notes", email=ANN, json=True, toml=str(toml))
-    assert json.loads(capsys.readouterr().out)["problems"] == []
+    out = json.loads(capsys.readouterr().out)
+    assert out["problems"] == [] and out["answers_on_record"] == 0
     assert json.loads(old.read_text())["disabled_at"] == 1.0
     assert [p.name for p in store.iterdir()] == ["users"]
 
     import enlace_conditions as ec
+
+    # A folder that cannot be listed would read as "nothing accepted".
+    subject = ec.subject_of(os.environ["ENLACE_CONDITIONS_KEY"].encode())(ANN)
+    (store / "conditions" / "ledger" / subject).mkdir(parents=True)
+    listdir = os.listdir
+
+    def closed(folder):
+        if str(folder).endswith(subject):
+            raise PermissionError("another user's folder")
+        return listdir(folder)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(os, "listdir", closed)
+        features("notes", email=ANN, json=True, toml=str(toml))
+    out = json.loads(capsys.readouterr().out)
+    assert "another user's folder" in out["problems"][0]
+    assert "answers_on_record" not in out
 
     def standing(self, subject):
         raise PermissionError("another user's file")
