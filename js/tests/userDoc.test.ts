@@ -221,17 +221,56 @@ describe("createUserDoc", () => {
       return { server, doc, count, add };
     }
 
-    it("once each, however many are waiting", async () => {
+    it("checked once when made and once when sent, however many are waiting", async () => {
       const { server, doc, count, add } = counting({ n: 0, tags: [] });
       await doc.load();
       count.checks = 0;
       const N = 20;
       const saved = Array.from({ length: N }, (_, i) => add(`t${i}`));
-      expect(count).toEqual({ checks: N, runs: N });
+      expect(count.checks).toBe(N);
       await Promise.all(saved);
-      expect(count).toEqual({ checks: N, runs: N });
+      expect(count.checks).toBe(2 * N);
       expect((server.value("prefs") as Doc).tags).toHaveLength(N);
       expect(doc.get().value).toEqual(server.value("prefs"));
+    });
+
+    it("a save queued out of order, by a subscriber, saves nothing twice", async () => {
+      const { server, doc, add } = counting({ n: 0, tags: [] });
+      await doc.load();
+      let asked = false;
+      const saved: Promise<void>[] = [];
+      doc.subscribe(() => {
+        if (asked || !doc.get().value?.tags.includes("milk")) return;
+        asked = true;
+        saved.push(add("subscriber"));
+      });
+      server.holdWith(({ method }) => {
+        if (method === "PUT" && saved.length === 1) saved.push(add("eggs"));
+      });
+      await add("milk");
+      await Promise.all(saved);
+      await doc.load(); // everything queued is done
+      const { tags } = server.value("prefs") as Doc;
+      expect([...tags].sort()).toEqual(["eggs", "milk", "subscriber"]);
+      expect(doc.get().value).toEqual(server.value("prefs"));
+    });
+
+    it("a change that the newer copy makes unreadable takes no good change with it", async () => {
+      const Short = z.object({ tags: z.array(z.string()).max(3).default([]) });
+      const server = fakeEnlace();
+      server.write("prefs", { tags: ["a"] });
+      const doc = createUserDoc({ app: "notes", key: "prefs", schema: Short, fetch: server.fetch });
+      const add = (...more: string[]) => doc.change((d) => ({ ...d, tags: [...d.tags, ...more] }));
+      await doc.load();
+      server.write("prefs", { tags: ["x", "y"] }); // another device
+      const refreshed = doc.load();
+      const saved = [add("b", "c")]; // readable on what is on screen, not on what is coming
+      await refreshed;
+      expect(doc.get()).toMatchObject({ value: { tags: ["x", "y"] } });
+      expect(doc.get().error).toMatch(/cannot read/);
+      saved.push(add("d"));
+      await Promise.all(saved);
+      expect((server.value("prefs") as { tags: string[] }).tags).toEqual(["x", "y", "d"]);
     });
 
     it("again on the newer copy after a 412, and none is lost", async () => {

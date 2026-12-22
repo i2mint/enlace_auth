@@ -16,7 +16,7 @@ prefs.subscribe(() => render(prefs.get().value));
 
 ## What it takes care of
 
-A change returns a new document and never modifies the one it is given (`(d) => ({ ...d, theme: "dark" })`, not `d.theme = "dark"`): that one may be on screen, or hold changes still being saved.
+A change returns a new document and never modifies the one it is given (`(d) => ({ ...d, theme: "dark" })`, not `d.theme = "dark"`): that one may be on screen.
 
 `createUserDoc` keeps one document in sync with the server, and gets the subtle parts right:
 

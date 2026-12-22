@@ -96,10 +96,8 @@ export interface UserDocOptions<T> {
 
 /**
  * The document after the change. It must return a new document and leave the one it is
- * given as it is (`(d) => ({ ...d, title })`): that one may be on screen, and may hold
- * changes still being saved. It runs when the change is made, and again whenever the
- * document under it is another one (after a conflict or a refresh), so a value that must
- * not move with time belongs in a variable of its own, not read from the page inside.
+ * given as it is (`(d) => ({ ...d, title })`), since that one may be on screen. It runs
+ * at every redraw while it waits to be saved, and once more as it is sent.
  */
 export type Change<T> = (doc: T) => T;
 
@@ -153,17 +151,8 @@ export const DEFAULT_READ_ONLY_MESSAGE =
  * would be unreadable at the next load, in place of the person's real document.
  */
 export function checkReadable<T>(schema: DocSchema<T>, value: T): T {
-  readableText(schema, value);
-  return value;
-}
-
-const textOf = (value: unknown) => JSON.stringify({ value });
-
-/** What {@link checkReadable} checks: `value` as the text that would be stored. */
-function readableText<T>(schema: DocSchema<T>, value: T): string {
-  const text = textOf(value);
-  const stored = JSON.parse(text) as { value?: unknown };
-  if ("value" in stored && schema.safeParse(stored.value ?? {}).success) return text;
+  const stored = JSON.parse(JSON.stringify({ value })) as { value?: unknown };
+  if ("value" in stored && schema.safeParse(stored.value ?? {}).success) return value;
   throw new Error("This change was not saved: it gives a document the page cannot read.");
 }
 
@@ -183,16 +172,18 @@ export function createUserDoc<T>(options: UserDocOptions<T>): UserDoc<T> {
   interface Pending {
     fn: Change<T>;
     gen: number;
-    /**
-     * What it gave (`to`, and its `text` as checked), and the document it was applied to
-     * (`from`). Running it and checking its result cost a pass over the whole document,
-     * so a redraw does that again only when what is under the change is another document.
-     */
-    done?: { from: T; to: T; text: string };
+    /** Its result was readable, on the document that was under it then. */
+    checked?: boolean;
   }
 
   let confirmed: Confirmed<T> | null = null;
   let pending: Pending[] = [];
+  /**
+   * What the waiting changes were checked on is no longer what is under them: the
+   * server's copy was read again, or a change before them was dropped. The next
+   * redraw checks each of them again.
+   */
+  let moved = false;
   let readOnly = false;
   /** Bumped only when the identity changes (`reset`, a 401): older changes are dropped. */
   let generation = 0;
@@ -219,26 +210,8 @@ export function createUserDoc<T>(options: UserDocOptions<T>): UserDoc<T> {
     return null;
   }
 
-  /** `p` applied to `doc`; throws when it does, or when the result could not be read back. */
-  function apply(p: Pending, doc: T): T {
-    if (p.done?.from !== doc) {
-      const to = p.fn(doc);
-      p.done = { from: doc, to, text: readableText(schema, to) };
-    }
-    return p.done.to;
-  }
-
-  /**
-   * Whether `p`'s result was modified in place since it was checked: by a page (a sort
-   * for display, say), or by a later change that edited what it was given and then
-   * failed. That is nobody's change, so what every waiting change gave is forgotten,
-   * and they run again from the copy the server confirmed.
-   */
-  function spoiled(p: Pending | undefined): boolean {
-    if (!p?.done || p.done.to === p.done.from || textOf(p.done.to) === p.done.text) return false;
-    for (const q of pending) q.done = undefined;
-    return true;
-  }
+  /** `change` applied to `doc`; throws when it does, or when the result could not be read back. */
+  const apply = (change: Change<T>, doc: T) => checkReadable(schema, change(doc));
 
   // What `error` says: up to three sentences, each with its own lifetime.
   /**
@@ -251,23 +224,33 @@ export function createUserDoc<T>(options: UserDocOptions<T>): UserDoc<T> {
   /** What the last load found wrong, until a save or a load works. */
   let trouble: string | null = null;
 
-  function publish(loaded = state.loaded): void {
-    let value: T | null = null;
-    if (confirmed) {
-      value = confirmed.value;
-      let last: Pending | undefined;
-      for (const p of pending) {
-        try {
-          value = apply(p, value);
-          last = p;
-        } catch (e) {
-          // Never leave a throwing change pending: it would throw on every render.
-          pending = pending.filter((q) => q !== p);
-          lost = (e as Error).message;
-          if (spoiled(last)) return publish(loaded); // it edited the one before, then failed
-        }
+  /**
+   * The confirmed copy with every waiting change on top. A change runs at every redraw,
+   * but its result is checked (a pass over the whole document) only the first time, and
+   * for all of them when what is under them `moved`. When anything fails, all are
+   * checked in order, so that the one to blame is the one dropped.
+   */
+  function render(from: T, checkAll: boolean): T {
+    let value = from;
+    for (const p of pending) {
+      try {
+        value = checkAll || !p.checked ? apply(p.fn, value) : p.fn(value);
+        p.checked = true;
+      } catch (e) {
+        if (!checkAll) return render(from, true);
+        // Never leave a throwing change pending: it would throw on every render. Start
+        // over without it: it may have edited what the change before it gave.
+        pending = pending.filter((q) => q !== p);
+        lost = (e as Error).message;
+        return render(from, true);
       }
     }
+    return value;
+  }
+
+  function publish(loaded = state.loaded) {
+    const value = confirmed && render(confirmed.value, moved);
+    if (confirmed) moved = false;
     const error = [...new Set([notice, lost, trouble])].filter(Boolean).join(" ") || null;
     state = { loaded, value, saving: pending.length > 0, error, readOnly };
     listeners.forEach((l) => l());
@@ -292,15 +275,13 @@ export function createUserDoc<T>(options: UserDocOptions<T>): UserDoc<T> {
    * Resolves `false` when the identity changed meanwhile: the result then
    * belongs to nobody on screen and is not adopted.
    */
-  async function save(change: Pending): Promise<boolean> {
-    const { gen } = change;
+  async function save(change: Change<T>, gen: number): Promise<boolean> {
     if (gen !== generation || !confirmed) return false;
     let base = confirmed;
     for (let attempt = 0; ; attempt++) {
       // Checked before every write: a change queued behind the one that found an
       // unreadable copy must not write over it either.
       if (readOnly) throw new Error(readOnlyMessage);
-      spoiled(change); // what is sent is what the function gives
       const next = apply(change, base.value);
       try {
         const etag = await client.put(key, next, {
@@ -308,11 +289,7 @@ export function createUserDoc<T>(options: UserDocOptions<T>): UserDoc<T> {
           ...(owner !== null ? { owner } : {}),
         });
         if (gen !== generation) return false;
-        // Modified in place while on the wire: the server holds what was sent.
-        const { from, text } = change.done!;
-        const kept = next === from || textOf(next) === text;
-        const sent = kept ? next : parse((JSON.parse(text) as { value?: unknown }).value);
-        confirmed = { value: sent ?? next, etag };
+        confirmed = { value: next, etag };
         return true;
       } catch (e) {
         if (!isPreconditionFailed(e) || attempt >= maxRebases) throw e;
@@ -329,6 +306,7 @@ export function createUserDoc<T>(options: UserDocOptions<T>): UserDoc<T> {
         }
         base = { value: theirs, etag: e.current.etag };
         confirmed = base;
+        moved = true;
       }
     }
   }
@@ -386,6 +364,7 @@ export function createUserDoc<T>(options: UserDocOptions<T>): UserDoc<T> {
       readOnly = value === null;
       confirmed = { value: value ?? schema.parse({}), etag: stored.etag };
     }
+    moved = true;
     if (readOnly) pending = [];
     settle(readOnly ? readOnlyMessage : null);
     return state.value;
@@ -427,7 +406,6 @@ export function createUserDoc<T>(options: UserDocOptions<T>): UserDoc<T> {
       }
       const gen = generation;
       const entry: Pending = { fn: change, gen };
-      spoiled(pending.at(-1)); // so this one starts from what will be saved
       pending = [...pending, entry];
       publish();
       if (!pending.includes(entry)) return Promise.resolve(); // it threw; publish reported it
@@ -437,7 +415,7 @@ export function createUserDoc<T>(options: UserDocOptions<T>): UserDoc<T> {
         .then(async () => {
           if (!pending.includes(entry)) return; // dropped meanwhile (identity change, read-only)
           try {
-            if (!(await save(entry))) return; // the identity changed meanwhile
+            if (!(await save(change, gen))) return; // the identity changed meanwhile
             trouble = null; // a save that works, not one that fails
           } catch (e) {
             if (gen !== generation) return;
@@ -455,6 +433,7 @@ export function createUserDoc<T>(options: UserDocOptions<T>): UserDoc<T> {
             // Drop the change that could not be saved: the screen returns to what
             // the server holds, and the error says why.
             lost = (e as Error).message;
+            moved = true;
           }
           if (gen !== generation) return;
           pending = pending.filter((p) => p !== entry);
