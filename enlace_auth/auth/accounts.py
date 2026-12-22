@@ -15,7 +15,13 @@ by any of them. Reads still show ``disabled_at`` on the record, so every
 
 Every sign-in path opens its session through :func:`open_session`, which
 re-checks the record after creating the session, so a sign-in racing an admin's
-disable cannot keep a session the revocation already missed.
+disable, a deletion or a password change cannot keep a session the revocation
+already missed.
+
+An account is only ever written under the store's lock: :func:`add_account` makes one,
+:func:`revise_account` changes one from the record as it is by then, never from a copy
+read earlier. So of a reset and a password change at once neither undoes the other
+unseen, and nothing brings a deleted account back.
 
 The last sign-in time is NOT kept on the user record (a read-modify-write there
 at every login could overwrite a concurrent disable); ``SessionStore`` records
@@ -26,15 +32,25 @@ from __future__ import annotations
 
 import contextlib
 import logging
+import os
 import time
 from collections.abc import Callable, Iterator, MutableMapping
-from typing import Any
+from pathlib import Path
+from typing import Any, ContextManager, Optional
+
+from enlace_auth.locks import file_lock, thread_lock
 
 DISABLED_KEY = "disabled_at"
 #: What a disabled account is told when it tries to sign in.
 DISABLED_DETAIL = "This account is disabled. Contact the platform admin."
+#: :func:`with_new_password` over whatever password there is: an admin's, a reset.
+ANY_PASSWORD = object()
 
 _logger = logging.getLogger("enlace_auth")
+
+
+class PasswordChanged(Exception):
+    """Somebody else changed the password since this request proved to know it."""
 
 
 def is_disabled(record: Any) -> bool:
@@ -69,11 +85,21 @@ class AccountRecords(MutableMapping):
     record written before this split (#70) may still carry the key itself:
     :func:`make_account_records` moves such marks out at startup, and until then
     the record stays disabled (rewrites keep it) until an enable clears it.
+
+    *lock* makes the context manager every write holds; the default holds within this
+    process only. Give :func:`enlace_auth.locks.file_lock` when several share the store.
     """
 
-    def __init__(self, users: MutableMapping, disabled: MutableMapping):
+    def __init__(
+        self,
+        users: MutableMapping,
+        disabled: MutableMapping,
+        *,
+        lock: Optional[Callable[[], ContextManager]] = None,
+    ):
         self.users = users
         self.disabled = disabled
+        self._lock = lock or thread_lock()
 
     def __getitem__(self, email: str) -> Any:
         record = self.users[email]
@@ -86,6 +112,43 @@ class AccountRecords(MutableMapping):
         return {**record, DISABLED_KEY: 0.0 if at is None else at}
 
     def __setitem__(self, email: str, record: Any) -> None:
+        with self._lock():
+            self._write(email, record)
+
+    def add(self, email: str, record: dict) -> bool:
+        """Make an account; ``False``, writing nothing, when there is one already.
+
+        >>> users = AccountRecords({"a@x.io": {}}, {})
+        >>> users.add("a@x.io", {"password_hash": "h"}), users.add("b@x.io", {})
+        (False, True)
+        """
+        with self._lock():
+            if email in self.users:
+                return False
+            self._write(email, record)
+            return True
+
+    def revise(self, email: str, change: Callable[[dict], dict]) -> dict:
+        """Write ``change(record)`` over *email*'s record as it is now; return it.
+
+        Raises ``KeyError`` when there is no such account (any more). *change* may
+        raise to leave the record as it is.
+
+        >>> users = AccountRecords({"a@x.io": {"n": 1}}, {})
+        >>> users.revise("a@x.io", lambda record: {**record, "n": record["n"] + 1})
+        {'n': 2}
+        >>> users.revise("b@x.io", dict)
+        Traceback (most recent call last):
+        ...
+        KeyError: 'b@x.io'
+        """
+        with self._lock():
+            record = self[email]
+            changed = change(dict(record) if isinstance(record, dict) else {})
+            self._write(email, changed)
+            return changed
+
+    def _write(self, email: str, record: Any) -> None:
         if email not in self.users:  # a new account starts with no stale mark
             self._clear_mark(email)
         if isinstance(record, dict):
@@ -96,8 +159,9 @@ class AccountRecords(MutableMapping):
         self.users[email] = record
 
     def __delitem__(self, email: str) -> None:
-        del self.users[email]
-        self._clear_mark(email)
+        with self._lock():
+            del self.users[email]
+            self._clear_mark(email)
 
     def __iter__(self) -> Iterator[str]:
         return iter(self.users)
@@ -115,17 +179,18 @@ class AccountRecords(MutableMapping):
 
         Raises ``KeyError`` when there is no such account.
         """
-        record = self.users[email]
-        if disabled:
-            self.disabled[email] = time.time() if now is None else now
-            if email not in self.users:  # deleted meanwhile: leave no orphan mark
+        with self._lock():
+            record = self.users[email]
+            if disabled:
+                self.disabled[email] = time.time() if now is None else now
+                if email not in self.users:  # removed without the lock: no orphan mark
+                    self._clear_mark(email)
+                    raise KeyError(email)
+            else:
                 self._clear_mark(email)
-                raise KeyError(email)
-        else:
-            self._clear_mark(email)
-            if is_disabled(record):  # clear a pre-split mark too
-                self.users[email] = _without_mark(record)
-        return self[email]
+                if is_disabled(record):  # clear a pre-split mark too
+                    self.users[email] = _without_mark(record)
+            return self[email]
 
     def _marked(self, email: str) -> bool:
         # A file store says whether the mark exists even when it cannot be read.
@@ -147,12 +212,15 @@ class AccountRecords(MutableMapping):
         moved = 0
         for email in list(self.users):
             try:
-                record = self.users[email]
-                if not is_disabled(record):
+                if not is_disabled(self.users[email]):
                     continue
-                if email not in self.disabled:
-                    self.disabled[email] = record[DISABLED_KEY]
-                self.users[email] = _without_mark(record)
+                with self._lock():
+                    record = self.users[email]
+                    if not is_disabled(record):
+                        continue
+                    if email not in self.disabled:
+                        self.disabled[email] = record[DISABLED_KEY]
+                    self.users[email] = _without_mark(record)
                 moved += 1
             except Exception:  # noqa: BLE001 - one bad record must not stop startup
                 _logger.warning("enlace_auth: could not migrate the mark of %r", email)
@@ -161,19 +229,100 @@ class AccountRecords(MutableMapping):
 
 def make_account_records(
     store_factory: Callable[[str], MutableMapping],
+    *,
+    lock: Optional[Callable[[], ContextManager]] = None,
 ) -> AccountRecords:
     """The platform's user records: ``users`` plus the ``disabled_accounts`` marks.
 
-    Marks still inside records (written before #71) are moved out first.
+    Marks still inside records (written before #71) are moved out first. *lock* is
+    :class:`AccountRecords`'.
 
     >>> stores = {}
     >>> records = make_account_records(lambda name: stores.setdefault(name, {}))
     >>> sorted(stores)
     ['disabled_accounts', 'users']
     """
-    records = AccountRecords(store_factory("users"), store_factory("disabled_accounts"))
+    records = AccountRecords(
+        store_factory("users"), store_factory("disabled_accounts"), lock=lock
+    )
     records.migrate_legacy_marks()
     return records
+
+
+def accounts_lock(store_root) -> Callable[[], ContextManager]:
+    """The lock every process that writes accounts under *store_root* holds."""
+    users = Path(os.path.expanduser(str(store_root))) / "users"
+    users.mkdir(parents=True, exist_ok=True)
+    return file_lock(users)
+
+
+def add_account(user_store: MutableMapping, email: str, record: dict) -> bool:
+    """Make an account; ``False``, writing nothing, when there is one already.
+
+    Two sign-ups of one address at once make one account, and the second does not
+    replace the first one's password. On :class:`AccountRecords` (the platform's store)
+    this holds its lock; a plain mapping is written as it is.
+
+    >>> s = {}
+    >>> add_account(s, "a@x.io", {"n": 1}), add_account(s, "a@x.io", {"n": 2}), s
+    (True, False, {'a@x.io': {'n': 1}})
+    """
+    if isinstance(user_store, AccountRecords):
+        return user_store.add(email, record)
+    if email in user_store:
+        return False
+    user_store[email] = record
+    return True
+
+
+def revise_account(
+    user_store: MutableMapping, email: str, change: Callable[[dict], dict]
+) -> dict:
+    """Write ``change(record)`` over the account's record as it is now; return it.
+
+    Do what is slow (hashing, asking a server) before, and check in *change* that what
+    was decided then still holds: it may raise, and nothing is written. Raises
+    ``KeyError`` when there is no such account (any more).
+
+    >>> s = {"a@x.io": {"n": 1}}
+    >>> revise_account(s, "a@x.io", lambda record: {**record, "n": 2}), s
+    ({'n': 2}, {'a@x.io': {'n': 2}})
+    """
+    if isinstance(user_store, AccountRecords):
+        return user_store.revise(email, change)
+    record = user_store[email]
+    user_store[email] = changed = change(
+        dict(record) if isinstance(record, dict) else {}
+    )
+    return changed
+
+
+def with_new_password(password_hash: str, *, over: Any = ANY_PASSWORD, recovery: bool):
+    """The change that sets a password, for :func:`revise_account`.
+
+    *over* is the hash the request proved to know: when the record has another one by
+    now, somebody changed it meanwhile, and :class:`PasswordChanged` is raised rather
+    than their change undone. *recovery* (a reset, an admin's or the operator's) unlinks
+    external sign-ins too, or whoever linked one walks straight back in.
+
+    >>> change = with_new_password("new", over="old", recovery=True)
+    >>> change({"password_hash": "old", "oauth_links": {"x": "1"}, "created_at": 0})
+    {'password_hash': 'new', 'created_at': 0}
+    >>> change({"password_hash": "other"})
+    Traceback (most recent call last):
+    ...
+    enlace_auth.auth.accounts.PasswordChanged
+    """
+
+    def change(record: dict) -> dict:
+        if over is not ANY_PASSWORD and record.get("password_hash") != over:
+            raise PasswordChanged
+        record["password_hash"] = password_hash
+        if recovery:
+            record.pop("oauth_links", None)
+        return record
+
+    return change
 
 
 def set_disabled(
@@ -204,7 +353,12 @@ def set_disabled(
 
 
 def open_session(
-    session_store, user_store: MutableMapping, email: str, *, method: str = "unknown"
+    session_store,
+    user_store: MutableMapping,
+    email: str,
+    *,
+    method: str = "unknown",
+    still: Optional[Callable[[dict], bool]] = None,
 ) -> str:
     """Create a session for *email* and return its id, unless it is disabled.
 
@@ -215,10 +369,12 @@ def open_session(
     comes through here, so a path that forgets to name its method is refused
     like any method that is not a passkey.
 
-    The disabled check runs AFTER the session exists: if an admin disabled the
-    account (and revoked its sessions) while this sign-in was in flight, the
-    new session is deleted here and the sign-in refused. Raises
-    ``fastapi.HTTPException(403)`` in either case.
+    The account is read again AFTER the session exists. If it was disabled or deleted
+    (and its sessions ended) while this sign-in was in flight, or if ``still(record)``
+    says that what the sign-in proved holds no more (the password was changed), the new
+    session is deleted here and the sign-in refused: whoever changed the account wrote
+    it before ending its sessions, so one of the two sees the other. Raises
+    ``fastapi.HTTPException``: 403, or 401 when what was proved holds no more.
     """
     from fastapi import HTTPException
 
@@ -228,11 +384,15 @@ def open_session(
         raise HTTPException(status_code=403, detail=refusal)
     session_id = session_store.create(user_id=email, email=email, method=method)
     try:
-        disabled = is_disabled(user_store.get(email))
-    except Exception:  # noqa: BLE001 - an unreadable store must not refuse a login
-        _logger.warning("enlace_auth: user store unreadable re-checking %r", email)
-        disabled = False
-    if disabled:
+        record = user_store.get(email)
+        gone = record is None or (still is not None and not still(record))
+    except Exception:
+        session_store.delete(session_id)
+        raise
+    if gone:
+        session_store.delete(session_id)
+        raise HTTPException(status_code=401, detail="Invalid credentials")
+    if is_disabled(record):
         session_store.delete(session_id)
         raise HTTPException(status_code=403, detail=DISABLED_DETAIL)
     return session_id

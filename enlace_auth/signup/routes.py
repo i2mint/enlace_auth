@@ -48,7 +48,7 @@ from fastapi.responses import HTMLResponse, JSONResponse
 from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
 
-from enlace_auth.auth.accounts import open_session
+from enlace_auth.auth.accounts import add_account, open_session
 from enlace_auth.auth.cookie_policy import CookiePolicy, request_host
 from enlace_auth.auth.cookies import sign_cookie
 from enlace_auth.auth.email import EmailSender
@@ -428,9 +428,11 @@ def make_signup_router(
             if terms_version:
                 record["terms_version"] = terms_version
                 record["terms_accepted_at"] = now
-            user_store[email] = record
+            # Of two sign-ups of the address at once, one makes the account and the
+            # other signs in to it: both proved the mailbox.
+            created = add_account(user_store, email, record)
             on_created = getattr(policy, "on_created", None)
-            if callable(on_created):
+            if created and callable(on_created):
                 on_created(email)
             key = email
         session_id = open_session(session_store, user_store, key, method="email-code")

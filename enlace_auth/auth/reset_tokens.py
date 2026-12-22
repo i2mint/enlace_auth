@@ -14,8 +14,9 @@ Two properties fall out of that shape, and neither needs a server-side token
 store:
 
 - **Single use.** The fingerprint is a hash of the account's *current* password
-  hash. Consuming a link changes the password, which changes the hash, which
-  invalidates that token — and every other link outstanding for the account.
+  hash, and of when the account was made. Consuming a link changes the password,
+  which changes the hash, which invalidates that token — and every other link
+  outstanding for the account.
 - **Per-link lifetime.** The expiry lives *inside* the signed payload rather
   than being applied at verification time, so one verifier serves both the
   short-lived link sent by email and the longer-lived link an admin hands over
@@ -58,14 +59,16 @@ MAX_TTL_SECONDS = 30 * 24 * 3600  # 30 days
 
 
 def password_fingerprint(record: Mapping[str, Any]) -> str:
-    """Return a short, stable fingerprint of a user's current password hash.
+    """Return a short, stable fingerprint of an account's current password hash.
 
     Embedded in reset tokens so a token stops working the moment the password
     changes. That is what makes every link naturally single-use (using it
     changes the hash) and what invalidates outstanding links after any other
-    password change.
+    password change. When the account was made is part of it: every account without a
+    password would otherwise share one, and a link would open the next account made
+    under the same address.
     """
-    raw = str(record.get("password_hash"))
+    raw = f"{record.get('created_at')}{_SEP}{record.get('password_hash')}"
     return hashlib.sha256(raw.encode("utf-8")).hexdigest()[:16]
 
 

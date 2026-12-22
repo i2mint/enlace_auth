@@ -32,7 +32,14 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 from pydantic import BaseModel, EmailStr
 
 from enlace_auth.auth import pages
-from enlace_auth.auth.accounts import DISABLED_DETAIL, is_disabled, open_session
+from enlace_auth.auth.accounts import (
+    DISABLED_DETAIL,
+    PasswordChanged,
+    is_disabled,
+    open_session,
+    revise_account,
+    with_new_password,
+)
 from enlace_auth.auth.cookie_policy import (
     CookiePolicy,
     cookies_named,
@@ -50,6 +57,7 @@ from enlace_auth.auth.passwords import (
 from enlace_auth.auth.reset_tokens import (
     DEFAULT_EMAIL_TTL,
     mint_reset_token,
+    password_fingerprint,
     reset_url,
     verify_reset_token,
 )
@@ -206,7 +214,13 @@ def make_auth_router(
         # to someone who does not already hold the credentials.
         if is_disabled(record):
             raise HTTPException(status_code=403, detail=DISABLED_DETAIL)
-        session_id = open_session(session_store, user_store, email, method="password")
+        session_id = open_session(
+            session_store,
+            user_store,
+            email,
+            method="password",
+            still=lambda now: now.get("password_hash") == stored,
+        )
         _set_session_cookie(request, response, session_id)
         return {"ok": True, "email": email}
 
@@ -316,9 +330,19 @@ def make_auth_router(
             raise HTTPException(status_code=500, detail="Corrupt user record")
         if not verify_password(record["password_hash"], body.old_password):
             raise HTTPException(status_code=401, detail="Invalid current password")
-        record = dict(record)
-        record["password_hash"] = hash_password(body.new_password)
-        user_store[email] = record
+        change = with_new_password(
+            hash_password(body.new_password),
+            over=record["password_hash"],
+            recovery=False,
+        )
+        try:
+            revise_account(user_store, email, change)
+        except KeyError:
+            raise HTTPException(status_code=404, detail="User not found") from None
+        except PasswordChanged:
+            raise HTTPException(
+                status_code=401, detail="Invalid current password"
+            ) from None
         # Log out every OTHER browser holding this account: a password change
         # is what a user does when they suspect someone else is signed in.
         credentials_changed(email, keep=_current_session_id(request))
@@ -487,17 +511,31 @@ def make_auth_router(
         admit = getattr(session_store, "admit", None)
         if callable(admit) and (refusal := admit(email, "password-reset")):
             raise HTTPException(status_code=403, detail=refusal)
-        record = dict(record)
-        record["password_hash"] = hash_password(body.new_password)
-        # A reset is account recovery: external sign-ins linked to the account
-        # are unlinked too, or whoever linked one walks straight back in.
-        record.pop("oauth_links", None)
-        user_store[email] = record
+        password_hash = hash_password(body.new_password)
+        set_it = with_new_password(password_hash, recovery=True)
+
+        def change(now: dict) -> dict:
+            # The link may have been used, or the account replaced, since it was read.
+            if password_fingerprint(now) != password_fingerprint(record):
+                raise PasswordChanged
+            return set_it(now)
+
+        try:
+            revise_account(user_store, email, change)
+        except (KeyError, PasswordChanged):
+            raise HTTPException(
+                status_code=400,
+                detail="This reset link is invalid, expired, or already used.",
+            ) from None
         # A reset is the recovery path for a compromised account, so every
         # session opened with the old password ends here.
         credentials_changed(email)
         session_id = open_session(
-            session_store, user_store, email, method="password-reset"
+            session_store,
+            user_store,
+            email,
+            method="password-reset",
+            still=lambda now: now.get("password_hash") == password_hash,
         )
         _set_session_cookie(request, response, session_id)
         return {"ok": True, "email": email}

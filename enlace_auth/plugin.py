@@ -1143,7 +1143,11 @@ def wire(parent: "FastAPI", config) -> None:
         SessionStore,
         make_auth_router,
     )
-    from enlace_auth.auth.accounts import make_account_deleter, make_account_records
+    from enlace_auth.auth.accounts import (
+        accounts_lock,
+        make_account_deleter,
+        make_account_records,
+    )
     from enlace_auth.auth.middleware import AccessRule
     from enlace_auth.auth.share_links import ShareLinkStore
     from enlace_auth.auth.share_routes import make_share_router
@@ -1158,7 +1162,9 @@ def wire(parent: "FastAPI", config) -> None:
     platform_factory = make_file_store_factory(auth_cfg.stores.path)
     session_backend = platform_factory("sessions")
     # Disabled marks are kept apart from the records they mark (#71).
-    user_backend = make_account_records(platform_factory)
+    user_backend = make_account_records(
+        platform_factory, lock=accounts_lock(auth_cfg.stores.path)
+    )
     admin_emails = platform_admin_emails(auth_cfg)
     passkeys = _build_passkeys(
         config,
