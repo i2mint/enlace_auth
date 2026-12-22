@@ -428,7 +428,9 @@ link_previews = "link-previews.json"
  "pages": [{"path": "play/one.html", "title": "One", "description": "A game.", "image": "previews/one.png"}]}
 ```
 
-`path` is relative to the app, `image` to the file. The page itself stays behind the gate: it is never read, and who may open it does not change. A page that is not listed gets the usual sign-in page, so nothing says whether it exists. The list and its pictures (PNG, JPEG or WebP, up to 600 kB, inside the frontend folder) are read once, at startup, so restart after changing them. A bad entry is logged and left out. The pictures need the platform's public address (`domain`, or the OAuth issuer).
+`path` is relative to the app, `image` to the file. The page itself stays behind the gate: it is never read, and who may open it does not change. A page that is not listed gets the usual sign-in page, so nothing says whether it exists. The list and its pictures (PNG, JPEG or WebP, up to 600 kB, inside the frontend folder) are read once, at startup, so restart after changing them. A bad entry is logged and left out. All pictures together are held to 40 MB; past that a card has no picture. The pictures need the platform's public address (`domain`, or the OAuth issuer).
+
+An app can only list pages the gate takes to be its own, at `/{app name}/...`, in a `protected:user` app with a `frontend_dir`. `""` is the app's home with its final slash. On a host of its own under `cookie_domain`, an app's pages get no card.
 
 ## Owner-granted data shares
 

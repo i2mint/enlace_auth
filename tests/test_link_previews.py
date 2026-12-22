@@ -7,6 +7,7 @@ exactly as closed and as silent as they were.
 from __future__ import annotations
 
 import json
+import os
 import re
 
 import pytest
@@ -16,8 +17,9 @@ from enlace.discover import discover_apps
 from starlette.testclient import TestClient
 
 from enlace_auth import plugin as auth_plugin
-from enlace_auth.auth import pages
+from enlace_auth.auth import link_previews, pages
 from enlace_auth.auth.link_previews import MAX_IMAGE_BYTES, LinkPreviews
+from enlace_auth.auth.middleware import AccessRule
 
 PNG = b"\x89PNG\r\n\x1a\n" + b"one"
 SECRET = b"\x89PNG\r\n\x1a\n" + b"not listed"
@@ -49,6 +51,12 @@ def platform(tmp_path, monkeypatch):
         (tmp_path / "outside.png").write_bytes(SECRET)
         if not (front / "previews" / "link.png").is_symlink():
             (front / "previews" / "link.png").symlink_to(tmp_path / "outside.png")
+        if not (front / "loop.json").is_symlink():
+            (front / "loop.json").symlink_to(front / "loop.json")
+            (front / "previews" / "loop.png").symlink_to(
+                front / "previews" / "loop.png"
+            )
+            os.mkfifo(front / "previews" / "pipe.png")
         (front / "previews" / "big.png").write_bytes(PNG + b"0" * MAX_IMAGE_BYTES)
         text = json.dumps({"site_name": "Demo", "pages": list(entries)})
         (front / "list.json").write_text(text if listing is None else listing)
@@ -92,7 +100,9 @@ def test_a_listed_page_has_a_public_card_and_stays_gated(platform):
     gated = client.get("/demo/play/one.html", headers=CRAWLER, follow_redirects=False)
     assert gated.status_code in (302, 303, 307)
     assert gated.headers["location"].startswith("/auth/login?")
-    assert client.get("/demo/play/one.html").status_code == 401
+    asks_json = {"Accept": "application/json"}
+    assert client.get("/demo/play/one.html", headers=asks_json).status_code == 401
+    assert client.post("/demo/play/one.html").status_code in (401, 403)
 
     html = _asked(client, "/demo/play/one.html?set=family&item=private-song")
     tags = _tags(html)
@@ -108,8 +118,37 @@ def test_a_listed_page_has_a_public_card_and_stays_gated(platform):
     assert image.status_code == 200 and image.content == PNG
     assert image.headers["content-type"] == "image/png"
     assert image.headers["x-content-type-options"] == "nosniff"
+    # Any cache may keep it, so it carries nothing of one visitor.
+    assert "public" in image.headers["cache-control"]
+    fresh = TestClient(client.app).get(image.url.path)
+    assert fresh.status_code == 200 and "set-cookie" not in fresh.headers
     # The same file at its own address is still gated.
     assert client.get("/demo/previews/one.png").status_code == 401
+
+
+@pytest.mark.parametrize("accept", ["*/*", "image/*,*/*;q=0.8", None])
+@pytest.mark.parametrize("method", ["GET", "HEAD"])
+def test_a_crawler_that_names_no_type_reaches_the_card(platform, method, accept):
+    client = platform()
+    del client.headers["accept"]
+    headers = {"Accept": accept} if accept else {}
+
+    def answer(path, **more):
+        return client.request(
+            method, path, headers={**headers, **more}, follow_redirects=False
+        ).status_code
+
+    assert answer("/demo/play/one.html") in (302, 303, 307)
+    # Everything else answers as it did.
+    assert answer("/demo/play/two.html") == 401
+    assert answer("/demo/play/no-such.html") == 401
+    assert answer("/demo/previews/one.png") == 401
+    assert answer("/demo/list.json") == 401
+    # So does a script of a page whose session ended.
+    assert answer("/demo/play/one.html", **{"Sec-Fetch-Mode": "cors"}) == 401
+    assert (
+        answer("/demo/play/one.html", **{"X-Requested-With": "XMLHttpRequest"}) == 401
+    )
 
 
 @pytest.mark.parametrize(
@@ -154,6 +193,14 @@ def test_the_picture_route_serves_only_what_is_listed(platform, name):
         {"path": "x.html", "title": "x", "image": "previews/big.png"},
         {"path": "x.html", "title": "x", "image": "previews/none.png"},
         {"path": "x.html", "title": "x", "image": ["previews/one.png"]},
+        {"path": "x.html", "title": "x", "image": "previews/loop.png"},
+        {"path": "x.html", "title": "x", "image": "previews"},
+        {"path": "x.html", "title": "x", "image": "previews/pipe.png"},
+        {"path": "x.html", "title": "half an emoji \ud83d"},
+        {"path": "x.html", "title": "x", "description": "\udc80"},
+        {"path": "x.html", "title": "\u202egnp.exe"},
+        {"path": "x.html", "title": "\u200b"},
+        {"path": "x.html", "title": "\u200d"},
         "x.html",
         None,
     ],
@@ -174,6 +221,8 @@ def test_a_bad_entry_is_left_out_and_takes_nothing_along(platform, bad, caplog):
         {"table": 'link_previews = "../sibling.json"'},
         {"table": 'link_previews = "none.json"'},
         {"table": 'link_previews = "."'},
+        {"table": 'link_previews = "loop.json"'},
+        {"listing": '{"site_name": "\\ud83d", "pages": []}'},
         {"listing": "{"},
         {"listing": "[]"},
         {"listing": "[" * 100_000},
@@ -210,3 +259,90 @@ def test_a_value_that_looks_like_a_mark_stays_text():
     )
     assert html.count('<meta name="x" content="__BODY__">') == 1
     assert '"/__HEAD____BODY__"' in html
+
+
+def test_an_emoji_made_of_several_is_text(platform):
+    family = "Family \U0001f468\u200d\U0001f469\u200d\U0001f467"
+    client = platform(({**ONE, "title": family},))
+    assert _tags(_asked(client, "/demo/play/one.html"))["og:title"] == family
+
+
+@pytest.mark.parametrize(
+    "app_name, path, owned",
+    [
+        ("demo", "/demo/x", True),
+        ("demo", "/demo/deep/x", False),  # another app's route, inside this one's name
+        ("api", "/api/demo/x", False),
+        ("api", "/api/x", True),
+        ("two", "/two/x", False),  # both claim it: the gate goes by the first
+        ("auth", "/auth/oauth/authorize", False),
+        ("Auth", "/Auth/x", False),
+        ("_admin", "/_admin/x", False),
+        ("open", "/open/x", False),  # nobody is sent to sign in for these
+        ("shared", "/shared/x", False),
+        ("none", "/none/x", False),
+    ],
+)
+def test_an_app_speaks_only_for_pages_the_gate_holds_to_be_its_own(
+    app_name, path, owned
+):
+    def rule(prefix, app_id, level="protected:user"):
+        return AccessRule(prefix=prefix, level=level, app_id=app_id)
+
+    owns = link_previews.page_owner_check(
+        [
+            rule("/api/demo", "demo"),
+            rule("/demo", "demo"),
+            rule("/demo/deep", "other"),
+            rule("/api", "api"),
+            rule("/two", "one"),
+            rule("/two", "two"),
+            rule("/auth", "auth"),
+            rule("/Auth", "Auth"),
+            rule("/_admin", "_admin"),
+            rule("/open", "open", "public"),
+            rule("/shared", "shared", "protected:shared"),
+            rule("/", "_root", "public"),
+        ]
+    )
+    assert owns(app_name, path) is owned
+
+
+def test_a_page_of_another_app_is_left_out(platform, monkeypatch, caplog):
+    monkeypatch.setattr(
+        link_previews,
+        "page_owner_check",
+        lambda rules: lambda name, path: path != "/demo/x",
+    )
+    client = platform(({"path": "x", "title": "x"}, ONE))
+    assert "not a page of this app" in caplog.text
+    assert "og:" not in _asked(client, "/demo/x")
+
+
+def test_past_the_room_for_pictures_a_card_has_none(platform, monkeypatch, caplog):
+    monkeypatch.setattr(link_previews, "MAX_IMAGES_BYTES", len(PNG))
+    other = {"path": "play/two.html", "title": "Two", "image": "previews/other.png"}
+    same = {"path": "play/three.html", "title": "Three", "image": "previews/one.png"}
+    client = platform((ONE, other, same))
+    assert "has no picture" in caplog.text
+    assert "og:image" in _tags(_asked(client, "/demo/play/one.html"))
+    assert "og:image" in _tags(_asked(client, "/demo/play/three.html"))
+    tags = _tags(_asked(client, "/demo/play/two.html"))
+    assert tags["og:title"] == "Two" and "og:image" not in tags
+
+
+def test_a_file_swapped_while_it_is_read_is_refused(tmp_path, monkeypatch):
+    root = tmp_path / "front"
+    root.mkdir()
+    (tmp_path / "outside.png").write_bytes(SECRET)
+    (root / "a.png").symlink_to(tmp_path / "outside.png")
+    real = os.fstat
+
+    def swap_back(fd):
+        (root / "a.png").unlink()
+        (root / "a.png").write_bytes(PNG)
+        return real(fd)
+
+    monkeypatch.setattr(link_previews.os, "fstat", swap_back)
+    with pytest.raises(ValueError, match="not a file in the frontend folder"):
+        link_previews._read(root, root / "a.png", 100)

@@ -3,8 +3,8 @@
 A chat app that is sent a link fetches it with no session, so for a gated app it is
 redirected to the sign-in page and shows "Sign in". An app may list, by name, the pages
 whose title, one line and picture anyone may see; the sign-in page then carries those as
-Open Graph tags when that page is the one it will return to. The page itself stays behind
-the gate: nothing here reads it, and nothing here decides who may open it.
+Open Graph tags when that page is the one it will return to. The page itself stays
+behind the gate: nothing here reads it, and nothing here decides who may open it.
 
 What an app writes at the top of its ``app.toml``, a file of its frontend folder::
 
@@ -18,14 +18,21 @@ and in that file (``path`` is relative to the app, ``image`` to the file)::
 
 Rules that keep it from opening anything else:
 
-- Everything is read once, at startup, into memory. A request is only ever looked up: the
-  path in ``next`` in a dict, the picture's name (a digest of its bytes) in another. No
-  request becomes a file path.
-- A path not listed gets the sign-in page it always got, so the answer does not say whether
-  such a page exists. The query and the fragment are not looked at and never shown.
-- Files are taken only from the app's own frontend folder (links resolved), and a picture
-  only when its first bytes say PNG, JPEG or WebP.
-- A bad entry is logged and left out; it never stops the platform or takes the others along.
+- Everything is read once, at startup, into memory. A request is only ever looked up:
+  the path in ``next`` in a dict, the picture's name (a digest of its bytes) in another.
+  No request becomes a file path.
+- A path not listed gets the sign-in page it always got, so the answer does not say
+  whether such a page exists. The query and the fragment are not looked at and never
+  shown.
+- For a listed page only, the gate also sends a signed-out request that names no type
+  (``Accept: */*``, as many crawlers do) to the sign-in page, where it would answer 401.
+- An app speaks only for pages the gate itself takes to be that app's (``owns``): what
+  it is called says nothing, since another app's route can start with the same words.
+- Files are taken only from the app's own frontend folder (links resolved), and a
+  picture only when its first bytes say PNG, JPEG or WebP.
+- A bad entry is logged and left out; it never stops the platform or takes the others
+  along. So whatever goes wrong while reading is caught: a list is no reason not to
+  start.
 """
 
 from __future__ import annotations
@@ -33,13 +40,18 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
-from collections.abc import Iterable, Mapping
+import os
+import stat
+import unicodedata
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
 from html import escape
 from pathlib import Path
 from types import MappingProxyType
 from typing import Any, Optional
 from urllib.parse import unquote, urlsplit
+
+from enlace_auth.auth.middleware import AccessRule, _longest_prefix
 
 _logger = logging.getLogger(__name__)
 
@@ -51,6 +63,12 @@ MAX_DESCRIPTION = 300
 MAX_LIST_BYTES = 1_000_000
 #: Chat apps skip larger pictures, and every one is held in memory.
 MAX_IMAGE_BYTES = 600_000
+#: All pictures of the platform together, in each worker; past it a card has no picture.
+MAX_IMAGES_BYTES = 40_000_000
+#: What a text may not hold: control, invisible and direction marks, half characters.
+#: The joiner is let through, as many emoji are made with it.
+_REFUSED_CHARACTERS = {"Cc", "Cf", "Cs", "Co", "Cn"}
+_JOINER = "\u200d"
 
 
 @dataclass(frozen=True)
@@ -135,8 +153,35 @@ def head_tags(preview: Optional[LinkPreview], *, base_url: Optional[str]) -> str
     )
 
 
-def load_link_previews(apps: Iterable[Any]) -> LinkPreviews:
-    """Read the lists of every app in *apps* that sets ``link_previews``."""
+def page_owner_check(access_rules: Iterable[AccessRule]) -> Callable[[str, str], bool]:
+    """``(app_name, path) -> bool``: does the gate send *path* to sign in for that app?
+
+    The gate's own answer, not one made from the app's name, so an app cannot list a
+    page of another one, nor one of the platform's own, whatever it is called.
+    """
+    rules = list(access_rules)
+
+    def owns(app_name: str, path: str) -> bool:
+        if path.split("/")[1].lower() in ("auth", "_admin"):
+            return False
+        rule = _longest_prefix(path, rules)
+        return (
+            rule is not None
+            and rule.app_id == app_name
+            and rule.level == "protected:user"
+        )
+
+    return owns
+
+
+def load_link_previews(
+    apps: Iterable[Any], *, owns: Callable[[str, str], bool]
+) -> LinkPreviews:
+    """Read the lists of every app in *apps* that sets ``link_previews``.
+
+    ``owns(app_name, path)`` says whether the gate holds *path* to be a page of that app
+    that a sign-in opens; a page it is not true of is left out.
+    """
     pages: dict[str, LinkPreview] = {}
     images: dict[str, PreviewImage] = {}
     for app in apps:
@@ -144,8 +189,11 @@ def load_link_previews(apps: Iterable[Any]) -> LinkPreviews:
         if listing is None:
             continue
         try:
-            app_pages, app_images = _load_app(app, listing)
-        except (OSError, ValueError, TypeError, RecursionError) as exc:
+            held = sum(len(image.body) for image in images.values())
+            app_pages, app_images = _load_app(
+                app, listing, owns=owns, room=MAX_IMAGES_BYTES - held
+            )
+        except Exception as exc:  # noqa: BLE001 - never a reason not to start
             _logger.error("enlace_auth: no link previews for %r: %s", app.name, exc)
             continue
         pages.update(app_pages)
@@ -153,14 +201,14 @@ def load_link_previews(apps: Iterable[Any]) -> LinkPreviews:
     return LinkPreviews(pages=MappingProxyType(pages), images=MappingProxyType(images))
 
 
-def _load_app(app: Any, name: Any):
+def _load_app(app: Any, name: Any, *, owns: Callable[[str, str], bool], room: int):
     if not isinstance(name, str):
         raise ValueError("link_previews is the name of a file in the frontend folder")
     if not app.frontend_dir:
         raise ValueError("the app has no frontend folder")
     root = Path(app.frontend_dir).resolve(strict=True)
-    listing = _inside(root, root / name)
-    data = json.loads(_read(listing, MAX_LIST_BYTES).decode("utf-8"))
+    listing = root / name
+    data = json.loads(_read(root, listing, MAX_LIST_BYTES).decode("utf-8"))
     entries = data.get("pages") if isinstance(data, dict) else None
     if not isinstance(entries, list):
         raise ValueError(f'{name} needs a "pages" list')
@@ -174,12 +222,22 @@ def _load_app(app: Any, name: Any):
             if not isinstance(entry, dict):
                 raise ValueError("a page is an object")
             path = _page_path(app.name, entry.get("path"))
+            if not owns(app.name, path):
+                raise ValueError(f"not a page of this app behind its sign-in: {path}")
             title = _text(entry.get("title"), "title", MAX_TITLE)
             if not title:
                 raise ValueError("a page needs a title")
             image = None
             if entry.get("image") is not None:
                 image = _load_image(root, listing.parent, entry["image"])
+                if image.name not in images and len(image.body) > room:
+                    _logger.error(
+                        "enlace_auth: the link preview of %s has no picture: all "
+                        "pictures together are over %d bytes",
+                        path,
+                        MAX_IMAGES_BYTES,
+                    )
+                    image = None
             pages[path] = LinkPreview(
                 title=title,
                 description=_text(
@@ -188,9 +246,10 @@ def _load_app(app: Any, name: Any):
                 site_name=site_name,
                 image=image and image.name,
             )
-            if image:
+            if image and image.name not in images:
                 images[image.name] = image
-        except (OSError, ValueError, TypeError) as exc:
+                room -= len(image.body)
+        except Exception as exc:  # noqa: BLE001 - one entry never takes the rest along
             _logger.error(
                 "enlace_auth: a link preview of %r is left out: %s", app.name, exc
             )
@@ -222,24 +281,47 @@ def _page_path(app_name: str, path: Any) -> str:
 
 
 def _text(value: Any, name: str, longest: int) -> str:
+    """*value* on one line, refused when a page could not show it as written.
+
+    >>> _text("  A   game. ", "title", 20)
+    'A game.'
+    >>> _text("\\u202egnp", "title", 20)
+    Traceback (most recent call last):
+      ...
+    ValueError: title holds a character that cannot be shown
+    """
     if not isinstance(value, str):
         raise ValueError(f"{name} is not text")
     value = " ".join(value.split())
+    if (
+        any(
+            unicodedata.category(c) in _REFUSED_CHARACTERS and c != _JOINER
+            for c in value
+        )
+        or not value.strip(_JOINER) == value
+    ):
+        raise ValueError(f"{name} holds a character that cannot be shown")
     if len(value) > longest:
         raise ValueError(f"{name} is longer than {longest} characters")
     return value
 
 
-def _inside(root: Path, path: Path) -> Path:
-    """*path* with its links resolved, which must be a file under *root*."""
-    resolved = path.resolve(strict=True)
-    if not resolved.is_relative_to(root) or not resolved.is_file():
-        raise ValueError(f"not a file in the frontend folder: {path.name}")
-    return resolved
+def _read(root: Path, path: Path, most: int) -> bytes:
+    """The bytes of *path*, which must be a file under *root* once links are resolved.
 
-
-def _read(path: Path, most: int) -> bytes:
-    with path.open("rb") as f:
+    Opened first and checked after, on the open file: a path checked and then opened
+    could be another file by then. Not blocking, as opening a pipe would wait.
+    """
+    flags = os.O_RDONLY | getattr(os, "O_NONBLOCK", 0) | getattr(os, "O_BINARY", 0)
+    with os.fdopen(os.open(path, flags), "rb") as f:
+        opened = os.fstat(f.fileno())
+        resolved = path.resolve(strict=True)
+        if (
+            not stat.S_ISREG(opened.st_mode)
+            or not resolved.is_relative_to(root)
+            or not os.path.samestat(opened, resolved.stat())
+        ):
+            raise ValueError(f"not a file in the frontend folder: {path.name}")
         body = f.read(most + 1)
     if len(body) > most:
         raise ValueError(f"{path.name} is larger than {most} bytes")
@@ -249,7 +331,7 @@ def _read(path: Path, most: int) -> bytes:
 def _load_image(root: Path, folder: Path, name: Any) -> PreviewImage:
     if not isinstance(name, str):
         raise ValueError("image is not a path")
-    body = _read(_inside(root, folder / name), MAX_IMAGE_BYTES)
+    body = _read(root, folder / name, MAX_IMAGE_BYTES)
     kind = _image_kind(body)
     if kind is None:
         raise ValueError(f"not a PNG, JPEG or WebP picture: {name}")
