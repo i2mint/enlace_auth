@@ -231,9 +231,13 @@ class Accepted:
         def accepted(condition: str, _principal, key: tuple = ()) -> bool:
             if self.problem(condition, key) is not None:
                 return False
+            declared = conditions.registry[condition]
+            stands = standing().get(condition)
+            if declared.revocable and stands and stands.refused is not None:
+                return False  # their last word was a no, however it was written down
             return is_accepted(
-                conditions.registry[condition],
-                standing().get(condition),
+                declared,
+                stands,
                 now=answers.now(),
                 restricted=answers.restricted(subject),
             )

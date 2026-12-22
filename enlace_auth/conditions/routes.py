@@ -225,18 +225,25 @@ def make_conditions_router(
                 )
             for condition in to_decline:
                 # Accepted since this was asked, in another tab: this no comes after it.
-                taken_back = registry[condition].revocable and answers.has_accepted(
-                    subject, condition
-                )
-                say_no = answers.withdraw if taken_back else answers.decline
-                say_no(subject, condition, context=asked.app)
+                # Looked at again once the no is written, for a yes that came meanwhile.
+                if not _to_take_back(subject, condition):
+                    answers.decline(subject, condition, context=asked.app)
+                if _to_take_back(subject, condition):
+                    answers.withdraw(subject, condition, context=asked.app)
         except NotAcceptable:
             raise HTTPException(
                 status_code=409, detail="These words have changed: open the page again"
             ) from None
         return {"ok": True, "left": _left(asked.require, subject)}
 
+    def _to_take_back(subject: str, condition: str) -> bool:
+        """Whether their yes counts now, and is one that a no ends."""
+        revocable = registry[condition].revocable
+        return revocable and answers.has_accepted(subject, condition)
+
     def _said_no(subject: str, condition: str) -> bool:
+        if _to_take_back(subject, condition):
+            return False
         stands = _standing(subject).get(condition)
         current = registry[condition].current(answers.now())
         if stands is None or stands.refused is None or current is None:

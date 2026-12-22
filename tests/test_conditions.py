@@ -589,6 +589,82 @@ def test_a_no_after_a_yes_turns_the_feature_off(make_platform):  # noqa: F811
     assert _on(client) == ["tips"]
 
 
+def test_a_no_ends_a_yes_that_comes_at_the_same_moment(
+    make_platform,  # noqa: F811
+    monkeypatch,
+):
+    """The yes lands once the no was found to have nothing to take back."""
+    import enlace_conditions as ec
+
+    make = _with_features(make_platform, tips="accepted:notes.share")
+    client = sign_in(make(_FAMILY_ONLY))
+    _, ask, shown = _asked(client, "/api/notes/family/1")
+    decline = ec.Conditions.decline
+
+    def late(self, subject, condition, **more):
+        words = {k: v for k, v in shown["notes.share"][0].items()}
+        self.accept(subject, **words)
+        return decline(self, subject, condition, **more)
+
+    monkeypatch.setattr(ec.Conditions, "decline", late)
+    assert _accept(client, ask, declined=["notes.share"]).status_code == 200
+    assert _on(client) == []
+    [mine] = client.get("/auth/conditions/mine").json()["conditions"]
+    assert mine["accepted"] is False
+
+
+def test_a_no_written_down_as_no_more_than_that_ends_it_too(
+    make_platform,  # noqa: F811
+):
+    """A yes, then "declined", as a ledger may have it: the last word counts, and
+    saying no again takes the yes back."""
+    from enlace_conditions import Ledger
+
+    make = _with_features(make_platform, tips="accepted:notes.share")
+    client = sign_in(make(_FAMILY_ONLY))
+    _, ask, shown = _asked(client, "/api/notes/family/1")
+    _accept(client, ask, shown["notes.share"][0])
+    [fact] = [json.loads(f.read_text()) for f in _facts(make)]
+    from enlace_conditions import JsonFolder
+
+    from enlace_auth.conditions.service import ledger_folder
+
+    ledger = Ledger(JsonFolder(ledger_folder(make.root / "platform")))
+    ledger.record(
+        "declined",
+        subject=fact["subject"],
+        condition="notes.share",
+        version=1,
+        at="2999-01-01T00:00:00+00:00",
+        method="button",
+    )
+    assert _on(client) == []
+    _accept(client, ask, declined=["notes.share"])
+    assert "withdrawn" in {json.loads(f.read_text())["type"] for f in _facts(make)}
+
+
+def test_the_command_writes_nothing_at_all(make_platform, capsys):  # noqa: F811
+    from enlace_auth.__main__ import features
+
+    toml, store = make_platform.root / "platform.toml", make_platform.root / "none"
+    toml.write_text(
+        '[platform]\napps_dir = "apps"\n[auth]\nenabled = true\n'
+        f'[auth.stores]\nbackend = "file"\npath = {json.dumps(str(store))}\n'
+    )
+    _with_features(make_platform, all=["*"])
+    features("notes", email=ANN, json=True, toml=str(toml))
+    out = json.loads(capsys.readouterr().out)
+    assert out["problems"] == [f"no accounts at {store}: is it the server's folder?"]
+    assert out["enabled"] == ["all"] and not store.exists()
+    (store / "users").mkdir(parents=True)
+    old = store / "users" / ANN  # a record as an older version wrote it
+    old.write_text('{"password_hash": "x", "disabled_at": 1.0}')
+    features("notes", email=ANN, json=True, toml=str(toml))
+    assert json.loads(capsys.readouterr().out)["problems"] == []
+    assert json.loads(old.read_text())["disabled_at"] == 1.0
+    assert [p.name for p in store.iterdir()] == ["users"]
+
+
 def test_a_no_to_what_cannot_be_taken_back_is_written_down(
     make_platform,  # noqa: F811
 ):

@@ -1060,6 +1060,7 @@ def features(
         platform_features_of,
         user_groups_resolver,
     )
+    from enlace_auth.stores import make_file_store_factory
 
     config = discover_apps(PlatformConfig.from_toml(Path(toml)))
     auth = coerce_auth_config(config.auth)
@@ -1087,11 +1088,16 @@ def features(
         out["accepted_in"] = str(ledger_folder(auth.stores.path))
     if email:
         # Exactly as stored, as the gate has it: what was accepted goes by that name.
-        users = _load_user_store(Path(toml))
-        typed = email.strip()
-        email = resolve_account(typed, users.__contains__) or typed
-        if email not in users:
-            problems.append(f"no account {email!r} here: it accepted nothing")
+        # The names of the accounts are enough, and opening the store as the server
+        # does would write there.
+        email, root = email.strip(), Path(auth.stores.path).expanduser()
+        if not (root / "users").is_dir():
+            problems.append(f"no accounts at {root}: is it the server's folder?")
+        else:
+            users = make_file_store_factory(str(root))("users")
+            email = resolve_account(email, users.__contains__) or email
+            if email not in users:
+                problems.append(f"no account {email!r} here: it accepted nothing")
         groups_of = user_groups_resolver(auth.groups, platform_admin_emails(auth))
         principal = Principal(email, frozenset(groups_of(email)))
         out["email"] = email
