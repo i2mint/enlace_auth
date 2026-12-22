@@ -19,7 +19,6 @@ from fastapi.testclient import TestClient
 from enlace_auth.auth.sessions import SessionStore
 from enlace_auth.conditions.service import AppConditions, Ask
 from enlace_auth.ratelimit import SlidingWindowLimiter
-from enlace_auth.stores.backends import make_file_store_factory
 from tests.conditions_helpers import (  # noqa: F401
     ANN,
     BOB,
@@ -1000,9 +999,6 @@ def test_an_answer_that_waited_while_its_account_was_deleted_is_not_kept(
             assert ended.wait(10)
             with pytest.raises(FutureTimeout):  # one being recorded is waited for
                 gone.result(0.5)
-            # and until everything is gone, nobody can take the address
-            users = make_file_store_factory(str(make.root / "platform"))("users")
-            assert ANN in users
         assert told.result(10).status_code == 401
         assert gone.result(10).json()["failed"] == []
     assert not _facts(make)
@@ -1051,34 +1047,6 @@ def test_an_answer_that_comes_after_the_account_was_made_again_is_refused(
         assert told.result(10).status_code == 401
     assert not _facts(make)
     assert _on(sign_in(TestClient(client.app, follow_redirects=False))) == []
-
-
-def test_a_deletion_that_cannot_end_the_sessions_keeps_the_address(
-    make_platform,  # noqa: F811
-    monkeypatch,
-):
-    """It can be asked again; else what was accepted stayed for the next account."""
-    make = _with_features(make_platform, album="accepted:notes.family")
-    client, _ = _with_an_admin(make)
-    _accept_all(client, "/api/notes/family/1")
-    boss = TestClient(client.app, raise_server_exceptions=False)
-    sign_in(boss, "boss@example.com")
-    users = make_file_store_factory(str(make.root / "platform"))("users")
-
-    def broken(self, *args, **kw):
-        raise PermissionError("one session file")
-
-    with monkeypatch.context() as m:
-        m.setattr(SessionStore, "revoke_user", broken)
-        r = boss.delete(f"/_admin/api/users/{ANN}", headers=token(boss))
-        assert r.status_code == 500 and ANN in users and _facts(make)
-    late = TestClient(client.app, follow_redirects=False)
-    body = {"email": ANN, "password": PASSWORD}
-    r = late.post("/auth/login", json=body, headers=token(late))
-    assert r.status_code == 403  # disabled meanwhile
-    r = boss.delete(f"/_admin/api/users/{ANN}", headers=token(boss))
-    assert r.json()["failed"] == []
-    assert ANN not in users and not _facts(make)
 
 
 def test_an_answer_with_two_session_cookies_counts_as_the_gate_reads_them(

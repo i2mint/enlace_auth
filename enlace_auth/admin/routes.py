@@ -46,6 +46,7 @@ Runtime grants are ADDITIVE on top of each app's static ``app.toml``
 
 from __future__ import annotations
 
+import contextlib
 import threading
 import time
 from collections.abc import Iterable, Mapping, MutableMapping
@@ -350,23 +351,32 @@ def make_admin_router(
     #: admins who remove each other at once would leave none.
     changing_admins = threading.Lock()
 
+    def _changing(target: str):
+        """Its turn, for an admin's account; nobody waits to disable another one."""
+        return changing_admins if target in admin_set else contextlib.nullcontext()
+
     def _another_admin(target: str) -> bool:
         """Whether an admin other than *target* has an account that can sign in."""
-        others = (user_store.get(e) for e in admin_set if e != target)
-        return any(isinstance(r, dict) and not is_disabled(r) for r in others)
+        for other in admin_set - {target}:
+            with contextlib.suppress(OSError):  # one that cannot be read cannot sign in
+                record = user_store.get(other)
+                if isinstance(record, dict) and not is_disabled(record):
+                    return True
+        return False
 
     @router.delete("/users/{email}")
     async def delete_user(email: str, request: Request) -> dict[str, Any]:
         _require_admin(request)
         target = _account_key(email)
-        # The deleter disables the account, ends its sessions and connector sessions
-        # (an actor deleting themselves is logged out), removes its shares, grants,
-        # per-user data, last sign-in, passkeys and answers, and then its record. A
-        # share or grant never outlives the account it names (ADR 0001 §2): the
-        # address is free to be registered again by someone else.
+        # The deleter removes the record, then ends its sessions and connector
+        # sessions (before anything else, so a later failure cannot leave a
+        # deleted account signed in; an actor deleting themselves is logged
+        # out), then its shares, grants, per-user data, last sign-in and
+        # passkeys. A share or grant never outlives the account it names (ADR
+        # 0001 §2): the address is free to be registered again by someone else.
 
         def delete() -> dict:
-            with changing_admins:
+            with _changing(target):
                 if target not in user_store:
                     raise HTTPException(status_code=404, detail="User not found")
                 if target in admin_set and not _another_admin(target):
@@ -415,7 +425,7 @@ def make_admin_router(
             )
 
         def disable() -> None:
-            with changing_admins:
+            with _changing(target):
                 if target in admin_set and not _another_admin(target):
                     raise HTTPException(
                         status_code=409, detail="Cannot disable the last admin user"
