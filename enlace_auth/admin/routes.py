@@ -55,7 +55,13 @@ from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import HTMLResponse
 from pydantic import BaseModel, BeforeValidator, EmailStr, Field
 
-from enlace_auth.auth.accounts import DISABLED_KEY, set_disabled
+from enlace_auth.auth.accounts import (
+    DISABLED_KEY,
+    add_account,
+    revise_account,
+    set_disabled,
+    with_new_password,
+)
 from enlace_auth.auth.grants import GrantError, parse_expires_at
 from enlace_auth.auth.passwords import hash_password, password_problem_async
 from enlace_auth.auth.reset_tokens import (
@@ -318,11 +324,13 @@ def make_admin_router(
             raise HTTPException(status_code=409, detail="Email already registered")
         if problem := await password_problem_async(body.password):
             raise HTTPException(status_code=400, detail=problem)
-        user_store[email] = {
+        record = {
             "password_hash": hash_password(body.password),
             "created_at": time.time(),
             "created_via": "admin",
         }
+        if not add_account(user_store, email, record):
+            raise HTTPException(status_code=409, detail="Email already registered")
         return {"ok": True, "email": email}
 
     def _account_key(email: str) -> str:
@@ -357,7 +365,10 @@ def make_admin_router(
         _ = actor
         if target not in user_store:
             raise HTTPException(status_code=404, detail="User not found")
-        removed = dict(delete_account(target) or {})
+        try:
+            removed = dict(delete_account(target) or {})
+        except KeyError:  # somebody else's deletion came first
+            raise HTTPException(status_code=404, detail="User not found") from None
         failed = sorted(what for what, n in removed.items() if n is None)
         return {"ok": not failed, "email": target, "removed": removed, "failed": failed}
 
@@ -424,12 +435,11 @@ def make_admin_router(
             raise HTTPException(status_code=500, detail="Corrupt user record")
         if problem := await password_problem_async(body.password):
             raise HTTPException(status_code=400, detail=problem)
-        record = dict(record)
-        record["password_hash"] = hash_password(body.password)
-        # A reset is account recovery: external sign-ins linked to the account
-        # are unlinked too, or whoever linked one walks straight back in.
-        record.pop("oauth_links", None)
-        user_store[target] = record
+        change = with_new_password(hash_password(body.password), recovery=True)
+        try:
+            revise_account(user_store, target, change)
+        except KeyError:
+            raise HTTPException(status_code=404, detail="User not found") from None
         # An admin reset is how a compromised account is recovered: whoever
         # holds a session opened with the old password must lose it.
         credentials_changed(target)

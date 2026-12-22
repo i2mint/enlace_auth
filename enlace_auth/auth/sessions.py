@@ -74,8 +74,18 @@ class SessionStore:
         return removed
 
     def create(
-        self, user_id: str, email: Optional[str] = None, *, method: Optional[str] = None
+        self,
+        user_id: str,
+        email: Optional[str] = None,
+        *,
+        method: Optional[str] = None,
+        admitted: bool = True,
     ) -> str:
+        """Make a session, and return its id.
+
+        ``admitted=False`` when the sign-in may still be refused: it is then for the
+        caller to :meth:`note_sign_in` once it is not.
+        """
         # Throttled: on a file store, iterating to the cursor walks the
         # directory, which must not be paid on every login.
         now = time.time()
@@ -90,12 +100,18 @@ class SessionStore:
         if method:  # how the account proved itself (``password``, ``passkey``...)
             record["method"] = method
         self._store[session_id] = record
-        if self._sign_ins is not None and (email or user_id):
-            try:
-                self._sign_ins[str(email or user_id).lower()] = time.time()
-            except Exception:  # noqa: BLE001 - bookkeeping must never block a login
-                pass
+        if admitted:
+            self.note_sign_in(email or user_id)
         return session_id
+
+    def note_sign_in(self, user: str) -> None:
+        """Remember that *user* signed in now (:meth:`last_sign_in`)."""
+        if self._sign_ins is None or not user:
+            return
+        try:
+            self._sign_ins[str(user).lower()] = time.time()
+        except Exception:  # noqa: BLE001 - bookkeeping must never block a login
+            pass
 
     def last_sign_in(self, user: str) -> Optional[float]:
         """When *user* last opened a session (epoch seconds), if recorded."""

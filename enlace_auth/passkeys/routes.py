@@ -70,6 +70,7 @@ from enlace_auth.passkeys.core import (
     PasskeyService,
     RelyingParty,
     clean_purpose,
+    made_at,
 )
 from enlace_auth.passkeys.texts import t
 
@@ -329,9 +330,22 @@ def make_passkey_router(
                 _rp(request),
                 name=body.name,
                 purpose=body.purpose,
+                not_before=made_at(user_store.get(email)),
             )
         except PasskeyError as e:
             raise _refused(e) from None
+        try:
+            ended = session_store.get(sid) is None or email not in user_store
+        except Exception:  # noqa: BLE001 - not known to be there: not kept
+            ended = True
+        if ended:
+            # Signed out everywhere, or deleted, meanwhile: a passkey stored now would
+            # outlive that, and open the next account made under this address. So
+            # would a session it opened since.
+            service.remove(email, view["id"])
+            if on_credentials_changed is not None:
+                on_credentials_changed(email)
+            raise HTTPException(status_code=401, detail="Not authenticated")
         if (
             not was_enforced
             and policy.enforced(email)
@@ -394,7 +408,7 @@ def make_passkey_router(
         body: _LoginBody, request: Request, response: Response
     ) -> dict[str, Any]:
         try:
-            email = service.login(body.credential, _rp(request))
+            email, used = service.login_with(body.credential, _rp(request))
         except PasskeyError as e:
             raise _refused(e) from None
         try:
@@ -405,7 +419,15 @@ def make_passkey_router(
             ) from None
         if is_disabled(record):
             raise HTTPException(status_code=403, detail=DISABLED_DETAIL)
-        session_id = open_session(session_store, user_store, email, method="passkey")
+
+        def still_theirs(now: dict) -> bool:
+            """Not removed meanwhile, nor left by an account this address had before."""
+            passkey = service.credentials.get(used)
+            return isinstance(passkey, dict) and made_at(passkey) >= made_at(now)
+
+        session_id = open_session(
+            session_store, user_store, email, method="passkey", still=still_theirs
+        )
         _set_session_cookie(request, response, session_id)
         next_url = safe_next(body.next, cookie_domain=cookie_domain)
         return {"ok": True, "email": email, "next": next_url}

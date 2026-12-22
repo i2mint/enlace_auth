@@ -235,6 +235,16 @@ def _webauthn():
     return webauthn
 
 
+def made_at(record: Any) -> float:
+    """When an account or a passkey was made; 0 when its record does not say.
+
+    >>> made_at({"created_at": 12.5}), made_at({"created_at": "2026"}), made_at({})
+    (12.5, 0, 0)
+    """
+    at = record.get("created_at") if isinstance(record, dict) else None
+    return at if isinstance(at, (int, float)) and not isinstance(at, bool) else 0
+
+
 class PasskeyService:
     """Register, sign in, step up, redeem and remove passkeys.
 
@@ -526,11 +536,13 @@ class PasskeyService:
         *,
         name: Any = "",
         purpose: Any = None,
+        not_before: float = 0,
     ) -> dict:
         """Verify a registration answer and store the passkey; return its view.
 
         *purpose* must be the one the options were made for (the challenge
-        commits to it).
+        commits to it). *not_before* is when the account was made: its passkeys are
+        never dated earlier, whatever the clock did since (:func:`made_at`).
         """
         wa = _webauthn()
         purpose = clean_purpose(purpose)
@@ -563,7 +575,7 @@ class PasskeyService:
             "public_key": b64url(verified.credential_public_key),
             "user_handle": b64url(self.user_handle(email, purpose)),
             "name": clean_name(name),
-            "created_at": now,
+            "created_at": max(now, not_before),
             "device_type": getattr(device_type, "value", device_type),
             "backed_up": bool(verified.credential_backed_up),
             "transports": [
@@ -707,8 +719,12 @@ class PasskeyService:
 
     def login(self, credential: Any, rp: RelyingParty) -> str:
         """Verify a sign-in assertion; return the account it signs in."""
-        _, record = self._assert(credential, rp, purpose="login")
-        return record["email"]
+        return self.login_with(credential, rp)[0]
+
+    def login_with(self, credential: Any, rp: RelyingParty) -> tuple[str, str]:
+        """:meth:`login`, and the key in ``credentials`` of the passkey that did it."""
+        key, record = self._assert(credential, rp, purpose="login")
+        return record["email"], key
 
     def step_up(
         self,

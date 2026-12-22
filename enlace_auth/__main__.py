@@ -142,13 +142,13 @@ def _revoke_connector_subject(email: str, toml_path: Path) -> int:
 
 def _load_user_store(toml_path: Path = Path("platform.toml")):
     """Open the platform's user store (email -> {password_hash, ...})."""
-    from enlace_auth.auth.accounts import make_account_records
+    from enlace_auth.auth.accounts import accounts_lock, make_account_records
     from enlace_auth.stores import make_file_store_factory
 
     config = PlatformConfig.from_toml(toml_path)
     auth = coerce_auth_config(config.auth)
     factory = make_file_store_factory(auth.stores.path)
-    return make_account_records(factory)
+    return make_account_records(factory, lock=accounts_lock(auth.stores.path))
 
 
 def _load_grant_store(toml_path: Path = Path("platform.toml")):
@@ -301,11 +301,14 @@ def add_user(email: str, *, toml: str = "platform.toml"):
             file=sys.stderr,
         )
         sys.exit(1)
-    store[key] = {
+    record = {
         "password_hash": _hash(_prompt_new_password()),
         "created_at": time.time(),
         "created_via": "add-user",
     }
+    if not store.add(key, record):
+        print(f"User {key!r} was created meanwhile.", file=sys.stderr)
+        sys.exit(1)
     print(f"Created {key}.")
 
 
@@ -316,6 +319,7 @@ def set_password(email: str, *, toml: str = "platform.toml"):
         email: Email of the user to update. Must already exist in the store.
         toml: Path to platform.toml (default: ./platform.toml).
     """
+    from enlace_auth.auth.accounts import with_new_password
     from enlace_auth.auth.passwords import hash_password as _hash
 
     store = _load_user_store(Path(toml))
@@ -330,11 +334,12 @@ def set_password(email: str, *, toml: str = "platform.toml"):
         print(f"Corrupt user record for {key!r}.", file=sys.stderr)
         sys.exit(1)
 
-    updated = dict(record)
-    updated["password_hash"] = _hash(_prompt_new_password())
-    # Account recovery: unlink external sign-ins too (see the HTTP reset paths).
-    updated.pop("oauth_links", None)
-    store[key] = updated
+    change = with_new_password(_hash(_prompt_new_password()), recovery=True)
+    try:
+        store.revise(key, change)
+    except KeyError:
+        print(f"User {key!r} was deleted meanwhile.", file=sys.stderr)
+        sys.exit(1)
     # Same rule as the HTTP reset paths: a new password ends the old sessions.
     revoked = _load_session_store(Path(toml)).revoke_user(key)
     try:
@@ -414,7 +419,11 @@ def delete_user(email: str, *, keep_data: bool = False, toml: str = "platform.to
         passkeys=_load_passkeys(toml_path),
         handles=_load_handles(toml_path),  # also when off: erase what it kept
     )
-    removed = {**ended, **delete(key)}
+    try:
+        removed = {**ended, **delete(key)}
+    except KeyError:  # somebody else's deletion came first
+        print(f"No user {key!r} in store.", file=sys.stderr)
+        sys.exit(1)
     failed = [what for what, n in removed.items() if n is None]
     print(f"Deleted {key}.")
     for what, n in removed.items():

@@ -40,7 +40,6 @@ from __future__ import annotations
 
 import contextlib
 import os
-import threading
 import time
 from collections.abc import Callable, Iterable, Iterator, MutableMapping
 from pathlib import Path
@@ -57,11 +56,7 @@ from enlace_auth.handles.core import (
     suggestions,
     uniqueness_key,
 )
-
-try:  # POSIX
-    import fcntl
-except ImportError:  # pragma: no cover - Windows
-    fcntl = None  # type: ignore[assignment]
+from enlace_auth.locks import file_lock, thread_lock
 
 __all__ = ["HandleError", "HandleRegistry", "file_lock", "make_handle_registry"]
 
@@ -80,37 +75,6 @@ class HandleError(ValueError):
         self.code = code
         self.message = message
         self.suggestions = list(suggestions)
-
-
-def file_lock(path) -> Callable[[], ContextManager]:
-    """A lock factory over ``flock`` on *path*: exclusive across processes on a host.
-
-    Each call returns a fresh context manager. Without ``fcntl`` (Windows) it falls
-    back to a process-local lock.
-    """
-    path = Path(os.path.expanduser(str(path)))
-    local = threading.Lock()
-
-    @contextlib.contextmanager
-    def hold():
-        with local:  # flock is per open file; threads in one process share it
-            if fcntl is None:  # pragma: no cover
-                yield
-                return
-            path.parent.mkdir(parents=True, exist_ok=True)
-            fd = os.open(str(path), os.O_CREAT | os.O_RDWR, 0o600)
-            try:
-                fcntl.flock(fd, fcntl.LOCK_EX)
-                yield
-            finally:
-                os.close(fd)  # releases the flock
-
-    return hold
-
-
-def _thread_lock() -> Callable[[], ContextManager]:
-    lock = threading.Lock()
-    return lambda: lock
 
 
 class HandleRegistry:
@@ -161,7 +125,7 @@ class HandleRegistry:
         self.handles = handles
         self.owners = owners
         self.policy = policy
-        self._lock = lock or _thread_lock()
+        self._lock = lock or thread_lock()
         self._account_exists = account_exists
         self.quarantine_seconds = quarantine_seconds
         self.rename_cooldown_seconds = rename_cooldown_seconds
