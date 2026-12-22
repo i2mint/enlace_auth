@@ -41,7 +41,7 @@
   <link rel="preload" as="script" href="../../../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../../../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../../../_static/documentation_options.js?v=a12c9888"></script>
+    <script src="../../../_static/documentation_options.js?v=05541c91"></script>
     <script src="../../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -411,7 +411,7 @@ window.runMermaid = runMermaid;</script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.1.104" />
+  <meta name="docsearch:version" content="0.1.105" />
   
     
     <script src="../../../_static/searchtools.js"></script>
@@ -731,7 +731,7 @@ window.runMermaid = runMermaid;</script>
 
 <span class="kn">import</span><span class="w"> </span><span class="nn">json</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">html</span><span class="w"> </span><span class="kn">import</span> <span class="n">escape</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Optional</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Mapping</span><span class="p">,</span> <span class="n">Optional</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">urllib.parse</span><span class="w"> </span><span class="kn">import</span> <span class="n">quote</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.auth.passwords</span><span class="w"> </span><span class="kn">import</span> <span class="n">MIN_PASSWORD_LEN</span>
@@ -923,14 +923,28 @@ window.runMermaid = runMermaid;</script>
 
 
 <span class="c1"># Shared client helper: the page's sentences. ``said(text)`` is the server's own in the</span>
-<span class="c1"># page's language, ``refused(res, otherwise)`` why the server refused, and ``why(err)``</span>
-<span class="c1"># what a request that threw means: no answer at all (``fetch`` throws a TypeError), or</span>
-<span class="c1"># our own Error with its message.</span>
-<span class="n">_TEXTS_JS</span> <span class="o">=</span> <span class="s2">"""</span>
+<span class="c1"># page's language ("{}" in one we know stands for what the server filled in),</span>
+<span class="c1"># ``refused(res, otherwise)`` why the server refused, ``why(err)`` what a request that</span>
+<span class="c1"># threw means: no answer at all (``fetch`` throws a TypeError), or our own Error with</span>
+<span class="c1"># its message; and ``fill(text, values)`` fills the {names} of a sentence.</span>
+<span class="n">_TEXTS_JS</span> <span class="o">=</span> <span class="sa">r</span><span class="s2">"""</span>
 <span class="s2">const T = __TEXTS__;</span>
+<span class="s2">function fill(text, values){</span>
+<span class="s2">  return text.replace(/\{(\w+)\}/g, (hole, k) =&gt; k in values ? values[k] : hole);</span>
+<span class="s2">}</span>
 <span class="s2">function said(text){</span>
 <span class="s2">  if (typeof text !== 'string') return '';</span>
-<span class="s2">  return Object.prototype.hasOwnProperty.call(T.server, text) ? T.server[text] : text;</span>
+<span class="s2">  const known = Object.keys(T.server);</span>
+<span class="s2">  if (known.includes(text)) return T.server[text];</span>
+<span class="s2">  for (const form of known) {</span>
+<span class="s2">    const parts = form.split('</span><span class="si">{}</span><span class="s2">');</span>
+<span class="s2">    if (parts.length &lt; 2) continue;</span>
+<span class="s2">    const plain = parts.map((part) =&gt; part.replace(/[.*+?^$</span><span class="si">{}</span><span class="s2">()|[\]\\]/g, '\\$&amp;'));</span>
+<span class="s2">    const found = new RegExp('^' + plain.join('(.+)') + '$').exec(text);</span>
+<span class="s2">    let nth = 0;</span>
+<span class="s2">    if (found) return T.server[form].replace(/\{\}/g, () =&gt; found[++nth]);</span>
+<span class="s2">  }</span>
+<span class="s2">  return text;</span>
 <span class="s2">}</span>
 <span class="s2">function why(err){ return err instanceof TypeError ? T.no_answer : said(err.message); }</span>
 <span class="s2">function refused(res, otherwise){</span>
@@ -939,12 +953,21 @@ window.runMermaid = runMermaid;</script>
 <span class="s2">"""</span>
 
 
-<span class="k">def</span><span class="w"> </span><span class="nf">_texts_js</span><span class="p">(</span><span class="n">lang</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="o">*</span><span class="n">keys</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="o">**</span><span class="n">values</span><span class="p">:</span> <span class="nb">object</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
-<span class="w">    </span><span class="sd">""":data:`_TEXTS_JS` with ``T``: *keys* in *lang* (``{status}`` is left for the</span>
-<span class="sd">    script to fill in), and the server's sentences."""</span>
-    <span class="n">texts</span> <span class="o">=</span> <span class="p">{</span><span class="n">k</span><span class="p">:</span> <span class="n">t</span><span class="p">(</span><span class="n">lang</span><span class="p">,</span> <span class="n">k</span><span class="p">,</span> <span class="n">status</span><span class="o">=</span><span class="s2">"</span><span class="si">{status}</span><span class="s2">"</span><span class="p">,</span> <span class="o">**</span><span class="n">values</span><span class="p">)</span> <span class="k">for</span> <span class="n">k</span> <span class="ow">in</span> <span class="p">(</span><span class="s2">"no_answer"</span><span class="p">,</span> <span class="o">*</span><span class="n">keys</span><span class="p">)}</span>
-    <span class="n">literal</span> <span class="o">=</span> <span class="n">_js_string</span><span class="p">({</span><span class="o">**</span><span class="n">texts</span><span class="p">,</span> <span class="s2">"server"</span><span class="p">:</span> <span class="n">server_texts</span><span class="p">(</span><span class="n">lang</span><span class="p">)})</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">_said_js</span><span class="p">(</span><span class="n">lang</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">texts</span><span class="p">:</span> <span class="n">Mapping</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">str</span><span class="p">],</span> <span class="o">*</span><span class="n">about</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">""":data:`_TEXTS_JS` with ``T``: *texts*, and the server's sentences for a page</span>
+<span class="sd">    *about* those things (:func:`~enlace_auth.signup.texts.server_texts`)."""</span>
+    <span class="n">server</span> <span class="o">=</span> <span class="n">server_texts</span><span class="p">(</span><span class="n">lang</span><span class="p">,</span> <span class="o">*</span><span class="n">about</span><span class="p">)</span>
+    <span class="n">literal</span> <span class="o">=</span> <span class="n">_js_string</span><span class="p">({</span><span class="s2">"no_answer"</span><span class="p">:</span> <span class="n">t</span><span class="p">(</span><span class="n">lang</span><span class="p">,</span> <span class="s2">"no_answer"</span><span class="p">),</span> <span class="o">**</span><span class="n">texts</span><span class="p">,</span> <span class="s2">"server"</span><span class="p">:</span> <span class="n">server</span><span class="p">})</span>
     <span class="k">return</span> <span class="n">_TEXTS_JS</span><span class="o">.</span><span class="n">replace</span><span class="p">(</span><span class="s2">"__TEXTS__"</span><span class="p">,</span> <span class="n">literal</span><span class="p">)</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_texts_js</span><span class="p">(</span>
+    <span class="n">lang</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="o">*</span><span class="n">keys</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">about</span><span class="p">:</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="o">...</span><span class="p">]</span> <span class="o">=</span> <span class="p">(),</span> <span class="o">**</span><span class="n">values</span><span class="p">:</span> <span class="nb">object</span>
+<span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">""":func:`_said_js` with *keys* in *lang* (``{status}`` is left for the script to</span>
+<span class="sd">    fill in)."""</span>
+    <span class="n">texts</span> <span class="o">=</span> <span class="p">{</span><span class="n">k</span><span class="p">:</span> <span class="n">t</span><span class="p">(</span><span class="n">lang</span><span class="p">,</span> <span class="n">k</span><span class="p">,</span> <span class="n">status</span><span class="o">=</span><span class="s2">"</span><span class="si">{status}</span><span class="s2">"</span><span class="p">,</span> <span class="o">**</span><span class="n">values</span><span class="p">)</span> <span class="k">for</span> <span class="n">k</span> <span class="ow">in</span> <span class="n">keys</span><span class="p">}</span>
+    <span class="k">return</span> <span class="n">_said_js</span><span class="p">(</span><span class="n">lang</span><span class="p">,</span> <span class="n">texts</span><span class="p">,</span> <span class="o">*</span><span class="n">about</span><span class="p">)</span>
 
 
 <span class="k">def</span><span class="w"> </span><span class="nf">_password_input</span><span class="p">(</span>
@@ -1202,6 +1225,7 @@ window.runMermaid = runMermaid;</script>
     <span class="n">app</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
     <span class="n">next_url</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">"/"</span><span class="p">,</span>
     <span class="n">error</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="n">lang</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">"en"</span><span class="p">,</span>
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Render the shared-password form for a ``protected:shared`` app.</span>
 
@@ -1216,27 +1240,33 @@ window.runMermaid = runMermaid;</script>
 <span class="sd">        next_url: where to send the browser after success. Already sanitized</span>
 <span class="sd">            by the caller via :func:`safe_next`.</span>
 <span class="sd">        error: optional error banner.</span>
+<span class="sd">        lang: the page's language.</span>
 <span class="sd">    """</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">say</span><span class="p">(</span><span class="n">key</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+        <span class="k">return</span> <span class="n">escape</span><span class="p">(</span><span class="n">t</span><span class="p">(</span><span class="n">lang</span><span class="p">,</span> <span class="n">key</span><span class="p">))</span>
+
     <span class="n">app_js</span> <span class="o">=</span> <span class="n">escape</span><span class="p">(</span><span class="n">app</span><span class="p">,</span> <span class="n">quote</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
     <span class="n">next_js</span> <span class="o">=</span> <span class="n">_js_string</span><span class="p">(</span><span class="n">next_url</span><span class="p">)</span>
     <span class="n">app_disp</span> <span class="o">=</span> <span class="n">escape</span><span class="p">(</span><span class="n">app</span><span class="p">)</span>
     <span class="n">body</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"""&lt;div class="card"&gt;</span>
-<span class="s2">&lt;h1&gt;Enter password&lt;/h1&gt;</span>
-<span class="s2">&lt;p class="sub"&gt;&lt;code&gt;</span><span class="si">{</span><span class="n">app_disp</span><span class="si">}</span><span class="s2">&lt;/code&gt; is protected by a shared password.&lt;/p&gt;</span>
+<span class="s2">&lt;h1&gt;</span><span class="si">{</span><span class="n">say</span><span class="p">(</span><span class="s2">"shared_title"</span><span class="p">)</span><span class="si">}</span><span class="s2">&lt;/h1&gt;</span>
+<span class="s2">&lt;p class="sub"&gt;&lt;code&gt;</span><span class="si">{</span><span class="n">app_disp</span><span class="si">}</span><span class="s2">&lt;/code&gt; </span><span class="si">{</span><span class="n">say</span><span class="p">(</span><span class="s2">"shared_sub"</span><span class="p">)</span><span class="si">}</span><span class="s2">&lt;/p&gt;</span>
 <span class="s2">&lt;form id="f"&gt;</span>
-<span class="s2">  &lt;label for="password"&gt;Password&lt;/label&gt;</span>
+<span class="s2">  &lt;label for="password"&gt;</span><span class="si">{</span><span class="n">say</span><span class="p">(</span><span class="s2">"password"</span><span class="p">)</span><span class="si">}</span><span class="s2">&lt;/label&gt;</span>
 <span class="s2">  &lt;input id="password" name="password" type="password" required autofocus</span>
 <span class="s2">         autocomplete="current-password"&gt;</span>
-<span class="s2">  &lt;button id="submit" type="submit"&gt;Continue&lt;/button&gt;</span>
+<span class="s2">  &lt;button id="submit" type="submit"&gt;</span><span class="si">{</span><span class="n">say</span><span class="p">(</span><span class="s2">"go_on"</span><span class="p">)</span><span class="si">}</span><span class="s2">&lt;/button&gt;</span>
 <span class="s2">&lt;/form&gt;</span>
 <span class="si">{</span><span class="n">_msg_div</span><span class="p">(</span><span class="n">error</span><span class="p">)</span><span class="si">}</span>
 <span class="s2">&lt;div class="nav"&gt;</span>
-<span class="s2">  &lt;a href="/"&gt;Back to apps&lt;/a&gt;</span>
+<span class="s2">  &lt;a href="/"&gt;</span><span class="si">{</span><span class="n">say</span><span class="p">(</span><span class="s2">"back_to_apps"</span><span class="p">)</span><span class="si">}</span><span class="s2">&lt;/a&gt;</span>
 <span class="s2">&lt;/div&gt;</span>
 <span class="s2">&lt;/div&gt;</span>
 <span class="s2">&lt;script&gt;</span>
 <span class="si">{</span><span class="n">_CSRF_JS</span><span class="si">}</span>
 <span class="si">{</span><span class="n">_NEXT_JS</span><span class="si">}</span>
+<span class="si">{</span><span class="n">_texts_js</span><span class="p">(</span><span class="n">lang</span><span class="p">,</span><span class="w"> </span><span class="s2">"checking"</span><span class="p">,</span><span class="w"> </span><span class="s2">"sign_in_failed"</span><span class="p">,</span><span class="w"> </span><span class="s2">"go_on"</span><span class="p">,</span><span class="w"> </span><span class="n">about</span><span class="o">=</span><span class="p">(</span><span class="s2">"passwords"</span><span class="p">,))</span><span class="si">}</span>
 <span class="s2">const APP = "</span><span class="si">{</span><span class="n">app_js</span><span class="si">}</span><span class="s2">";</span>
 <span class="s2">const NEXT = </span><span class="si">{</span><span class="n">next_js</span><span class="si">}</span><span class="s2">;</span>
 <span class="s2">const f = document.getElementById('f');</span>
@@ -1244,23 +1274,23 @@ window.runMermaid = runMermaid;</script>
 <span class="s2">const submit = document.getElementById('submit');</span>
 <span class="s2">f.addEventListener('submit', async (e) =&gt; </span><span class="se">{{</span>
 <span class="s2">  e.preventDefault();</span>
-<span class="s2">  msg.className = 'msg'; submit.disabled = true; submit.textContent = 'Checking…';</span>
+<span class="s2">  msg.className = 'msg'; submit.disabled = true; submit.textContent = T.checking;</span>
 <span class="s2">  try </span><span class="se">{{</span>
 <span class="s2">    const res = await postJSON('/auth/shared-login', </span><span class="se">{{</span>
 <span class="s2">      app: APP,</span>
 <span class="s2">      password: document.getElementById('password').value,</span>
 <span class="s2">    </span><span class="se">}}</span><span class="s2">);</span>
 <span class="s2">    if (res.ok) </span><span class="se">{{</span><span class="s2"> window.location.assign(nextUrl(NEXT)); return; </span><span class="se">}}</span>
-<span class="s2">    msg.textContent = res.detail || ('Sign in failed (' + res.status + ').');</span>
+<span class="s2">    msg.textContent = refused(res, T.sign_in_failed);</span>
 <span class="s2">    msg.className = 'msg err';</span>
 <span class="s2">  </span><span class="se">}}</span><span class="s2"> catch (err) </span><span class="se">{{</span>
-<span class="s2">    msg.textContent = err.message || 'Something went wrong.';</span>
+<span class="s2">    msg.textContent = why(err);</span>
 <span class="s2">    msg.className = 'msg err';</span>
 <span class="s2">  </span><span class="se">}}</span>
-<span class="s2">  submit.disabled = false; submit.textContent = 'Continue';</span>
+<span class="s2">  submit.disabled = false; submit.textContent = T.go_on;</span>
 <span class="se">}}</span><span class="s2">);</span>
 <span class="s2">&lt;/script&gt;"""</span>
-    <span class="k">return</span> <span class="n">_page</span><span class="p">(</span><span class="s2">"Enter password"</span><span class="p">,</span> <span class="n">body</span><span class="p">)</span></div>
+    <span class="k">return</span> <span class="n">_page</span><span class="p">(</span><span class="n">t</span><span class="p">(</span><span class="n">lang</span><span class="p">,</span> <span class="s2">"shared_title"</span><span class="p">),</span> <span class="n">body</span><span class="p">,</span> <span class="n">lang</span><span class="o">=</span><span class="n">lang</span><span class="p">)</span></div>
 
 
 
@@ -1272,7 +1302,10 @@ window.runMermaid = runMermaid;</script>
 <div class="viewcode-block" id="render_forgot_page">
 <a class="viewcode-back" href="../../../_autosummary/enlace_auth.auth.pages.html#enlace_auth.auth.pages.render_forgot_page">[docs]</a>
 <span class="k">def</span><span class="w"> </span><span class="nf">render_forgot_page</span><span class="p">(</span>
-    <span class="o">*</span><span class="p">,</span> <span class="n">error</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span> <span class="n">email_delivery_configured</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">True</span>
+    <span class="o">*</span><span class="p">,</span>
+    <span class="n">error</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="n">email_delivery_configured</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">True</span><span class="p">,</span>
+    <span class="n">lang</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">"en"</span><span class="p">,</span>
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Render the "request a password-reset link" form.</span>
 
@@ -1284,62 +1317,66 @@ window.runMermaid = runMermaid;</script>
 <span class="sd">            in. This is a property of the deployment, not of any account, so</span>
 <span class="sd">            showing it leaks nothing about who is registered — the *submit*</span>
 <span class="sd">            response stays identical either way.</span>
+<span class="sd">        lang: the page's language.</span>
 <span class="sd">    """</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">say</span><span class="p">(</span><span class="n">key</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+        <span class="k">return</span> <span class="n">escape</span><span class="p">(</span><span class="n">t</span><span class="p">(</span><span class="n">lang</span><span class="p">,</span> <span class="n">key</span><span class="p">))</span>
+
     <span class="k">if</span> <span class="ow">not</span> <span class="n">email_delivery_configured</span><span class="p">:</span>
         <span class="k">return</span> <span class="n">render_notice_page</span><span class="p">(</span>
-            <span class="n">title</span><span class="o">=</span><span class="s2">"Reset your password"</span><span class="p">,</span>
-            <span class="n">heading</span><span class="o">=</span><span class="s2">"Ask the admin for a reset link"</span><span class="p">,</span>
-            <span class="n">message</span><span class="o">=</span><span class="p">(</span>
-                <span class="s2">"This platform has no email delivery configured, so it can't "</span>
-                <span class="s2">"send you a reset link. Contact the platform admin and they "</span>
-                <span class="s2">"can generate one for you."</span>
-            <span class="p">),</span>
-            <span class="n">links</span><span class="o">=</span><span class="p">[(</span><span class="s2">"Back to sign in"</span><span class="p">,</span> <span class="s2">"/auth/login"</span><span class="p">,</span> <span class="kc">True</span><span class="p">)],</span>
+            <span class="n">title</span><span class="o">=</span><span class="n">t</span><span class="p">(</span><span class="n">lang</span><span class="p">,</span> <span class="s2">"reset_title"</span><span class="p">),</span>
+            <span class="n">heading</span><span class="o">=</span><span class="n">t</span><span class="p">(</span><span class="n">lang</span><span class="p">,</span> <span class="s2">"reset_no_mail"</span><span class="p">),</span>
+            <span class="n">message</span><span class="o">=</span><span class="n">t</span><span class="p">(</span><span class="n">lang</span><span class="p">,</span> <span class="s2">"reset_no_mail_body"</span><span class="p">),</span>
+            <span class="n">links</span><span class="o">=</span><span class="p">[(</span><span class="n">t</span><span class="p">(</span><span class="n">lang</span><span class="p">,</span> <span class="s2">"back"</span><span class="p">),</span> <span class="s2">"/auth/login"</span><span class="p">,</span> <span class="kc">True</span><span class="p">)],</span>
+            <span class="n">lang</span><span class="o">=</span><span class="n">lang</span><span class="p">,</span>
         <span class="p">)</span>
+    <span class="n">keys</span> <span class="o">=</span> <span class="p">(</span><span class="s2">"sending"</span><span class="p">,</span> <span class="s2">"reset_sent"</span><span class="p">,</span> <span class="s2">"reset_refused"</span><span class="p">,</span> <span class="s2">"reset_send"</span><span class="p">)</span>
+    <span class="n">texts</span> <span class="o">=</span> <span class="n">_texts_js</span><span class="p">(</span><span class="n">lang</span><span class="p">,</span> <span class="o">*</span><span class="n">keys</span><span class="p">,</span> <span class="n">about</span><span class="o">=</span><span class="p">(</span><span class="s2">"passwords"</span><span class="p">,))</span>
     <span class="n">body</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"""&lt;div class="card"&gt;</span>
-<span class="s2">&lt;h1&gt;Reset your password&lt;/h1&gt;</span>
-<span class="s2">&lt;p class="sub"&gt;We'll email you a link to set a new password.&lt;/p&gt;</span>
+<span class="s2">&lt;h1&gt;</span><span class="si">{</span><span class="n">say</span><span class="p">(</span><span class="s2">"reset_title"</span><span class="p">)</span><span class="si">}</span><span class="s2">&lt;/h1&gt;</span>
+<span class="s2">&lt;p class="sub"&gt;</span><span class="si">{</span><span class="n">say</span><span class="p">(</span><span class="s2">"reset_sub"</span><span class="p">)</span><span class="si">}</span><span class="s2">&lt;/p&gt;</span>
 <span class="s2">&lt;form id="f"&gt;</span>
-<span class="s2">  &lt;label for="email"&gt;Email&lt;/label&gt;</span>
+<span class="s2">  &lt;label for="email"&gt;</span><span class="si">{</span><span class="n">say</span><span class="p">(</span><span class="s2">"email"</span><span class="p">)</span><span class="si">}</span><span class="s2">&lt;/label&gt;</span>
 <span class="s2">  &lt;input id="email" name="email" type="email" required autocomplete="username"</span>
 <span class="s2">         autofocus&gt;</span>
-<span class="s2">  &lt;button id="submit" type="submit"&gt;Email me a reset link&lt;/button&gt;</span>
+<span class="s2">  &lt;button id="submit" type="submit"&gt;</span><span class="si">{</span><span class="n">say</span><span class="p">(</span><span class="s2">"reset_send"</span><span class="p">)</span><span class="si">}</span><span class="s2">&lt;/button&gt;</span>
 <span class="s2">&lt;/form&gt;</span>
 <span class="si">{</span><span class="n">_msg_div</span><span class="p">(</span><span class="n">error</span><span class="p">)</span><span class="si">}</span>
 <span class="s2">&lt;div class="nav"&gt;</span>
-<span class="s2">  &lt;a href="/auth/login"&gt;Back to sign in&lt;/a&gt;</span>
+<span class="s2">  &lt;a href="/auth/login"&gt;</span><span class="si">{</span><span class="n">say</span><span class="p">(</span><span class="s2">"back"</span><span class="p">)</span><span class="si">}</span><span class="s2">&lt;/a&gt;</span>
 <span class="s2">&lt;/div&gt;</span>
 <span class="s2">&lt;/div&gt;</span>
 <span class="s2">&lt;script&gt;</span>
 <span class="si">{</span><span class="n">_CSRF_JS</span><span class="si">}</span>
+<span class="si">{</span><span class="n">texts</span><span class="si">}</span>
 <span class="s2">const f = document.getElementById('f');</span>
 <span class="s2">const msg = document.getElementById('msg');</span>
 <span class="s2">const submit = document.getElementById('submit');</span>
 <span class="s2">f.addEventListener('submit', async (e) =&gt; </span><span class="se">{{</span>
 <span class="s2">  e.preventDefault();</span>
-<span class="s2">  msg.className = 'msg'; submit.disabled = true; submit.textContent = 'Sending…';</span>
+<span class="s2">  msg.className = 'msg'; submit.disabled = true; submit.textContent = T.sending;</span>
 <span class="s2">  try </span><span class="se">{{</span>
 <span class="s2">    const res = await postJSON('/auth/password-reset/request', </span><span class="se">{{</span>
 <span class="s2">      email: document.getElementById('email').value.trim(),</span>
 <span class="s2">    </span><span class="se">}}</span><span class="s2">);</span>
 <span class="s2">    if (res.ok) </span><span class="se">{{</span>
-<span class="s2">      msg.textContent = "If that email has an account, a reset link is on its "</span>
-<span class="s2">        + "way. Check your inbox (and spam).";</span>
+<span class="s2">      msg.textContent = T.reset_sent;</span>
 <span class="s2">      msg.className = 'msg ok';</span>
 <span class="s2">      f.style.display = 'none';</span>
 <span class="s2">    </span><span class="se">}}</span><span class="s2"> else </span><span class="se">{{</span>
-<span class="s2">      msg.textContent = res.detail || ('Request failed (' + res.status + ').');</span>
+<span class="s2">      msg.textContent = refused(res, T.reset_refused);</span>
 <span class="s2">      msg.className = 'msg err';</span>
-<span class="s2">      submit.disabled = false; submit.textContent = 'Email me a reset link';</span>
+<span class="s2">      submit.disabled = false; submit.textContent = T.reset_send;</span>
 <span class="s2">    </span><span class="se">}}</span>
 <span class="s2">  </span><span class="se">}}</span><span class="s2"> catch (err) </span><span class="se">{{</span>
-<span class="s2">    msg.textContent = err.message || 'Something went wrong.';</span>
+<span class="s2">    msg.textContent = why(err);</span>
 <span class="s2">    msg.className = 'msg err';</span>
-<span class="s2">    submit.disabled = false; submit.textContent = 'Email me a reset link';</span>
+<span class="s2">    submit.disabled = false; submit.textContent = T.reset_send;</span>
 <span class="s2">  </span><span class="se">}}</span>
 <span class="se">}}</span><span class="s2">);</span>
 <span class="s2">&lt;/script&gt;"""</span>
-    <span class="k">return</span> <span class="n">_page</span><span class="p">(</span><span class="s2">"Reset your password"</span><span class="p">,</span> <span class="n">body</span><span class="p">)</span></div>
+    <span class="k">return</span> <span class="n">_page</span><span class="p">(</span><span class="n">t</span><span class="p">(</span><span class="n">lang</span><span class="p">,</span> <span class="s2">"reset_title"</span><span class="p">),</span> <span class="n">body</span><span class="p">,</span> <span class="n">lang</span><span class="o">=</span><span class="n">lang</span><span class="p">)</span></div>
 
 
 
@@ -1350,41 +1387,57 @@ window.runMermaid = runMermaid;</script>
 
 <div class="viewcode-block" id="render_reset_page">
 <a class="viewcode-back" href="../../../_autosummary/enlace_auth.auth.pages.html#enlace_auth.auth.pages.render_reset_page">[docs]</a>
-<span class="k">def</span><span class="w"> </span><span class="nf">render_reset_page</span><span class="p">(</span><span class="o">*</span><span class="p">,</span> <span class="n">token</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">error</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
-<span class="w">    </span><span class="sd">"""Render the "set a new password" form for a reset ``token``."""</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">render_reset_page</span><span class="p">(</span>
+    <span class="o">*</span><span class="p">,</span> <span class="n">token</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">error</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span> <span class="n">lang</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">"en"</span>
+<span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Render the "set a new password" form for a reset ``token``, in *lang*."""</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">say</span><span class="p">(</span><span class="n">key</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+        <span class="k">return</span> <span class="n">escape</span><span class="p">(</span><span class="n">t</span><span class="p">(</span><span class="n">lang</span><span class="p">,</span> <span class="n">key</span><span class="p">))</span>
+
     <span class="n">token_js</span> <span class="o">=</span> <span class="n">escape</span><span class="p">(</span><span class="n">token</span><span class="p">,</span> <span class="n">quote</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
     <span class="n">pw_field</span> <span class="o">=</span> <span class="n">_password_input</span><span class="p">(</span>
         <span class="nb">id</span><span class="o">=</span><span class="s2">"pw"</span><span class="p">,</span>
         <span class="n">autocomplete</span><span class="o">=</span><span class="s2">"new-password"</span><span class="p">,</span>
         <span class="n">extra</span><span class="o">=</span><span class="sa">f</span><span class="s1">' minlength="</span><span class="si">{</span><span class="n">MIN_PASSWORD_LEN</span><span class="si">}</span><span class="s1">" autofocus'</span><span class="p">,</span>
+        <span class="n">lang</span><span class="o">=</span><span class="n">lang</span><span class="p">,</span>
     <span class="p">)</span>
     <span class="n">pw2_field</span> <span class="o">=</span> <span class="n">_password_input</span><span class="p">(</span>
-        <span class="nb">id</span><span class="o">=</span><span class="s2">"pw2"</span><span class="p">,</span> <span class="n">autocomplete</span><span class="o">=</span><span class="s2">"new-password"</span><span class="p">,</span> <span class="n">extra</span><span class="o">=</span><span class="sa">f</span><span class="s1">' minlength="</span><span class="si">{</span><span class="n">MIN_PASSWORD_LEN</span><span class="si">}</span><span class="s1">"'</span>
+        <span class="nb">id</span><span class="o">=</span><span class="s2">"pw2"</span><span class="p">,</span>
+        <span class="n">autocomplete</span><span class="o">=</span><span class="s2">"new-password"</span><span class="p">,</span>
+        <span class="n">extra</span><span class="o">=</span><span class="sa">f</span><span class="s1">' minlength="</span><span class="si">{</span><span class="n">MIN_PASSWORD_LEN</span><span class="si">}</span><span class="s1">"'</span><span class="p">,</span>
+        <span class="n">lang</span><span class="o">=</span><span class="n">lang</span><span class="p">,</span>
+    <span class="p">)</span>
+    <span class="n">texts</span> <span class="o">=</span> <span class="n">_texts_js</span><span class="p">(</span>
+        <span class="n">lang</span><span class="p">,</span>
+        <span class="o">*</span><span class="p">(</span><span class="s2">"choose_differ"</span><span class="p">,</span> <span class="s2">"too_short"</span><span class="p">,</span> <span class="s2">"changing"</span><span class="p">,</span> <span class="s2">"choose_done"</span><span class="p">),</span>
+        <span class="o">*</span><span class="p">(</span><span class="s2">"choose_failed"</span><span class="p">,</span> <span class="s2">"choose_set"</span><span class="p">),</span>
+        <span class="n">about</span><span class="o">=</span><span class="p">(</span><span class="s2">"passwords"</span><span class="p">,),</span>
+        <span class="nb">min</span><span class="o">=</span><span class="n">MIN_PASSWORD_LEN</span><span class="p">,</span>
     <span class="p">)</span>
     <span class="n">body</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"""&lt;div class="card"&gt;</span>
-<span class="s2">&lt;h1&gt;Choose a new password&lt;/h1&gt;</span>
-<span class="s2">&lt;p class="sub"&gt;Enter a new password for your account.&lt;/p&gt;</span>
+<span class="s2">&lt;h1&gt;</span><span class="si">{</span><span class="n">say</span><span class="p">(</span><span class="s2">"choose_title"</span><span class="p">)</span><span class="si">}</span><span class="s2">&lt;/h1&gt;</span>
+<span class="s2">&lt;p class="sub"&gt;</span><span class="si">{</span><span class="n">say</span><span class="p">(</span><span class="s2">"choose_sub"</span><span class="p">)</span><span class="si">}</span><span class="s2">&lt;/p&gt;</span>
 <span class="s2">&lt;form id="f"&gt;</span>
-<span class="s2">  &lt;label for="pw"&gt;New password&lt;/label&gt;</span>
+<span class="s2">  &lt;label for="pw"&gt;</span><span class="si">{</span><span class="n">say</span><span class="p">(</span><span class="s2">"new_password"</span><span class="p">)</span><span class="si">}</span><span class="s2">&lt;/label&gt;</span>
 <span class="s2">  </span><span class="si">{</span><span class="n">pw_field</span><span class="si">}</span>
-<span class="s2">  &lt;label for="pw2"&gt;Confirm new password&lt;/label&gt;</span>
+<span class="s2">  &lt;label for="pw2"&gt;</span><span class="si">{</span><span class="n">say</span><span class="p">(</span><span class="s2">"repeat_password"</span><span class="p">)</span><span class="si">}</span><span class="s2">&lt;/label&gt;</span>
 <span class="s2">  </span><span class="si">{</span><span class="n">pw2_field</span><span class="si">}</span>
-<span class="s2">  &lt;button id="submit" type="submit"&gt;Set new password&lt;/button&gt;</span>
+<span class="s2">  &lt;button id="submit" type="submit"&gt;</span><span class="si">{</span><span class="n">say</span><span class="p">(</span><span class="s2">"choose_set"</span><span class="p">)</span><span class="si">}</span><span class="s2">&lt;/button&gt;</span>
 <span class="s2">&lt;/form&gt;</span>
 <span class="si">{</span><span class="n">_msg_div</span><span class="p">(</span><span class="n">error</span><span class="p">)</span><span class="si">}</span>
 <span class="s2">&lt;div id="kept" hidden&gt;</span>
-<span class="s2">  &lt;p&gt;Passkeys still registered on this account: &lt;strong id="kept-n"&gt;&lt;/strong&gt;. A new</span>
-<span class="s2">  password does not remove them. If one of them may not be yours, tell the people who</span>
-<span class="s2">  run this site.&lt;/p&gt;</span>
-<span class="s2">  &lt;div class="actions"&gt;&lt;a class="btn" href="/"&gt;Continue&lt;/a&gt;&lt;/div&gt;</span>
+<span class="s2">  &lt;p&gt;</span><span class="si">{</span><span class="n">say</span><span class="p">(</span><span class="s2">"kept_count"</span><span class="p">)</span><span class="si">}</span><span class="s2"> &lt;strong id="kept-n"&gt;&lt;/strong&gt;. </span><span class="si">{</span><span class="n">say</span><span class="p">(</span><span class="s2">"kept_body"</span><span class="p">)</span><span class="si">}</span><span class="s2">&lt;/p&gt;</span>
+<span class="s2">  &lt;div class="actions"&gt;&lt;a class="btn" href="/"&gt;</span><span class="si">{</span><span class="n">say</span><span class="p">(</span><span class="s2">"go_on"</span><span class="p">)</span><span class="si">}</span><span class="s2">&lt;/a&gt;&lt;/div&gt;</span>
 <span class="s2">&lt;/div&gt;</span>
 <span class="s2">&lt;div class="nav"&gt;</span>
-<span class="s2">  &lt;a href="/auth/login"&gt;Back to sign in&lt;/a&gt;</span>
+<span class="s2">  &lt;a href="/auth/login"&gt;</span><span class="si">{</span><span class="n">say</span><span class="p">(</span><span class="s2">"back"</span><span class="p">)</span><span class="si">}</span><span class="s2">&lt;/a&gt;</span>
 <span class="s2">&lt;/div&gt;</span>
 <span class="s2">&lt;/div&gt;</span>
 <span class="s2">&lt;script&gt;</span>
 <span class="si">{</span><span class="n">_CSRF_JS</span><span class="si">}</span>
 <span class="si">{</span><span class="n">_PW_TOGGLE_JS</span><span class="si">}</span>
+<span class="si">{</span><span class="n">texts</span><span class="si">}</span>
 <span class="s2">const TOKEN = "</span><span class="si">{</span><span class="n">token_js</span><span class="si">}</span><span class="s2">";</span>
 <span class="s2">const f = document.getElementById('f');</span>
 <span class="s2">const msg = document.getElementById('msg');</span>
@@ -1395,20 +1448,20 @@ window.runMermaid = runMermaid;</script>
 <span class="s2">  const pw2 = document.getElementById('pw2').value;</span>
 <span class="s2">  msg.className = 'msg';</span>
 <span class="s2">  if (pw !== pw2) </span><span class="se">{{</span>
-<span class="s2">    msg.textContent = "The two passwords don't match.";</span>
+<span class="s2">    msg.textContent = T.choose_differ;</span>
 <span class="s2">    msg.className = 'msg err'; return;</span>
 <span class="s2">  </span><span class="se">}}</span>
 <span class="s2">  if ([...pw].length &lt; </span><span class="si">{</span><span class="n">MIN_PASSWORD_LEN</span><span class="si">}</span><span class="s2">) </span><span class="se">{{</span>
-<span class="s2">    msg.textContent = 'Use at least </span><span class="si">{</span><span class="n">MIN_PASSWORD_LEN</span><span class="si">}</span><span class="s2"> characters.';</span>
+<span class="s2">    msg.textContent = T.too_short;</span>
 <span class="s2">    msg.className = 'msg err'; return;</span>
 <span class="s2">  </span><span class="se">}}</span>
-<span class="s2">  submit.disabled = true; submit.textContent = 'Saving…';</span>
+<span class="s2">  submit.disabled = true; submit.textContent = T.changing;</span>
 <span class="s2">  try </span><span class="se">{{</span>
 <span class="s2">    const res = await postJSON('/auth/password-reset/confirm', </span><span class="se">{{</span>
 <span class="s2">      token: TOKEN, new_password: pw,</span>
 <span class="s2">    </span><span class="se">}}</span><span class="s2">);</span>
 <span class="s2">    if (res.ok) </span><span class="se">{{</span>
-<span class="s2">      msg.textContent = "Password updated — you're now signed in.";</span>
+<span class="s2">      msg.textContent = T.choose_done;</span>
 <span class="s2">      msg.className = 'msg ok';</span>
 <span class="s2">      f.style.display = 'none';</span>
 <span class="s2">      // A new password removes no passkey: say so, and give time to read it.</span>
@@ -1418,18 +1471,18 @@ window.runMermaid = runMermaid;</script>
 <span class="s2">        document.getElementById('kept').hidden = false;</span>
 <span class="s2">      </span><span class="se">}}</span><span class="s2"> else setTimeout(() =&gt; window.location.assign('/'), 1200);</span>
 <span class="s2">    </span><span class="se">}}</span><span class="s2"> else </span><span class="se">{{</span>
-<span class="s2">      msg.textContent = res.detail || ('Reset failed (' + res.status + ').');</span>
+<span class="s2">      msg.textContent = refused(res, T.choose_failed);</span>
 <span class="s2">      msg.className = 'msg err';</span>
-<span class="s2">      submit.disabled = false; submit.textContent = 'Set new password';</span>
+<span class="s2">      submit.disabled = false; submit.textContent = T.choose_set;</span>
 <span class="s2">    </span><span class="se">}}</span>
 <span class="s2">  </span><span class="se">}}</span><span class="s2"> catch (err) </span><span class="se">{{</span>
-<span class="s2">    msg.textContent = err.message || 'Something went wrong.';</span>
+<span class="s2">    msg.textContent = why(err);</span>
 <span class="s2">    msg.className = 'msg err';</span>
-<span class="s2">    submit.disabled = false; submit.textContent = 'Set new password';</span>
+<span class="s2">    submit.disabled = false; submit.textContent = T.choose_set;</span>
 <span class="s2">  </span><span class="se">}}</span>
 <span class="se">}}</span><span class="s2">);</span>
 <span class="s2">&lt;/script&gt;"""</span>
-    <span class="k">return</span> <span class="n">_page</span><span class="p">(</span><span class="s2">"Choose a new password"</span><span class="p">,</span> <span class="n">body</span><span class="p">)</span></div>
+    <span class="k">return</span> <span class="n">_page</span><span class="p">(</span><span class="n">t</span><span class="p">(</span><span class="n">lang</span><span class="p">,</span> <span class="s2">"choose_title"</span><span class="p">),</span> <span class="n">body</span><span class="p">,</span> <span class="n">lang</span><span class="o">=</span><span class="n">lang</span><span class="p">)</span></div>
 
 
 
@@ -1511,7 +1564,7 @@ window.runMermaid = runMermaid;</script>
     <span class="n">keys</span> <span class="o">=</span> <span class="p">(</span><span class="s2">"sign_out_failed"</span><span class="p">,</span> <span class="s2">"sign_out_not_sent"</span><span class="p">,</span> <span class="s2">"sign_out_no_answer"</span><span class="p">,</span> <span class="s2">"mismatch"</span><span class="p">)</span>
     <span class="n">keys</span> <span class="o">+=</span> <span class="p">(</span><span class="s2">"too_short"</span><span class="p">,</span> <span class="s2">"changing"</span><span class="p">,</span> <span class="s2">"changed"</span><span class="p">,</span> <span class="s2">"change"</span><span class="p">,</span> <span class="s2">"change_failed"</span><span class="p">)</span>
     <span class="n">keys</span> <span class="o">+=</span> <span class="p">(</span><span class="s2">"change_no_answer"</span><span class="p">,)</span>
-    <span class="n">texts</span> <span class="o">=</span> <span class="n">_texts_js</span><span class="p">(</span><span class="n">lang</span><span class="p">,</span> <span class="o">*</span><span class="n">keys</span><span class="p">,</span> <span class="nb">min</span><span class="o">=</span><span class="n">MIN_PASSWORD_LEN</span><span class="p">)</span>
+    <span class="n">texts</span> <span class="o">=</span> <span class="n">_texts_js</span><span class="p">(</span><span class="n">lang</span><span class="p">,</span> <span class="o">*</span><span class="n">keys</span><span class="p">,</span> <span class="n">about</span><span class="o">=</span><span class="p">(</span><span class="s2">"passwords"</span><span class="p">,),</span> <span class="nb">min</span><span class="o">=</span><span class="n">MIN_PASSWORD_LEN</span><span class="p">)</span>
     <span class="n">body</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"""&lt;div class="card"&gt;</span>
 <span class="s2">&lt;h1&gt;</span><span class="si">{</span><span class="n">say</span><span class="p">(</span><span class="s2">"account_title"</span><span class="p">)</span><span class="si">}</span><span class="s2">&lt;/h1&gt;</span>
 <span class="si">{</span><span class="n">who</span><span class="si">}</span>

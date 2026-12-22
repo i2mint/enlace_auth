@@ -41,7 +41,7 @@
   <link rel="preload" as="script" href="../../../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../../../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../../../_static/documentation_options.js?v=a12c9888"></script>
+    <script src="../../../_static/documentation_options.js?v=05541c91"></script>
     <script src="../../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -411,7 +411,7 @@ window.runMermaid = runMermaid;</script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.1.104" />
+  <meta name="docsearch:version" content="0.1.105" />
   
     
     <script src="../../../_static/searchtools.js"></script>
@@ -783,7 +783,10 @@ window.runMermaid = runMermaid;</script>
 <span class="p">)</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.auth.sessions</span><span class="w"> </span><span class="kn">import</span> <span class="n">SessionStore</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.features</span><span class="w"> </span><span class="kn">import</span> <span class="n">Principal</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.signup.texts</span><span class="w"> </span><span class="kn">import</span> <span class="n">pick_lang</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.signup.texts</span><span class="w"> </span><span class="kn">import</span> <span class="n">pick_lang</span><span class="p">,</span> <span class="n">t</span>
+
+<span class="c1">#: A page is in the browser's language: a cache keeps one of each.</span>
+<span class="n">_BY_LANGUAGE</span> <span class="o">=</span> <span class="p">{</span><span class="s2">"Vary"</span><span class="p">:</span> <span class="s2">"Accept-Language"</span><span class="p">}</span>
 
 
 <span class="nd">@functools</span><span class="o">.</span><span class="n">lru_cache</span><span class="p">(</span><span class="n">maxsize</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span>
@@ -968,19 +971,18 @@ window.runMermaid = runMermaid;</script>
 <span class="sd">        shared cookie for the app is already present.</span>
 <span class="sd">        """</span>
         <span class="n">app</span> <span class="o">=</span> <span class="n">request</span><span class="o">.</span><span class="n">query_params</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"app"</span><span class="p">,</span> <span class="s2">""</span><span class="p">)</span>
-        <span class="n">next_url</span> <span class="o">=</span> <span class="n">_safe_next</span><span class="p">(</span><span class="n">request</span><span class="p">)</span>
+        <span class="n">next_url</span><span class="p">,</span> <span class="n">lang</span> <span class="o">=</span> <span class="n">_safe_next</span><span class="p">(</span><span class="n">request</span><span class="p">),</span> <span class="n">_lang</span><span class="p">(</span><span class="n">request</span><span class="p">)</span>
         <span class="k">if</span> <span class="ow">not</span> <span class="n">app</span> <span class="ow">or</span> <span class="n">shared_password_for</span><span class="p">(</span><span class="n">app</span><span class="p">)</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
             <span class="k">return</span> <span class="n">HTMLResponse</span><span class="p">(</span>
                 <span class="n">pages</span><span class="o">.</span><span class="n">render_notice_page</span><span class="p">(</span>
-                    <span class="n">title</span><span class="o">=</span><span class="s2">"App not found"</span><span class="p">,</span>
-                    <span class="n">heading</span><span class="o">=</span><span class="s2">"No such shared app"</span><span class="p">,</span>
-                    <span class="n">message</span><span class="o">=</span><span class="p">(</span>
-                        <span class="s2">"This link points to an app that doesn't exist or "</span>
-                        <span class="s2">"isn't protected by a shared password."</span>
-                    <span class="p">),</span>
-                    <span class="n">links</span><span class="o">=</span><span class="p">[(</span><span class="s2">"Back to apps"</span><span class="p">,</span> <span class="s2">"/"</span><span class="p">,</span> <span class="kc">True</span><span class="p">)],</span>
+                    <span class="n">title</span><span class="o">=</span><span class="n">t</span><span class="p">(</span><span class="n">lang</span><span class="p">,</span> <span class="s2">"shared_none_title"</span><span class="p">),</span>
+                    <span class="n">heading</span><span class="o">=</span><span class="n">t</span><span class="p">(</span><span class="n">lang</span><span class="p">,</span> <span class="s2">"shared_none"</span><span class="p">),</span>
+                    <span class="n">message</span><span class="o">=</span><span class="n">t</span><span class="p">(</span><span class="n">lang</span><span class="p">,</span> <span class="s2">"shared_none_body"</span><span class="p">),</span>
+                    <span class="n">links</span><span class="o">=</span><span class="p">[(</span><span class="n">t</span><span class="p">(</span><span class="n">lang</span><span class="p">,</span> <span class="s2">"back_to_apps"</span><span class="p">),</span> <span class="s2">"/"</span><span class="p">,</span> <span class="kc">True</span><span class="p">)],</span>
+                    <span class="n">lang</span><span class="o">=</span><span class="n">lang</span><span class="p">,</span>
                 <span class="p">),</span>
                 <span class="n">status_code</span><span class="o">=</span><span class="mi">404</span><span class="p">,</span>
+                <span class="n">headers</span><span class="o">=</span><span class="n">_BY_LANGUAGE</span><span class="p">,</span>
             <span class="p">)</span>
         <span class="n">existing</span> <span class="o">=</span> <span class="n">request</span><span class="o">.</span><span class="n">cookies</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="sa">f</span><span class="s2">"shared_auth_</span><span class="si">{</span><span class="n">app</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
         <span class="k">if</span> <span class="n">existing</span> <span class="ow">and</span> <span class="n">shared_cookie_valid</span><span class="p">(</span>
@@ -991,7 +993,10 @@ window.runMermaid = runMermaid;</script>
             <span class="n">signing_key</span><span class="p">,</span>
         <span class="p">):</span>
             <span class="k">return</span> <span class="n">RedirectResponse</span><span class="p">(</span><span class="n">next_url</span><span class="p">,</span> <span class="n">status_code</span><span class="o">=</span><span class="mi">303</span><span class="p">)</span>
-        <span class="k">return</span> <span class="n">HTMLResponse</span><span class="p">(</span><span class="n">pages</span><span class="o">.</span><span class="n">render_shared_login_page</span><span class="p">(</span><span class="n">app</span><span class="o">=</span><span class="n">app</span><span class="p">,</span> <span class="n">next_url</span><span class="o">=</span><span class="n">next_url</span><span class="p">))</span>
+        <span class="k">return</span> <span class="n">HTMLResponse</span><span class="p">(</span>
+            <span class="n">pages</span><span class="o">.</span><span class="n">render_shared_login_page</span><span class="p">(</span><span class="n">app</span><span class="o">=</span><span class="n">app</span><span class="p">,</span> <span class="n">next_url</span><span class="o">=</span><span class="n">next_url</span><span class="p">,</span> <span class="n">lang</span><span class="o">=</span><span class="n">lang</span><span class="p">),</span>
+            <span class="n">headers</span><span class="o">=</span><span class="n">_BY_LANGUAGE</span><span class="p">,</span>
+        <span class="p">)</span>
 
     <span class="nd">@router</span><span class="o">.</span><span class="n">post</span><span class="p">(</span><span class="s2">"/shared-login"</span><span class="p">)</span>
     <span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">shared_login</span><span class="p">(</span>
@@ -1101,7 +1106,7 @@ window.runMermaid = runMermaid;</script>
         <span class="n">extras</span> <span class="o">=</span> <span class="p">{</span><span class="s2">"lang"</span><span class="p">:</span> <span class="n">_lang</span><span class="p">(</span><span class="n">request</span><span class="p">),</span> <span class="o">**</span><span class="n">extras</span><span class="p">}</span>
         <span class="k">return</span> <span class="n">HTMLResponse</span><span class="p">(</span>
             <span class="n">pages</span><span class="o">.</span><span class="n">render_login_page</span><span class="p">(</span><span class="n">next_url</span><span class="o">=</span><span class="n">next_url</span><span class="p">,</span> <span class="o">**</span><span class="n">extras</span><span class="p">),</span>
-            <span class="n">headers</span><span class="o">=</span><span class="p">{</span><span class="s2">"Vary"</span><span class="p">:</span> <span class="s2">"Accept-Language"</span><span class="p">},</span>
+            <span class="n">headers</span><span class="o">=</span><span class="n">_BY_LANGUAGE</span><span class="p">,</span>
         <span class="p">)</span>
 
     <span class="nd">@router</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"/account"</span><span class="p">,</span> <span class="n">response_class</span><span class="o">=</span><span class="n">HTMLResponse</span><span class="p">,</span> <span class="n">include_in_schema</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span>
@@ -1128,7 +1133,7 @@ window.runMermaid = runMermaid;</script>
     <span class="nd">@router</span><span class="o">.</span><span class="n">get</span><span class="p">(</span>
         <span class="s2">"/forgot-password"</span><span class="p">,</span> <span class="n">response_class</span><span class="o">=</span><span class="n">HTMLResponse</span><span class="p">,</span> <span class="n">include_in_schema</span><span class="o">=</span><span class="kc">False</span>
     <span class="p">)</span>
-    <span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">forgot_password_page</span><span class="p">()</span> <span class="o">-&gt;</span> <span class="n">HTMLResponse</span><span class="p">:</span>
+    <span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">forgot_password_page</span><span class="p">(</span><span class="n">request</span><span class="p">:</span> <span class="n">Request</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">HTMLResponse</span><span class="p">:</span>
 <span class="w">        </span><span class="sd">"""Serve the 'request a reset link' form.</span>
 
 <span class="sd">        ``email_delivery_configured`` is a property of the *deployment*, not of</span>
@@ -1138,32 +1143,35 @@ window.runMermaid = runMermaid;</script>
 <span class="sd">        """</span>
         <span class="k">return</span> <span class="n">HTMLResponse</span><span class="p">(</span>
             <span class="n">pages</span><span class="o">.</span><span class="n">render_forgot_page</span><span class="p">(</span>
-                <span class="n">email_delivery_configured</span><span class="o">=</span><span class="n">email_delivery_configured</span>
-            <span class="p">)</span>
+                <span class="n">email_delivery_configured</span><span class="o">=</span><span class="n">email_delivery_configured</span><span class="p">,</span>
+                <span class="n">lang</span><span class="o">=</span><span class="n">_lang</span><span class="p">(</span><span class="n">request</span><span class="p">),</span>
+            <span class="p">),</span>
+            <span class="n">headers</span><span class="o">=</span><span class="n">_BY_LANGUAGE</span><span class="p">,</span>
         <span class="p">)</span>
 
     <span class="nd">@router</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"/reset-password"</span><span class="p">,</span> <span class="n">response_class</span><span class="o">=</span><span class="n">HTMLResponse</span><span class="p">,</span> <span class="n">include_in_schema</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span>
     <span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">reset_password_page</span><span class="p">(</span><span class="n">request</span><span class="p">:</span> <span class="n">Request</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">HTMLResponse</span><span class="p">:</span>
 <span class="w">        </span><span class="sd">"""Serve the 'set a new password' form, or a notice if the link is bad."""</span>
-        <span class="n">token</span> <span class="o">=</span> <span class="n">request</span><span class="o">.</span><span class="n">query_params</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"token"</span><span class="p">,</span> <span class="s2">""</span><span class="p">)</span>
+        <span class="n">token</span><span class="p">,</span> <span class="n">lang</span> <span class="o">=</span> <span class="n">request</span><span class="o">.</span><span class="n">query_params</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"token"</span><span class="p">,</span> <span class="s2">""</span><span class="p">),</span> <span class="n">_lang</span><span class="p">(</span><span class="n">request</span><span class="p">)</span>
         <span class="n">email</span><span class="p">,</span> <span class="n">_</span> <span class="o">=</span> <span class="n">_verify_reset_token</span><span class="p">(</span><span class="n">token</span><span class="p">)</span>
         <span class="k">if</span> <span class="n">email</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
             <span class="k">return</span> <span class="n">HTMLResponse</span><span class="p">(</span>
                 <span class="n">pages</span><span class="o">.</span><span class="n">render_notice_page</span><span class="p">(</span>
-                    <span class="n">title</span><span class="o">=</span><span class="s2">"Reset link invalid"</span><span class="p">,</span>
-                    <span class="n">heading</span><span class="o">=</span><span class="s2">"This reset link is invalid or expired"</span><span class="p">,</span>
-                    <span class="n">message</span><span class="o">=</span><span class="p">(</span>
-                        <span class="s2">"Password-reset links expire quickly and work only "</span>
-                        <span class="s2">"once. Request a fresh one to continue."</span>
-                    <span class="p">),</span>
+                    <span class="n">title</span><span class="o">=</span><span class="n">t</span><span class="p">(</span><span class="n">lang</span><span class="p">,</span> <span class="s2">"reset_bad_title"</span><span class="p">),</span>
+                    <span class="n">heading</span><span class="o">=</span><span class="n">t</span><span class="p">(</span><span class="n">lang</span><span class="p">,</span> <span class="s2">"reset_bad"</span><span class="p">),</span>
+                    <span class="n">message</span><span class="o">=</span><span class="n">t</span><span class="p">(</span><span class="n">lang</span><span class="p">,</span> <span class="s2">"reset_bad_body"</span><span class="p">),</span>
                     <span class="n">links</span><span class="o">=</span><span class="p">[</span>
-                        <span class="p">(</span><span class="s2">"Request a new link"</span><span class="p">,</span> <span class="s2">"/auth/forgot-password"</span><span class="p">,</span> <span class="kc">True</span><span class="p">),</span>
-                        <span class="p">(</span><span class="s2">"Back to sign in"</span><span class="p">,</span> <span class="s2">"/auth/login"</span><span class="p">,</span> <span class="kc">False</span><span class="p">),</span>
+                        <span class="p">(</span><span class="n">t</span><span class="p">(</span><span class="n">lang</span><span class="p">,</span> <span class="s2">"reset_again"</span><span class="p">),</span> <span class="s2">"/auth/forgot-password"</span><span class="p">,</span> <span class="kc">True</span><span class="p">),</span>
+                        <span class="p">(</span><span class="n">t</span><span class="p">(</span><span class="n">lang</span><span class="p">,</span> <span class="s2">"back"</span><span class="p">),</span> <span class="s2">"/auth/login"</span><span class="p">,</span> <span class="kc">False</span><span class="p">),</span>
                     <span class="p">],</span>
+                    <span class="n">lang</span><span class="o">=</span><span class="n">lang</span><span class="p">,</span>
                 <span class="p">),</span>
                 <span class="n">status_code</span><span class="o">=</span><span class="mi">400</span><span class="p">,</span>
+                <span class="n">headers</span><span class="o">=</span><span class="n">_BY_LANGUAGE</span><span class="p">,</span>
             <span class="p">)</span>
-        <span class="k">return</span> <span class="n">HTMLResponse</span><span class="p">(</span><span class="n">pages</span><span class="o">.</span><span class="n">render_reset_page</span><span class="p">(</span><span class="n">token</span><span class="o">=</span><span class="n">token</span><span class="p">))</span>
+        <span class="k">return</span> <span class="n">HTMLResponse</span><span class="p">(</span>
+            <span class="n">pages</span><span class="o">.</span><span class="n">render_reset_page</span><span class="p">(</span><span class="n">token</span><span class="o">=</span><span class="n">token</span><span class="p">,</span> <span class="n">lang</span><span class="o">=</span><span class="n">lang</span><span class="p">),</span> <span class="n">headers</span><span class="o">=</span><span class="n">_BY_LANGUAGE</span>
+        <span class="p">)</span>
 
     <span class="nd">@router</span><span class="o">.</span><span class="n">post</span><span class="p">(</span><span class="s2">"/password-reset/request"</span><span class="p">)</span>
     <span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">password_reset_request</span><span class="p">(</span>
@@ -1196,20 +1204,12 @@ window.runMermaid = runMermaid;</script>
             <span class="p">)</span>
             <span class="n">base</span> <span class="o">=</span> <span class="p">(</span><span class="n">public_base_url</span> <span class="ow">or</span> <span class="nb">str</span><span class="p">(</span><span class="n">request</span><span class="o">.</span><span class="n">base_url</span><span class="p">))</span><span class="o">.</span><span class="n">rstrip</span><span class="p">(</span><span class="s2">"/"</span><span class="p">)</span>
             <span class="n">link</span> <span class="o">=</span> <span class="n">reset_url</span><span class="p">(</span><span class="n">base</span><span class="p">,</span> <span class="n">token</span><span class="p">)</span>
-            <span class="n">minutes</span> <span class="o">=</span> <span class="nb">max</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="n">reset_token_max_age</span> <span class="o">//</span> <span class="mi">60</span><span class="p">)</span>
+            <span class="n">minutes</span><span class="p">,</span> <span class="n">lang</span> <span class="o">=</span> <span class="nb">max</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="n">reset_token_max_age</span> <span class="o">//</span> <span class="mi">60</span><span class="p">),</span> <span class="n">_lang</span><span class="p">(</span><span class="n">request</span><span class="p">)</span>
             <span class="n">background</span><span class="o">.</span><span class="n">add_task</span><span class="p">(</span>
                 <span class="n">email_sender</span><span class="p">,</span>
                 <span class="n">to</span><span class="o">=</span><span class="n">email</span><span class="p">,</span>
-                <span class="n">subject</span><span class="o">=</span><span class="s2">"Reset your password"</span><span class="p">,</span>
-                <span class="n">body</span><span class="o">=</span><span class="p">(</span>
-                    <span class="s2">"Someone asked to reset the password for your account "</span>
-                    <span class="sa">f</span><span class="s2">"on </span><span class="si">{</span><span class="n">base</span><span class="si">}</span><span class="s2">.</span><span class="se">\n\n</span><span class="s2">"</span>
-                    <span class="sa">f</span><span class="s2">"Open this link within </span><span class="si">{</span><span class="n">minutes</span><span class="si">}</span><span class="s2"> minutes to choose a "</span>
-                    <span class="sa">f</span><span class="s2">"new password:</span><span class="se">\n\n</span><span class="s2">"</span>
-                    <span class="sa">f</span><span class="s2">"  </span><span class="si">{</span><span class="n">link</span><span class="si">}</span><span class="se">\n\n</span><span class="s2">"</span>
-                    <span class="s2">"If you didn't request this, ignore this email — your "</span>
-                    <span class="s2">"password stays unchanged."</span>
-                <span class="p">),</span>
+                <span class="n">subject</span><span class="o">=</span><span class="n">t</span><span class="p">(</span><span class="n">lang</span><span class="p">,</span> <span class="s2">"reset_title"</span><span class="p">),</span>
+                <span class="n">body</span><span class="o">=</span><span class="n">t</span><span class="p">(</span><span class="n">lang</span><span class="p">,</span> <span class="s2">"mail_reset"</span><span class="p">,</span> <span class="n">site</span><span class="o">=</span><span class="n">base</span><span class="p">,</span> <span class="n">link</span><span class="o">=</span><span class="n">link</span><span class="p">,</span> <span class="n">minutes</span><span class="o">=</span><span class="n">minutes</span><span class="p">),</span>
             <span class="p">)</span>
         <span class="k">return</span> <span class="p">{</span><span class="s2">"ok"</span><span class="p">:</span> <span class="kc">True</span><span class="p">}</span>
 

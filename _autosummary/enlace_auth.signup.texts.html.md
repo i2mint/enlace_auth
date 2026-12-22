@@ -20,7 +20,7 @@ chooses from the request’s `Accept-Language` (or an explicit `lang`).
 | [`delete_email`](#enlace_auth.signup.texts.delete_email)(lang, \*, code, site, minutes)       | `(subject, body)` of the mail confirming an account deletion.                   |
 | [`pick_lang`](#enlace_auth.signup.texts.pick_lang)(accept_language, \*[, explicit])        | The first supported language in *explicit*, else in `Accept-Language`.          |
 | [`refused_email`](#enlace_auth.signup.texts.refused_email)(lang, \*, site)                     | `(subject, body)` of the mail to an address the policy does not admit.          |
-| [`server_texts`](#enlace_auth.signup.texts.server_texts)(lang)                                | The server's own sentences in *lang*: one that is not here is shown as it came. |
+| [`server_texts`](#enlace_auth.signup.texts.server_texts)(lang, \*about)                       | The server's own sentences in *lang*: one that is not here is shown as it came. |
 | [`t`](#enlace_auth.signup.texts.t)(lang, key, \*\*values)                          | The *key* string in *lang* (English when missing), formatted with *values*.     |
 
 ### enlace_auth.signup.texts.code_email(lang, `*`, code, link, site, minutes)
@@ -51,13 +51,18 @@ The first supported language in *explicit*, else in `Accept-Language`.
 * **Return type:**
   [`tuple`](https://docs.python.org/3/builtins/stdtypes.html#tuple)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)]
 
-### enlace_auth.signup.texts.server_texts(lang)
+### enlace_auth.signup.texts.server_texts(lang, \*about)
 
 The server’s own sentences in *lang*: one that is not here is shown as it came.
 
+*about* adds those of the pages about `passwords`, `email`, `passkeys` or
+`handles`; `{}` in one stands for what the server fills in.
+
 ```pycon
->>> server_texts("fr")["Invalid credentials"], server_texts("en")
+>>> server_texts("fr")["Invalid credentials"], server_texts("en", "handles")
 ('Adresse ou mot de passe incorrect.', {})
+>>> server_texts("fr", "handles")["Use at least {} characters."]
+'Utilisez au moins {} caractères.'
 ```
 
 * **Return type:**

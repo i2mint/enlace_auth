@@ -41,7 +41,7 @@
   <link rel="preload" as="script" href="../../../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../../../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../../../_static/documentation_options.js?v=a12c9888"></script>
+    <script src="../../../_static/documentation_options.js?v=05541c91"></script>
     <script src="../../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -411,7 +411,7 @@ window.runMermaid = runMermaid;</script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.1.104" />
+  <meta name="docsearch:version" content="0.1.105" />
   
     
     <script src="../../../_static/searchtools.js"></script>
@@ -734,6 +734,7 @@ window.runMermaid = runMermaid;</script>
     <span class="n">_NEXT_JS</span><span class="p">,</span>
     <span class="n">_js_string</span><span class="p">,</span>
     <span class="n">_page</span><span class="p">,</span>
+    <span class="n">_said_js</span><span class="p">,</span>
     <span class="n">fill_template</span><span class="p">,</span>
 <span class="p">)</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.signup.botcheck</span><span class="w"> </span><span class="kn">import</span> <span class="n">HONEYPOT_FIELD</span>
@@ -832,13 +833,13 @@ window.runMermaid = runMermaid;</script>
         <span class="n">k</span><span class="p">:</span> <span class="n">t</span><span class="p">(</span><span class="n">lang</span><span class="p">,</span> <span class="n">k</span><span class="p">,</span> <span class="n">minutes</span><span class="o">=</span><span class="n">code_minutes</span><span class="p">)</span>
         <span class="k">for</span> <span class="n">k</span> <span class="ow">in</span> <span class="p">(</span><span class="s2">"code_sent"</span><span class="p">,</span> <span class="s2">"sending"</span><span class="p">,</span> <span class="s2">"checking"</span><span class="p">,</span> <span class="s2">"continue"</span><span class="p">,</span> <span class="s2">"verify"</span><span class="p">)</span>
     <span class="p">}</span>
-    <span class="n">strings</span><span class="o">.</span><span class="n">update</span><span class="p">({</span><span class="n">k</span><span class="p">:</span> <span class="n">t</span><span class="p">(</span><span class="n">lang</span><span class="p">,</span> <span class="n">k</span><span class="p">)</span> <span class="k">for</span> <span class="n">k</span> <span class="ow">in</span> <span class="p">(</span><span class="s2">"wrong_code"</span><span class="p">,</span> <span class="s2">"too_many"</span><span class="p">,</span> <span class="s2">"signup_closed"</span><span class="p">)})</span>
+    <span class="n">others</span> <span class="o">=</span> <span class="p">(</span><span class="s2">"wrong_code"</span><span class="p">,</span> <span class="s2">"too_many"</span><span class="p">,</span> <span class="s2">"signup_closed"</span><span class="p">)</span>
+    <span class="n">strings</span><span class="o">.</span><span class="n">update</span><span class="p">({</span><span class="n">k</span><span class="p">:</span> <span class="n">t</span><span class="p">(</span><span class="n">lang</span><span class="p">,</span> <span class="n">k</span><span class="p">)</span> <span class="k">for</span> <span class="n">k</span> <span class="ow">in</span> <span class="n">others</span><span class="p">},</span> <span class="n">failed</span><span class="o">=</span><span class="n">_failed</span><span class="p">(</span><span class="n">lang</span><span class="p">))</span>
     <span class="n">script</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"""&lt;script&gt;</span>
 <span class="s2">(function()</span><span class="se">{{</span>
 <span class="si">{</span><span class="n">_CSRF_JS</span><span class="si">}</span>
 <span class="si">{</span><span class="n">_NEXT_JS</span><span class="si">}</span>
-<span class="s2">const S = </span><span class="si">{</span><span class="n">_js_string</span><span class="p">(</span><span class="n">_json</span><span class="p">(</span><span class="n">strings</span><span class="p">))</span><span class="si">}</span><span class="s2">;</span>
-<span class="s2">const T = JSON.parse(S);</span>
+<span class="si">{</span><span class="n">_said_js</span><span class="p">(</span><span class="n">lang</span><span class="p">,</span><span class="w"> </span><span class="n">strings</span><span class="p">,</span><span class="w"> </span><span class="s2">"email"</span><span class="p">)</span><span class="si">}</span>
 <span class="s2">const NEXT = </span><span class="si">{</span><span class="n">_js_string</span><span class="p">(</span><span class="n">next_url</span><span class="p">)</span><span class="si">}</span><span class="s2">;</span>
 <span class="s2">const APP = </span><span class="si">{</span><span class="n">_js_string</span><span class="p">(</span><span class="n">app</span><span class="w"> </span><span class="ow">or</span><span class="w"> </span><span class="s2">""</span><span class="p">)</span><span class="si">}</span><span class="s2">;</span>
 <span class="s2">const LANG = </span><span class="si">{</span><span class="n">_js_string</span><span class="p">(</span><span class="n">lang</span><span class="p">)</span><span class="si">}</span><span class="s2">;</span>
@@ -887,9 +888,9 @@ window.runMermaid = runMermaid;</script>
 <span class="s2">      document.getElementById('e-sent').textContent = T.code_sent;</span>
 <span class="s2">      ef.hidden = true; cf.hidden = false; document.getElementById('e-code').focus();</span>
 <span class="s2">    </span><span class="se">}}</span><span class="s2"> else </span><span class="se">{{</span>
-<span class="s2">      say(res.status === 429 ? T.too_many : (res.detail || ('Error ' + res.status)), 'err');</span>
+<span class="s2">      say(res.status === 429 ? T.too_many : refused(res, T.failed), 'err');</span>
 <span class="s2">    </span><span class="se">}}</span>
-<span class="s2">  </span><span class="se">}}</span><span class="s2"> catch (err) </span><span class="se">{{</span><span class="s2"> say(err.message || 'Error', 'err'); </span><span class="se">}}</span>
+<span class="s2">  </span><span class="se">}}</span><span class="s2"> catch (err) </span><span class="se">{{</span><span class="s2"> say(why(err), 'err'); </span><span class="se">}}</span>
 <span class="s2">  es.disabled = false; es.textContent = T.continue;</span>
 <span class="se">}}</span><span class="s2">);</span>
 <span class="s2">cf.addEventListener('submit', async (e) =&gt; </span><span class="se">{{</span>
@@ -900,8 +901,8 @@ window.runMermaid = runMermaid;</script>
 <span class="s2">      email: EMAIL, code: document.getElementById('e-code').value,</span>
 <span class="s2">    </span><span class="se">}}</span><span class="s2">);</span>
 <span class="s2">    if (res.ok) </span><span class="se">{{</span><span class="s2"> window.location.assign(nextUrl(NEXT)); return; </span><span class="se">}}</span>
-<span class="s2">    say(res.status === 429 ? T.too_many : res.status === 403 ? (res.detail || T.signup_closed) : T.wrong_code, 'err');</span>
-<span class="s2">  </span><span class="se">}}</span><span class="s2"> catch (err) </span><span class="se">{{</span><span class="s2"> say(err.message || 'Error', 'err'); </span><span class="se">}}</span>
+<span class="s2">    say(res.status === 429 ? T.too_many : res.status === 403 ? refused(res, T.signup_closed) : T.wrong_code, 'err');</span>
+<span class="s2">  </span><span class="se">}}</span><span class="s2"> catch (err) </span><span class="se">{{</span><span class="s2"> say(why(err), 'err'); </span><span class="se">}}</span>
 <span class="s2">  cs.disabled = false; cs.textContent = T.verify;</span>
 <span class="se">}}</span><span class="s2">);</span>
 <span class="s2">document.getElementById('e-restart').addEventListener('click', (e) =&gt; </span><span class="se">{{</span>
@@ -914,10 +915,10 @@ window.runMermaid = runMermaid;</script>
 
 
 
-<span class="k">def</span><span class="w"> </span><span class="nf">_json</span><span class="p">(</span><span class="n">value</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
-    <span class="kn">import</span><span class="w"> </span><span class="nn">json</span>
-
-    <span class="k">return</span> <span class="n">json</span><span class="o">.</span><span class="n">dumps</span><span class="p">(</span><span class="n">value</span><span class="p">,</span> <span class="n">ensure_ascii</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">_failed</span><span class="p">(</span><span class="n">lang</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""What is said of a refusal that says nothing itself; the script fills in its</span>
+<span class="sd">    ``{status}``."""</span>
+    <span class="k">return</span> <span class="n">t</span><span class="p">(</span><span class="n">lang</span><span class="p">,</span> <span class="s2">"failed"</span><span class="p">,</span> <span class="n">status</span><span class="o">=</span><span class="s2">"</span><span class="si">{status}</span><span class="s2">"</span><span class="p">)</span>
 
 
 <div class="viewcode-block" id="render_link_page">
@@ -941,27 +942,31 @@ window.runMermaid = runMermaid;</script>
         <span class="n">verify</span><span class="o">=</span><span class="n">t</span><span class="p">(</span><span class="n">lang</span><span class="p">,</span> <span class="s2">"verify"</span><span class="p">),</span>
         <span class="n">back</span><span class="o">=</span><span class="n">t</span><span class="p">(</span><span class="n">lang</span><span class="p">,</span> <span class="s2">"back"</span><span class="p">),</span>
     <span class="p">)</span>
-    <span class="n">bad</span> <span class="o">=</span> <span class="n">_js_string</span><span class="p">(</span><span class="n">t</span><span class="p">(</span><span class="n">lang</span><span class="p">,</span> <span class="s2">"link_bad"</span><span class="p">))</span>
+    <span class="n">strings</span> <span class="o">=</span> <span class="p">{</span><span class="n">k</span><span class="p">:</span> <span class="n">t</span><span class="p">(</span><span class="n">lang</span><span class="p">,</span> <span class="n">k</span><span class="p">)</span> <span class="k">for</span> <span class="n">k</span> <span class="ow">in</span> <span class="p">(</span><span class="s2">"link_bad"</span><span class="p">,</span> <span class="s2">"too_many"</span><span class="p">)}</span>
+    <span class="n">texts</span> <span class="o">=</span> <span class="n">_said_js</span><span class="p">(</span><span class="n">lang</span><span class="p">,</span> <span class="p">{</span><span class="o">**</span><span class="n">strings</span><span class="p">,</span> <span class="s2">"failed"</span><span class="p">:</span> <span class="n">_failed</span><span class="p">(</span><span class="n">lang</span><span class="p">)},</span> <span class="s2">"email"</span><span class="p">)</span>
     <span class="n">script</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"""&lt;script&gt;</span>
 <span class="si">{</span><span class="n">_CSRF_JS</span><span class="si">}</span>
+<span class="si">{</span><span class="n">texts</span><span class="si">}</span>
 <span class="s2">const token = new URLSearchParams(location.hash.slice(1)).get('t') || '';</span>
 <span class="s2">history.replaceState(null, '', location.pathname);</span>
 <span class="s2">const go = document.getElementById('go'), msg = document.getElementById('msg');</span>
-<span class="s2">if (!token) </span><span class="se">{{</span><span class="s2"> go.disabled = true; msg.textContent = </span><span class="si">{</span><span class="n">bad</span><span class="si">}</span><span class="s2">; msg.className = 'msg err'; </span><span class="se">}}</span>
+<span class="s2">if (!token) </span><span class="se">{{</span><span class="s2"> go.disabled = true; msg.textContent = T.link_bad; msg.className = 'msg err'; </span><span class="se">}}</span>
 <span class="s2">go.addEventListener('click', async () =&gt; </span><span class="se">{{</span>
-<span class="s2">  go.disabled = true;</span>
+<span class="s2">  go.disabled = true; msg.textContent = ''; msg.className = 'msg';</span>
+<span class="s2">  let text;</span>
 <span class="s2">  try </span><span class="se">{{</span>
-<span class="s2">    const t = await csrfToken();</span>
-<span class="s2">    const r = await fetch('/auth/email/verify', </span><span class="se">{{</span>
-<span class="s2">      method:'POST', credentials:'include',</span>
-<span class="s2">      headers:</span><span class="se">{{</span><span class="s2">'Content-Type':'application/json','X-CSRF-Token':t</span><span class="se">}}</span><span class="s2">,</span>
-<span class="s2">      body: JSON.stringify(</span><span class="se">{{</span><span class="s2">token</span><span class="se">}}</span><span class="s2">),</span>
-<span class="s2">    </span><span class="se">}}</span><span class="s2">);</span>
-<span class="s2">    const b = await r.json().catch(() =&gt; (</span><span class="se">{{}}</span><span class="s2">));</span>
-<span class="s2">    if (r.ok) </span><span class="se">{{</span><span class="s2"> window.location.assign(b.next || '/'); return; </span><span class="se">}}</span>
-<span class="s2">    msg.textContent = r.status === 403 &amp;&amp; b.detail ? b.detail : </span><span class="si">{</span><span class="n">bad</span><span class="si">}</span><span class="s2">;</span>
-<span class="s2">    msg.className = 'msg err';</span>
-<span class="s2">  </span><span class="se">}}</span><span class="s2"> catch (err) </span><span class="se">{{</span><span class="s2"> msg.textContent = err.message || 'Error'; msg.className = 'msg err'; </span><span class="se">}}</span>
+<span class="s2">    const res = await postJSON('/auth/email/verify', </span><span class="se">{{</span><span class="s2">token</span><span class="se">}}</span><span class="s2">);</span>
+<span class="s2">    if (res.ok) </span><span class="se">{{</span><span class="s2"> window.location.assign(res.body.next || '/'); return; </span><span class="se">}}</span>
+<span class="s2">    const bad = res.status === 400 || res.status === 422;</span>
+<span class="s2">    // A 403 is about the account, or about the security cookie: then one may try again.</span>
+<span class="s2">    if (res.detail === 'CSRF check failed') res.detail = '';</span>
+<span class="s2">    text = bad ? T.link_bad : res.status === 429 ? T.too_many : refused(res, T.failed);</span>
+<span class="s2">    go.disabled = bad || (res.status === 403 &amp;&amp; !!res.detail);</span>
+<span class="s2">  </span><span class="se">}}</span><span class="s2"> catch (err) </span><span class="se">{{</span>
+<span class="s2">    // Whatever it was, never "reload": the token is no longer in the address.</span>
+<span class="s2">    text = T.no_answer; go.disabled = false;</span>
+<span class="s2">  </span><span class="se">}}</span>
+<span class="s2">  msg.textContent = text; msg.className = 'msg err';</span>
 <span class="se">}}</span><span class="s2">);</span>
 <span class="s2">&lt;/script&gt;"""</span>
     <span class="k">return</span> <span class="n">_page</span><span class="p">(</span><span class="n">t</span><span class="p">(</span><span class="n">lang</span><span class="p">,</span> <span class="s2">"link_title"</span><span class="p">),</span> <span class="n">body</span> <span class="o">+</span> <span class="n">script</span><span class="p">,</span> <span class="n">lang</span><span class="o">=</span><span class="n">lang</span><span class="p">)</span></div>
@@ -992,32 +997,32 @@ window.runMermaid = runMermaid;</script>
         <span class="n">code_label</span><span class="o">=</span><span class="n">t</span><span class="p">(</span><span class="n">lang</span><span class="p">,</span> <span class="s2">"code"</span><span class="p">),</span>
         <span class="n">confirm</span><span class="o">=</span><span class="n">t</span><span class="p">(</span><span class="n">lang</span><span class="p">,</span> <span class="s2">"delete_confirm"</span><span class="p">),</span>
     <span class="p">)</span>
-    <span class="n">texts</span> <span class="o">=</span> <span class="n">_js_string</span><span class="p">(</span>
-        <span class="n">_json</span><span class="p">(</span>
-            <span class="p">{</span>
-                <span class="n">k</span><span class="p">:</span> <span class="n">t</span><span class="p">(</span><span class="n">lang</span><span class="p">,</span> <span class="n">k</span><span class="p">)</span>
-                <span class="k">for</span> <span class="n">k</span> <span class="ow">in</span> <span class="p">(</span><span class="s2">"wrong_code"</span><span class="p">,</span> <span class="s2">"too_many"</span><span class="p">,</span> <span class="s2">"deleted"</span><span class="p">,</span> <span class="s2">"deleted_partly"</span><span class="p">)</span>
-            <span class="p">}</span>
-        <span class="p">)</span>
-    <span class="p">)</span>
+    <span class="n">keys</span> <span class="o">=</span> <span class="p">(</span><span class="s2">"wrong_code"</span><span class="p">,</span> <span class="s2">"too_many"</span><span class="p">,</span> <span class="s2">"deleted"</span><span class="p">,</span> <span class="s2">"deleted_partly"</span><span class="p">,</span> <span class="s2">"delete_no_answer"</span><span class="p">)</span>
+    <span class="n">strings</span> <span class="o">=</span> <span class="p">{</span><span class="o">**</span><span class="p">{</span><span class="n">k</span><span class="p">:</span> <span class="n">t</span><span class="p">(</span><span class="n">lang</span><span class="p">,</span> <span class="n">k</span><span class="p">)</span> <span class="k">for</span> <span class="n">k</span> <span class="ow">in</span> <span class="n">keys</span><span class="p">},</span> <span class="s2">"failed"</span><span class="p">:</span> <span class="n">_failed</span><span class="p">(</span><span class="n">lang</span><span class="p">)}</span>
+    <span class="n">texts</span> <span class="o">=</span> <span class="n">_said_js</span><span class="p">(</span><span class="n">lang</span><span class="p">,</span> <span class="n">strings</span><span class="p">,</span> <span class="s2">"email"</span><span class="p">)</span>
     <span class="n">script</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"""&lt;script&gt;</span>
 <span class="s2">(function()</span><span class="se">{{</span>
-<span class="s2">const T = JSON.parse(</span><span class="si">{</span><span class="n">texts</span><span class="si">}</span><span class="s2">);</span>
+<span class="si">{</span><span class="n">texts</span><span class="si">}</span>
 <span class="s2">const send = document.getElementById('d-send'), df = document.getElementById('df');</span>
 <span class="s2">const dmsg = document.getElementById('dmsg');</span>
 <span class="s2">function say(text, cls)</span><span class="se">{{</span><span class="s2"> dmsg.textContent = text; dmsg.className = 'msg ' + (cls || ''); </span><span class="se">}}</span>
 <span class="s2">send.addEventListener('click', async () =&gt; </span><span class="se">{{</span>
 <span class="s2">  send.disabled = true; say('');</span>
-<span class="s2">  const res = await postJSON('/auth/account/delete/start', </span><span class="se">{{}}</span><span class="s2">);</span>
-<span class="s2">  if (res.ok) </span><span class="se">{{</span><span class="s2"> send.hidden = true; df.hidden = false; document.getElementById('d-code').focus(); </span><span class="se">}}</span>
-<span class="s2">  else </span><span class="se">{{</span><span class="s2"> say(res.status === 429 ? T.too_many : (res.detail || ('Error ' + res.status)), 'err'); send.disabled = false; </span><span class="se">}}</span>
+<span class="s2">  try </span><span class="se">{{</span>
+<span class="s2">    const res = await postJSON('/auth/account/delete/start', </span><span class="se">{{}}</span><span class="s2">);</span>
+<span class="s2">    if (res.ok) </span><span class="se">{{</span><span class="s2"> send.hidden = true; df.hidden = false; document.getElementById('d-code').focus(); return; </span><span class="se">}}</span>
+<span class="s2">    say(res.status === 429 ? T.too_many : refused(res, T.failed), 'err');</span>
+<span class="s2">  </span><span class="se">}}</span><span class="s2"> catch (err) </span><span class="se">{{</span><span class="s2"> say(why(err), 'err'); </span><span class="se">}}</span>
+<span class="s2">  send.disabled = false;</span>
 <span class="se">}}</span><span class="s2">);</span>
 <span class="s2">df.addEventListener('submit', async (e) =&gt; </span><span class="se">{{</span>
 <span class="s2">  e.preventDefault(); say('');</span>
-<span class="s2">  const res = await postJSON('/auth/account/delete', </span><span class="se">{{</span><span class="s2">code: document.getElementById('d-code').value</span><span class="se">}}</span><span class="s2">);</span>
+<span class="s2">  let res;</span>
+<span class="s2">  try </span><span class="se">{{</span><span class="s2"> res = await postJSON('/auth/account/delete', </span><span class="se">{{</span><span class="s2">code: document.getElementById('d-code').value</span><span class="se">}}</span><span class="s2">); </span><span class="se">}}</span>
+<span class="s2">  catch (err) </span><span class="se">{{</span><span class="s2"> say(err instanceof TypeError ? T.delete_no_answer : why(err), 'err'); return; </span><span class="se">}}</span>
 <span class="s2">  if (res.ok &amp;&amp; (res.body.failed || []).length) </span><span class="se">{{</span><span class="s2"> df.hidden = true; say(T.deleted_partly, 'err'); return; </span><span class="se">}}</span>
 <span class="s2">  if (res.ok) </span><span class="se">{{</span><span class="s2"> df.hidden = true; say(T.deleted, 'ok'); setTimeout(() =&gt; window.location.assign('/'), 1500); return; </span><span class="se">}}</span>
-<span class="s2">  say(res.status === 429 ? T.too_many : res.status === 400 ? T.wrong_code : (res.detail || ('Error ' + res.status)), 'err');</span>
+<span class="s2">  say(res.status === 429 ? T.too_many : res.status === 400 ? T.wrong_code : refused(res, T.failed), 'err');</span>
 <span class="se">}}</span><span class="s2">);</span>
 <span class="se">}}</span><span class="s2">)();</span>
 <span class="s2">&lt;/script&gt;"""</span>

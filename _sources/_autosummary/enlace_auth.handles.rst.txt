@@ -51,3 +51,4 @@ enlace\_auth.handles
    registry
    routes
    screen
+   texts

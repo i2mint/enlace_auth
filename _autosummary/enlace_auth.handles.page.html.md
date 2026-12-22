@@ -28,13 +28,13 @@ stylesheet as the other auth pages ([`enlace_auth.auth.pages`](enlace_auth.auth.
 
 Milliseconds after the last keystroke before the availability check runs.
 
-### enlace_auth.handles.page.render_choose_page(`*`, next_url='/', cooldown_days=30, whose='')
+### enlace_auth.handles.page.render_choose_page(`*`, next_url='/', cooldown_days=30, whose='', lang='en')
 
 The “choose your username” page; *next_url* (already made safe with
 [`safe_next()`](enlace_auth.auth.pages.html.md#enlace_auth.auth.pages.safe_next)) is where it returns to;
 *cooldown_days* is said on the rename view; *whose* tells the account from any
 other of the platform without naming it, so a name left unsaved is shown again to
-the account that typed it only.
+the account that typed it only. *lang* is the page’s language.
 
 ```pycon
 >>> html = render_choose_page(next_url="/app/?a=1&b=2")

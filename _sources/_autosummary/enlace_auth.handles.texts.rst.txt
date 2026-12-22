@@ -1,0 +1,12 @@
+enlace\_auth.handles.texts
+==========================
+
+.. automodule:: enlace_auth.handles.texts
+
+   
+   .. rubric:: Functions
+
+   .. autosummary::
+   
+      texts_for
+   

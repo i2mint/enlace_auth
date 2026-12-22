@@ -44,7 +44,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../_static/documentation_options.js?v=a12c9888"></script>
+    <script src="../_static/documentation_options.js?v=05541c91"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -58,7 +58,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.1.104" />
+  <meta name="docsearch:version" content="0.1.105" />
   
     
     <script src="../_static/searchtools.js"></script>
@@ -365,6 +365,7 @@
 <li class="toctree-l3"><a class="reference internal" href="enlace_auth.handles.registry.html">enlace_auth.handles.registry</a></li>
 <li class="toctree-l3"><a class="reference internal" href="enlace_auth.handles.routes.html">enlace_auth.handles.routes</a></li>
 <li class="toctree-l3"><a class="reference internal" href="enlace_auth.handles.screen.html">enlace_auth.handles.screen</a></li>
+<li class="toctree-l3"><a class="reference internal" href="enlace_auth.handles.texts.html">enlace_auth.handles.texts</a></li>
 </ul>
 </details></li>
 <li class="toctree-l2"><a class="reference internal" href="enlace_auth.locks.html">enlace_auth.locks</a></li>
@@ -511,8 +512,8 @@ page that redirect lands on, and it threads <code class="docutils literal notran
 <tr class="row-odd"><td><p><a class="reference internal" href="#enlace_auth.auth.pages.render_notice_page" title="enlace_auth.auth.pages.render_notice_page"><code class="xref py py-obj docutils literal notranslate"><span class="pre">render_notice_page</span></code></a>(*, title, heading, ...[, ...])</p></td>
 <td><p>Render a centered notice card.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#enlace_auth.auth.pages.render_reset_page" title="enlace_auth.auth.pages.render_reset_page"><code class="xref py py-obj docutils literal notranslate"><span class="pre">render_reset_page</span></code></a>(*, token[, error])</p></td>
-<td><p>Render the &quot;set a new password&quot; form for a reset <code class="docutils literal notranslate"><span class="pre">token</span></code>.</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#enlace_auth.auth.pages.render_reset_page" title="enlace_auth.auth.pages.render_reset_page"><code class="xref py py-obj docutils literal notranslate"><span class="pre">render_reset_page</span></code></a>(*, token[, error, lang])</p></td>
+<td><p>Render the &quot;set a new password&quot; form for a reset <code class="docutils literal notranslate"><span class="pre">token</span></code>, in <em>lang</em>.</p></td>
 </tr>
 <tr class="row-odd"><td><p><a class="reference internal" href="#enlace_auth.auth.pages.render_shared_login_page" title="enlace_auth.auth.pages.render_shared_login_page"><code class="xref py py-obj docutils literal notranslate"><span class="pre">render_shared_login_page</span></code></a>(*, app[, next_url, ...])</p></td>
 <td><p>Render the shared-password form for a <code class="docutils literal notranslate"><span class="pre">protected:shared</span></code> app.</p></td>
@@ -623,7 +624,7 @@ are not signed in”, which is false) and offers to switch account.</p>
 
 <dl class="py function">
 <dt class="sig sig-object py" id="enlace_auth.auth.pages.render_forgot_page">
-<span class="sig-prename descclassname"><span class="pre">enlace_auth.auth.pages.</span></span><span class="sig-name descname"><span class="pre">render_forgot_page</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">error</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">email_delivery_configured</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">True</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/enlace_auth/auth/pages.html#render_forgot_page"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#enlace_auth.auth.pages.render_forgot_page" title="Link to this definition">#</a></dt>
+<span class="sig-prename descclassname"><span class="pre">enlace_auth.auth.pages.</span></span><span class="sig-name descname"><span class="pre">render_forgot_page</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">error</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">email_delivery_configured</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">True</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">lang</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'en'</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/enlace_auth/auth/pages.html#render_forgot_page"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#enlace_auth.auth.pages.render_forgot_page" title="Link to this definition">#</a></dt>
 <dd><p>Render the “request a password-reset link” form.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
@@ -635,6 +636,7 @@ instead of inviting the user to watch an inbox nothing will arrive
 in. This is a property of the deployment, not of any account, so
 showing it leaks nothing about who is registered — the <em>submit</em>
 response stays identical either way.</p></li>
+<li><p><strong>lang</strong> (<span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">str</span></code></a></span>) – the page’s language.</p></li>
 </ul>
 </dd>
 <dt class="field-even">Return type<span class="colon">:</span></dt>
@@ -693,8 +695,8 @@ actions; primary links get the filled-button style.</p></li>
 
 <dl class="py function">
 <dt class="sig sig-object py" id="enlace_auth.auth.pages.render_reset_page">
-<span class="sig-prename descclassname"><span class="pre">enlace_auth.auth.pages.</span></span><span class="sig-name descname"><span class="pre">render_reset_page</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">token</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">error</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/enlace_auth/auth/pages.html#render_reset_page"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#enlace_auth.auth.pages.render_reset_page" title="Link to this definition">#</a></dt>
-<dd><p>Render the “set a new password” form for a reset <code class="docutils literal notranslate"><span class="pre">token</span></code>.</p>
+<span class="sig-prename descclassname"><span class="pre">enlace_auth.auth.pages.</span></span><span class="sig-name descname"><span class="pre">render_reset_page</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">token</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">error</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">lang</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'en'</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/enlace_auth/auth/pages.html#render_reset_page"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#enlace_auth.auth.pages.render_reset_page" title="Link to this definition">#</a></dt>
+<dd><p>Render the “set a new password” form for a reset <code class="docutils literal notranslate"><span class="pre">token</span></code>, in <em>lang</em>.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Return type<span class="colon">:</span></dt>
 <dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">str</span></code></a></span></p>
@@ -704,7 +706,7 @@ actions; primary links get the filled-button style.</p></li>
 
 <dl class="py function">
 <dt class="sig sig-object py" id="enlace_auth.auth.pages.render_shared_login_page">
-<span class="sig-prename descclassname"><span class="pre">enlace_auth.auth.pages.</span></span><span class="sig-name descname"><span class="pre">render_shared_login_page</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">app</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">next_url</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'/'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">error</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/enlace_auth/auth/pages.html#render_shared_login_page"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#enlace_auth.auth.pages.render_shared_login_page" title="Link to this definition">#</a></dt>
+<span class="sig-prename descclassname"><span class="pre">enlace_auth.auth.pages.</span></span><span class="sig-name descname"><span class="pre">render_shared_login_page</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">app</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">next_url</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'/'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">error</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">lang</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'en'</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/enlace_auth/auth/pages.html#render_shared_login_page"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#enlace_auth.auth.pages.render_shared_login_page" title="Link to this definition">#</a></dt>
 <dd><p>Render the shared-password form for a <code class="docutils literal notranslate"><span class="pre">protected:shared</span></code> app.</p>
 <p>Unlike <a class="reference internal" href="#enlace_auth.auth.pages.render_login_page" title="enlace_auth.auth.pages.render_login_page"><code class="xref py py-func docutils literal notranslate"><span class="pre">render_login_page()</span></code></a> this asks for a single shared password
 (no email) and posts to <code class="docutils literal notranslate"><span class="pre">/auth/shared-login</span></code> with the <code class="docutils literal notranslate"><span class="pre">app</span></code> id, so a
@@ -718,6 +720,7 @@ user and threaded into the POST body.</p></li>
 <li><p><strong>next_url</strong> (<span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">str</span></code></a></span>) – where to send the browser after success. Already sanitized
 by the caller via <a class="reference internal" href="#enlace_auth.auth.pages.safe_next" title="enlace_auth.auth.pages.safe_next"><code class="xref py py-func docutils literal notranslate"><span class="pre">safe_next()</span></code></a>.</p></li>
 <li><p><strong>error</strong> (<span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Optional" title="(in Python v3.15)"><code class="xref py py-data docutils literal notranslate"><span class="pre">Optional</span></code></a>[<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">str</span></code></a>]</span>) – optional error banner.</p></li>
+<li><p><strong>lang</strong> (<span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">str</span></code></a></span>) – the page’s language.</p></li>
 </ul>
 </dd>
 <dt class="field-even">Return type<span class="colon">:</span></dt>

@@ -41,7 +41,7 @@
   <link rel="preload" as="script" href="../../../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../../../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../../../_static/documentation_options.js?v=a12c9888"></script>
+    <script src="../../../_static/documentation_options.js?v=05541c91"></script>
     <script src="../../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -411,7 +411,7 @@ window.runMermaid = runMermaid;</script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.1.104" />
+  <meta name="docsearch:version" content="0.1.105" />
   
     
     <script src="../../../_static/searchtools.js"></script>
@@ -721,10 +721,9 @@ window.runMermaid = runMermaid;</script>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">__future__</span><span class="w"> </span><span class="kn">import</span> <span class="n">annotations</span>
 
-<span class="kn">import</span><span class="w"> </span><span class="nn">json</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">html</span><span class="w"> </span><span class="kn">import</span> <span class="n">escape</span>
 
-<span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.auth.pages</span><span class="w"> </span><span class="kn">import</span> <span class="n">_NEXT_JS</span><span class="p">,</span> <span class="n">_js_string</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.auth.pages</span><span class="w"> </span><span class="kn">import</span> <span class="n">_NEXT_JS</span><span class="p">,</span> <span class="n">_js_string</span><span class="p">,</span> <span class="n">_said_js</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.passkeys.texts</span><span class="w"> </span><span class="kn">import</span> <span class="n">t</span><span class="p">,</span> <span class="n">texts_for</span>
 
 <span class="n">_SCRIPT</span> <span class="o">=</span> <span class="s1">'&lt;script src="/auth/passkeys/passkeys.js"&gt;&lt;/script&gt;'</span>
@@ -739,6 +738,22 @@ window.runMermaid = runMermaid;</script>
 <span class="s2">&lt;/style&gt;"""</span>
 
 
+<span class="c1"># Why a passkey call did not work: a plain Error is the server's or passkeys.js's, in</span>
+<span class="c1"># words we know; any other kind is the browser's or the device's, in words of its own.</span>
+<span class="n">_WHY_JS</span> <span class="o">=</span> <span class="s2">"""</span>
+<span class="s2">function whyNot(e){</span>
+<span class="s2">  if (e.name === 'NotAllowedError') return T.cancelled;</span>
+<span class="s2">  return e.name === 'Error' ? said(e.message) : fill(T.device_failed, {name: e.name});</span>
+<span class="s2">}</span>
+<span class="s2">"""</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_script_texts</span><span class="p">(</span><span class="n">lang</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="o">*</span><span class="n">keys</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""The script's sentences (``T``), and :data:`_WHY_JS`."""</span>
+    <span class="n">texts</span> <span class="o">=</span> <span class="n">texts_for</span><span class="p">(</span><span class="n">lang</span><span class="p">,</span> <span class="p">(</span><span class="s2">"cancelled"</span><span class="p">,</span> <span class="s2">"device_failed"</span><span class="p">,</span> <span class="o">*</span><span class="n">keys</span><span class="p">))</span>
+    <span class="k">return</span> <span class="n">_said_js</span><span class="p">(</span><span class="n">lang</span><span class="p">,</span> <span class="n">texts</span><span class="p">,</span> <span class="s2">"passkeys"</span><span class="p">)</span> <span class="o">+</span> <span class="n">_WHY_JS</span>
+
+
 <div class="viewcode-block" id="render_signin_section">
 <a class="viewcode-back" href="../../../_autosummary/enlace_auth.passkeys.pages.html#enlace_auth.passkeys.pages.render_signin_section">[docs]</a>
 <span class="k">def</span><span class="w"> </span><span class="nf">render_signin_section</span><span class="p">(</span><span class="o">*</span><span class="p">,</span> <span class="n">lang</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">next_url</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
@@ -749,7 +764,7 @@ window.runMermaid = runMermaid;</script>
 <span class="sd">    the system prompt instead. The button's request is prepared on load, so the</span>
 <span class="sd">    prompt opens straight from the tap (Safari refuses it after a round trip).</span>
 <span class="sd">    """</span>
-    <span class="n">texts</span> <span class="o">=</span> <span class="n">_js_string</span><span class="p">(</span><span class="n">json</span><span class="o">.</span><span class="n">dumps</span><span class="p">(</span><span class="n">texts_for</span><span class="p">(</span><span class="n">lang</span><span class="p">,</span> <span class="p">(</span><span class="s2">"cancelled"</span><span class="p">,))))</span>
+    <span class="n">texts</span> <span class="o">=</span> <span class="n">_script_texts</span><span class="p">(</span><span class="n">lang</span><span class="p">)</span>
     <span class="k">return</span> <span class="sa">f</span><span class="s2">"""</span><span class="si">{</span><span class="n">_CSS</span><span class="si">}</span><span class="s2">&lt;div class="pk-signin"&gt;</span>
 <span class="s2">&lt;button id="pk-signin" type="button" hidden&gt;</span><span class="si">{</span><span class="n">t</span><span class="p">(</span><span class="n">lang</span><span class="p">,</span><span class="w"> </span><span class="s2">"signin"</span><span class="p">)</span><span class="si">}</span><span class="s2">&lt;/button&gt;</span>
 <span class="s2">&lt;div id="pk-msg" class="msg"&gt;&lt;/div&gt;</span>
@@ -758,7 +773,8 @@ window.runMermaid = runMermaid;</script>
 <span class="s2">&lt;script&gt;</span>
 <span class="s2">(function()</span><span class="se">{{</span>
 <span class="si">{</span><span class="n">_NEXT_JS</span><span class="si">}</span>
-<span class="s2">const P = window.enlacePasskeys, T = JSON.parse(</span><span class="si">{</span><span class="n">texts</span><span class="si">}</span><span class="s2">);</span>
+<span class="si">{</span><span class="n">texts</span><span class="si">}</span>
+<span class="s2">const P = window.enlacePasskeys;</span>
 <span class="s2">const NEXT = </span><span class="si">{</span><span class="n">_js_string</span><span class="p">(</span><span class="n">next_url</span><span class="p">)</span><span class="si">}</span><span class="s2">;</span>
 <span class="s2">if (!P || !P.supported()) return;</span>
 <span class="s2">const btn = document.getElementById('pk-signin'), msg = document.getElementById('pk-msg');</span>
@@ -775,14 +791,14 @@ window.runMermaid = runMermaid;</script>
 <span class="s2">  </span><span class="se">}}</span><span class="s2">);</span>
 <span class="s2">  ctrl = new AbortController();</span>
 <span class="s2">  try </span><span class="se">{{</span><span class="s2"> const r = await P.signIn(</span><span class="se">{{</span><span class="s2">conditional: true, signal: ctrl.signal, next: NEXT</span><span class="se">}}</span><span class="s2">); go(r.next); </span><span class="se">}}</span>
-<span class="s2">  catch (e) </span><span class="se">{{</span><span class="s2"> if (e.name !== 'AbortError' &amp;&amp; e.name !== 'NotAllowedError') say(e.message); </span><span class="se">}}</span>
+<span class="s2">  catch (e) </span><span class="se">{{</span><span class="s2"> if (e.name !== 'AbortError' &amp;&amp; e.name !== 'NotAllowedError') say(whyNot(e)); </span><span class="se">}}</span>
 <span class="se">}}</span>
 <span class="s2">btn.addEventListener('click', async () =&gt; </span><span class="se">{{</span>
 <span class="s2">  if (ctrl) ctrl.abort();</span>
 <span class="s2">  say('');</span>
 <span class="s2">  const p = prepared; prepared = null;</span>
 <span class="s2">  try </span><span class="se">{{</span><span class="s2"> const r = await P.signIn(</span><span class="se">{{</span><span class="s2">next: NEXT, prepared: p</span><span class="se">}}</span><span class="s2">); go(r.next); </span><span class="se">}}</span>
-<span class="s2">  catch (e) </span><span class="se">{{</span><span class="s2"> say(e.name === 'NotAllowedError' ? T.cancelled : e.message); arm(); autofill(); </span><span class="se">}}</span>
+<span class="s2">  catch (e) </span><span class="se">{{</span><span class="s2"> say(whyNot(e)); arm(); autofill(); </span><span class="se">}}</span>
 <span class="se">}}</span><span class="s2">);</span>
 <span class="s2">arm();</span>
 <span class="s2">autofill();</span>
@@ -808,8 +824,8 @@ window.runMermaid = runMermaid;</script>
         <span class="s2">"remove"</span><span class="p">,</span>
         <span class="s2">"removed"</span><span class="p">,</span>
         <span class="s2">"confirm_remove"</span><span class="p">,</span>
-        <span class="s2">"cancelled"</span><span class="p">,</span>
         <span class="s2">"unsupported"</span><span class="p">,</span>
+        <span class="s2">"already"</span><span class="p">,</span>
         <span class="s2">"required_note"</span><span class="p">,</span>
         <span class="s2">"enforced_note"</span><span class="p">,</span>
         <span class="s2">"created"</span><span class="p">,</span>
@@ -818,7 +834,7 @@ window.runMermaid = runMermaid;</script>
         <span class="s2">"synced"</span><span class="p">,</span>
         <span class="s2">"for_purpose"</span><span class="p">,</span>
     <span class="p">)</span>
-    <span class="n">texts</span> <span class="o">=</span> <span class="n">_js_string</span><span class="p">(</span><span class="n">json</span><span class="o">.</span><span class="n">dumps</span><span class="p">(</span><span class="n">texts_for</span><span class="p">(</span><span class="n">lang</span><span class="p">,</span> <span class="n">keys</span><span class="p">)))</span>
+    <span class="n">texts</span> <span class="o">=</span> <span class="n">_script_texts</span><span class="p">(</span><span class="n">lang</span><span class="p">,</span> <span class="o">*</span><span class="n">keys</span><span class="p">)</span>
     <span class="k">return</span> <span class="sa">f</span><span class="s2">"""</span><span class="si">{</span><span class="n">_CSS</span><span class="si">}</span><span class="s2">&lt;div class="card" id="pk-card"&gt;</span>
 <span class="s2">&lt;h2&gt;</span><span class="si">{</span><span class="n">t</span><span class="p">(</span><span class="n">lang</span><span class="p">,</span><span class="w"> </span><span class="s2">"card_title"</span><span class="p">)</span><span class="si">}</span><span class="s2">&lt;/h2&gt;</span>
 <span class="s2">&lt;p&gt;</span><span class="si">{</span><span class="n">t</span><span class="p">(</span><span class="n">lang</span><span class="p">,</span><span class="w"> </span><span class="s2">"card_body"</span><span class="p">)</span><span class="si">}</span><span class="s2">&lt;/p&gt;</span>
@@ -833,7 +849,8 @@ window.runMermaid = runMermaid;</script>
 <span class="si">{</span><span class="n">_SCRIPT</span><span class="si">}</span>
 <span class="s2">&lt;script&gt;</span>
 <span class="s2">(function()</span><span class="se">{{</span>
-<span class="s2">const P = window.enlacePasskeys, T = JSON.parse(</span><span class="si">{</span><span class="n">texts</span><span class="si">}</span><span class="s2">);</span>
+<span class="si">{</span><span class="n">texts</span><span class="si">}</span>
+<span class="s2">const P = window.enlacePasskeys;</span>
 <span class="s2">const list = document.getElementById('pk-list'), msg = document.getElementById('pk-msg');</span>
 <span class="s2">const add = document.getElementById('pk-add'), reauth = document.getElementById('pk-reauth');</span>
 <span class="s2">const nameInput = document.getElementById('pk-name'), policy = document.getElementById('pk-policy');</span>
@@ -849,10 +866,8 @@ window.runMermaid = runMermaid;</script>
 <span class="s2">  return '';</span>
 <span class="se">}}</span>
 <span class="s2">function failed(e) </span><span class="se">{{</span>
-<span class="s2">  if (e.name === 'NotAllowedError') return say(T.cancelled, 'err');</span>
-<span class="s2">  if (e.name === 'InvalidStateError') return say(e.message, 'err');</span>
-<span class="s2">  say(e.message, 'err');</span>
-<span class="s2">  reauth.hidden = !e.reauth;</span>
+<span class="s2">  say(e.name === 'InvalidStateError' ? T.already : whyNot(e), 'err');</span>
+<span class="s2">  if (e.name !== 'NotAllowedError' &amp;&amp; e.name !== 'InvalidStateError') reauth.hidden = !e.reauth;</span>
 <span class="se">}}</span>
 <span class="s2">async function refresh() </span><span class="se">{{</span>
 <span class="s2">  const data = await P.list();</span>
@@ -868,12 +883,12 @@ window.runMermaid = runMermaid;</script>
 <span class="s2">    meta.textContent = T.created + ' ' + when(pk.created_at) + ' · ' +</span>
 <span class="s2">      (pk.last_used_at ? T.last_used + ' ' + when(pk.last_used_at) : T.never_used) +</span>
 <span class="s2">      (pk.synced ? ' · ' + T.synced : '') +</span>
-<span class="s2">      (pk.purpose ? ' · ' + T.for_purpose.replace('</span><span class="se">{{</span><span class="s2">purpose</span><span class="se">}}</span><span class="s2">', pk.purpose) : '');</span>
+<span class="s2">      (pk.purpose ? ' · ' + fill(T.for_purpose, </span><span class="se">{{</span><span class="s2">purpose: pk.purpose</span><span class="se">}}</span><span class="s2">) : '');</span>
 <span class="s2">    label.appendChild(meta);</span>
 <span class="s2">    const rm = document.createElement('button'); rm.type = 'button'; rm.className = 'danger';</span>
 <span class="s2">    rm.textContent = T.remove;</span>
 <span class="s2">    rm.addEventListener('click', async () =&gt; </span><span class="se">{{</span>
-<span class="s2">      if (!window.confirm(T.confirm_remove.replace('</span><span class="se">{{</span><span class="s2">name</span><span class="se">}}</span><span class="s2">', pk.name))) return;</span>
+<span class="s2">      if (!window.confirm(fill(T.confirm_remove, </span><span class="se">{{</span><span class="s2">name: pk.name</span><span class="se">}}</span><span class="s2">))) return;</span>
 <span class="s2">      try </span><span class="se">{{</span><span class="s2"> await P.remove(pk.id); say(T.removed, 'ok'); refresh(); </span><span class="se">}}</span><span class="s2"> catch (e) </span><span class="se">{{</span><span class="s2"> failed(e); </span><span class="se">}}</span>
 <span class="s2">    </span><span class="se">}}</span><span class="s2">);</span>
 <span class="s2">    li.appendChild(label); li.appendChild(rm); list.appendChild(li);</span>
@@ -886,7 +901,7 @@ window.runMermaid = runMermaid;</script>
 <span class="s2">let prepared = null;</span>
 <span class="s2">async function arm() </span><span class="se">{{</span>
 <span class="s2">  try </span><span class="se">{{</span><span class="s2"> prepared = await P.prepareRegister(); reauth.hidden = true; </span><span class="se">}}</span>
-<span class="s2">  catch (e) </span><span class="se">{{</span><span class="s2"> prepared = null; if (e.reauth) </span><span class="se">{{</span><span class="s2"> say(e.message, 'err'); reauth.hidden = false; </span><span class="se">}}</span><span class="s2"> </span><span class="se">}}</span>
+<span class="s2">  catch (e) </span><span class="se">{{</span><span class="s2"> prepared = null; if (e.reauth) </span><span class="se">{{</span><span class="s2"> say(whyNot(e), 'err'); reauth.hidden = false; </span><span class="se">}}</span><span class="s2"> </span><span class="se">}}</span>
 <span class="se">}}</span>
 <span class="s2">nameInput.value = guessName();</span>
 <span class="s2">add.addEventListener('click', async () =&gt; </span><span class="se">{{</span>
@@ -904,7 +919,7 @@ window.runMermaid = runMermaid;</script>
 <span class="s2">  window.location.assign('/auth/login?next=' +</span>
 <span class="s2">    encodeURIComponent(window.location.pathname + window.location.search));</span>
 <span class="se">}}</span><span class="s2">);</span>
-<span class="s2">refresh().catch((e) =&gt; say(e.message, 'err'));</span>
+<span class="s2">refresh().catch((e) =&gt; say(whyNot(e), 'err'));</span>
 <span class="se">}}</span><span class="s2">)();</span>
 <span class="s2">&lt;/script&gt;"""</span></div>
 
@@ -926,9 +941,7 @@ window.runMermaid = runMermaid;</script>
 <span class="sd">    (already checked with ``safe_next``) with the proof in its fragment, which</span>
 <span class="sd">    never reaches a server log; with no *return_url* the page says it is done.</span>
 <span class="sd">    """</span>
-    <span class="n">texts</span> <span class="o">=</span> <span class="n">_js_string</span><span class="p">(</span>
-        <span class="n">json</span><span class="o">.</span><span class="n">dumps</span><span class="p">(</span><span class="n">texts_for</span><span class="p">(</span><span class="n">lang</span><span class="p">,</span> <span class="p">(</span><span class="s2">"confirm_waiting"</span><span class="p">,</span> <span class="s2">"confirm_done"</span><span class="p">,</span> <span class="s2">"cancelled"</span><span class="p">)))</span>
-    <span class="p">)</span>
+    <span class="n">texts</span> <span class="o">=</span> <span class="n">_script_texts</span><span class="p">(</span><span class="n">lang</span><span class="p">,</span> <span class="s2">"confirm_waiting"</span><span class="p">,</span> <span class="s2">"confirm_done"</span><span class="p">,</span> <span class="s2">"unsupported"</span><span class="p">)</span>
     <span class="k">return</span> <span class="sa">f</span><span class="s2">"""</span><span class="si">{</span><span class="n">_CSS</span><span class="si">}</span><span class="s2">&lt;div class="card" id="pk-confirm"&gt;</span>
 <span class="s2">&lt;h1&gt;</span><span class="si">{</span><span class="n">escape</span><span class="p">(</span><span class="n">t</span><span class="p">(</span><span class="n">lang</span><span class="p">,</span><span class="w"> </span><span class="s2">"confirm_title"</span><span class="p">))</span><span class="si">}</span><span class="s2">&lt;/h1&gt;</span>
 <span class="s2">&lt;p&gt;</span><span class="si">{</span><span class="n">escape</span><span class="p">(</span><span class="n">t</span><span class="p">(</span><span class="n">lang</span><span class="p">,</span><span class="w"> </span><span class="s2">"confirm_asks"</span><span class="p">,</span><span class="w"> </span><span class="n">audience</span><span class="o">=</span><span class="n">audience</span><span class="p">))</span><span class="si">}</span><span class="s2">&lt;/p&gt;</span>
@@ -939,18 +952,23 @@ window.runMermaid = runMermaid;</script>
 <span class="si">{</span><span class="n">_SCRIPT</span><span class="si">}</span>
 <span class="s2">&lt;script&gt;</span>
 <span class="s2">(function()</span><span class="se">{{</span>
-<span class="s2">const P = window.enlacePasskeys, T = JSON.parse(</span><span class="si">{</span><span class="n">texts</span><span class="si">}</span><span class="s2">);</span>
+<span class="si">{</span><span class="n">texts</span><span class="si">}</span>
+<span class="s2">const P = window.enlacePasskeys;</span>
 <span class="s2">const REQ = </span><span class="si">{</span><span class="n">_js_string</span><span class="p">(</span><span class="n">request_id</span><span class="p">)</span><span class="si">}</span><span class="s2">, BACK = </span><span class="si">{</span><span class="n">_js_string</span><span class="p">(</span><span class="n">return_url</span><span class="p">)</span><span class="si">}</span><span class="s2">;</span>
 <span class="s2">const btn = document.getElementById('pk-go'), msg = document.getElementById('pk-msg');</span>
 <span class="s2">function say(text, cls) </span><span class="se">{{</span><span class="s2"> msg.textContent = text || ''; msg.className = 'msg ' + (cls || ''); </span><span class="se">}}</span>
-<span class="s2">if (!P || !P.supported()) return;</span>
+<span class="s2">if (!P || !P.supported()) </span><span class="se">{{</span><span class="s2"> say(T.unsupported, 'err'); return; </span><span class="se">}}</span>
 <span class="s2">let prepared = null;</span>
+<span class="s2">// The button works once the request is ready, or could not be got: a tap then asks again.</span>
+<span class="s2">// Not when the server refused it for good: signed out, expired, no passkey yet.</span>
 <span class="s2">function arm() </span><span class="se">{{</span>
+<span class="s2">  btn.disabled = true;</span>
 <span class="s2">  P.prepareStepUp(</span><span class="se">{{</span><span class="s2">request: REQ</span><span class="se">}}</span><span class="s2">).then(</span>
 <span class="s2">    (p) =&gt; </span><span class="se">{{</span><span class="s2"> prepared = p; btn.hidden = false; </span><span class="se">}}</span><span class="s2">,</span>
-<span class="s2">    (e) =&gt; say(e.message, 'err'));</span>
+<span class="s2">    (e) =&gt; </span><span class="se">{{</span><span class="s2"> say(whyNot(e), 'err'); btn.hidden = [400, 401, 409].includes(e.status); </span><span class="se">}}</span><span class="s2">).then(() =&gt; </span><span class="se">{{</span><span class="s2"> btn.disabled = false; </span><span class="se">}}</span><span class="s2">);</span>
 <span class="se">}}</span>
 <span class="s2">btn.addEventListener('click', async () =&gt; </span><span class="se">{{</span>
+<span class="s2">  if (!prepared) </span><span class="se">{{</span><span class="s2"> say(''); arm(); return; </span><span class="se">}}</span>
 <span class="s2">  btn.disabled = true; say(T.confirm_waiting);</span>
 <span class="s2">  try </span><span class="se">{{</span>
 <span class="s2">    const r = await P.stepUp(prepared);</span>
@@ -961,8 +979,8 @@ window.runMermaid = runMermaid;</script>
 <span class="s2">    </span><span class="se">}}</span>
 <span class="s2">    say(T.confirm_done, 'ok');</span>
 <span class="s2">  </span><span class="se">}}</span><span class="s2"> catch (e) </span><span class="se">{{</span>
-<span class="s2">    say(e.name === 'NotAllowedError' ? T.cancelled : e.message, 'err');</span>
-<span class="s2">    prepared = null; btn.disabled = false; arm();</span>
+<span class="s2">    say(whyNot(e), 'err');</span>
+<span class="s2">    prepared = null; arm();</span>
 <span class="s2">  </span><span class="se">}}</span>
 <span class="se">}}</span><span class="s2">);</span>
 <span class="s2">arm();</span>

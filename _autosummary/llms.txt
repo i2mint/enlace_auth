@@ -44,6 +44,7 @@
 - [enlace_auth.handles.registry](enlace_auth.handles.registry.html.md): The handle registry: which account holds which handle, kept unique under a lock.
 - [enlace_auth.handles.routes](enlace_auth.handles.routes.html.md): /auth/handles/&#42;: the signed-in user’s handle, the availability check, lookups.
 - [enlace_auth.handles.screen](enlace_auth.handles.screen.html.md): Screening handles for offensive or misleading names: flag, never refuse.
+- [enlace_auth.handles.texts](enlace_auth.handles.texts.html.md): What the “choose your username” page says, in English and French.
 - [enlace_auth.locks](enlace_auth.locks.html.md): One lock for a “read, check, write back” that several processes may do at once.
 - [enlace_auth.oauth_rules](enlace_auth.oauth_rules.html.md): The stateless rules of the OAuth 2.1 authorization server, importable alone.
 - [enlace_auth.passkeys](enlace_auth.passkeys.html.md): Passkeys (WebAuthn): sign-in, a step-up confirmation, and a per-account requirement.

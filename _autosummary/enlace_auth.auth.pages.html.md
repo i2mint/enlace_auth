@@ -29,7 +29,7 @@ page that redirect lands on, and it threads `next` back through after sign-in.
 | [`render_forgot_page`](#enlace_auth.auth.pages.render_forgot_page)(\*[, error, ...])               | Render the "request a password-reset link" form.                                                                         |
 | [`render_login_page`](#enlace_auth.auth.pages.render_login_page)(\*[, next_url, error, ...])      | Render the sign-in form.                                                                                                 |
 | [`render_notice_page`](#enlace_auth.auth.pages.render_notice_page)(\*, title, heading, ...[, ...]) | Render a centered notice card.                                                                                           |
-| [`render_reset_page`](#enlace_auth.auth.pages.render_reset_page)(\*, token[, error])              | Render the "set a new password" form for a reset `token`.                                                                |
+| [`render_reset_page`](#enlace_auth.auth.pages.render_reset_page)(\*, token[, error, lang])        | Render the "set a new password" form for a reset `token`, in *lang*.                                                     |
 | [`render_shared_login_page`](#enlace_auth.auth.pages.render_shared_login_page)(\*, app[, next_url, ...]) | Render the shared-password form for a `protected:shared` app.                                                            |
 | [`safe_next`](#enlace_auth.auth.pages.safe_next)(raw, \*[, default, cookie_domain])       | Return a same-origin path safe to redirect to, or `default`.                                                             |
 
@@ -123,7 +123,7 @@ are not signed in”, which is false) and offers to switch account.
 * **Return type:**
   [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)
 
-### enlace_auth.auth.pages.render_forgot_page(`*`, error=None, email_delivery_configured=True)
+### enlace_auth.auth.pages.render_forgot_page(`*`, error=None, email_delivery_configured=True, lang='en')
 
 Render the “request a password-reset link” form.
 
@@ -135,6 +135,7 @@ Render the “request a password-reset link” form.
     in. This is a property of the deployment, not of any account, so
     showing it leaks nothing about who is registered — the *submit*
     response stays identical either way.
+  * **lang** ([`str`](https://docs.python.org/3/builtins/stdtypes.html#str)) – the page’s language.
 * **Return type:**
   [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)
 
@@ -172,14 +173,14 @@ Render a centered notice card.
 * **Return type:**
   [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)
 
-### enlace_auth.auth.pages.render_reset_page(`*`, token, error=None)
+### enlace_auth.auth.pages.render_reset_page(`*`, token, error=None, lang='en')
 
-Render the “set a new password” form for a reset `token`.
+Render the “set a new password” form for a reset `token`, in *lang*.
 
 * **Return type:**
   [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)
 
-### enlace_auth.auth.pages.render_shared_login_page(`*`, app, next_url='/', error=None)
+### enlace_auth.auth.pages.render_shared_login_page(`*`, app, next_url='/', error=None, lang='en')
 
 Render the shared-password form for a `protected:shared` app.
 
@@ -194,6 +195,7 @@ fill in.
   * **next_url** ([`str`](https://docs.python.org/3/builtins/stdtypes.html#str)) – where to send the browser after success. Already sanitized
     by the caller via [`safe_next()`](#enlace_auth.auth.pages.safe_next).
   * **error** ([`Optional`](https://docs.python.org/3/library/typing.html#typing.Optional)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str)]) – optional error banner.
+  * **lang** ([`str`](https://docs.python.org/3/builtins/stdtypes.html#str)) – the page’s language.
 * **Return type:**
   [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)
 

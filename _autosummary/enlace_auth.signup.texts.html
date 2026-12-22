@@ -44,7 +44,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../_static/documentation_options.js?v=a12c9888"></script>
+    <script src="../_static/documentation_options.js?v=05541c91"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -58,7 +58,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.1.104" />
+  <meta name="docsearch:version" content="0.1.105" />
   
     
     <script src="../_static/searchtools.js"></script>
@@ -365,6 +365,7 @@
 <li class="toctree-l3"><a class="reference internal" href="enlace_auth.handles.registry.html">enlace_auth.handles.registry</a></li>
 <li class="toctree-l3"><a class="reference internal" href="enlace_auth.handles.routes.html">enlace_auth.handles.routes</a></li>
 <li class="toctree-l3"><a class="reference internal" href="enlace_auth.handles.screen.html">enlace_auth.handles.screen</a></li>
+<li class="toctree-l3"><a class="reference internal" href="enlace_auth.handles.texts.html">enlace_auth.handles.texts</a></li>
 </ul>
 </details></li>
 <li class="toctree-l2"><a class="reference internal" href="enlace_auth.locks.html">enlace_auth.locks</a></li>
@@ -492,7 +493,7 @@ chooses from the request’s <code class="docutils literal notranslate"><span cl
 <tr class="row-even"><td><p><a class="reference internal" href="#enlace_auth.signup.texts.refused_email" title="enlace_auth.signup.texts.refused_email"><code class="xref py py-obj docutils literal notranslate"><span class="pre">refused_email</span></code></a>(lang, *, site)</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">(subject,</span> <span class="pre">body)</span></code> of the mail to an address the policy does not admit.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#enlace_auth.signup.texts.server_texts" title="enlace_auth.signup.texts.server_texts"><code class="xref py py-obj docutils literal notranslate"><span class="pre">server_texts</span></code></a>(lang)</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#enlace_auth.signup.texts.server_texts" title="enlace_auth.signup.texts.server_texts"><code class="xref py py-obj docutils literal notranslate"><span class="pre">server_texts</span></code></a>(lang, *about)</p></td>
 <td><p>The server's own sentences in <em>lang</em>: one that is not here is shown as it came.</p></td>
 </tr>
 <tr class="row-even"><td><p><a class="reference internal" href="#enlace_auth.signup.texts.t" title="enlace_auth.signup.texts.t"><code class="xref py py-obj docutils literal notranslate"><span class="pre">t</span></code></a>(lang, key, **values)</p></td>
@@ -547,10 +548,14 @@ chooses from the request’s <code class="docutils literal notranslate"><span cl
 
 <dl class="py function">
 <dt class="sig sig-object py" id="enlace_auth.signup.texts.server_texts">
-<span class="sig-prename descclassname"><span class="pre">enlace_auth.signup.texts.</span></span><span class="sig-name descname"><span class="pre">server_texts</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">lang</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/enlace_auth/signup/texts.html#server_texts"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#enlace_auth.signup.texts.server_texts" title="Link to this definition">#</a></dt>
+<span class="sig-prename descclassname"><span class="pre">enlace_auth.signup.texts.</span></span><span class="sig-name descname"><span class="pre">server_texts</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">lang</span></span></em>, <em class="sig-param"><span class="o"><span class="pre">*</span></span><span class="n"><span class="pre">about</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/enlace_auth/signup/texts.html#server_texts"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#enlace_auth.signup.texts.server_texts" title="Link to this definition">#</a></dt>
 <dd><p>The server’s own sentences in <em>lang</em>: one that is not here is shown as it came.</p>
-<div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="n">server_texts</span><span class="p">(</span><span class="s2">"fr"</span><span class="p">)[</span><span class="s2">"Invalid credentials"</span><span class="p">],</span> <span class="n">server_texts</span><span class="p">(</span><span class="s2">"en"</span><span class="p">)</span>
+<p><em>about</em> adds those of the pages about <code class="docutils literal notranslate"><span class="pre">passwords</span></code>, <code class="docutils literal notranslate"><span class="pre">email</span></code>, <code class="docutils literal notranslate"><span class="pre">passkeys</span></code> or
+<code class="docutils literal notranslate"><span class="pre">handles</span></code>; <code class="docutils literal notranslate"><span class="pre">{}</span></code> in one stands for what the server fills in.</p>
+<div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="n">server_texts</span><span class="p">(</span><span class="s2">"fr"</span><span class="p">)[</span><span class="s2">"Invalid credentials"</span><span class="p">],</span> <span class="n">server_texts</span><span class="p">(</span><span class="s2">"en"</span><span class="p">,</span> <span class="s2">"handles"</span><span class="p">)</span>
 <span class="go">('Adresse ou mot de passe incorrect.', {})</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">server_texts</span><span class="p">(</span><span class="s2">"fr"</span><span class="p">,</span> <span class="s2">"handles"</span><span class="p">)[</span><span class="s2">"Use at least </span><span class="si">{}</span><span class="s2"> characters."</span><span class="p">]</span>
+<span class="go">'Utilisez au moins {} caractères.'</span>
 </pre></div>
 </div>
 <dl class="field-list simple">

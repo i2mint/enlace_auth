@@ -41,7 +41,7 @@
   <link rel="preload" as="script" href="../../../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../../../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../../../_static/documentation_options.js?v=a12c9888"></script>
+    <script src="../../../_static/documentation_options.js?v=05541c91"></script>
     <script src="../../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -411,7 +411,7 @@ window.runMermaid = runMermaid;</script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.1.104" />
+  <meta name="docsearch:version" content="0.1.105" />
   
     
     <script src="../../../_static/searchtools.js"></script>
@@ -737,7 +737,10 @@ window.runMermaid = runMermaid;</script>
     <span class="n">_RELOAD_RESTORED_JS</span><span class="p">,</span>
     <span class="n">_js_string</span><span class="p">,</span>
     <span class="n">_page</span><span class="p">,</span>
+    <span class="n">_said_js</span><span class="p">,</span>
+    <span class="n">fill_template</span><span class="p">,</span>
 <span class="p">)</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.handles.texts</span><span class="w"> </span><span class="kn">import</span> <span class="n">texts_for</span>
 
 <span class="n">__all__</span> <span class="o">=</span> <span class="p">[</span><span class="s2">"CHECK_DEBOUNCE_MS"</span><span class="p">,</span> <span class="s2">"render_choose_page"</span><span class="p">]</span>
 
@@ -761,34 +764,38 @@ window.runMermaid = runMermaid;</script>
 <span class="s2">"""</span>
 
 <span class="n">_BODY</span> <span class="o">=</span> <span class="s2">"""&lt;div class="card"&gt;</span>
-<span class="s2">&lt;h1 id="title"&gt;Choose your username&lt;/h1&gt;</span>
-<span class="s2">&lt;p class="sub"&gt;Other people see this name. Your email address stays private.&lt;/p&gt;</span>
+<span class="s2">&lt;h1 id="title"&gt;</span><span class="si">{title}</span><span class="s2">&lt;/h1&gt;</span>
+<span class="s2">&lt;p class="sub"&gt;</span><span class="si">{sub}</span><span class="s2">&lt;/p&gt;</span>
 <span class="s2">&lt;div id="note" class="note" hidden&gt;&lt;/div&gt;</span>
 <span class="s2">&lt;form id="f" novalidate&gt;</span>
-<span class="s2">  &lt;label for="h"&gt;Username&lt;/label&gt;</span>
+<span class="s2">  &lt;label for="h"&gt;</span><span class="si">{username}</span><span class="s2">&lt;/label&gt;</span>
 <span class="s2">  &lt;div class="at"&gt;&lt;span aria-hidden="true"&gt;@&lt;/span&gt;</span>
 <span class="s2">    &lt;input id="h" name="handle" autocapitalize="none" autocorrect="off"</span>
 <span class="s2">      spellcheck="false" autocomplete="off" aria-describedby="verdict" disabled&gt;</span>
 <span class="s2">  &lt;/div&gt;</span>
-<span class="s2">  &lt;p id="verdict" class="verdict" role="status"&gt;Loading…&lt;/p&gt;</span>
+<span class="s2">  &lt;p id="verdict" class="verdict" role="status"&gt;</span><span class="si">{loading}</span><span class="s2">&lt;/p&gt;</span>
 <span class="s2">  &lt;div id="sugg" class="sugg"&gt;&lt;/div&gt;</span>
-<span class="s2">  &lt;button id="go" type="submit" aria-disabled="true"&gt;Continue&lt;/button&gt;</span>
+<span class="s2">  &lt;button id="go" type="submit" aria-disabled="true"&gt;</span><span class="si">{go_on}</span><span class="s2">&lt;/button&gt;</span>
 <span class="s2">  &lt;p id="rename" class="muted" hidden&gt;&lt;/p&gt;</span>
 <span class="s2">&lt;/form&gt;</span>
-<span class="s2">&lt;div class="nav"&gt;&lt;a id="skip" href="/"&gt;Not now&lt;/a&gt;&lt;/div&gt;</span>
+<span class="s2">&lt;div class="nav"&gt;&lt;a id="skip" href="/"&gt;</span><span class="si">{not_now}</span><span class="s2">&lt;/a&gt;&lt;/div&gt;</span>
 <span class="s2">&lt;/div&gt;"""</span>
 
 
 <div class="viewcode-block" id="render_choose_page">
 <a class="viewcode-back" href="../../../_autosummary/enlace_auth.handles.page.html#enlace_auth.handles.page.render_choose_page">[docs]</a>
 <span class="k">def</span><span class="w"> </span><span class="nf">render_choose_page</span><span class="p">(</span>
-    <span class="o">*</span><span class="p">,</span> <span class="n">next_url</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">"/"</span><span class="p">,</span> <span class="n">cooldown_days</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="mi">30</span><span class="p">,</span> <span class="n">whose</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">""</span>
+    <span class="o">*</span><span class="p">,</span>
+    <span class="n">next_url</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">"/"</span><span class="p">,</span>
+    <span class="n">cooldown_days</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="mi">30</span><span class="p">,</span>
+    <span class="n">whose</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">""</span><span class="p">,</span>
+    <span class="n">lang</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">"en"</span><span class="p">,</span>
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""The "choose your username" page; *next_url* (already made safe with</span>
 <span class="sd">    :func:`~enlace_auth.auth.pages.safe_next`) is where it returns to;</span>
 <span class="sd">    *cooldown_days* is said on the rename view; *whose* tells the account from any</span>
 <span class="sd">    other of the platform without naming it, so a name left unsaved is shown again to</span>
-<span class="sd">    the account that typed it only.</span>
+<span class="sd">    the account that typed it only. *lang* is the page's language.</span>
 
 <span class="sd">    &gt;&gt;&gt; html = render_choose_page(next_url="/app/?a=1&amp;b=2")</span>
 <span class="sd">    &gt;&gt;&gt; '"/app/?a=1\\\\u0026b=2"' in html and 'role="status"' in html</span>
@@ -797,6 +804,9 @@ window.runMermaid = runMermaid;</script>
     <span class="n">template</span> <span class="o">=</span> <span class="p">(</span><span class="n">files</span><span class="p">(</span><span class="s2">"enlace_auth.handles"</span><span class="p">)</span> <span class="o">/</span> <span class="s2">"data"</span> <span class="o">/</span> <span class="s2">"choose_page.js"</span><span class="p">)</span><span class="o">.</span><span class="n">read_text</span><span class="p">(</span>
         <span class="n">encoding</span><span class="o">=</span><span class="s2">"utf-8"</span>
     <span class="p">)</span>
+    <span class="n">texts</span> <span class="o">=</span> <span class="n">texts_for</span><span class="p">(</span><span class="n">lang</span><span class="p">)</span>
+    <span class="n">shown</span> <span class="o">=</span> <span class="p">(</span><span class="s2">"title"</span><span class="p">,</span> <span class="s2">"sub"</span><span class="p">,</span> <span class="s2">"username"</span><span class="p">,</span> <span class="s2">"loading"</span><span class="p">,</span> <span class="s2">"go_on"</span><span class="p">,</span> <span class="s2">"not_now"</span><span class="p">)</span>
+    <span class="n">body</span> <span class="o">=</span> <span class="n">fill_template</span><span class="p">(</span><span class="n">_BODY</span><span class="p">,</span> <span class="o">**</span><span class="p">{</span><span class="n">k</span><span class="p">:</span> <span class="n">texts</span><span class="p">[</span><span class="n">k</span><span class="p">]</span> <span class="k">for</span> <span class="n">k</span> <span class="ow">in</span> <span class="n">shown</span><span class="p">})</span>
     <span class="n">script</span> <span class="o">=</span> <span class="p">(</span>
         <span class="s2">"&lt;script&gt;</span><span class="se">\n</span><span class="s2">"</span>
         <span class="o">+</span> <span class="n">_RELOAD_RESTORED_JS</span>
@@ -806,12 +816,13 @@ window.runMermaid = runMermaid;</script>
             <span class="o">.</span><span class="n">replace</span><span class="p">(</span><span class="s2">"__DEBOUNCE__"</span><span class="p">,</span> <span class="nb">str</span><span class="p">(</span><span class="n">CHECK_DEBOUNCE_MS</span><span class="p">))</span>
             <span class="o">.</span><span class="n">replace</span><span class="p">(</span><span class="s2">"__COOLDOWN_DAYS__"</span><span class="p">,</span> <span class="nb">str</span><span class="p">(</span><span class="nb">max</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="nb">round</span><span class="p">(</span><span class="n">cooldown_days</span><span class="p">))))</span>
             <span class="o">.</span><span class="n">replace</span><span class="p">(</span><span class="s2">"__WHOSE__"</span><span class="p">,</span> <span class="n">_js_string</span><span class="p">(</span><span class="n">whose</span><span class="p">))</span>
+            <span class="o">.</span><span class="n">replace</span><span class="p">(</span><span class="s2">"__SAID__"</span><span class="p">,</span> <span class="n">_said_js</span><span class="p">(</span><span class="n">lang</span><span class="p">,</span> <span class="n">texts</span><span class="p">,</span> <span class="s2">"handles"</span><span class="p">))</span>
             <span class="c1"># last, so text inside next_url is never taken for a placeholder</span>
             <span class="o">.</span><span class="n">replace</span><span class="p">(</span><span class="s2">"__NEXT_URL__"</span><span class="p">,</span> <span class="n">_js_string</span><span class="p">(</span><span class="n">next_url</span><span class="p">))</span>
         <span class="p">)</span>
         <span class="o">+</span> <span class="s2">"&lt;/script&gt;"</span>
     <span class="p">)</span>
-    <span class="k">return</span> <span class="n">_page</span><span class="p">(</span><span class="s2">"Choose your username"</span><span class="p">,</span> <span class="n">_EXTRA_CSS</span> <span class="o">+</span> <span class="n">_BODY</span> <span class="o">+</span> <span class="n">script</span><span class="p">)</span></div>
+    <span class="k">return</span> <span class="n">_page</span><span class="p">(</span><span class="n">texts</span><span class="p">[</span><span class="s2">"title"</span><span class="p">],</span> <span class="n">_EXTRA_CSS</span> <span class="o">+</span> <span class="n">body</span> <span class="o">+</span> <span class="n">script</span><span class="p">,</span> <span class="n">lang</span><span class="o">=</span><span class="n">lang</span><span class="p">)</span></div>
 
 </pre></div>
 
