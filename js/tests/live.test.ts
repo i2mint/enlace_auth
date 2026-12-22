@@ -156,17 +156,19 @@ describe.skipIf(!BASE)("against a live enlace gateway", () => {
     const client = createStoreClient({ app: "notes", fetch: await signedIn() });
     const key = `${run}/ids`;
     const [one, two, late] = [newSaveId(), newSaveId(), newSaveId()];
-    expect((await client.read(key)).saves).toEqual(["0"]);
-    const etag = await client.put(key, ["a"], { ifNoneMatch: "*", saveId: one, after: "0" });
-    expect((await client.read(key)).saves).toEqual(["0", one]);
+    // "0", or another start when something was deleted from this store before.
+    const [start, ...more] = (await client.read(key)).saves!;
+    expect(more).toEqual([]);
+    const etag = await client.put(key, ["a"], { ifNoneMatch: "*", saveId: one, after: start });
+    expect((await client.read(key)).saves).toEqual([start, one]);
     // The same request again: it is there, so it worked.
-    expect(await client.put(key, ["a"], { ifNoneMatch: "*", saveId: one, after: "0" })).toBe(etag);
+    expect(await client.put(key, ["a"], { ifNoneMatch: "*", saveId: one, after: start })).toBe(etag);
     await client.put(key, ["b"], { saveId: two, after: one });
     expect(await client.put(key, ["a"])).toBe(etag); // back as it was, by a client without ids
     const refused = await client.put(key, ["late"], { ifMatch: etag, saveId: late, after: one }).catch((e) => e);
     expect(refused).toBeInstanceOf(PreconditionFailed);
     expect(refused.current).toMatchObject({ value: ["a"], etag });
-    expect(refused.current.saves.slice(0, 3)).toEqual(["0", one, two]);
+    expect(refused.current.saves.slice(0, 3)).toEqual([start, one, two]);
     expect(refused.current.saves).toHaveLength(4);
   });
 

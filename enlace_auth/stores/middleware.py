@@ -26,7 +26,8 @@ import hashlib
 import hmac
 import json
 from collections.abc import Iterable, MutableMapping, Sequence
-from typing import Any, Callable, Optional, Union
+from contextlib import nullcontext
+from typing import Any, Callable, ContextManager, Optional, Union
 
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import JSONResponse
@@ -192,7 +193,8 @@ SAVES_HEADER = "X-Saves"
 #: Request header: the id this write is to be known by, new for each write.
 SAVE_ID_HEADER = "X-Save-Id"
 #: Request header: the last id ``X-Saves`` said when the value was read. The write is
-#: refused (412) when another one was stored since, also if the value is the same again.
+#: refused (412) when another one was stored since, also if the value is the same again
+#: (:mod:`enlace_auth.stores.saves` says which writes it cannot see).
 SAVE_AFTER_HEADER = "X-Save-After"
 
 
@@ -308,6 +310,7 @@ def make_store_router(
     account_exists: Optional[Callable[[str], bool]] = None,
     max_items: int = DEFAULT_MAX_ITEMS,
     owner_key: Optional[str] = None,
+    lock: Optional[Callable[[str], ContextManager]] = None,
     max_value_bytes: Optional[int] = DEFAULT_MAX_VALUE_BYTES,
     max_keys: Optional[int] = DEFAULT_MAX_KEYS,
     max_total_bytes: Optional[int] = DEFAULT_MAX_TOTAL_BYTES,
@@ -334,7 +337,8 @@ def make_store_router(
     An ETag says what a value is, not which write made it: a request that arrives long
     after its page gave it up finds the ETag it asks for again once the value is back
     to what it was. So a write may carry an id (``X-Save-Id``, new for each write), and
-    every answer about one key says the last ids in ``X-Saves``, oldest first
+    every read of one key, and every answer to a write with an id, says the last ids in
+    ``X-Saves``, oldest first
     (:class:`enlace_auth.stores.saves.SaveLog` says how to read it). A write whose
     ``X-Save-After`` is not the last of them, or whose id is one of them, is **412**.
     All three are optional, and a listing does not say them.
@@ -367,6 +371,10 @@ def make_store_router(
     ``account_exists(owner)`` (the owner in lower case) is asked right before and right
     after it: a value written while its owner's account was being deleted is taken out
     again.
+
+    ``lock(name)`` is held around each check and write of one user's store in one app:
+    give :func:`enlace_auth.locks.striped_file_locks` when several processes share the
+    data. Without it a write is one unit within this process only.
 
     The router assumes ``PlatformAuthMiddleware`` has set ``request.state.user_id``
     (public apps get it too, when the visitor is signed in). CSRF on writes is the
@@ -440,10 +448,13 @@ def make_store_router(
                     "message": "Signed in as someone else since this page loaded",
                 },
             )
+        store = PrefixedStore(base, prefix)
         request.state.store_log = SaveLog(
-            PrefixedStore(base, saves_prefix(whose, app_id))
+            PrefixedStore(base, saves_prefix(whose, app_id)),
+            keys=store.keys_under,
+            most=max_keys,
         )
-        return PrefixedStore(base, prefix)
+        return store
 
     def _check_key(key: str, *, prefix: bool = False) -> None:
         try:
@@ -560,12 +571,20 @@ def make_store_router(
         return value, etag
 
     # Striped locks: a store's writes serialise on one of a fixed set, so memory
-    # stays bounded however many users write. Per process: across workers the
-    # overshoot is at most one value per extra worker.
+    # stays bounded however many users write.
     locks = [asyncio.Lock() for _ in range(_LOCK_STRIPES)]
 
-    def _lock_for(store: PrefixedStore) -> asyncio.Lock:
-        return locks[hash(store.prefix) % _LOCK_STRIPES]
+    async def _alone(store: PrefixedStore, unit: Callable[[], None]) -> None:
+        """Run *unit* while no other write to this store does: here (awaited in the
+        event loop, so a queue of writers holds no threads), then in other processes.
+        In a thread, because counting walks the user's files."""
+
+        def held() -> None:
+            with lock(store.prefix) if lock is not None else nullcontext():
+                unit()
+
+        async with locks[hash(store.prefix) % _LOCK_STRIPES]:
+            await run_in_threadpool(held)
 
     def _precondition(request: Request, store: PrefixedStore, key: str) -> None:
         """Raise 412 when ``If-Match`` / ``If-None-Match: *`` / ``X-Save-After`` no
@@ -588,10 +607,6 @@ def make_store_router(
         if if_match is not None:
             wanted = if_match.strip()
             failed = failed or etag is None or (wanted != "*" and wanted != etag)
-        # No await between this check and the write, so within one worker the pair is
-        # atomic. Across workers two writers can still interleave in the window of one
-        # file write; the conditional write narrows the lost-update race, it does not
-        # serialise it. # seam candidate: a per-key lock on the base store.
         if failed:
             raise HTTPException(status_code=412, detail={"value": value, "etag": etag})
 
@@ -685,18 +700,15 @@ def make_store_router(
             # share that is gone too by now says that it was being deleted.
             shared = owner != str(request.state.user_id).lower()
             if there or (shared and not _is_shared_still(request, app_id)):
+                request.state.store_saves = None  # said of a value that is gone
                 store.pop(key, None)
                 log.forget(key)
                 if shared:
                     raise HTTPException(status_code=404, detail=NO_ACCESS)
                 raise HTTPException(status_code=401, detail="Not authenticated")
 
-        # One unit under the store's lock: no other write to this store can land
-        # between the If-Match / cap checks and the write. The lock is awaited in
-        # the event loop, so a queue of writers holds no threads; the unit runs
-        # in a thread because counting walks the user's files.
-        async with _lock_for(store):
-            await run_in_threadpool(check_then_write)
+        # No other write to this store can land between the checks and the write.
+        await _alone(store, check_then_write)
         return JSONResponse({"ok": True, "etag": etag}, headers={"ETag": etag})
 
     @router.delete("/api/{app_id}/store/{key:path}")
@@ -708,14 +720,16 @@ def make_store_router(
         def check_then_delete() -> None:
             _precondition(request, store, key)
             request.state.store_saves = None  # said of the value that is going
+            log = request.state.store_log
+            if key in store:
+                log.restart()
             try:
                 del store[key]
             except KeyError:
                 raise HTTPException(status_code=404, detail=NO_KEY)
-            request.state.store_log.forget(key)
+            log.forget(key)
 
-        async with _lock_for(store):  # one unit with writes (see put_value)
-            await run_in_threadpool(check_then_delete)
+        await _alone(store, check_then_delete)
         return {"ok": True}
 
     return router

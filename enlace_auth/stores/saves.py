@@ -14,6 +14,16 @@ The record is written before the value, so the two can disagree: after a crash b
 the two, or after the app's backend wrote the value itself. The record is then about
 another value and nothing it holds is said (``ids`` is empty, "not known"). It is never
 taken for a no.
+
+A key that has no record has seen nothing since the store's *start*: ``"0"``, or a new
+mark once a key was deleted. So what was read before a deletion is "not known" after it,
+and a write made on it is refused, for every key of that store (it is then read again).
+
+What this cannot see are writes without an id on a key that has no record, and a backend
+that changes a value and changes it back: a write made before those is let through when
+its other conditions hold, as if nothing had happened in between.
+
+Whoever writes or deletes holds a lock around the log and the value; reads need none.
 """
 
 from __future__ import annotations
@@ -23,11 +33,13 @@ import re
 import secrets
 from collections.abc import Iterator, MutableMapping
 from contextlib import contextmanager, suppress
-from typing import Any, Callable, Optional
+from typing import Any, Callable, Iterable, Optional
 
-#: Stands first for "before any write with an id": the list is complete back to there.
+#: Stands first for "before any write with an id", until a key of the store is deleted.
 #: No write can have it as its id (:func:`is_save_id`).
 START = "0"
+#: The record of the store's start (every other one is named by a hash).
+_START_NAME = "start"
 #: How many ids are kept. A page asks about the writes of its last minute or so; one
 #: that is no longer listed is "not known", never "not stored".
 MOST_SAVES = 32
@@ -44,8 +56,16 @@ def is_save_id(text: str) -> bool:
     return _SAVE_ID.fullmatch(text) is not None
 
 
+def _new_id() -> str:
+    return secrets.token_urlsafe(12)
+
+
 class SaveLog:
     """The last ids of each key's writes, in *records* (a mapping of their own).
+
+    A record outlives its value when the backend deletes the value itself. With *keys*
+    (what the store holds now) and *most*, those are dropped once there are more than
+    *most* records.
 
     >>> log = SaveLog({})
     >>> log.ids("prefs", None)  # nothing was ever written with an id
@@ -65,32 +85,42 @@ class SaveLog:
     ()
     """
 
-    def __init__(self, records: MutableMapping[str, Any]):
-        self._records = records
+    def __init__(
+        self,
+        records: MutableMapping[str, Any],
+        *,
+        keys: Callable[[], Iterable[str]] = tuple,
+        most: Optional[int] = None,
+    ):
+        self._records, self._keys, self._most = records, keys, most
 
     @staticmethod
     def _name(key: str) -> str:
         # Flat: "a" and "a/b" cannot both be files, and a record may outlive its value.
         return hashlib.sha256(key.encode("utf-8", "surrogatepass")).hexdigest()
 
-    def _record(self, key: str) -> Optional[dict]:
-        name = self._name(key)
+    def _read(self, name: str) -> Optional[dict]:
+        """A record, ``None`` when there is none; a damaged one holds no ids."""
         try:
             record = self._records[name]
         except KeyError:
             if name not in self._records:
                 return None
             record = None  # there, and unreadable
-        ok = isinstance(record, dict) and isinstance(record.get("saves"), list)
+        saves = record.get("saves") if isinstance(record, dict) else None
+        ok = isinstance(saves, list) and all(
+            isinstance(x, str) and (x == START or is_save_id(x)) for x in saves
+        )
         return record if ok else {"etag": None, "saves": []}
 
-    @staticmethod
-    def _ids(record: Optional[dict], etag: Optional[str]) -> tuple[str, ...]:
+    def _record(self, key: str) -> Optional[dict]:
+        return self._read(self._name(key))
+
+    def _ids(self, record: Optional[dict], etag: Optional[str]) -> tuple[str, ...]:
         if record is None:
-            return (START,)
-        if etag is None or record.get("etag") != etag:
-            return ()
-        return tuple(record["saves"])
+            start = self._read(_START_NAME)
+            return (START,) if start is None else tuple(start["saves"])
+        return tuple(record["saves"]) if record.get("etag") == etag else ()
 
     def ids(self, key: str, etag: Optional[str]) -> tuple[str, ...]:
         """The last writes of *key*, whose value has *etag* now (``None``: no value)."""
@@ -116,8 +146,10 @@ class SaveLog:
             yield None
             return
         known = self._ids(old, before() if old else None)
-        saves = (*known, save_id or secrets.token_urlsafe(12))[-MOST_SAVES:]
+        saves = (*known, save_id or _new_id())[-MOST_SAVES:]
         name = self._name(key)
+        if old is None:
+            self._drop_orphans()
         self._records[name] = {"etag": etag, "saves": list(saves)}
         try:
             yield saves
@@ -129,7 +161,24 @@ class SaveLog:
                     self._records[name] = old
             raise
 
+    def _drop_orphans(self) -> None:
+        names = getattr(self._records, "keys_under", self._records.keys)
+        if self._most is None or sum(1 for _ in names()) <= self._most:
+            return
+        alive = {_START_NAME, *map(self._name, self._keys())}
+        orphans = [name for name in names() if name not in alive]
+        if orphans:
+            self.restart()
+        for name in orphans:
+            with suppress(KeyError):
+                del self._records[name]
+
+    def restart(self) -> None:
+        """What was read of a key without a record says nothing of it from now on.
+        Called before a record goes, so that no page takes its absence for a no."""
+        self._records[_START_NAME] = {"saves": [_new_id()]}
+
     def forget(self, key: str) -> None:
-        """*key*'s value is gone, and what was known of it."""
+        """*key*'s value is gone, and what was known of it (see :meth:`restart`)."""
         with suppress(KeyError):
             del self._records[self._name(key)]

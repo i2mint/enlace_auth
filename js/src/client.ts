@@ -63,12 +63,14 @@ export interface StoreClientOptions {
 
 /**
  * The ids of the last writes of a value, oldest first, as the server lists them
- * (`X-Saves`). It starts with `"0"` when it goes back to before any write with an id.
- * Empty: the server does not know. `undefined`: a server that keeps none.
+ * (`X-Saves`). The first may stand for "before any of them" (`"0"`, or a mark that is new
+ * once a key was deleted). Empty: the server does not know. `undefined`: it keeps none.
  *
  * A write with id `x`, sent `after` the last one of an earlier list, was stored when `x`
  * is in a later one. When `x` is not and `after` is, it was not, and it never will be
- * once `after` is no longer the last. With neither there, nobody knows.
+ * once `after` is no longer the last. With neither there, nobody knows. (The server's
+ * `stores/saves.py` says which writes it cannot see: those without an id on a value that
+ * never had one, and what the app's backend changes and changes back.)
  */
 export type Saves = readonly string[];
 

@@ -71,9 +71,17 @@ export function fakeEnlace(options: FakeEnlaceOptions = {}) {
   const log = new Map<string, { etag: string; saves: string[] }>();
   const ids = options.ids ?? true;
   let minted = 0;
+  /** What a key without a record says, by account and app: new once a key is deleted. */
+  const starts = new Map<string, string>();
+  const storeOf = (here: string) => here.slice(0, here.lastIndexOf("\n"));
+  function drop(here: string) {
+    if (data.has(here)) starts.set(storeOf(here), `start-${++minted}`);
+    data.delete(here);
+    log.delete(here);
+  }
   const savesOf = (here: string): string[] => {
     const record = log.get(here);
-    if (!record) return ["0"];
+    if (!record) return [starts.get(storeOf(here)) ?? "0"];
     return data.has(here) && etagOf(data.get(here)) === record.etag ? record.saves : [];
   };
   function store(here: string, value: Json, id: string | null) {
@@ -190,8 +198,7 @@ export function fakeEnlace(options: FakeEnlaceOptions = {}) {
     }
     if (method === "DELETE") {
       if (!exists) return reply(404, { detail: "no_key" });
-      data.delete(here);
-      log.delete(here);
+      drop(here);
       return reply(200, { ok: true });
     }
     return reply(405, { detail: "Method Not Allowed" });
@@ -216,8 +223,7 @@ export function fakeEnlace(options: FakeEnlaceOptions = {}) {
       data.set(slot(owner, app, key), value);
     },
     remove(key: string, { app = "notes", owner = user ?? "" } = {}) {
-      data.delete(slot(owner, app, key));
-      log.delete(slot(owner, app, key));
+      drop(slot(owner, app, key));
     },
     signIn(email: string | null) {
       user = email?.toLowerCase() ?? null;

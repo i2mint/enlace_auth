@@ -3,15 +3,19 @@ them can no longer be stored. The browser's half is ``js/tests/keeper.test.ts``.
 
 from __future__ import annotations
 
+import json
+import threading
+
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from enlace_auth.auth.accounts import make_account_deleter
+from enlace_auth.locks import striped_file_locks
 from enlace_auth.stores import make_file_store_factory, make_store_router
 from enlace_auth.stores.saves import MOST_SAVES, SaveLog
 
-ANN = "ann@example.com"
+ANN, BEN = "ann@example.com", "ben@example.com"
 K = "/api/chord/store/k"
 ONE, TWO, THREE = "save-one", "save-two", "save-three"
 
@@ -23,24 +27,24 @@ def base(request, tmp_path):
     return make_file_store_factory(str(tmp_path), any_key=True)("user_data")
 
 
-def _client(base, **options) -> TestClient:
+def _client(base, *, apps=("chord",), **options) -> TestClient:
     app = FastAPI()
 
     @app.middleware("http")
     async def _fake_auth(request, call_next):
-        request.state.user_id = ANN
+        request.state.user_id = request.headers.get("x-test-user", ANN)
         return await call_next(request)
 
     app.include_router(
         make_store_router(
-            base_store_getter=lambda: base, protected_apps={"chord"}, **options
+            base_store_getter=lambda: base, protected_apps=set(apps), **options
         )
     )
     return TestClient(app, raise_server_exceptions=False)
 
 
-def _put(client, value, save_id=None, *, after=None, etag=None, url=K):
-    headers = {"X-Save-Id": save_id, "X-Save-After": after, "If-Match": etag}
+def _put(client, value, save_id=None, *, after=None, etag=None, url=K, **more):
+    headers = {"X-Save-Id": save_id, "X-Save-After": after, "If-Match": etag, **more}
     return client.put(
         url,
         json={"value": value},
@@ -134,13 +138,47 @@ def test_keys_one_inside_the_other_do_not_meet(base):
     assert put.status_code == 200 and _saves(put) == ["0", TWO]
 
 
-def test_a_deleted_key_leaves_nothing(base):
+def test_a_deleted_key_leaves_a_new_start_and_nothing_else(base):
     client = _client(base)
     _put(client, 1, ONE)
     assert client.delete(K, headers={"X-Save-After": "0"}).status_code == 412
-    assert client.delete(K, headers={"X-Save-After": ONE}).status_code == 200
+    gone = client.delete(K, headers={"X-Save-After": ONE})
+    assert gone.status_code == 200 and "x-saves" not in gone.headers
+    assert list(base) == [f"{ANN}/_saves/chord/start"]
+    # Neither "0" nor the id: whether it was stored is not known.
+    (start,) = _saves(client.get(K))
+    assert start not in ("0", ONE)
+    assert _saves(_put(client, 2, TWO, after=start)) == [start, TWO]
+
+
+@pytest.mark.parametrize("save_id", [None, ONE])
+def test_a_deleted_document_is_not_brought_back_by_a_late_write(base, save_id):
+    client = _client(base)
+    (seen,) = _saves(client.get(K))
+    _put(client, 1, save_id)  # another device, which knows of ids or not
+    client.delete(K)
+    late = {"If-None-Match": "*"}
+    assert _put(client, 2, TWO, after=seen, **late).status_code == 412
+    assert client.get(K).status_code == 404
+
+
+def test_deleting_what_is_not_there_changes_nothing(base):
+    client = _client(base)
+    assert client.delete(K).status_code == 404
     assert not list(base)
-    assert _saves(client.get(K)) == ["0"]
+
+
+def test_what_is_kept_of_values_the_backend_took_is_dropped(base):
+    """An app whose backend takes values out must not let a user pile up records."""
+    client = _client(base, max_keys=3)
+    for n in range(20):
+        assert _put(client, n, ONE, url=f"/api/chord/store/job-{n}").status_code == 200
+        if n:
+            del base[f"{ANN}/chord/job-{n}"]
+    assert sum("/_saves/" in key for key in base) <= 3 + 2  # the last one, the start
+    # What is still there kept its own; of the others nothing is claimed.
+    assert _saves(client.get("/api/chord/store/job-0")) == ["0", ONE]
+    assert "0" not in _saves(client.get("/api/chord/store/job-7"))
 
 
 def test_the_ids_are_no_values_of_the_store(base):
@@ -167,8 +205,108 @@ def test_a_write_under_a_deleted_account_leaves_no_ids_either(base):
     there = [True, True, False]  # gone by the time the value is written
     client = _client(base, account_exists=lambda owner: there.pop(0))
     there.pop(0)
-    assert _put(client, 1, ONE).status_code == 401
+    put = _put(client, 1, ONE)
+    assert put.status_code == 401 and "x-saves" not in put.headers
     assert not list(base)
+
+
+def test_each_person_and_each_app_has_its_own(base):
+    client = _client(base, apps=("chord", "notes"))
+    _put(client, 1, ONE)
+    ben = {"X-Test-User": BEN}
+    assert _saves(client.get(K, headers=ben)) == ["0"]
+    assert _saves(client.get("/api/notes/store/k")) == ["0"]
+    assert _saves(_put(client, 1, ONE, after="0", **ben)) == ["0", ONE]
+    client.delete(K, headers=ben)
+    assert _saves(client.get(K)) == ["0", ONE]
+    assert _saves(client.get("/api/chord/store/other")) == ["0"]
+
+
+def test_a_shared_value_has_its_owner_s(base):
+    client = _client(
+        base,
+        share_access=lambda app, owner, caller: "rw",
+        share_scope=lambda app, owner, caller: ["k"],
+    )
+    ben, url = {"X-Test-User": BEN}, f"{K}?owner={ANN}"
+    _put(client, 1, ONE)
+    assert _saves(client.get(url, headers=ben)) == ["0", ONE]
+    assert _saves(_put(client, 2, TWO, after=ONE, url=url, **ben)) == ["0", ONE, TWO]
+    assert _saves(client.get(K)) == ["0", ONE, TWO]
+    assert not [key for key in base if key.startswith(BEN)]
+
+
+@pytest.mark.parametrize("by", ["share", "link"])
+def test_nothing_is_said_of_a_key_one_may_not_open(base, by):
+    client = _client(
+        base,
+        share_access=lambda app, owner, caller: "rw",
+        share_scope=lambda app, owner, caller: ["open"],
+        link_access=lambda app, token: {"owner": ANN, "prefixes": ["open"]},
+    )
+    _put(client, 1, ONE)
+    _put(client, 1, ONE, url="/api/chord/store/open/k")
+    who = {"X-Test-User": BEN} if by == "share" else {"X-Share-Token": "t"}
+    opened = client.get(f"/api/chord/store/open/k?owner={ANN}", headers=who)
+    assert _saves(opened) == ["0", ONE]
+    for method in ("GET", "PUT", "DELETE"):
+        headers = {**who, "X-Save-Id": TWO, "X-Save-After": "0"}
+        refused = client.request(method, f"{K}?owner={ANN}", headers=headers, json=1)
+        assert refused.status_code == 404
+        assert refused.json()["detail"] == "no_access"
+        assert "x-saves" not in refused.headers
+
+
+@pytest.mark.parametrize("first", ["put", "delete"])
+def test_two_processes_take_turns(tmp_path, first):
+    """Two routers on one store, as two workers are: the second waits for the first."""
+    held, go = threading.Event(), threading.Event()
+
+    class Slow(dict):
+        def __setitem__(self, key, value):
+            if key.endswith("/chord/k") and value == "slow":
+                held.set()
+                go.wait(5)
+            super().__setitem__(key, value)
+
+        def __delitem__(self, key):
+            super().__delitem__(key)
+            if key.endswith("/chord/k"):
+                held.set()
+                go.wait(5)
+
+    base = Slow()
+    workers = [
+        _client(base, lock=striped_file_locks(tmp_path / "locks")) for _ in range(2)
+    ]
+    _put(workers[0], 1, ONE)
+    answers = {}
+
+    def slow():
+        answers["slow"] = (
+            _put(workers[0], "slow", TWO, after=ONE)
+            if first == "put"
+            else workers[0].delete(K)
+        )
+
+    def quick():
+        answers["quick"] = _put(workers[1], "quick", THREE)
+
+    one, two = threading.Thread(target=slow), threading.Thread(target=quick)
+    one.start()
+    assert held.wait(5)
+    two.start()
+    two.join(0.3)
+    assert two.is_alive()  # waiting for its turn
+    go.set()
+    one.join(5), two.join(5)
+    assert [answers[k].status_code for k in ("slow", "quick")] == [200, 200]
+    read = workers[0].get(K)
+    assert read.json()["value"] == "quick" and _saves(read)[-1] == THREE
+    if first == "put":
+        assert _saves(read) == ["0", ONE, TWO, THREE]
+    else:
+        assert "0" not in _saves(read)
 
 
 class _Failing(dict):
@@ -223,7 +361,11 @@ def test_a_damaged_record_is_not_known_and_is_written_over(tmp_path):
         for p in (tmp_path / "user_data").rglob("*")
         if "_saves" in str(p) and p.is_file()
     )
-    for damaged in ("{", "[]", '{"saves": 1}', ""):
+    etag = client.get(K).json()["etag"]
+    odd = [
+        json.dumps({"etag": etag, "saves": [x]}) for x in (1, "a\r\nb: c", "\u20ac" * 9)
+    ]
+    for damaged in ("{", "[]", '{"saves": 1}', "", *odd):
         record.write_text(damaged)
         assert _saves(client.get(K)) == []
         assert _put(client, 1).status_code == 200
