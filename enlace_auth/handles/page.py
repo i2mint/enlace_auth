@@ -23,7 +23,10 @@ from enlace_auth.auth.pages import (
     _RELOAD_RESTORED_JS,
     _js_string,
     _page,
+    _said_js,
+    fill_template,
 )
+from enlace_auth.handles.texts import texts_for
 
 __all__ = ["CHECK_DEBOUNCE_MS", "render_choose_page"]
 
@@ -47,32 +50,36 @@ button[aria-disabled=true]{opacity:.6;cursor:default}
 """
 
 _BODY = """<div class="card">
-<h1 id="title">Choose your username</h1>
-<p class="sub">Other people see this name. Your email address stays private.</p>
+<h1 id="title">{title}</h1>
+<p class="sub">{sub}</p>
 <div id="note" class="note" hidden></div>
 <form id="f" novalidate>
-  <label for="h">Username</label>
+  <label for="h">{username}</label>
   <div class="at"><span aria-hidden="true">@</span>
     <input id="h" name="handle" autocapitalize="none" autocorrect="off"
       spellcheck="false" autocomplete="off" aria-describedby="verdict" disabled>
   </div>
-  <p id="verdict" class="verdict" role="status">Loading…</p>
+  <p id="verdict" class="verdict" role="status">{loading}</p>
   <div id="sugg" class="sugg"></div>
-  <button id="go" type="submit" aria-disabled="true">Continue</button>
+  <button id="go" type="submit" aria-disabled="true">{go_on}</button>
   <p id="rename" class="muted" hidden></p>
 </form>
-<div class="nav"><a id="skip" href="/">Not now</a></div>
+<div class="nav"><a id="skip" href="/">{not_now}</a></div>
 </div>"""
 
 
 def render_choose_page(
-    *, next_url: str = "/", cooldown_days: float = 30, whose: str = ""
+    *,
+    next_url: str = "/",
+    cooldown_days: float = 30,
+    whose: str = "",
+    lang: str = "en",
 ) -> str:
     """The "choose your username" page; *next_url* (already made safe with
     :func:`~enlace_auth.auth.pages.safe_next`) is where it returns to;
     *cooldown_days* is said on the rename view; *whose* tells the account from any
     other of the platform without naming it, so a name left unsaved is shown again to
-    the account that typed it only.
+    the account that typed it only. *lang* is the page's language.
 
     >>> html = render_choose_page(next_url="/app/?a=1&b=2")
     >>> '"/app/?a=1\\\\u0026b=2"' in html and 'role="status"' in html
@@ -81,6 +88,9 @@ def render_choose_page(
     template = (files("enlace_auth.handles") / "data" / "choose_page.js").read_text(
         encoding="utf-8"
     )
+    texts = texts_for(lang)
+    shown = ("title", "sub", "username", "loading", "go_on", "not_now")
+    body = fill_template(_BODY, **{k: texts[k] for k in shown})
     script = (
         "<script>\n"
         + _RELOAD_RESTORED_JS
@@ -90,9 +100,10 @@ def render_choose_page(
             .replace("__DEBOUNCE__", str(CHECK_DEBOUNCE_MS))
             .replace("__COOLDOWN_DAYS__", str(max(0, round(cooldown_days))))
             .replace("__WHOSE__", _js_string(whose))
+            .replace("__SAID__", _said_js(lang, texts, "handles"))
             # last, so text inside next_url is never taken for a placeholder
             .replace("__NEXT_URL__", _js_string(next_url))
         )
         + "</script>"
     )
-    return _page("Choose your username", _EXTRA_CSS + _BODY + script)
+    return _page(texts["title"], _EXTRA_CSS + body + script, lang=lang)

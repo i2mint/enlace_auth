@@ -505,6 +505,7 @@ def make_passkey_router(
                 heading=t(lang, "confirm_title"),
                 message=t(lang, "confirm_invalid"),
                 links=[],
+                lang=lang,
             )
             return HTMLResponse(page, status_code=400, headers=PRIVATE_PAGE_HEADERS)
         here = f"/auth/passkeys/confirm?r={quote(request_id)}"
@@ -532,6 +533,7 @@ def make_passkey_router(
                         True,
                     )
                 ],
+                lang=lang,
             )
             return HTMLResponse(page, status_code=403, headers=PRIVATE_PAGE_HEADERS)
         body = render_confirm_section(

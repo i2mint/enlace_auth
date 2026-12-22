@@ -80,7 +80,41 @@ _EN = {
     "mismatch": "The two new passwords don't match.",
     "too_short": "Use at least {min} characters.",
     "your_username": "Your username",
+    # the forgotten-, new- and shared-password pages
+    "go_on": "Continue",
+    "failed": "That did not work ({status}).",
+    "reset_title": "Reset your password",
+    "reset_sub": "We'll email you a link to set a new password.",
+    "reset_send": "Email me a reset link",
+    "reset_sent": "If that email has an account, a reset link is on its way. Check your inbox (and spam).",
+    "reset_refused": "Request failed ({status}).",
+    "reset_no_mail": "Ask the admin for a reset link",
+    "reset_no_mail_body": "This platform has no email delivery configured, so it can't send you a reset link. Contact the platform admin and they can generate one for you.",
+    "reset_bad_title": "Reset link invalid",
+    "reset_bad": "This reset link is invalid or expired",
+    "reset_bad_body": "Password-reset links expire quickly and work only once. Request a fresh one to continue.",
+    "reset_again": "Request a new link",
+    "choose_title": "Choose a new password",
+    "choose_sub": "Enter a new password for your account.",
+    "choose_set": "Set new password",
+    "choose_done": "Password updated — you're now signed in.",
+    "choose_failed": "Reset failed ({status}).",
+    "choose_differ": "The two passwords don't match.",
+    "kept_count": "Passkeys still registered on this account:",
+    "kept_body": "A new password does not remove them. If one of them may not be yours, tell the people who run this site.",
+    "shared_title": "Enter password",
+    "shared_sub": "is protected by a shared password.",
+    "shared_none_title": "App not found",
+    "shared_none": "No such shared app",
+    "shared_none_body": "This link points to an app that doesn't exist or isn't protected by a shared password.",
     # emails
+    "mail_reset": (
+        "Someone asked to reset the password for your account on {site}.\n\n"
+        "Open this link within {minutes} minutes to choose a new password:\n\n"
+        "  {link}\n\n"
+        "If you didn't request this, ignore this email — your password stays "
+        "unchanged."
+    ),
     "mail_code_subject": "{code} is your sign-in code",
     "mail_code_body": (
         "Your code to sign in to {site}:\n\n    {code}\n\n"
@@ -168,6 +202,40 @@ _FR = {
     "mismatch": "Les deux nouveaux mots de passe sont différents.",
     "too_short": "Utilisez au moins {min} caractères.",
     "your_username": "Votre nom d'utilisateur",
+    "go_on": "Continuer",
+    "failed": "Cela n'a pas fonctionné ({status}).",
+    "reset_title": "Réinitialiser votre mot de passe",
+    "reset_sub": "Nous vous enverrons par e-mail un lien pour choisir un nouveau mot de passe.",
+    "reset_send": "M'envoyer un lien",
+    "reset_sent": "Si un compte existe pour cette adresse, un lien est en route. Vérifiez votre boîte de réception (et les indésirables).",
+    "reset_refused": "La demande a échoué ({status}).",
+    "reset_no_mail": "Demandez un lien à l'administrateur",
+    "reset_no_mail_body": "Cette plateforme n'envoie pas d'e-mails : elle ne peut donc pas vous envoyer de lien. Adressez-vous à l'administrateur, qui peut en créer un pour vous.",
+    "reset_bad_title": "Lien invalide",
+    "reset_bad": "Ce lien est invalide ou a expiré",
+    "reset_bad_body": "Ces liens expirent vite et ne servent qu'une fois. Demandez-en un nouveau pour continuer.",
+    "reset_again": "Demander un nouveau lien",
+    "choose_title": "Choisissez un nouveau mot de passe",
+    "choose_sub": "Saisissez un nouveau mot de passe pour votre compte.",
+    "choose_set": "Enregistrer le mot de passe",
+    "choose_done": "Mot de passe changé : vous êtes connecté.",
+    "choose_failed": "Le changement a échoué ({status}).",
+    "choose_differ": "Les deux mots de passe sont différents.",
+    "kept_count": "Clés d'accès encore enregistrées sur ce compte :",
+    "kept_body": "Un nouveau mot de passe ne les supprime pas. Si l'une d'elles n'est peut-être pas à vous, prévenez les responsables de ce site.",
+    "shared_title": "Saisissez le mot de passe",
+    "shared_sub": "est protégée par un mot de passe partagé.",
+    "shared_none_title": "Application introuvable",
+    "shared_none": "Aucune application partagée ici",
+    "shared_none_body": "Ce lien mène à une application qui n'existe pas ou qui n'est pas protégée par un mot de passe partagé.",
+    "mail_reset": (
+        "Une demande de nouveau mot de passe a été faite pour votre compte sur "
+        "{site}.\n\n"
+        "Ouvrez ce lien dans les {minutes} minutes pour en choisir un :\n\n"
+        "  {link}\n\n"
+        "Si vous n'avez rien demandé, ignorez cet e-mail : votre mot de passe "
+        "reste le même."
+    ),
     "mail_code_subject": "{code} est votre code de connexion",
     "mail_code_body": (
         "Votre code pour vous connecter à {site} :\n\n    {code}\n\n"
@@ -210,13 +278,92 @@ _SERVER_FR = {
 }
 
 
-def server_texts(lang: str) -> dict[str, str]:
+_LONG_ENOUGH = "Le mot de passe doit compter au moins {} caractères."
+_SLOW_DOWN = "Trop de demandes. Patientez un moment, puis réessayez."
+#: The same for what only some pages can be told, by what they are about. ``{}`` stands
+#: for whatever the server says there (a number, a name), in the order it says it.
+_SERVER_FR_ABOUT = {
+    "passwords": {
+        "Too many requests. Wait a while, then try again.": _SLOW_DOWN,
+        "This reset link is invalid, expired, or already used.": "Ce lien est invalide, a expiré, ou a déjà servi.",
+        "Password must be at least {} characters.": _LONG_ENOUGH,
+        "Invalid password": "Mot de passe incorrect.",
+        "Unknown app '{}'": "Application inconnue : {}.",
+    },
+    "email": {
+        "Too many requests. Wait a while, then try again.": _SLOW_DOWN,
+        _EN["wrong_code"]: _FR["wrong_code"],
+        _EN["signup_closed"]: _FR["signup_closed"],
+        "not a valid email address: {}": "Ce n'est pas une adresse e-mail valable : {}",
+        "not a bare email address: {}": "Saisissez l'adresse seule, sans nom ni chevrons : {}",
+        "the part before @ {}": "Un caractère avant le @ ne convient pas. Saisissez l'adresse à nouveau.",
+        "An admin account is removed by the platform owner, not here.": "Un compte d'administrateur se supprime auprès du responsable de la plateforme, pas ici.",
+        "User not found": "Ce compte n'existe plus.",
+    },
+    "passkeys": {
+        "Request failed ({}).": "La demande a échoué ({}).",
+        "Malformed passkey response.": "La réponse de votre appareil est illisible. Réessayez.",
+        "This passkey request is not valid. Try again.": "Cette demande n'est pas valable. Réessayez.",
+        "This passkey request has expired. Try again.": "Cette demande a expiré. Réessayez.",
+        "This passkey request was already used. Try again.": "Cette demande a déjà servi. Réessayez.",
+        "The passkey could not be verified ({}).": "La clé d'accès n'a pas pu être vérifiée.",
+        "This passkey is already registered.": "Cette clé d'accès est déjà enregistrée.",
+        "This account has no passkey yet.": "Ce compte n'a pas encore de clé d'accès.",
+        "This account has no passkey for {} yet.": "Ce compte n'a pas encore de clé d'accès pour {}.",
+        "This passkey is not registered here.": "Cette clé d'accès n'est pas enregistrée ici.",
+        "This passkey belongs to another account.": "Cette clé d'accès est celle d'un autre compte.",
+        "This passkey cannot sign in.": "Cette clé d'accès ne permet pas de se connecter.",
+        "This passkey is not the one for this confirmation.": "Ce n'est pas la clé d'accès de cette confirmation.",
+        "Passkeys are misconfigured here: {}": "Les clés d'accès sont mal configurées ici. Prévenez l'administrateur.",
+        "For your safety, sign in again (within {} minutes) to add or remove a passkey.": "Par sécurité, reconnectez-vous (moins de {} minutes avant) pour ajouter ou supprimer une clé d'accès.",
+        "This account has a passkey: sign in again with it to add or remove one. On a new device, sign in with the passkey on your phone (scan the code your browser shows).": "Ce compte a une clé d'accès : reconnectez-vous avec elle pour en ajouter ou en supprimer une. Sur un nouvel appareil, connectez-vous avec la clé de votre téléphone (scannez le code que montre votre navigateur).",
+        "Add a passkey for signing in first, then this one.": "Ajoutez d'abord une clé d'accès pour vous connecter, puis celle-ci.",
+        "Remove this account's purpose-bound passkeys first: this is the passkey that signs in to change them.": "Supprimez d'abord les clés d'accès de ce compte réservées à un usage : c'est avec celle-ci qu'on se connecte pour les changer.",
+        "This account must keep its passkeys. Add another one first, or ask the platform admin.": "Ce compte doit garder ses clés d'accès. Ajoutez-en d'abord une autre, ou adressez-vous à l'administrateur.",
+        "No such passkey.": "Cette clé d'accès n'existe plus.",
+        "This passkey's account no longer exists.": "Le compte de cette clé d'accès n'existe plus.",
+        "This confirmation is for another account.": "Cette confirmation est pour un autre compte.",
+        "This confirmation request was already used.": "Cette demande de confirmation a déjà servi.",
+        "This confirmation request has expired.": "Cette demande de confirmation a expiré.",
+        "Not a step-up request.": "Cette demande de confirmation n'est pas valable.",
+    },
+    "handles": {
+        "Too many requests; slow down.": _SLOW_DOWN,
+        "Use at least {} characters.": "Utilisez au moins {} caractères.",
+        "Use at most {} characters.": "Utilisez au plus {} caractères.",
+        "Use only letters a-z, digits, and . _ -": "Utilisez seulement des lettres de a à z, des chiffres, et . _ -",
+        "Start and end with a letter or a digit.": "Commencez et finissez par une lettre ou un chiffre.",
+        "A dot, dash or underscore cannot follow another one.": "Un point, un tiret ou un tiret bas ne peut pas en suivre un autre.",
+        "Use at least one letter.": "Utilisez au moins une lettre.",
+        "This name is reserved.": "Ce nom est réservé.",
+        "This name is taken.": "Ce nom est déjà pris.",
+        "Could not find a free username; try another.": "Aucun nom libre trouvé ; essayez-en un autre.",
+        "There is no such account.": "Ce compte n'existe plus.",
+        "You changed your username recently. You can change it again in {} day.": "Vous avez changé de nom récemment. Vous pourrez en changer à nouveau dans {} jour.",
+        "You changed your username recently. You can change it again in {} days.": "Vous avez changé de nom récemment. Vous pourrez en changer à nouveau dans {} jours.",
+        "You changed your username recently. You can change it again in {} day. Until then you can keep @{}.": "Vous avez changé de nom récemment. Vous pourrez en changer à nouveau dans {} jour. D'ici là, vous pouvez garder @{}.",
+        "You changed your username recently. You can change it again in {} days. Until then you can keep @{}.": "Vous avez changé de nom récemment. Vous pourrez en changer à nouveau dans {} jours. D'ici là, vous pouvez garder @{}.",
+        "A moderator will look at this name before it is public.": "Un modérateur regardera ce nom avant qu'il soit public.",
+        "A moderator will look at this name before it is public; you will see the answer here. Until then you keep your current name.": "Un modérateur regardera ce nom avant qu'il soit public ; vous verrez la réponse ici. D'ici là, vous gardez votre nom actuel.",
+    },
+}
+
+
+def server_texts(lang: str, *about: str) -> dict[str, str]:
     """The server's own sentences in *lang*: one that is not here is shown as it came.
 
-    >>> server_texts("fr")["Invalid credentials"], server_texts("en")
+    *about* adds those of the pages about ``passwords``, ``email``, ``passkeys`` or
+    ``handles``; ``{}`` in one stands for what the server fills in.
+
+    >>> server_texts("fr")["Invalid credentials"], server_texts("en", "handles")
     ('Adresse ou mot de passe incorrect.', {})
+    >>> server_texts("fr", "handles")["Use at least {} characters."]
+    'Utilisez au moins {} caractères.'
     """
-    return _SERVER_FR if lang == "fr" else {}
+    if lang != "fr":
+        return {}
+    more = (_SERVER_FR_ABOUT[page] for page in about)
+    return {k: v for texts in (_SERVER_FR, *more) for k, v in texts.items()}
 
 
 def pick_lang(accept_language: Optional[str], *, explicit: Optional[str] = None) -> str:

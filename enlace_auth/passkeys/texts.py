@@ -25,6 +25,8 @@ _TEXTS: dict[str, dict[str, str]] = {
         "reauth": "Sign in again",
         "cancelled": "Cancelled.",
         "unsupported": "This browser cannot use passkeys.",
+        "already": "This device already has a passkey for this account.",
+        "device_failed": "Your device could not use a passkey ({name}).",
         "required_note": (
             "This account must sign in with a passkey once it has {n} of them."
         ),
@@ -77,6 +79,8 @@ _TEXTS: dict[str, dict[str, str]] = {
         "reauth": "Se reconnecter",
         "cancelled": "Annulé.",
         "unsupported": "Ce navigateur ne gère pas les clés d'accès.",
+        "already": "Cet appareil a déjà une clé d'accès pour ce compte.",
+        "device_failed": "Votre appareil n'a pas pu utiliser de clé d'accès ({name}).",
         "required_note": (
             "Ce compte devra se connecter par clé d'accès dès qu'il en aura {n}."
         ),
