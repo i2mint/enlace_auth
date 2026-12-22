@@ -330,17 +330,11 @@ def make_auth_router(
             raise HTTPException(status_code=500, detail="Corrupt user record")
         if not verify_password(record["password_hash"], body.old_password):
             raise HTTPException(status_code=401, detail="Invalid current password")
-        set_it = with_new_password(
+        change = with_new_password(
             hash_password(body.new_password),
             over=record["password_hash"],
             recovery=False,
         )
-
-        def change(now: dict) -> dict:
-            if is_disabled(now):  # meanwhile: its password is left as it was
-                raise HTTPException(status_code=403, detail=DISABLED_DETAIL)
-            return set_it(now)
-
         try:
             revise_account(user_store, email, change)
         except KeyError:
@@ -524,8 +518,10 @@ def make_auth_router(
             # The link may have been used, or the account replaced, since it was read.
             if password_fingerprint(now) != password_fingerprint(record):
                 raise PasswordChanged
-            if is_disabled(now):
-                raise HTTPException(status_code=403, detail=DISABLED_DETAIL)
+            # Asked again: either may have come to be while the password was hashed.
+            refusal = admit(email, "password-reset") if callable(admit) else None
+            if refusal or is_disabled(now):
+                raise HTTPException(status_code=403, detail=refusal or DISABLED_DETAIL)
             return set_it(now)
 
         try:

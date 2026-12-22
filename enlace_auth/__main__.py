@@ -417,7 +417,11 @@ def delete_user(email: str, *, keep_data: bool = False, toml: str = "platform.to
         passkeys=_load_passkeys(toml_path),
         handles=_load_handles(toml_path),  # also when off: erase what it kept
     )
-    removed = {**ended, **delete(key)}
+    try:
+        removed = {**ended, **delete(key)}
+    except KeyError:  # somebody else's deletion came first
+        print(f"No user {key!r} in store.", file=sys.stderr)
+        sys.exit(1)
     failed = [what for what, n in removed.items() if n is None]
     print(f"Deleted {key}.")
     for what, n in removed.items():

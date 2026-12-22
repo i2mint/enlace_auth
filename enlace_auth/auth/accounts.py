@@ -381,7 +381,9 @@ def open_session(
     refusal = admit(email, method) if callable(admit) else None
     if refusal:
         raise HTTPException(status_code=403, detail=refusal)
-    session_id = session_store.create(user_id=email, email=email, method=method)
+    session_id = session_store.create(
+        user_id=email, email=email, method=method, admitted=False
+    )
     try:
         record = user_store.get(email)
         gone = record is None or (still is not None and not still(record))
@@ -397,6 +399,7 @@ def open_session(
     if refusal or is_disabled(record):
         session_store.delete(session_id)
         raise HTTPException(status_code=403, detail=refusal or DISABLED_DETAIL)
+    session_store.note_sign_in(email)
     return session_id
 
 

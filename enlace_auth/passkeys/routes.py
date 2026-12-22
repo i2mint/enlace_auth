@@ -332,10 +332,17 @@ def make_passkey_router(
             )
         except PasskeyError as e:
             raise _refused(e) from None
-        if session_store.get(sid) is None or email not in user_store:
+        try:
+            ended = session_store.get(sid) is None or email not in user_store
+        except Exception:  # noqa: BLE001 - not known to be there: not kept
+            ended = True
+        if ended:
             # Signed out everywhere, or deleted, meanwhile: a passkey stored now would
-            # outlive that, and open the next account made under this address.
+            # outlive that, and open the next account made under this address. So
+            # would a session it opened since.
             service.remove(email, view["id"])
+            if on_credentials_changed is not None:
+                on_credentials_changed(email)
             raise HTTPException(status_code=401, detail="Not authenticated")
         if (
             not was_enforced
@@ -410,12 +417,16 @@ def make_passkey_router(
             ) from None
         if is_disabled(record):
             raise HTTPException(status_code=403, detail=DISABLED_DETAIL)
+
+        def still_theirs(now: dict) -> bool:
+            """Not removed meanwhile, nor left by an account this address had before."""
+            passkey = service.credentials.get(used)
+            return isinstance(passkey, dict) and (
+                (passkey.get("created_at") or 0) >= (now.get("created_at") or 0)
+            )
+
         session_id = open_session(
-            session_store,
-            user_store,
-            email,
-            method="passkey",
-            still=lambda _: used in service.credentials,
+            session_store, user_store, email, method="passkey", still=still_theirs
         )
         _set_session_cookie(request, response, session_id)
         next_url = safe_next(body.next, cookie_domain=cookie_domain)

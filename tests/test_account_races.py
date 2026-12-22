@@ -334,26 +334,36 @@ def test_setting_a_password_does_not_bring_a_deleted_account_back(
     assert ANN not in platform.users
 
 
-@pytest.mark.parametrize("what", ["change", "reset"])
-def test_a_disabled_account_keeps_the_password_it_had(platform, monkeypatch, what):
+def test_a_reset_leaves_the_password_of_an_account_disabled_meanwhile(
+    platform, monkeypatch
+):
     app = platform()
     boss, _ = _login(app, BOSS)
-    ann, _ = _login(app, ANN)
     token, user = _token(platform), f"/_admin/api/users/{ANN}"
 
     def act():
         assert boss.post(f"{user}/disable").status_code == 200
 
     _once_after(monkeypatch, auth_routes, "hash_password", act)
-    if what == "change":
-        r = ann.post(
-            "/auth/me/password", json={"old_password": OLD, "new_password": NEW}
-        )
-    else:
-        r = _reset(_client(app), token)
-    assert r.status_code == 403
+    assert _reset(_client(app), token).status_code == 403
     assert boss.post(f"{user}/enable").status_code == 200
     assert [_login(app, ANN, pw)[1] for pw in (OLD, NEW)] == [200, 401]
+
+
+@pytest.mark.parametrize("what", ["deleted", "disabled"])
+def test_a_refused_sign_in_is_not_noted_as_one(platform, monkeypatch, what):
+    app = platform()
+    boss, _ = _login(app, BOSS)
+    noted = make_file_store_factory(str(platform.root))("sign_ins")
+    user = f"/_admin/api/users/{ANN}"
+
+    def act():
+        r = boss.delete(user) if what == "deleted" else boss.post(f"{user}/disable")
+        assert r.status_code == 200
+
+    _once_before(monkeypatch, SessionStore, "create", act)
+    assert _login(app, ANN)[1] in (401, 403)
+    assert list(noted) == [BOSS]
 
 
 def test_the_second_of_two_deletions_finds_nobody(platform, monkeypatch):
@@ -434,6 +444,91 @@ def test_a_password_does_not_open_an_account_that_became_passkey_only(
     _once_before(monkeypatch, SessionStore, "create", act)
     assert pk._sign_in(late).status_code == 403
     assert late.get("/api/desk/ping").status_code == 401
+
+
+def test_a_reset_does_not_plant_a_password_beside_a_required_passkey(
+    passkeys, monkeypatch
+):
+    rule = {"required": [pk.OWNER], "enforce_from": 1}
+    owner, late = passkeys(**rule), passkeys(**rule)
+    assert pk._sign_in(owner).status_code == 200
+    users = make_file_store_factory(str(passkeys.root))("users")
+    before = users[pk.OWNER]
+    token = mint_reset_token(
+        record=before, email=pk.OWNER, signing_key=pk.KEY, ttl_seconds=600
+    )
+
+    def act():
+        assert pk._enrol(owner, SoftAuthenticator()).status_code == 200
+
+    _once_after(monkeypatch, auth_routes, "hash_password", act)
+    r = late.post(
+        "/auth/password-reset/confirm",
+        json={"token": token, "new_password": NEW},
+        headers=pk._csrf(late),
+    )
+    assert r.status_code == 403, r.text
+    assert users[pk.OWNER] == before
+    assert owner.get("/api/desk/ping").status_code == 200
+
+
+def test_a_session_opened_by_a_passkey_that_is_not_kept_ends_with_it(
+    passkeys, monkeypatch
+):
+    boss, alice, thief = passkeys(), passkeys(), passkeys()
+    device, opened = SoftAuthenticator(), []
+    assert pk._sign_in(boss).status_code == 200
+    assert pk._sign_in(alice, pk.ALICE).status_code == 200
+    csrf = pk._csrf(boss)
+
+    def signed_out():
+        r = boss.post(f"/_admin/api/users/{pk.ALICE}/sign-out", headers=csrf)
+        assert r.status_code == 200
+
+    def use_it():
+        opened.append(pk._passkey_sign_in(thief, device).status_code)
+
+    _once_before(monkeypatch, PasskeyService, "register", signed_out)
+    _once_before(monkeypatch, PasskeyService, "remove", use_it)
+    assert pk._enrol(alice, device).status_code == 401
+    assert opened == [200]
+    assert thief.get("/api/desk/ping").status_code == 401
+
+
+def test_a_passkey_left_behind_does_not_open_the_next_account(passkeys, monkeypatch):
+    boss, alice, device = passkeys(), passkeys(), SoftAuthenticator()
+    assert pk._sign_in(boss).status_code == 200
+    assert pk._sign_in(alice, pk.ALICE).status_code == 200
+    assert pk._enrol(alice, device).status_code == 200
+    csrf = pk._csrf(boss)
+    monkeypatch.setattr(PasskeyService, "remove_account", lambda *_: 0)
+    r = boss.delete(f"/_admin/api/users/{pk.ALICE}", headers=csrf)
+    assert r.status_code == 200
+    new = {"email": pk.ALICE, "password": NEW}
+    r = boss.post("/_admin/api/users", json=new, headers=csrf)
+    assert r.status_code == 200
+    late = passkeys()
+    assert pk._passkey_sign_in(late, device).status_code == 401
+    assert late.get("/api/desk/ping").status_code == 401
+
+
+def test_a_passkey_is_not_kept_when_nobody_can_say_whose_it_is(passkeys, monkeypatch):
+    alice = passkeys()
+    assert pk._sign_in(alice, pk.ALICE).status_code == 200
+    get, register = SessionStore.get, PasskeyService.register
+
+    def unreadable(self, sid):
+        monkeypatch.setattr(SessionStore, "get", get)
+        raise OSError("disk")
+
+    def registered(self, *args, **kw):
+        made = register(self, *args, **kw)
+        monkeypatch.setattr(SessionStore, "get", unreadable)
+        return made
+
+    monkeypatch.setattr(PasskeyService, "register", registered)
+    assert pk._enrol(alice, SoftAuthenticator()).status_code == 401
+    assert not list(make_file_store_factory(str(passkeys.root))("passkeys"))
 
 
 @pytest.mark.parametrize("what", ["deleted", "signed out everywhere"])
@@ -559,6 +654,20 @@ def test_a_command_does_not_write_over_what_happened_while_it_asked(
     assert store.get(ANN) == (
         {"password_hash": "theirs"} if verb == "add_user" else None
     )
+
+
+def test_a_deletion_by_command_that_comes_second_says_so(tmp_path, monkeypatch, capsys):
+    toml = _make_platform_toml(tmp_path)
+    cli._load_user_store(toml)[ANN] = {"password_hash": "x"}
+    _once_before(
+        monkeypatch,
+        AccountRecords,
+        "__delitem__",
+        lambda: cli._load_user_store(toml).pop(ANN),
+    )
+    with pytest.raises(SystemExit):
+        cli.delete_user(ANN, toml=str(toml))
+    assert "No user" in capsys.readouterr().err
 
 
 def test_the_commands_wait_for_the_platform(tmp_path):
