@@ -70,7 +70,7 @@ PAGES = {
     "consent, not for them": ("Accès refusé", set()),
     "consent, too late": ("Autorisation expirée", set()),
     "consent, unknown app": ("Erreur d'autorisation", set()),
-    "consent, sent to an unknown app": ("Erreur d'autorisation", set()),
+    "consent, for an app now gone": ("Erreur d'autorisation", set()),
 }
 WHERE = {
     "sign in": "/auth/login",
@@ -95,7 +95,8 @@ def _consent(folder, page, headers):
     kwargs = {"resource_display_names": {connector.RESOURCE: "jobs"}}
     if page == "consent, not for them":
         kwargs = {"resource_allowlist": {connector.RESOURCE: ["bob@example.com"]}}
-    client, cookie = connector._build(folder, **kwargs)
+    apps = {}
+    client, cookie = connector._build(folder, client_store=apps, **kwargs)
     app = connector._register(client)
     _, challenge = connector._pkce()
     params = {
@@ -108,11 +109,17 @@ def _consent(folder, page, headers):
     }
     if page == "consent":  # of a connector that nobody gave a name
         params["resource"] = "https://unnamed.example/mcp"
-    if "unknown app" in page:
+    if page == "consent, unknown app":
         params["client_id"] = "nobody"
     url = "/auth/oauth/authorize"
-    if page in ("consent, too late", "consent, sent to an unknown app"):
+    if page == "consent, too late":
         form = {**params, "csrf": "old", "decision": "approve"}
+        r = client.post(url, data=form, headers=headers)
+    elif page == "consent, for an app now gone":  # since its form was opened
+        html = client.get(url, params=params).text
+        form = dict(re.findall(r'name="(\w+)" value="([^"]*)"', html))
+        apps.clear()
+        form["decision"] = "approve"
         r = client.post(url, data=form, headers=headers)
     else:
         r = client.get(url, params=params, headers=headers)
@@ -266,7 +273,8 @@ def test_consent_says_the_same_in_both_languages(open_page):
             html = open_page(page, headers=headers)
             named.append(sorted(re.findall("<strong>(.*?)</strong>", html)))
             form = re.findall(r'name="(\w+)" value="([^"]*)"', html)
-            sent.append([f for f in form if f[0] not in ("client_id", "csrf")])
+            one_time = ("client_id", "csrf", "code_challenge")
+            sent.append([f for f in form if f[0] not in one_time])
             assert [value for name, value in form if name == "decision"] == [
                 "approve",
                 "deny",
