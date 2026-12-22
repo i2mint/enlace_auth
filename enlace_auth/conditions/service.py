@@ -90,9 +90,9 @@ class AppConditions:
             app: None if table is None else make(_rules_of(table))
             for app, table in tables.items()
         }
-        #: What each app's rules ask for or offer.
+        #: What each app's rules can make somebody accept.
         self._named = {
-            app: frozenset(_rules_of(tables[app]).ids if decides else ())
+            app: _rules_of(tables[app]).shown if decides else frozenset()
             for app, decides in self._apps.items()
         }
         #: To record and to ask about answers, whatever the app.
@@ -104,7 +104,8 @@ class AppConditions:
         return frozenset(self._apps)
 
     def named_by(self, app: str) -> frozenset[str]:
-        """The conditions that *app*'s own rules ask for or offer."""
+        """The conditions that *app*'s own rules ask for, or offer beside one they ask
+        for: an offer alone is never shown."""
         return self._named.get(app, frozenset())
 
     def subject(self, email: str) -> str:
@@ -196,8 +197,8 @@ class Accepted:
     taking it back turns the feature off from the next one on. Whatever cannot be read
     admits nobody.
 
-    An app may name only what its own rules ask for or offer. Nobody could accept
-    another one there, and an app's own file is not to learn what its visitors
+    An app may name only what its own rules can show. Nobody could accept another one
+    there, and an app's own file is not to learn what its visitors
     accepted somewhere else: the rules are the platform's to write.
     """
 
@@ -257,7 +258,10 @@ class Accepted:
             return f"{condition} is asked each time, which a feature cannot do"
         app = key[0] if key else ""
         if condition not in conditions.named_by(app):
-            return f"no usable rule of {app!r} asks for {condition} or offers it"
+            return (
+                f"no usable rule of {app!r} asks for {condition}, or offers it beside "
+                "one it asks for"
+            )
         return None
 
 
@@ -355,6 +359,8 @@ def _rules_of(table: Mapping[str, Any]) -> Callable[[str], Any]:
         )
 
     of.ids = rules.ids()
+    at = [rules(prefix) for prefix in lowered]
+    of.shown = frozenset(c for r in at if r.require for c in (*r.require, *r.offer))
     return of
 
 

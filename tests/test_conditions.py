@@ -643,7 +643,11 @@ def test_a_no_written_down_as_no_more_than_that_ends_it_too(
     assert "withdrawn" in {json.loads(f.read_text())["type"] for f in _facts(make)}
 
 
-def test_the_command_writes_nothing_at_all(make_platform, capsys):  # noqa: F811
+def test_the_command_writes_nothing_at_all(
+    make_platform,  # noqa: F811
+    capsys,
+    monkeypatch,
+):
     from enlace_auth.__main__ import features
 
     toml, store = make_platform.root / "platform.toml", make_platform.root / "none"
@@ -651,7 +655,20 @@ def test_the_command_writes_nothing_at_all(make_platform, capsys):  # noqa: F811
         '[platform]\napps_dir = "apps"\n[auth]\nenabled = true\n'
         f'[auth.stores]\nbackend = "file"\npath = {json.dumps(str(store))}\n'
     )
-    _with_features(make_platform, all=["*"])
+    make = _with_features(make_platform, all=["*"])
+    # An app that asks for nothing accepted needs no account, nor any store.
+    features("notes", email=ANN, json=True, toml=str(toml))
+    out = json.loads(capsys.readouterr().out)
+    assert out["problems"] == [] and out["enabled"] == ["all"]
+    assert "accepted_in" not in out and not store.exists()
+
+    app_toml = make.apps / "notes" / "app.toml"
+    app_toml.write_text(app_toml.read_text() + 'album = "accepted:notes.family"\n')
+    toml.write_text(
+        toml.read_text() + "[auth.conditions]\nenabled = true\n"
+        f"sources = {{ notes = {json.dumps(str(make.words))} }}\n"
+        '[auth.conditions.rules.notes]\n"/family/" = ["notes.family"]\n'
+    )
     features("notes", email=ANN, json=True, toml=str(toml))
     out = json.loads(capsys.readouterr().out)
     assert out["problems"] == [f"no accounts at {store}: is it the server's folder?"]
@@ -663,6 +680,16 @@ def test_the_command_writes_nothing_at_all(make_platform, capsys):  # noqa: F811
     assert json.loads(capsys.readouterr().out)["problems"] == []
     assert json.loads(old.read_text())["disabled_at"] == 1.0
     assert [p.name for p in store.iterdir()] == ["users"]
+
+    import enlace_conditions as ec
+
+    def standing(self, subject):
+        raise PermissionError("another user's file")
+
+    monkeypatch.setattr(ec.Ledger, "standing", standing)
+    features("notes", email=ANN, json=True, toml=str(toml))
+    [problem] = json.loads(capsys.readouterr().out)["problems"]
+    assert "cannot be read here (PermissionError" in problem
 
 
 def test_a_no_to_what_cannot_be_taken_back_is_written_down(
@@ -708,7 +735,28 @@ def test_an_app_is_told_only_of_what_its_own_rules_name(
     assert _on(client) == ["album"]
     assert client.get("/api/open/features").json() == []
     assert client.get("/auth/whoami?app=open").json()["features"] == []
-    assert "no usable rule of 'open' asks for notes.family or offers it" in caplog.text
+    assert "no usable rule of 'open' asks for notes.family, or offers" in caplog.text
+
+
+@pytest.mark.parametrize(
+    "rules, shown",
+    [
+        ({"/ai/": {"offer": ["notes.share"]}}, False),
+        ({"/ai/": {"offer": ["notes.share"]}, "/b/": ["notes.terms"]}, False),
+        ({"/ai/": {"offer": ["notes.share"]}, "/ai/b/": ["notes.terms"]}, True),
+        ({"/": ["notes.terms"], "/ai/": {"offer": ["notes.share"]}}, True),
+        ({"/ai/": ["notes.share"]}, True),
+    ],
+)
+def test_an_offer_that_is_never_shown_is_reported(
+    make_platform,  # noqa: F811
+    caplog,
+    rules,
+    shown,
+):
+    make = _with_features(make_platform, tips="accepted:notes.share")
+    make({"rules": {"notes": rules}})
+    assert ("no usable rule of 'notes'" in caplog.text) is not shown
 
 
 def test_what_was_accepted_is_read_once_for_a_request(
@@ -827,7 +875,10 @@ def test_new_words_turn_the_feature_off_until_accepted(make_platform):  # noqa: 
     assert _on(sign_in(make(_FAMILY_ONLY))) == []
 
 
-def test_what_cannot_be_read_turns_the_feature_off(make_platform):  # noqa: F811
+def test_what_cannot_be_read_turns_the_feature_off(
+    make_platform,  # noqa: F811
+    caplog,
+):
     make = _with_features(make_platform, album="accepted:notes.family", all=["*"])
     client = sign_in(make(_FAMILY_ONLY))
     _, ask, shown = _asked(client, "/api/notes/family/1")
@@ -838,6 +889,7 @@ def test_what_cannot_be_read_turns_the_feature_off(make_platform):  # noqa: F811
     for kept in (make.root / "platform" / "conditions").glob("state/*"):
         kept.unlink()
     assert _on(client) == ["all"]
+    assert "what an account accepted cannot be read (UnreadableLedger" in caplog.text
 
 
 def test_a_feature_for_what_nobody_can_accept_is_reported(

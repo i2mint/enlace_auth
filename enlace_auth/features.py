@@ -43,7 +43,7 @@ reports it, as it does a value that the resolver's own ``problem(value, key)`` (
 has one) finds wrong. One that reads something for each answer can have
 ``once(principal)`` too: the resolver for one request, which may remember what it read.
 The platform's resolvers are assembled in one place,
-:func:`enlace_auth.plugin.platform_features_of`, which the gate and the CLI share. One
+:func:`enlace_auth.plugin.feature_resolvers`, which the gate and the CLI share. One
 ships: ``accepted:<condition>``, for who accepted it and has not taken it back
 (:class:`enlace_auth.conditions.service.Accepted`, with ``[auth.conditions]`` on). When
 a paid tier comes (it needs the host's billing), it is named there from config

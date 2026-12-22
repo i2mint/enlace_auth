@@ -42,6 +42,7 @@ import secrets
 import sys
 from getpass import getpass
 from pathlib import Path
+from typing import Optional
 
 import cw
 from enlace.base import PlatformConfig
@@ -1039,8 +1040,8 @@ def features(
     such a feature admits nobody.
 
     For ``accepted:`` features, run it with the server's ``ENLACE_CONDITIONS_KEY``, and
-    from its folder when ``[auth.stores] path`` is relative: it prints the folder it
-    reads what was accepted from. It writes nothing there.
+    from its folder when ``[auth.stores] path`` or ``[auth.conditions] sources`` are
+    relative: it prints the folder it reads what was accepted from. It writes nothing.
 
     Args:
         app: The app's name (its directory).
@@ -1051,7 +1052,6 @@ def features(
     from enlace.discover import discover_apps
 
     from enlace_auth.conditions.service import ledger_folder
-    from enlace_auth.emails import resolve_account
     from enlace_auth.features import Principal, parse_features
     from enlace_auth.plugin import (
         feature_resolvers,
@@ -1060,7 +1060,6 @@ def features(
         platform_features_of,
         user_groups_resolver,
     )
-    from enlace_auth.stores import make_file_store_factory
 
     config = discover_apps(PlatformConfig.from_toml(Path(toml)))
     auth = coerce_auth_config(config.auth)
@@ -1084,20 +1083,17 @@ def features(
         "features": {name: list(audience) for name, audience in table.items()},
         "problems": problems,
     }
-    if conditions is not None:
+    asks = any(
+        e.startswith("accepted:") for audience in table.values() for e in audience
+    )
+    asks = asks and conditions is not None
+    if asks:
         out["accepted_in"] = str(ledger_folder(auth.stores.path))
     if email:
-        # Exactly as stored, as the gate has it: what was accepted goes by that name.
-        # The names of the accounts are enough, and opening the store as the server
-        # does would write there.
-        email, root = email.strip(), Path(auth.stores.path).expanduser()
-        if not (root / "users").is_dir():
-            problems.append(f"no accounts at {root}: is it the server's folder?")
-        else:
-            users = make_file_store_factory(str(root))("users")
-            email = resolve_account(email, users.__contains__) or email
-            if email not in users:
-                problems.append(f"no account {email!r} here: it accepted nothing")
+        if asks and conditions.ledger is not None:
+            email, problem = _who_accepted(email, conditions, auth.stores.path)
+            if problem:
+                problems.append(problem)
         groups_of = user_groups_resolver(auth.groups, platform_admin_emails(auth))
         principal = Principal(email, frozenset(groups_of(email)))
         out["email"] = email
@@ -1124,6 +1120,37 @@ def features(
             f"{email} (groups: {', '.join(out['groups']) or 'none'}) gets: "
             f"{', '.join(out['enabled']) or 'nothing'}"
         )
+
+
+def _who_accepted(email: str, conditions, stores_path) -> tuple[str, Optional[str]]:
+    """The account that *email* names, exactly as stored: what was accepted goes by that
+    name. And what keeps its answers from being read here, if anything does.
+
+    The names of the accounts are enough. Opening their store as the server does would
+    write there.
+    """
+    import os
+
+    from enlace_auth.conditions.service import ledger_folder
+    from enlace_auth.emails import resolve_account
+    from enlace_auth.stores import make_file_store_factory
+
+    typed, root = email.strip(), Path(stores_path).expanduser()
+    try:
+        if not (root / "users").is_dir():
+            return typed, f"no accounts at {root}: is it the server's folder?"
+        users = make_file_store_factory(str(root))("users")
+        account = resolve_account(typed, users.__contains__) or typed
+        if account not in users:
+            return typed, f"no account {typed!r} at {root}: it accepted nothing"
+        for folder in (ledger_folder(root), ledger_folder(root) / "ledger"):
+            if folder.exists():
+                os.listdir(folder)  # a folder that cannot be listed would read as empty
+        conditions.ledger.standing(conditions.subject(account))
+    except Exception as e:  # noqa: BLE001 - whatever it is, the answer is not known
+        why = f"{type(e).__name__}: {e}"
+        return typed, f"what {typed!r} accepted cannot be read here ({why})"
+    return account, None
 
 
 def _load_passkeys(toml_path: Path = Path("platform.toml")):
