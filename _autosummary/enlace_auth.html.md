@@ -128,6 +128,7 @@ Plugin entry point. Safe to call when auth is disabled — does nothing.
 | [`features`](enlace_auth.features.html.md#module-enlace_auth.features)               | Per-user features and release rings: "feature X is for ring R".                                |
 | [`groups`](enlace_auth.groups.html.md#module-enlace_auth.groups)                   | Named groups of accounts: one list of emails, referenced as `@name` wherever an email list is. |
 | [`handles`](enlace_auth.handles.html.md#module-enlace_auth.handles)                 | Handles (usernames): the public, unique, case-insensitive name of an account.                  |
+| [`locks`](enlace_auth.locks.html.md#module-enlace_auth.locks)                     | One lock for a "read, check, write back" that several processes may do at once.                |
 | [`oauth_rules`](enlace_auth.oauth_rules.html.md#module-enlace_auth.oauth_rules)         | The stateless rules of the OAuth 2.1 authorization server, importable alone.                   |
 | [`passkeys`](enlace_auth.passkeys.html.md#module-enlace_auth.passkeys)               | Passkeys (WebAuthn): sign-in, a step-up confirmation, and a per-account requirement.           |
 | [`ratelimit`](enlace_auth.ratelimit.html.md#module-enlace_auth.ratelimit)             | Rate limits over any `MutableMapping`, in enlace_auth's per-call shape.                        |

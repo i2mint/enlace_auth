@@ -44,7 +44,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../_static/documentation_options.js?v=45974446"></script>
+    <script src="../_static/documentation_options.js?v=09f5639d"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -58,7 +58,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.1.96" />
+  <meta name="docsearch:version" content="0.1.98" />
   
     
     <script src="../_static/searchtools.js"></script>
@@ -361,6 +361,7 @@
 <li class="toctree-l3"><a class="reference internal" href="enlace_auth.handles.screen.html">enlace_auth.handles.screen</a></li>
 </ul>
 </details></li>
+<li class="toctree-l2"><a class="reference internal" href="enlace_auth.locks.html">enlace_auth.locks</a></li>
 <li class="toctree-l2"><a class="reference internal" href="enlace_auth.oauth_rules.html">enlace_auth.oauth_rules</a></li>
 <li class="toctree-l2 has-children"><a class="reference internal" href="enlace_auth.passkeys.html">enlace_auth.passkeys</a><details><summary><span class="toctree-toggle" role="presentation"><i class="fa-solid fa-chevron-down"></i></span></summary><ul>
 <li class="toctree-l3"><a class="reference internal" href="enlace_auth.passkeys.core.html">enlace_auth.passkeys.core</a></li>
@@ -473,7 +474,12 @@ by any of them. Reads still show <code class="docutils literal notranslate"><spa
 <code class="docutils literal notranslate"><span class="pre">is_disabled(record)</span></code> check is unchanged; only <a class="reference internal" href="#enlace_auth.auth.accounts.set_disabled" title="enlace_auth.auth.accounts.set_disabled"><code class="xref py py-func docutils literal notranslate"><span class="pre">set_disabled()</span></code></a> writes it.</p>
 <p>Every sign-in path opens its session through <a class="reference internal" href="#enlace_auth.auth.accounts.open_session" title="enlace_auth.auth.accounts.open_session"><code class="xref py py-func docutils literal notranslate"><span class="pre">open_session()</span></code></a>, which
 re-checks the record after creating the session, so a sign-in racing an admin’s
-disable cannot keep a session the revocation already missed.</p>
+disable, a deletion or a password change cannot keep a session the revocation
+already missed.</p>
+<p>An account is only ever written under the store’s lock: <a class="reference internal" href="#enlace_auth.auth.accounts.add_account" title="enlace_auth.auth.accounts.add_account"><code class="xref py py-func docutils literal notranslate"><span class="pre">add_account()</span></code></a> makes one,
+<a class="reference internal" href="#enlace_auth.auth.accounts.revise_account" title="enlace_auth.auth.accounts.revise_account"><code class="xref py py-func docutils literal notranslate"><span class="pre">revise_account()</span></code></a> changes one from the record as it is by then, never from a copy
+read earlier. So of a reset and a password change at once neither undoes the other
+unseen, and nothing brings a deleted account back.</p>
 <p>The last sign-in time is NOT kept on the user record (a read-modify-write there
 at every login could overwrite a concurrent disable); <code class="docutils literal notranslate"><span class="pre">SessionStore</span></code> records
 it in its own mapping (<code class="docutils literal notranslate"><span class="pre">sign_ins</span></code>).</p>
@@ -483,26 +489,41 @@ it in its own mapping (<code class="docutils literal notranslate"><span class="p
 <tr class="row-odd"><td><p><a class="reference internal" href="#enlace_auth.auth.accounts.DISABLED_DETAIL" title="enlace_auth.auth.accounts.DISABLED_DETAIL"><code class="xref py py-obj docutils literal notranslate"><span class="pre">DISABLED_DETAIL</span></code></a></p></td>
 <td><p>What a disabled account is told when it tries to sign in.</p></td>
 </tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#enlace_auth.auth.accounts.ANY_PASSWORD" title="enlace_auth.auth.accounts.ANY_PASSWORD"><code class="xref py py-obj docutils literal notranslate"><span class="pre">ANY_PASSWORD</span></code></a></p></td>
+<td><p>an admin's, a reset.</p></td>
+</tr>
 </tbody>
 </table>
 </div>
 <p class="rubric">Functions</p>
 <div class="pst-scrollable-table-container"><table class="autosummary longtable table">
 <tbody>
+<tr class="row-odd"><td><p><a class="reference internal" href="#enlace_auth.auth.accounts.accounts_lock" title="enlace_auth.auth.accounts.accounts_lock"><code class="xref py py-obj docutils literal notranslate"><span class="pre">accounts_lock</span></code></a>(store_root)</p></td>
+<td><p>The lock every process that writes accounts under <em>store_root</em> holds.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#enlace_auth.auth.accounts.add_account" title="enlace_auth.auth.accounts.add_account"><code class="xref py py-obj docutils literal notranslate"><span class="pre">add_account</span></code></a>(user_store, email, record)</p></td>
+<td><p>Make an account; <code class="docutils literal notranslate"><span class="pre">False</span></code>, writing nothing, when there is one already.</p></td>
+</tr>
 <tr class="row-odd"><td><p><a class="reference internal" href="#enlace_auth.auth.accounts.is_disabled" title="enlace_auth.auth.accounts.is_disabled"><code class="xref py py-obj docutils literal notranslate"><span class="pre">is_disabled</span></code></a>(record)</p></td>
 <td><p>True when <em>record</em> is a user record marked disabled.</p></td>
 </tr>
 <tr class="row-even"><td><p><a class="reference internal" href="#enlace_auth.auth.accounts.make_account_deleter" title="enlace_auth.auth.accounts.make_account_deleter"><code class="xref py py-obj docutils literal notranslate"><span class="pre">make_account_deleter</span></code></a>(*, user_store, ...[, ...])</p></td>
 <td><p>Return <code class="docutils literal notranslate"><span class="pre">delete(email)</span></code>: remove an account and what hangs off it.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#enlace_auth.auth.accounts.make_account_records" title="enlace_auth.auth.accounts.make_account_records"><code class="xref py py-obj docutils literal notranslate"><span class="pre">make_account_records</span></code></a>(store_factory)</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#enlace_auth.auth.accounts.make_account_records" title="enlace_auth.auth.accounts.make_account_records"><code class="xref py py-obj docutils literal notranslate"><span class="pre">make_account_records</span></code></a>(store_factory, *[, lock])</p></td>
 <td><p>The platform's user records: <code class="docutils literal notranslate"><span class="pre">users</span></code> plus the <code class="docutils literal notranslate"><span class="pre">disabled_accounts</span></code> marks.</p></td>
 </tr>
 <tr class="row-even"><td><p><a class="reference internal" href="#enlace_auth.auth.accounts.open_session" title="enlace_auth.auth.accounts.open_session"><code class="xref py py-obj docutils literal notranslate"><span class="pre">open_session</span></code></a>(session_store, user_store, email, *)</p></td>
 <td><p>Create a session for <em>email</em> and return its id, unless it is disabled.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#enlace_auth.auth.accounts.set_disabled" title="enlace_auth.auth.accounts.set_disabled"><code class="xref py py-obj docutils literal notranslate"><span class="pre">set_disabled</span></code></a>(user_store, email, disabled, *)</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#enlace_auth.auth.accounts.revise_account" title="enlace_auth.auth.accounts.revise_account"><code class="xref py py-obj docutils literal notranslate"><span class="pre">revise_account</span></code></a>(user_store, email, change)</p></td>
+<td><p>Write <code class="docutils literal notranslate"><span class="pre">change(record)</span></code> over the account's record as it is now; return it.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#enlace_auth.auth.accounts.set_disabled" title="enlace_auth.auth.accounts.set_disabled"><code class="xref py py-obj docutils literal notranslate"><span class="pre">set_disabled</span></code></a>(user_store, email, disabled, *)</p></td>
 <td><p>Mark <em>email</em>'s record disabled (or not); return the new record.</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#enlace_auth.auth.accounts.with_new_password" title="enlace_auth.auth.accounts.with_new_password"><code class="xref py py-obj docutils literal notranslate"><span class="pre">with_new_password</span></code></a>(password_hash, *[, over])</p></td>
+<td><p>The change that sets a password, for <a class="reference internal" href="#enlace_auth.auth.accounts.revise_account" title="enlace_auth.auth.accounts.revise_account"><code class="xref py py-func docutils literal notranslate"><span class="pre">revise_account()</span></code></a>.</p></td>
 </tr>
 </tbody>
 </table>
@@ -510,15 +531,35 @@ it in its own mapping (<code class="docutils literal notranslate"><span class="p
 <p class="rubric">Classes</p>
 <div class="pst-scrollable-table-container"><table class="autosummary longtable table">
 <tbody>
-<tr class="row-odd"><td><p><a class="reference internal" href="#enlace_auth.auth.accounts.AccountRecords" title="enlace_auth.auth.accounts.AccountRecords"><code class="xref py py-obj docutils literal notranslate"><span class="pre">AccountRecords</span></code></a>(users, disabled)</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#enlace_auth.auth.accounts.AccountRecords" title="enlace_auth.auth.accounts.AccountRecords"><code class="xref py py-obj docutils literal notranslate"><span class="pre">AccountRecords</span></code></a>(users, disabled, *[, lock])</p></td>
 <td><p>User records whose disabled mark lives in its own mapping.</p></td>
 </tr>
 </tbody>
 </table>
 </div>
+<p class="rubric">Exceptions</p>
+<div class="pst-scrollable-table-container"><table class="autosummary longtable table">
+<tbody>
+<tr class="row-odd"><td><p><a class="reference internal" href="#enlace_auth.auth.accounts.PasswordChanged" title="enlace_auth.auth.accounts.PasswordChanged"><code class="xref py py-obj docutils literal notranslate"><span class="pre">PasswordChanged</span></code></a></p></td>
+<td><p>Somebody else changed the password since this request proved to know it.</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<dl class="py data">
+<dt class="sig sig-object py" id="enlace_auth.auth.accounts.ANY_PASSWORD">
+<span class="sig-prename descclassname"><span class="pre">enlace_auth.auth.accounts.</span></span><span class="sig-name descname"><span class="pre">ANY_PASSWORD</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">&lt;object</span> <span class="pre">object&gt;</span></span><a class="headerlink" href="#enlace_auth.auth.accounts.ANY_PASSWORD" title="Link to this definition">#</a></dt>
+<dd><p>an admin’s, a reset.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Type<span class="colon">:</span></dt>
+<dd class="field-odd"><p><a class="reference internal" href="#enlace_auth.auth.accounts.with_new_password" title="enlace_auth.auth.accounts.with_new_password"><code class="xref py py-func docutils literal notranslate"><span class="pre">with_new_password()</span></code></a> over whatever password there is</p>
+</dd>
+</dl>
+</dd></dl>
+
 <dl class="py class">
 <dt class="sig sig-object py" id="enlace_auth.auth.accounts.AccountRecords">
-<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">enlace_auth.auth.accounts.</span></span><span class="sig-name descname"><span class="pre">AccountRecords</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">users</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">disabled</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/enlace_auth/auth/accounts.html#AccountRecords"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#enlace_auth.auth.accounts.AccountRecords" title="Link to this definition">#</a></dt>
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">enlace_auth.auth.accounts.</span></span><span class="sig-name descname"><span class="pre">AccountRecords</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">users</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">disabled</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">lock</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/enlace_auth/auth/accounts.html#AccountRecords"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#enlace_auth.auth.accounts.AccountRecords" title="Link to this definition">#</a></dt>
 <dd><p>Bases: <a class="reference external" href="https://docs.python.org/3/library/collections.abc.html#collections.abc.MutableMapping" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">MutableMapping</span></code></a></p>
 <p>User records whose disabled mark lives in its own mapping.</p>
 <p>Reading a record adds <code class="docutils literal notranslate"><span class="pre">disabled_at</span></code> from <em>disabled</em>; writing one drops
@@ -537,8 +578,26 @@ admin’s disable cannot undo it. Only <a class="reference internal" href="#enla
 record written before this split (#70) may still carry the key itself:
 <a class="reference internal" href="#enlace_auth.auth.accounts.make_account_records" title="enlace_auth.auth.accounts.make_account_records"><code class="xref py py-func docutils literal notranslate"><span class="pre">make_account_records()</span></code></a> moves such marks out at startup, and until then
 the record stays disabled (rewrites keep it) until an enable clears it.</p>
+<p><em>lock</em> makes the context manager every write holds; the default holds within this
+process only. Give <a class="reference internal" href="enlace_auth.locks.html#enlace_auth.locks.file_lock" title="enlace_auth.locks.file_lock"><code class="xref py py-func docutils literal notranslate"><span class="pre">enlace_auth.locks.file_lock()</span></code></a> when several share the store.</p>
 <dl class="field-list simple">
 </dl>
+<dl class="py method">
+<dt class="sig sig-object py" id="enlace_auth.auth.accounts.AccountRecords.add">
+<span class="sig-name descname"><span class="pre">add</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">email</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">record</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/enlace_auth/auth/accounts.html#AccountRecords.add"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#enlace_auth.auth.accounts.AccountRecords.add" title="Link to this definition">#</a></dt>
+<dd><p>Make an account; <code class="docutils literal notranslate"><span class="pre">False</span></code>, writing nothing, when there is one already.</p>
+<div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="n">users</span> <span class="o">=</span> <span class="n">AccountRecords</span><span class="p">({</span><span class="s2">"a@x.io"</span><span class="p">:</span> <span class="p">{}},</span> <span class="p">{})</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">users</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="s2">"a@x.io"</span><span class="p">,</span> <span class="p">{</span><span class="s2">"password_hash"</span><span class="p">:</span> <span class="s2">"h"</span><span class="p">}),</span> <span class="n">users</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="s2">"b@x.io"</span><span class="p">,</span> <span class="p">{})</span>
+<span class="go">(False, True)</span>
+</pre></div>
+</div>
+<dl class="field-list simple">
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">bool</span></code></a></span></p>
+</dd>
+</dl>
+</dd></dl>
+
 <dl class="py method">
 <dt class="sig sig-object py" id="enlace_auth.auth.accounts.AccountRecords.migrate_legacy_marks">
 <span class="sig-name descname"><span class="pre">migrate_legacy_marks</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="reference internal" href="../_modules/enlace_auth/auth/accounts.html#AccountRecords.migrate_legacy_marks"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#enlace_auth.auth.accounts.AccountRecords.migrate_legacy_marks" title="Link to this definition">#</a></dt>
@@ -551,6 +610,28 @@ the record stays disabled (rewrites keep it) until an enable clears it.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Return type<span class="colon">:</span></dt>
 <dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#int" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">int</span></code></a></span></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="enlace_auth.auth.accounts.AccountRecords.revise">
+<span class="sig-name descname"><span class="pre">revise</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">email</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">change</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/enlace_auth/auth/accounts.html#AccountRecords.revise"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#enlace_auth.auth.accounts.AccountRecords.revise" title="Link to this definition">#</a></dt>
+<dd><p>Write <code class="docutils literal notranslate"><span class="pre">change(record)</span></code> over <em>email</em>’s record as it is now; return it.</p>
+<p>Raises <code class="docutils literal notranslate"><span class="pre">KeyError</span></code> when there is no such account (any more). <em>change</em> may
+raise to leave the record as it is.</p>
+<div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="n">users</span> <span class="o">=</span> <span class="n">AccountRecords</span><span class="p">({</span><span class="s2">"a@x.io"</span><span class="p">:</span> <span class="p">{</span><span class="s2">"n"</span><span class="p">:</span> <span class="mi">1</span><span class="p">}},</span> <span class="p">{})</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">users</span><span class="o">.</span><span class="n">revise</span><span class="p">(</span><span class="s2">"a@x.io"</span><span class="p">,</span> <span class="k">lambda</span> <span class="n">record</span><span class="p">:</span> <span class="p">{</span><span class="o">**</span><span class="n">record</span><span class="p">,</span> <span class="s2">"n"</span><span class="p">:</span> <span class="n">record</span><span class="p">[</span><span class="s2">"n"</span><span class="p">]</span> <span class="o">+</span> <span class="mi">1</span><span class="p">})</span>
+<span class="go">{'n': 2}</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">users</span><span class="o">.</span><span class="n">revise</span><span class="p">(</span><span class="s2">"b@x.io"</span><span class="p">,</span> <span class="nb">dict</span><span class="p">)</span>
+<span class="gt">Traceback (most recent call last):</span>
+<span class="c">...</span>
+<span class="gr">KeyError</span>: <span class="n">'b@x.io'</span>
+</pre></div>
+</div>
+<dl class="field-list simple">
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">dict</span></code></a></span></p>
 </dd>
 </dl>
 </dd></dl>
@@ -573,6 +654,43 @@ the record stays disabled (rewrites keep it) until an enable clears it.</p>
 <dt class="sig sig-object py" id="enlace_auth.auth.accounts.DISABLED_DETAIL">
 <span class="sig-prename descclassname"><span class="pre">enlace_auth.auth.accounts.</span></span><span class="sig-name descname"><span class="pre">DISABLED_DETAIL</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">'This</span> <span class="pre">account</span> <span class="pre">is</span> <span class="pre">disabled.</span> <span class="pre">Contact</span> <span class="pre">the</span> <span class="pre">platform</span> <span class="pre">admin.'</span></span><a class="headerlink" href="#enlace_auth.auth.accounts.DISABLED_DETAIL" title="Link to this definition">#</a></dt>
 <dd><p>What a disabled account is told when it tries to sign in.</p>
+</dd></dl>
+
+<dl class="py exception">
+<dt class="sig sig-object py" id="enlace_auth.auth.accounts.PasswordChanged">
+<span class="property"><span class="k"><span class="pre">exception</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">enlace_auth.auth.accounts.</span></span><span class="sig-name descname"><span class="pre">PasswordChanged</span></span><a class="reference internal" href="../_modules/enlace_auth/auth/accounts.html#PasswordChanged"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#enlace_auth.auth.accounts.PasswordChanged" title="Link to this definition">#</a></dt>
+<dd><p>Bases: <a class="reference external" href="https://docs.python.org/3/builtins/exceptions.html#Exception" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">Exception</span></code></a></p>
+<p>Somebody else changed the password since this request proved to know it.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="enlace_auth.auth.accounts.accounts_lock">
+<span class="sig-prename descclassname"><span class="pre">enlace_auth.auth.accounts.</span></span><span class="sig-name descname"><span class="pre">accounts_lock</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">store_root</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/enlace_auth/auth/accounts.html#accounts_lock"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#enlace_auth.auth.accounts.accounts_lock" title="Link to this definition">#</a></dt>
+<dd><p>The lock every process that writes accounts under <em>store_root</em> holds.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/library/collections.abc.html#collections.abc.Callable" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">Callable</span></code></a>[[], <a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.ContextManager" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">ContextManager</span></code></a>]</span></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="enlace_auth.auth.accounts.add_account">
+<span class="sig-prename descclassname"><span class="pre">enlace_auth.auth.accounts.</span></span><span class="sig-name descname"><span class="pre">add_account</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">user_store</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">email</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">record</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/enlace_auth/auth/accounts.html#add_account"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#enlace_auth.auth.accounts.add_account" title="Link to this definition">#</a></dt>
+<dd><p>Make an account; <code class="docutils literal notranslate"><span class="pre">False</span></code>, writing nothing, when there is one already.</p>
+<p>Two sign-ups of one address at once make one account, and the second does not
+replace the first one’s password. On <a class="reference internal" href="#enlace_auth.auth.accounts.AccountRecords" title="enlace_auth.auth.accounts.AccountRecords"><code class="xref py py-class docutils literal notranslate"><span class="pre">AccountRecords</span></code></a> (the platform’s store)
+this holds its lock; a plain mapping is written as it is.</p>
+<div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="n">s</span> <span class="o">=</span> <span class="p">{}</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">add_account</span><span class="p">(</span><span class="n">s</span><span class="p">,</span> <span class="s2">"a@x.io"</span><span class="p">,</span> <span class="p">{</span><span class="s2">"n"</span><span class="p">:</span> <span class="mi">1</span><span class="p">}),</span> <span class="n">add_account</span><span class="p">(</span><span class="n">s</span><span class="p">,</span> <span class="s2">"a@x.io"</span><span class="p">,</span> <span class="p">{</span><span class="s2">"n"</span><span class="p">:</span> <span class="mi">2</span><span class="p">}),</span> <span class="n">s</span>
+<span class="go">(True, False, {'a@x.io': {'n': 1}})</span>
+</pre></div>
+</div>
+<dl class="field-list simple">
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">bool</span></code></a></span></p>
+</dd>
+</dl>
 </dd></dl>
 
 <dl class="py function">
@@ -626,9 +744,10 @@ an operator can tell a partial erasure from a complete one.</p>
 
 <dl class="py function">
 <dt class="sig sig-object py" id="enlace_auth.auth.accounts.make_account_records">
-<span class="sig-prename descclassname"><span class="pre">enlace_auth.auth.accounts.</span></span><span class="sig-name descname"><span class="pre">make_account_records</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">store_factory</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/enlace_auth/auth/accounts.html#make_account_records"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#enlace_auth.auth.accounts.make_account_records" title="Link to this definition">#</a></dt>
+<span class="sig-prename descclassname"><span class="pre">enlace_auth.auth.accounts.</span></span><span class="sig-name descname"><span class="pre">make_account_records</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">store_factory</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">lock</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/enlace_auth/auth/accounts.html#make_account_records"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#enlace_auth.auth.accounts.make_account_records" title="Link to this definition">#</a></dt>
 <dd><p>The platform’s user records: <code class="docutils literal notranslate"><span class="pre">users</span></code> plus the <code class="docutils literal notranslate"><span class="pre">disabled_accounts</span></code> marks.</p>
-<p>Marks still inside records (written before #71) are moved out first.</p>
+<p>Marks still inside records (written before #71) are moved out first. <em>lock</em> is
+<a class="reference internal" href="#enlace_auth.auth.accounts.AccountRecords" title="enlace_auth.auth.accounts.AccountRecords"><code class="xref py py-class docutils literal notranslate"><span class="pre">AccountRecords</span></code></a>’.</p>
 <div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="n">stores</span> <span class="o">=</span> <span class="p">{}</span>
 <span class="gp">&gt;&gt;&gt; </span><span class="n">records</span> <span class="o">=</span> <span class="n">make_account_records</span><span class="p">(</span><span class="k">lambda</span> <span class="n">name</span><span class="p">:</span> <span class="n">stores</span><span class="o">.</span><span class="n">setdefault</span><span class="p">(</span><span class="n">name</span><span class="p">,</span> <span class="p">{}))</span>
 <span class="gp">&gt;&gt;&gt; </span><span class="nb">sorted</span><span class="p">(</span><span class="n">stores</span><span class="p">)</span>
@@ -644,7 +763,7 @@ an operator can tell a partial erasure from a complete one.</p>
 
 <dl class="py function">
 <dt class="sig sig-object py" id="enlace_auth.auth.accounts.open_session">
-<span class="sig-prename descclassname"><span class="pre">enlace_auth.auth.accounts.</span></span><span class="sig-name descname"><span class="pre">open_session</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">session_store</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">user_store</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">email</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">method</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'unknown'</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/enlace_auth/auth/accounts.html#open_session"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#enlace_auth.auth.accounts.open_session" title="Link to this definition">#</a></dt>
+<span class="sig-prename descclassname"><span class="pre">enlace_auth.auth.accounts.</span></span><span class="sig-name descname"><span class="pre">open_session</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">session_store</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">user_store</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">email</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">method</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'unknown'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">still</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/enlace_auth/auth/accounts.html#open_session"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#enlace_auth.auth.accounts.open_session" title="Link to this definition">#</a></dt>
 <dd><p>Create a session for <em>email</em> and return its id, unless it is disabled.</p>
 <p><em>method</em> names how the account proved itself (<code class="docutils literal notranslate"><span class="pre">password</span></code>, <code class="docutils literal notranslate"><span class="pre">email-code</span></code>,
 <code class="docutils literal notranslate"><span class="pre">oauth</span></code>, <code class="docutils literal notranslate"><span class="pre">passkey</span></code>, …). Before anything is created, the session store’s
@@ -652,13 +771,35 @@ an operator can tell a partial erasure from a complete one.</p>
 passkey-required policy, <a class="reference internal" href="enlace_auth.passkeys.html#module-enlace_auth.passkeys" title="enlace_auth.passkeys"><code class="xref py py-mod docutils literal notranslate"><span class="pre">enlace_auth.passkeys</span></code></a>): every sign-in path
 comes through here, so a path that forgets to name its method is refused
 like any method that is not a passkey.</p>
-<p>The disabled check runs AFTER the session exists: if an admin disabled the
-account (and revoked its sessions) while this sign-in was in flight, the
-new session is deleted here and the sign-in refused. Raises
-<code class="docutils literal notranslate"><span class="pre">fastapi.HTTPException(403)</span></code> in either case.</p>
+<p>The account is read again AFTER the session exists. If it was disabled or deleted
+(and its sessions ended) while this sign-in was in flight, if <code class="docutils literal notranslate"><span class="pre">admit</span></code> no longer
+lets this method in (it became passkey-only), or if <code class="docutils literal notranslate"><span class="pre">still(record)</span></code>
+says that what the sign-in proved holds no more (the password was changed), the new
+session is deleted here and the sign-in refused: whoever changed the account wrote
+it before ending its sessions, so one of the two sees the other. Raises
+<code class="docutils literal notranslate"><span class="pre">fastapi.HTTPException</span></code>: 403, or 401 when what was proved holds no more.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Return type<span class="colon">:</span></dt>
 <dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">str</span></code></a></span></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="enlace_auth.auth.accounts.revise_account">
+<span class="sig-prename descclassname"><span class="pre">enlace_auth.auth.accounts.</span></span><span class="sig-name descname"><span class="pre">revise_account</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">user_store</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">email</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">change</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/enlace_auth/auth/accounts.html#revise_account"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#enlace_auth.auth.accounts.revise_account" title="Link to this definition">#</a></dt>
+<dd><p>Write <code class="docutils literal notranslate"><span class="pre">change(record)</span></code> over the account’s record as it is now; return it.</p>
+<p>Do what is slow (hashing, asking a server) before, and check in <em>change</em> that what
+was decided then still holds: it may raise, and nothing is written. Raises
+<code class="docutils literal notranslate"><span class="pre">KeyError</span></code> when there is no such account (any more).</p>
+<div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="n">s</span> <span class="o">=</span> <span class="p">{</span><span class="s2">"a@x.io"</span><span class="p">:</span> <span class="p">{</span><span class="s2">"n"</span><span class="p">:</span> <span class="mi">1</span><span class="p">}}</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">revise_account</span><span class="p">(</span><span class="n">s</span><span class="p">,</span> <span class="s2">"a@x.io"</span><span class="p">,</span> <span class="k">lambda</span> <span class="n">record</span><span class="p">:</span> <span class="p">{</span><span class="o">**</span><span class="n">record</span><span class="p">,</span> <span class="s2">"n"</span><span class="p">:</span> <span class="mi">2</span><span class="p">}),</span> <span class="n">s</span>
+<span class="go">({'n': 2}, {'a@x.io': {'n': 2}})</span>
+</pre></div>
+</div>
+<dl class="field-list simple">
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">dict</span></code></a></span></p>
 </dd>
 </dl>
 </dd></dl>
@@ -681,6 +822,27 @@ from the record; on a plain mapping it is written into the record.</p>
 <dt class="field-odd">Return type<span class="colon">:</span></dt>
 <dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">dict</span></code></a></span></p>
 </dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="enlace_auth.auth.accounts.with_new_password">
+<span class="sig-prename descclassname"><span class="pre">enlace_auth.auth.accounts.</span></span><span class="sig-name descname"><span class="pre">with_new_password</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">password_hash</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">*</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">over</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">&lt;object</span> <span class="pre">object&gt;</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">recovery</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/enlace_auth/auth/accounts.html#with_new_password"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#enlace_auth.auth.accounts.with_new_password" title="Link to this definition">#</a></dt>
+<dd><p>The change that sets a password, for <a class="reference internal" href="#enlace_auth.auth.accounts.revise_account" title="enlace_auth.auth.accounts.revise_account"><code class="xref py py-func docutils literal notranslate"><span class="pre">revise_account()</span></code></a>.</p>
+<p><em>over</em> is the hash the request proved to know: when the record has another one by
+now, somebody changed it meanwhile, and <a class="reference internal" href="#enlace_auth.auth.accounts.PasswordChanged" title="enlace_auth.auth.accounts.PasswordChanged"><code class="xref py py-class docutils literal notranslate"><span class="pre">PasswordChanged</span></code></a> is raised rather
+than their change undone. <em>recovery</em> (a reset, an admin’s or the operator’s) unlinks
+external sign-ins too, or whoever linked one walks straight back in.</p>
+<div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="n">change</span> <span class="o">=</span> <span class="n">with_new_password</span><span class="p">(</span><span class="s2">"new"</span><span class="p">,</span> <span class="n">over</span><span class="o">=</span><span class="s2">"old"</span><span class="p">,</span> <span class="n">recovery</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">change</span><span class="p">({</span><span class="s2">"password_hash"</span><span class="p">:</span> <span class="s2">"old"</span><span class="p">,</span> <span class="s2">"oauth_links"</span><span class="p">:</span> <span class="p">{</span><span class="s2">"x"</span><span class="p">:</span> <span class="s2">"1"</span><span class="p">},</span> <span class="s2">"created_at"</span><span class="p">:</span> <span class="mi">0</span><span class="p">})</span>
+<span class="go">{'password_hash': 'new', 'created_at': 0}</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">change</span><span class="p">({</span><span class="s2">"password_hash"</span><span class="p">:</span> <span class="s2">"other"</span><span class="p">})</span>
+<span class="gt">Traceback (most recent call last):</span>
+<span class="c">...</span>
+<span class="gr">enlace_auth.auth.accounts.PasswordChanged</span>
+</pre></div>
+</div>
+<dl class="field-list simple">
 </dl>
 </dd></dl>
 
@@ -733,17 +895,25 @@ from the record; on a plain mapping it is written into the record.</p>
   </div>
   <nav id="pst-page-toc-nav" class="page-toc" aria-labelledby="pst-page-navigation-heading-2">
     <ul class="pst-show_toc_level nav section-nav flex-column">
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.auth.accounts.ANY_PASSWORD"><code class="docutils literal notranslate"><span class="pre">ANY_PASSWORD</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.auth.accounts.AccountRecords"><code class="docutils literal notranslate"><span class="pre">AccountRecords</span></code></a><ul class="nav section-nav flex-column">
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.auth.accounts.AccountRecords.add"><code class="docutils literal notranslate"><span class="pre">AccountRecords.add()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.auth.accounts.AccountRecords.migrate_legacy_marks"><code class="docutils literal notranslate"><span class="pre">AccountRecords.migrate_legacy_marks()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.auth.accounts.AccountRecords.revise"><code class="docutils literal notranslate"><span class="pre">AccountRecords.revise()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.auth.accounts.AccountRecords.set_disabled"><code class="docutils literal notranslate"><span class="pre">AccountRecords.set_disabled()</span></code></a></li>
 </ul>
 </li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.auth.accounts.DISABLED_DETAIL"><code class="docutils literal notranslate"><span class="pre">DISABLED_DETAIL</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.auth.accounts.PasswordChanged"><code class="docutils literal notranslate"><span class="pre">PasswordChanged</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.auth.accounts.accounts_lock"><code class="docutils literal notranslate"><span class="pre">accounts_lock()</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.auth.accounts.add_account"><code class="docutils literal notranslate"><span class="pre">add_account()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.auth.accounts.is_disabled"><code class="docutils literal notranslate"><span class="pre">is_disabled()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.auth.accounts.make_account_deleter"><code class="docutils literal notranslate"><span class="pre">make_account_deleter()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.auth.accounts.make_account_records"><code class="docutils literal notranslate"><span class="pre">make_account_records()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.auth.accounts.open_session"><code class="docutils literal notranslate"><span class="pre">open_session()</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.auth.accounts.revise_account"><code class="docutils literal notranslate"><span class="pre">revise_account()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.auth.accounts.set_disabled"><code class="docutils literal notranslate"><span class="pre">set_disabled()</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.auth.accounts.with_new_password"><code class="docutils literal notranslate"><span class="pre">with_new_password()</span></code></a></li>
 </ul>
   </nav></div>
 

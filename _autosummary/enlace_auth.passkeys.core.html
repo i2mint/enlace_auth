@@ -44,7 +44,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../_static/documentation_options.js?v=45974446"></script>
+    <script src="../_static/documentation_options.js?v=09f5639d"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -58,7 +58,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.1.96" />
+  <meta name="docsearch:version" content="0.1.98" />
   
     
     <script src="../_static/searchtools.js"></script>
@@ -361,6 +361,7 @@
 <li class="toctree-l3"><a class="reference internal" href="enlace_auth.handles.screen.html">enlace_auth.handles.screen</a></li>
 </ul>
 </details></li>
+<li class="toctree-l2"><a class="reference internal" href="enlace_auth.locks.html">enlace_auth.locks</a></li>
 <li class="toctree-l2"><a class="reference internal" href="enlace_auth.oauth_rules.html">enlace_auth.oauth_rules</a></li>
 <li class="toctree-l2 current active has-children"><a class="reference internal" href="enlace_auth.passkeys.html">enlace_auth.passkeys</a><details open="open"><summary><span class="toctree-toggle" role="presentation"><i class="fa-solid fa-chevron-down"></i></span></summary><ul class="current">
 <li class="toctree-l3 current active"><a aria-current="page" class="current reference internal" href="#">enlace_auth.passkeys.core</a></li>
@@ -668,6 +669,17 @@ passkey-required policy; pass <em>purpose</em> to count those instead.</p>
 </dl>
 </dd></dl>
 
+<dl class="py method">
+<dt class="sig sig-object py" id="enlace_auth.passkeys.core.PasskeyService.login_with">
+<span class="sig-name descname"><span class="pre">login_with</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">credential</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">rp</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/enlace_auth/passkeys/core.html#PasskeyService.login_with"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#enlace_auth.passkeys.core.PasskeyService.login_with" title="Link to this definition">#</a></dt>
+<dd><p><a class="reference internal" href="#enlace_auth.passkeys.core.PasskeyService.login" title="enlace_auth.passkeys.core.PasskeyService.login"><code class="xref py py-meth docutils literal notranslate"><span class="pre">login()</span></code></a>, and the key in <code class="docutils literal notranslate"><span class="pre">credentials</span></code> of the passkey that did it.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#tuple" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">tuple</span></code></a>[<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">str</span></code></a>, <a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">str</span></code></a>]</span></p>
+</dd>
+</dl>
+</dd></dl>
+
 <dl class="py attribute">
 <dt class="sig sig-object py" id="enlace_auth.passkeys.core.PasskeyService.proofs">
 <span class="sig-name descname"><span class="pre">proofs</span></span><a class="headerlink" href="#enlace_auth.passkeys.core.PasskeyService.proofs" title="Link to this definition">#</a></dt>
@@ -708,10 +720,11 @@ owner confirmed”.</p>
 
 <dl class="py method">
 <dt class="sig sig-object py" id="enlace_auth.passkeys.core.PasskeyService.register">
-<span class="sig-name descname"><span class="pre">register</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">email</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">credential</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">rp</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">name</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">''</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">purpose</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/enlace_auth/passkeys/core.html#PasskeyService.register"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#enlace_auth.passkeys.core.PasskeyService.register" title="Link to this definition">#</a></dt>
+<span class="sig-name descname"><span class="pre">register</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">email</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">credential</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">rp</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">name</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">''</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">purpose</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">not_before</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/enlace_auth/passkeys/core.html#PasskeyService.register"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#enlace_auth.passkeys.core.PasskeyService.register" title="Link to this definition">#</a></dt>
 <dd><p>Verify a registration answer and store the passkey; return its view.</p>
 <p><em>purpose</em> must be the one the options were made for (the challenge
-commits to it).</p>
+commits to it). <em>not_before</em> is when the account was made: its passkeys are
+never dated earlier, whatever the clock did since (<code class="xref py py-func docutils literal notranslate"><span class="pre">made_at()</span></code>).</p>
 <dl class="field-list simple">
 <dt class="field-odd">Return type<span class="colon">:</span></dt>
 <dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">dict</span></code></a></span></p>
@@ -1015,6 +1028,7 @@ uses the same <code class="docutils literal notranslate"><span class="pre">O_EXC
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.passkeys.core.PasskeyService.list"><code class="docutils literal notranslate"><span class="pre">PasskeyService.list()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.passkeys.core.PasskeyService.login"><code class="docutils literal notranslate"><span class="pre">PasskeyService.login()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.passkeys.core.PasskeyService.login_options"><code class="docutils literal notranslate"><span class="pre">PasskeyService.login_options()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.passkeys.core.PasskeyService.login_with"><code class="docutils literal notranslate"><span class="pre">PasskeyService.login_with()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.passkeys.core.PasskeyService.proofs"><code class="docutils literal notranslate"><span class="pre">PasskeyService.proofs</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.passkeys.core.PasskeyService.records"><code class="docutils literal notranslate"><span class="pre">PasskeyService.records()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.passkeys.core.PasskeyService.redeem"><code class="docutils literal notranslate"><span class="pre">PasskeyService.redeem()</span></code></a></li>

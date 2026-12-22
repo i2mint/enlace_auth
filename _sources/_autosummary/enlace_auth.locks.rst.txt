@@ -1,0 +1,13 @@
+enlace\_auth.locks
+==================
+
+.. automodule:: enlace_auth.locks
+
+   
+   .. rubric:: Functions
+
+   .. autosummary::
+   
+      file_lock
+      thread_lock
+   

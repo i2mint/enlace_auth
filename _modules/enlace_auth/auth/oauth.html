@@ -41,7 +41,7 @@
   <link rel="preload" as="script" href="../../../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../../../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../../../_static/documentation_options.js?v=45974446"></script>
+    <script src="../../../_static/documentation_options.js?v=09f5639d"></script>
     <script src="../../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -411,7 +411,7 @@ window.runMermaid = runMermaid;</script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.1.96" />
+  <meta name="docsearch:version" content="0.1.98" />
   
     
     <script src="../../../_static/searchtools.js"></script>
@@ -758,7 +758,13 @@ window.runMermaid = runMermaid;</script>
 <span class="kn">from</span><span class="w"> </span><span class="nn">fastapi</span><span class="w"> </span><span class="kn">import</span> <span class="n">APIRouter</span><span class="p">,</span> <span class="n">HTTPException</span><span class="p">,</span> <span class="n">Request</span><span class="p">,</span> <span class="n">Response</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">fastapi.responses</span><span class="w"> </span><span class="kn">import</span> <span class="n">JSONResponse</span><span class="p">,</span> <span class="n">RedirectResponse</span>
 
-<span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.auth.accounts</span><span class="w"> </span><span class="kn">import</span> <span class="n">DISABLED_DETAIL</span><span class="p">,</span> <span class="n">is_disabled</span><span class="p">,</span> <span class="n">open_session</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.auth.accounts</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
+    <span class="n">DISABLED_DETAIL</span><span class="p">,</span>
+    <span class="n">add_account</span><span class="p">,</span>
+    <span class="n">is_disabled</span><span class="p">,</span>
+    <span class="n">open_session</span><span class="p">,</span>
+    <span class="n">revise_account</span><span class="p">,</span>
+<span class="p">)</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.auth.cookie_policy</span><span class="w"> </span><span class="kn">import</span> <span class="n">CookiePolicy</span><span class="p">,</span> <span class="n">request_host</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.auth.cookies</span><span class="w"> </span><span class="kn">import</span> <span class="n">sign_cookie</span><span class="p">,</span> <span class="n">verify_cookie</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.auth.pages</span><span class="w"> </span><span class="kn">import</span> <span class="n">safe_next</span>
@@ -1287,10 +1293,13 @@ window.runMermaid = runMermaid;</script>
                     <span class="n">terms_version</span><span class="o">=</span><span class="n">terms_version</span><span class="p">,</span>
                     <span class="n">terms_accepted_at</span><span class="o">=</span><span class="n">time</span><span class="o">.</span><span class="n">time</span><span class="p">(),</span>
                 <span class="p">)</span>
-            <span class="n">user_store</span><span class="p">[</span><span class="n">email</span><span class="p">]</span> <span class="o">=</span> <span class="n">created</span>
-            <span class="k">if</span> <span class="n">on_created</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="k">if</span> <span class="ow">not</span> <span class="n">add_account</span><span class="p">(</span><span class="n">user_store</span><span class="p">,</span> <span class="n">email</span><span class="p">,</span> <span class="n">created</span><span class="p">):</span>
+                <span class="c1"># Made meanwhile, by this same sign-in sent twice or by somebody</span>
+                <span class="c1"># else: checked below like any account there is.</span>
+                <span class="n">record</span> <span class="o">=</span> <span class="n">user_store</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">email</span><span class="p">)</span>
+            <span class="k">elif</span> <span class="n">on_created</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
                 <span class="n">on_created</span><span class="p">(</span><span class="n">email</span><span class="p">)</span>  <span class="c1"># uses up an invitation, as email sign-up does</span>
-        <span class="k">else</span><span class="p">:</span>
+        <span class="k">if</span> <span class="n">record</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
             <span class="n">refusal</span> <span class="o">=</span> <span class="n">_login_refusal</span><span class="p">(</span><span class="n">record</span><span class="p">,</span> <span class="n">provider</span><span class="p">,</span> <span class="n">subject</span><span class="p">)</span>
             <span class="k">if</span> <span class="p">(</span>
                 <span class="n">refusal</span> <span class="ow">is</span> <span class="kc">None</span>
@@ -1315,17 +1324,27 @@ window.runMermaid = runMermaid;</script>
             <span class="k">if</span> <span class="n">subject</span> <span class="ow">and</span> <span class="n">provider</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">links</span><span class="p">:</span>
                 <span class="c1"># A legacy account this provider created: bind it to the</span>
                 <span class="c1"># subject now, so the email alone never opens it again.</span>
-                <span class="c1"># Re-read so a password change racing this login is not</span>
-                <span class="c1"># overwritten with the copy read above.</span>
-                <span class="n">current</span> <span class="o">=</span> <span class="n">user_store</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">email</span><span class="p">,</span> <span class="n">record</span><span class="p">)</span>
-                <span class="n">user_store</span><span class="p">[</span><span class="n">email</span><span class="p">]</span> <span class="o">=</span> <span class="p">{</span>
-                    <span class="o">**</span><span class="n">current</span><span class="p">,</span>
-                    <span class="s2">"oauth_links"</span><span class="p">:</span> <span class="p">{</span>
-                        <span class="o">**</span><span class="p">(</span><span class="n">current</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"oauth_links"</span><span class="p">)</span> <span class="ow">or</span> <span class="p">{}),</span>
-                        <span class="n">provider</span><span class="p">:</span> <span class="n">subject</span><span class="p">,</span>
-                    <span class="p">},</span>
-                <span class="p">}</span>
-        <span class="n">session_id</span> <span class="o">=</span> <span class="n">open_session</span><span class="p">(</span><span class="n">session_store</span><span class="p">,</span> <span class="n">user_store</span><span class="p">,</span> <span class="n">email</span><span class="p">,</span> <span class="n">method</span><span class="o">=</span><span class="s2">"oauth"</span><span class="p">)</span>
+                <span class="k">def</span><span class="w"> </span><span class="nf">bind</span><span class="p">(</span><span class="n">now</span><span class="p">:</span> <span class="nb">dict</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">:</span>
+                    <span class="n">again</span> <span class="o">=</span> <span class="n">_login_refusal</span><span class="p">(</span><span class="n">now</span><span class="p">,</span> <span class="n">provider</span><span class="p">,</span> <span class="n">subject</span><span class="p">)</span>
+                    <span class="k">if</span> <span class="n">again</span> <span class="ow">or</span> <span class="n">is_disabled</span><span class="p">(</span><span class="n">now</span><span class="p">):</span>
+                        <span class="k">raise</span> <span class="n">HTTPException</span><span class="p">(</span><span class="mi">403</span><span class="p">,</span> <span class="n">detail</span><span class="o">=</span><span class="n">again</span> <span class="ow">or</span> <span class="n">DISABLED_DETAIL</span><span class="p">)</span>
+                    <span class="n">links</span> <span class="o">=</span> <span class="p">{</span><span class="o">**</span><span class="p">(</span><span class="n">now</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"oauth_links"</span><span class="p">)</span> <span class="ow">or</span> <span class="p">{}),</span> <span class="n">provider</span><span class="p">:</span> <span class="n">subject</span><span class="p">}</span>
+                    <span class="k">return</span> <span class="p">{</span><span class="o">**</span><span class="n">now</span><span class="p">,</span> <span class="s2">"oauth_links"</span><span class="p">:</span> <span class="n">links</span><span class="p">}</span>
+
+                <span class="k">try</span><span class="p">:</span>
+                    <span class="n">revise_account</span><span class="p">(</span><span class="n">user_store</span><span class="p">,</span> <span class="n">email</span><span class="p">,</span> <span class="n">bind</span><span class="p">)</span>
+                <span class="k">except</span> <span class="ne">KeyError</span><span class="p">:</span>
+                    <span class="k">raise</span> <span class="n">HTTPException</span><span class="p">(</span>
+                        <span class="n">status_code</span><span class="o">=</span><span class="mi">401</span><span class="p">,</span> <span class="n">detail</span><span class="o">=</span><span class="s2">"Invalid credentials"</span>
+                    <span class="p">)</span> <span class="kn">from</span><span class="w"> </span><span class="kc">None</span>
+        <span class="n">session_id</span> <span class="o">=</span> <span class="n">open_session</span><span class="p">(</span>
+            <span class="n">session_store</span><span class="p">,</span>
+            <span class="n">user_store</span><span class="p">,</span>
+            <span class="n">email</span><span class="p">,</span>
+            <span class="n">method</span><span class="o">=</span><span class="s2">"oauth"</span><span class="p">,</span>
+            <span class="c1"># A reset meanwhile unlinks external sign-ins, this one too.</span>
+            <span class="n">still</span><span class="o">=</span><span class="k">lambda</span> <span class="n">now</span><span class="p">:</span> <span class="n">_login_refusal</span><span class="p">(</span><span class="n">now</span><span class="p">,</span> <span class="n">provider</span><span class="p">,</span> <span class="n">subject</span><span class="p">)</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">,</span>
+        <span class="p">)</span>
         <span class="k">if</span> <span class="n">wanted</span><span class="p">:</span>
             <span class="n">resp</span> <span class="o">=</span> <span class="n">RedirectResponse</span><span class="p">(</span><span class="n">wanted</span><span class="p">,</span> <span class="n">status_code</span><span class="o">=</span><span class="mi">303</span><span class="p">)</span>
         <span class="k">else</span><span class="p">:</span>

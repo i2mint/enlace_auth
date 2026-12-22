@@ -9,20 +9,31 @@ enlace\_auth.auth.accounts
    .. autosummary::
    
       DISABLED_DETAIL
+      ANY_PASSWORD
    
    .. rubric:: Functions
 
    .. autosummary::
    
+      accounts_lock
+      add_account
       is_disabled
       make_account_deleter
       make_account_records
       open_session
+      revise_account
       set_disabled
+      with_new_password
    
    .. rubric:: Classes
 
    .. autosummary::
    
       AccountRecords
+   
+   .. rubric:: Exceptions
+
+   .. autosummary::
+   
+      PasswordChanged
    

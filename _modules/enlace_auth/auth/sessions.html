@@ -41,7 +41,7 @@
   <link rel="preload" as="script" href="../../../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../../../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../../../_static/documentation_options.js?v=45974446"></script>
+    <script src="../../../_static/documentation_options.js?v=09f5639d"></script>
     <script src="../../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -411,7 +411,7 @@ window.runMermaid = runMermaid;</script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.1.96" />
+  <meta name="docsearch:version" content="0.1.98" />
   
     
     <script src="../../../_static/searchtools.js"></script>
@@ -792,9 +792,21 @@ window.runMermaid = runMermaid;</script>
         <span class="k">return</span> <span class="n">removed</span></div>
 
 
+<div class="viewcode-block" id="SessionStore.create">
+<a class="viewcode-back" href="../../../_autosummary/enlace_auth.auth.sessions.html#enlace_auth.auth.SessionStore.create">[docs]</a>
     <span class="k">def</span><span class="w"> </span><span class="nf">create</span><span class="p">(</span>
-        <span class="bp">self</span><span class="p">,</span> <span class="n">user_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">email</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">method</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span>
+        <span class="bp">self</span><span class="p">,</span>
+        <span class="n">user_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
+        <span class="n">email</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+        <span class="o">*</span><span class="p">,</span>
+        <span class="n">method</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+        <span class="n">admitted</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">True</span><span class="p">,</span>
     <span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Make a session, and return its id.</span>
+
+<span class="sd">        ``admitted=False`` when the sign-in may still be refused: it is then for the</span>
+<span class="sd">        caller to :meth:`note_sign_in` once it is not.</span>
+<span class="sd">        """</span>
         <span class="c1"># Throttled: on a file store, iterating to the cursor walks the</span>
         <span class="c1"># directory, which must not be paid on every login.</span>
         <span class="n">now</span> <span class="o">=</span> <span class="n">time</span><span class="o">.</span><span class="n">time</span><span class="p">()</span>
@@ -809,12 +821,22 @@ window.runMermaid = runMermaid;</script>
         <span class="k">if</span> <span class="n">method</span><span class="p">:</span>  <span class="c1"># how the account proved itself (``password``, ``passkey``...)</span>
             <span class="n">record</span><span class="p">[</span><span class="s2">"method"</span><span class="p">]</span> <span class="o">=</span> <span class="n">method</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">_store</span><span class="p">[</span><span class="n">session_id</span><span class="p">]</span> <span class="o">=</span> <span class="n">record</span>
-        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">_sign_ins</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="p">(</span><span class="n">email</span> <span class="ow">or</span> <span class="n">user_id</span><span class="p">):</span>
-            <span class="k">try</span><span class="p">:</span>
-                <span class="bp">self</span><span class="o">.</span><span class="n">_sign_ins</span><span class="p">[</span><span class="nb">str</span><span class="p">(</span><span class="n">email</span> <span class="ow">or</span> <span class="n">user_id</span><span class="p">)</span><span class="o">.</span><span class="n">lower</span><span class="p">()]</span> <span class="o">=</span> <span class="n">time</span><span class="o">.</span><span class="n">time</span><span class="p">()</span>
-            <span class="k">except</span> <span class="ne">Exception</span><span class="p">:</span>  <span class="c1"># noqa: BLE001 - bookkeeping must never block a login</span>
-                <span class="k">pass</span>
-        <span class="k">return</span> <span class="n">session_id</span>
+        <span class="k">if</span> <span class="n">admitted</span><span class="p">:</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">note_sign_in</span><span class="p">(</span><span class="n">email</span> <span class="ow">or</span> <span class="n">user_id</span><span class="p">)</span>
+        <span class="k">return</span> <span class="n">session_id</span></div>
+
+
+<div class="viewcode-block" id="SessionStore.note_sign_in">
+<a class="viewcode-back" href="../../../_autosummary/enlace_auth.auth.sessions.html#enlace_auth.auth.SessionStore.note_sign_in">[docs]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">note_sign_in</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">user</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Remember that *user* signed in now (:meth:`last_sign_in`)."""</span>
+        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">_sign_ins</span> <span class="ow">is</span> <span class="kc">None</span> <span class="ow">or</span> <span class="ow">not</span> <span class="n">user</span><span class="p">:</span>
+            <span class="k">return</span>
+        <span class="k">try</span><span class="p">:</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">_sign_ins</span><span class="p">[</span><span class="nb">str</span><span class="p">(</span><span class="n">user</span><span class="p">)</span><span class="o">.</span><span class="n">lower</span><span class="p">()]</span> <span class="o">=</span> <span class="n">time</span><span class="o">.</span><span class="n">time</span><span class="p">()</span>
+        <span class="k">except</span> <span class="ne">Exception</span><span class="p">:</span>  <span class="c1"># noqa: BLE001 - bookkeeping must never block a login</span>
+            <span class="k">pass</span></div>
+
 
 <div class="viewcode-block" id="SessionStore.last_sign_in">
 <a class="viewcode-back" href="../../../_autosummary/enlace_auth.auth.sessions.html#enlace_auth.auth.SessionStore.last_sign_in">[docs]</a>

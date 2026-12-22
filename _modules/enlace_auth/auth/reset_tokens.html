@@ -41,7 +41,7 @@
   <link rel="preload" as="script" href="../../../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../../../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../../../_static/documentation_options.js?v=45974446"></script>
+    <script src="../../../_static/documentation_options.js?v=09f5639d"></script>
     <script src="../../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -411,7 +411,7 @@ window.runMermaid = runMermaid;</script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.1.96" />
+  <meta name="docsearch:version" content="0.1.98" />
   
     
     <script src="../../../_static/searchtools.js"></script>
@@ -728,8 +728,9 @@ window.runMermaid = runMermaid;</script>
 <span class="sd">store:</span>
 
 <span class="sd">- **Single use.** The fingerprint is a hash of the account's *current* password</span>
-<span class="sd">  hash. Consuming a link changes the password, which changes the hash, which</span>
-<span class="sd">  invalidates that token — and every other link outstanding for the account.</span>
+<span class="sd">  hash, and of when the account was made. Consuming a link changes the password,</span>
+<span class="sd">  which changes the hash, which invalidates that token — and every other link</span>
+<span class="sd">  outstanding for the account.</span>
 <span class="sd">- **Per-link lifetime.** The expiry lives *inside* the signed payload rather</span>
 <span class="sd">  than being applied at verification time, so one verifier serves both the</span>
 <span class="sd">  short-lived link sent by email and the longer-lived link an admin hands over</span>
@@ -774,14 +775,16 @@ window.runMermaid = runMermaid;</script>
 <div class="viewcode-block" id="password_fingerprint">
 <a class="viewcode-back" href="../../../_autosummary/enlace_auth.auth.reset_tokens.html#enlace_auth.auth.reset_tokens.password_fingerprint">[docs]</a>
 <span class="k">def</span><span class="w"> </span><span class="nf">password_fingerprint</span><span class="p">(</span><span class="n">record</span><span class="p">:</span> <span class="n">Mapping</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
-<span class="w">    </span><span class="sd">"""Return a short, stable fingerprint of a user's current password hash.</span>
+<span class="w">    </span><span class="sd">"""Return a short, stable fingerprint of an account's current password hash.</span>
 
 <span class="sd">    Embedded in reset tokens so a token stops working the moment the password</span>
 <span class="sd">    changes. That is what makes every link naturally single-use (using it</span>
 <span class="sd">    changes the hash) and what invalidates outstanding links after any other</span>
-<span class="sd">    password change.</span>
+<span class="sd">    password change. When the account was made is part of it: every account without a</span>
+<span class="sd">    password would otherwise share one, and a link would open the next account made</span>
+<span class="sd">    under the same address.</span>
 <span class="sd">    """</span>
-    <span class="n">raw</span> <span class="o">=</span> <span class="nb">str</span><span class="p">(</span><span class="n">record</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"password_hash"</span><span class="p">))</span>
+    <span class="n">raw</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">record</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s1">'created_at'</span><span class="p">)</span><span class="si">}{</span><span class="n">_SEP</span><span class="si">}{</span><span class="n">record</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s1">'password_hash'</span><span class="p">)</span><span class="si">}</span><span class="s2">"</span>
     <span class="k">return</span> <span class="n">hashlib</span><span class="o">.</span><span class="n">sha256</span><span class="p">(</span><span class="n">raw</span><span class="o">.</span><span class="n">encode</span><span class="p">(</span><span class="s2">"utf-8"</span><span class="p">))</span><span class="o">.</span><span class="n">hexdigest</span><span class="p">()[:</span><span class="mi">16</span><span class="p">]</span></div>
 
 

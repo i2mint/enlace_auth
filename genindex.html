@@ -41,7 +41,7 @@
   <link rel="preload" as="script" href="_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="_static/documentation_options.js?v=45974446"></script>
+    <script src="_static/documentation_options.js?v=09f5639d"></script>
     <script src="_static/doctools.js?v=fd6eb6e6"></script>
     <script src="_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="_static/clipboard.min.js?v=a7894cd8"></script>
@@ -411,7 +411,7 @@ window.runMermaid = runMermaid;</script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.1.96" />
+  <meta name="docsearch:version" content="0.1.98" />
   
     
     <script src="_static/searchtools.js"></script>
@@ -749,20 +749,26 @@ window.runMermaid = runMermaid;</script>
 </li>
       <li><a href="_autosummary/enlace_auth.auth.accounts.html#enlace_auth.auth.accounts.AccountRecords">AccountRecords (class in enlace_auth.auth.accounts)</a>
 </li>
+      <li><a href="_autosummary/enlace_auth.auth.accounts.html#enlace_auth.auth.accounts.accounts_lock">accounts_lock() (in module enlace_auth.auth.accounts)</a>
+</li>
       <li><a href="_autosummary/enlace_auth.auth.grants.html#enlace_auth.auth.grants.GrantStore.active_emails_for_app">active_emails_for_app() (enlace_auth.auth.grants.GrantStore method)</a>
 
       <ul>
         <li><a href="_autosummary/enlace_auth.auth.html#enlace_auth.auth.GrantStore.active_emails_for_app">(enlace_auth.auth.GrantStore method)</a>
 </li>
       </ul></li>
+      <li><a href="_autosummary/enlace_auth.auth.accounts.html#enlace_auth.auth.accounts.AccountRecords.add">add() (enlace_auth.auth.accounts.AccountRecords method)</a>
+</li>
+      <li><a href="_autosummary/enlace_auth.auth.accounts.html#enlace_auth.auth.accounts.add_account">add_account() (in module enlace_auth.auth.accounts)</a>
+</li>
+  </ul></td>
+  <td style="width: 33%; vertical-align: top;"><ul>
       <li><a href="_autosummary/enlace_auth.handles.html#enlace_auth.handles.HandleRegistry.admin_release">admin_release() (enlace_auth.handles.HandleRegistry method)</a>
 
       <ul>
         <li><a href="_autosummary/enlace_auth.handles.registry.html#enlace_auth.handles.registry.HandleRegistry.admin_release">(enlace_auth.handles.registry.HandleRegistry method)</a>
 </li>
       </ul></li>
-  </ul></td>
-  <td style="width: 33%; vertical-align: top;"><ul>
       <li><a href="_autosummary/enlace_auth.handles.html#enlace_auth.handles.HandleRegistry.admin_rename">admin_rename() (enlace_auth.handles.HandleRegistry method)</a>
 
       <ul>
@@ -791,6 +797,8 @@ window.runMermaid = runMermaid;</script>
         <li><a href="_autosummary/enlace_auth.resource_policy.html#enlace_auth.resource_policy.ANY_ACCOUNT">(in module enlace_auth.resource_policy)</a>
 </li>
       </ul></li>
+      <li><a href="_autosummary/enlace_auth.auth.accounts.html#enlace_auth.auth.accounts.ANY_PASSWORD">ANY_PASSWORD (in module enlace_auth.auth.accounts)</a>
+</li>
       <li><a href="_autosummary/enlace_auth.signup.policy.html#enlace_auth.signup.policy.app_from_next">app_from_next() (in module enlace_auth.signup.policy)</a>
 </li>
       <li><a href="_autosummary/enlace_auth.handles.html#enlace_auth.handles.HandleRegistry.approve">approve() (enlace_auth.handles.HandleRegistry method)</a>
@@ -949,9 +957,13 @@ window.runMermaid = runMermaid;</script>
         <li><a href="_autosummary/enlace_auth.passkeys.html#enlace_auth.passkeys.PasskeyService.count">(enlace_auth.passkeys.PasskeyService method)</a>
 </li>
       </ul></li>
-      <li><a href="_autosummary/enlace_auth.auth.share_links.html#enlace_auth.auth.share_links.ShareLinkStore.create">create() (enlace_auth.auth.share_links.ShareLinkStore method)</a>
+      <li><a href="_autosummary/enlace_auth.auth.sessions.html#enlace_auth.auth.sessions.SessionStore.create">create() (enlace_auth.auth.sessions.SessionStore method)</a>
 
       <ul>
+        <li><a href="_autosummary/enlace_auth.auth.html#enlace_auth.auth.SessionStore.create">(enlace_auth.auth.SessionStore method)</a>
+</li>
+        <li><a href="_autosummary/enlace_auth.auth.share_links.html#enlace_auth.auth.share_links.ShareLinkStore.create">(enlace_auth.auth.share_links.ShareLinkStore method)</a>
+</li>
         <li><a href="_autosummary/enlace_auth.auth.html#enlace_auth.auth.ShareLinkStore.create">(enlace_auth.auth.ShareLinkStore method)</a>
 </li>
         <li><a href="_autosummary/enlace_auth.signup.invite_tokens.html#enlace_auth.signup.invite_tokens.InviteTokenStore.create">(enlace_auth.signup.invite_tokens.InviteTokenStore method)</a>
@@ -1276,8 +1288,6 @@ window.runMermaid = runMermaid;</script>
         <li><a href="_autosummary/enlace_auth.handles.html#module-enlace_auth.handles">module</a>
 </li>
       </ul></li>
-  </ul></td>
-  <td style="width: 33%; vertical-align: top;"><ul>
       <li>
     enlace_auth.handles.core
 
@@ -1285,6 +1295,8 @@ window.runMermaid = runMermaid;</script>
         <li><a href="_autosummary/enlace_auth.handles.core.html#module-enlace_auth.handles.core">module</a>
 </li>
       </ul></li>
+  </ul></td>
+  <td style="width: 33%; vertical-align: top;"><ul>
       <li>
     enlace_auth.handles.directory
 
@@ -1325,6 +1337,13 @@ window.runMermaid = runMermaid;</script>
 
       <ul>
         <li><a href="_autosummary/enlace_auth.handles.screen.html#module-enlace_auth.handles.screen">module</a>
+</li>
+      </ul></li>
+      <li>
+    enlace_auth.locks
+
+      <ul>
+        <li><a href="_autosummary/enlace_auth.locks.html#module-enlace_auth.locks">module</a>
 </li>
       </ul></li>
       <li>
@@ -1509,6 +1528,8 @@ window.runMermaid = runMermaid;</script>
 
       <ul>
         <li><a href="_autosummary/enlace_auth.handles.registry.html#enlace_auth.handles.registry.file_lock">(in module enlace_auth.handles.registry)</a>
+</li>
+        <li><a href="_autosummary/enlace_auth.locks.html#enlace_auth.locks.file_lock">(in module enlace_auth.locks)</a>
 </li>
       </ul></li>
   </ul></td>
@@ -1767,6 +1788,12 @@ window.runMermaid = runMermaid;</script>
         <li><a href="_autosummary/enlace_auth.passkeys.html#enlace_auth.passkeys.PasskeyService.login_options">(enlace_auth.passkeys.PasskeyService method)</a>
 </li>
       </ul></li>
+      <li><a href="_autosummary/enlace_auth.passkeys.core.html#enlace_auth.passkeys.core.PasskeyService.login_with">login_with() (enlace_auth.passkeys.core.PasskeyService method)</a>
+
+      <ul>
+        <li><a href="_autosummary/enlace_auth.passkeys.html#enlace_auth.passkeys.PasskeyService.login_with">(enlace_auth.passkeys.PasskeyService method)</a>
+</li>
+      </ul></li>
       <li><a href="_autosummary/enlace_auth.emails.html#enlace_auth.emails.lowercase_changes_letter">lowercase_changes_letter() (in module enlace_auth.emails)</a>
 </li>
   </ul></td>
@@ -1979,6 +2006,8 @@ window.runMermaid = runMermaid;</script>
 </li>
         <li><a href="_autosummary/enlace_auth.handles.screen.html#module-enlace_auth.handles.screen">enlace_auth.handles.screen</a>
 </li>
+        <li><a href="_autosummary/enlace_auth.locks.html#module-enlace_auth.locks">enlace_auth.locks</a>
+</li>
         <li><a href="_autosummary/enlace_auth.oauth_rules.html#module-enlace_auth.oauth_rules">enlace_auth.oauth_rules</a>
 </li>
         <li><a href="_autosummary/enlace_auth.passkeys.html#module-enlace_auth.passkeys">enlace_auth.passkeys</a>
@@ -2042,18 +2071,24 @@ window.runMermaid = runMermaid;</script>
       </ul></li>
       <li><a href="_autosummary/enlace_auth.signup.codes.html#enlace_auth.signup.codes.normalize_code">normalize_code() (in module enlace_auth.signup.codes)</a>
 </li>
-  </ul></td>
-  <td style="width: 33%; vertical-align: top;"><ul>
       <li><a href="_autosummary/enlace_auth.handles.html#enlace_auth.handles.normalize_display_name">normalize_display_name() (in module enlace_auth.handles)</a>
 
       <ul>
         <li><a href="_autosummary/enlace_auth.handles.display.html#enlace_auth.handles.display.normalize_display_name">(in module enlace_auth.handles.display)</a>
 </li>
       </ul></li>
+  </ul></td>
+  <td style="width: 33%; vertical-align: top;"><ul>
       <li><a href="_autosummary/enlace_auth.emails.html#enlace_auth.emails.normalize_email">normalize_email() (in module enlace_auth.emails)</a>
 </li>
       <li><a href="_autosummary/enlace_auth.resource_policy.html#enlace_auth.resource_policy.normalize_resource">normalize_resource() (in module enlace_auth.resource_policy)</a>
 </li>
+      <li><a href="_autosummary/enlace_auth.auth.sessions.html#enlace_auth.auth.sessions.SessionStore.note_sign_in">note_sign_in() (enlace_auth.auth.sessions.SessionStore method)</a>
+
+      <ul>
+        <li><a href="_autosummary/enlace_auth.auth.html#enlace_auth.auth.SessionStore.note_sign_in">(enlace_auth.auth.SessionStore method)</a>
+</li>
+      </ul></li>
       <li><a href="_autosummary/enlace_auth.handles.html#enlace_auth.handles.HandleRegistry.notice_of">notice_of() (enlace_auth.handles.HandleRegistry method)</a>
 
       <ul>
@@ -2157,6 +2192,8 @@ window.runMermaid = runMermaid;</script>
       <li><a href="_autosummary/enlace_auth.auth.passwords.html#enlace_auth.auth.passwords.password_problem">password_problem() (in module enlace_auth.auth.passwords)</a>
 </li>
       <li><a href="_autosummary/enlace_auth.auth.passwords.html#enlace_auth.auth.passwords.password_problem_async">password_problem_async() (in module enlace_auth.auth.passwords)</a>
+</li>
+      <li><a href="_autosummary/enlace_auth.auth.accounts.html#enlace_auth.auth.accounts.PasswordChanged">PasswordChanged</a>
 </li>
       <li><a href="_autosummary/enlace_auth.handles.html#enlace_auth.handles.HandleRegistry.pending_of">pending_of() (enlace_auth.handles.HandleRegistry method)</a>
 
@@ -2346,10 +2383,10 @@ window.runMermaid = runMermaid;</script>
       </ul></li>
       <li><a href="_autosummary/enlace_auth.auth.pages.html#enlace_auth.auth.pages.render_account_page">render_account_page() (in module enlace_auth.auth.pages)</a>
 </li>
-  </ul></td>
-  <td style="width: 33%; vertical-align: top;"><ul>
       <li><a href="_autosummary/enlace_auth.passkeys.pages.html#enlace_auth.passkeys.pages.render_account_section">render_account_section() (in module enlace_auth.passkeys.pages)</a>
 </li>
+  </ul></td>
+  <td style="width: 33%; vertical-align: top;"><ul>
       <li><a href="_autosummary/enlace_auth.handles.page.html#enlace_auth.handles.page.render_choose_page">render_choose_page() (in module enlace_auth.handles.page)</a>
 </li>
       <li><a href="_autosummary/enlace_auth.passkeys.pages.html#enlace_auth.passkeys.pages.render_confirm_section">render_confirm_section() (in module enlace_auth.passkeys.pages)</a>
@@ -2425,6 +2462,10 @@ window.runMermaid = runMermaid;</script>
 </li>
       </ul></li>
       <li><a href="_autosummary/enlace_auth.features.html#enlace_auth.features.Resolver">Resolver (in module enlace_auth.features)</a>
+</li>
+      <li><a href="_autosummary/enlace_auth.auth.accounts.html#enlace_auth.auth.accounts.AccountRecords.revise">revise() (enlace_auth.auth.accounts.AccountRecords method)</a>
+</li>
+      <li><a href="_autosummary/enlace_auth.auth.accounts.html#enlace_auth.auth.accounts.revise_account">revise_account() (in module enlace_auth.auth.accounts)</a>
 </li>
       <li><a href="_autosummary/enlace_auth.auth.grants.html#enlace_auth.auth.grants.GrantStore.revoke">revoke() (enlace_auth.auth.grants.GrantStore method)</a>
 
@@ -2654,6 +2695,8 @@ window.runMermaid = runMermaid;</script>
       </ul></li>
       <li><a href="_autosummary/enlace_auth.passkeys.texts.html#enlace_auth.passkeys.texts.texts_for">texts_for() (in module enlace_auth.passkeys.texts)</a>
 </li>
+      <li><a href="_autosummary/enlace_auth.locks.html#enlace_auth.locks.thread_lock">thread_lock() (in module enlace_auth.locks)</a>
+</li>
   </ul></td>
   <td style="width: 33%; vertical-align: top;"><ul>
       <li><a href="_autosummary/enlace_auth.signup.html#enlace_auth.signup.TimedHoneypot">TimedHoneypot (class in enlace_auth.signup)</a>
@@ -2749,6 +2792,8 @@ window.runMermaid = runMermaid;</script>
 <table style="width: 100%" class="indextable genindextable"><tr>
   <td style="width: 33%; vertical-align: top;"><ul>
       <li><a href="_autosummary/enlace_auth.html#enlace_auth.wire">wire() (in module enlace_auth)</a>
+</li>
+      <li><a href="_autosummary/enlace_auth.auth.accounts.html#enlace_auth.auth.accounts.with_new_password">with_new_password() (in module enlace_auth.auth.accounts)</a>
 </li>
   </ul></td>
   <td style="width: 33%; vertical-align: top;"><ul>

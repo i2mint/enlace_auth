@@ -41,7 +41,7 @@ True
 
 ### Functions
 
-| [`file_lock`](#enlace_auth.handles.registry.file_lock)(path)                                   | A lock factory over `flock` on *path*: exclusive across processes on a host.   |
+| [`file_lock`](#enlace_auth.handles.registry.file_lock)(path, \*[, folder])                     | A lock factory over `flock` on *path*: exclusive across processes on a host.   |
 |----------------------------------------------------------------------------------------------------|--------------------------------------------------------------------------------|
 | [`make_handle_registry`](#enlace_auth.handles.registry.make_handle_registry)(handles_cfg, \*, ...[, ...]) | The platform's registry, from `[auth.handles]` (a `HandlesConfig`).            |
 
@@ -64,7 +64,7 @@ A handle could not be set. *code* says why, *message* says it to a person.
 Codes: `invalid`, `reserved`, `taken`, `cooldown`, `no-account`,
 `exhausted`.
 
-### *class* enlace_auth.handles.registry.HandleRegistry(handles, owners, \*, policy=HandlePolicy(min_length=3, max_length=30, reserved=frozenset({'terms', 'webmaster', 'help', 'no-reply', 'blog', 'signout', 'noreply', 'api', 'team', 'abuse', 'postmaster', 'autoconfig', 'you', 'deleted', 'docs', 'mail', 'app', 'wpad', 'dashboard', 'removed', 'security', 'well-known', 'undefined', 'administrator', 'true', 'status', 'owner', 'anonymous', 'support', 'favicon', 'oauth', 'settings', 'all', 'moderator', 'mailer-daemon', 'localhost', 'here', 'static', 'apps', 'noc', 'everyone', 'register', 'sysadmin', 'nobody', 'check', 'root', 'info', 'www', 'account', 'system', 'test', 'hostmaster', 'staff', 'user', 'false', 'store', 'login', 'contact', 'unknown', 'choose', 'signup', 'admins', 'mods', 'xrpc', 'accounts', 'superuser', 'home', 'new', 'about', 'autodiscover', 'robots', 'admin', 'logout', 'callback', 'none', 'auth', 'guest', 'me', 'official', 'privacy', 'csrf', 'mod', 'search', 'operator', 'signin', 'null', 'users'}), fallback_base='user', max_sequential=99, random_suffix_digits=6, random_tries=1000), lock=None, account_exists=<function HandleRegistry.<lambda>>, quarantine_seconds=7776000.0, rename_cooldown_seconds=2592000.0, stale_grace_seconds=86400.0, screen=None, clock=<built-in function time>)
+### *class* enlace_auth.handles.registry.HandleRegistry(handles, owners, \*, policy=HandlePolicy(min_length=3, max_length=30, reserved=frozenset({'auth', 'moderator', 'favicon', 'dashboard', 'staff', 'anonymous', 'logout', 'xrpc', 'admins', 'postmaster', 'apps', 'here', 'check', 'api', 'accounts', 'true', 'autodiscover', 'status', 'signup', 'contact', 'security', 'noc', 'robots', 'abuse', 'info', 'www', 'me', 'nobody', 'users', 'choose', 'user', 'mail', 'false', 'deleted', 'signin', 'static', 'null', 'root', 'superuser', 'guest', 'hostmaster', 'store', 'no-reply', 'unknown', 'callback', 'account', 'sysadmin', 'none', 'admin', 'well-known', 'mailer-daemon', 'everyone', 'terms', 'blog', 'csrf', 'localhost', 'team', 'new', 'administrator', 'you', 'mod', 'search', 'support', 'webmaster', 'system', 'owner', 'help', 'all', 'home', 'autoconfig', 'operator', 'noreply', 'mods', 'privacy', 'oauth', 'signout', 'docs', 'about', 'official', 'test', 'settings', 'removed', 'app', 'wpad', 'login', 'register', 'undefined'}), fallback_base='user', max_sequential=99, random_suffix_digits=6, random_tries=1000), lock=None, account_exists=<function HandleRegistry.<lambda>>, quarantine_seconds=7776000.0, rename_cooldown_seconds=2592000.0, stale_grace_seconds=86400.0, screen=None, clock=<built-in function time>)
 
 Bases: [`object`](https://docs.python.org/3/builtins/functions.html#object)
 
@@ -353,12 +353,17 @@ was blocked.
 * **Return type:**
   [`bool`](https://docs.python.org/3/builtins/functions.html#bool)
 
-### enlace_auth.handles.registry.file_lock(path)
+### enlace_auth.handles.registry.file_lock(path, `*`, folder=False)
 
 A lock factory over `flock` on *path*: exclusive across processes on a host.
 
+*path* is a file, or with *folder* a directory (one there is anyway): then a command
+an operator runs as another user leaves no lock file that the platform may not open.
+Either is made when missing. For a local filesystem: Linux over NFS cannot lock a
+directory, and other network filesystems lock on one host only.
+
 Each call returns a fresh context manager. Without `fcntl` (Windows) it falls
-back to a process-local lock.
+back to a process-local lock. Not reentrant.
 
 * **Return type:**
   [`Callable`](https://docs.python.org/3/library/collections.abc.html#collections.abc.Callable)[[], [`ContextManager`](https://docs.python.org/3/library/typing.html#typing.ContextManager)]

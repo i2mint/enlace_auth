@@ -44,7 +44,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../_static/documentation_options.js?v=45974446"></script>
+    <script src="../_static/documentation_options.js?v=09f5639d"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -58,7 +58,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.1.96" />
+  <meta name="docsearch:version" content="0.1.98" />
   
     
     <script src="../_static/searchtools.js"></script>
@@ -361,6 +361,7 @@
 <li class="toctree-l3"><a class="reference internal" href="enlace_auth.handles.screen.html">enlace_auth.handles.screen</a></li>
 </ul>
 </details></li>
+<li class="toctree-l2"><a class="reference internal" href="enlace_auth.locks.html">enlace_auth.locks</a></li>
 <li class="toctree-l2"><a class="reference internal" href="enlace_auth.oauth_rules.html">enlace_auth.oauth_rules</a></li>
 <li class="toctree-l2 has-children"><a class="reference internal" href="enlace_auth.passkeys.html">enlace_auth.passkeys</a><details><summary><span class="toctree-toggle" role="presentation"><i class="fa-solid fa-chevron-down"></i></span></summary><ul>
 <li class="toctree-l3"><a class="reference internal" href="enlace_auth.passkeys.core.html">enlace_auth.passkeys.core</a></li>
@@ -473,8 +474,9 @@ that must agree on it byte-for-byte: the self-service
 store:</p>
 <ul class="simple">
 <li><p><strong>Single use.</strong> The fingerprint is a hash of the account’s <em>current</em> password
-hash. Consuming a link changes the password, which changes the hash, which
-invalidates that token — and every other link outstanding for the account.</p></li>
+hash, and of when the account was made. Consuming a link changes the password,
+which changes the hash, which invalidates that token — and every other link
+outstanding for the account.</p></li>
 <li><p><strong>Per-link lifetime.</strong> The expiry lives <em>inside</em> the signed payload rather
 than being applied at verification time, so one verifier serves both the
 short-lived link sent by email and the longer-lived link an admin hands over
@@ -506,7 +508,7 @@ somehow mis-parsed.</p>
 <td><p>Return a signed reset token for <code class="docutils literal notranslate"><span class="pre">email</span></code>, valid for <code class="docutils literal notranslate"><span class="pre">ttl_seconds</span></code>.</p></td>
 </tr>
 <tr class="row-even"><td><p><a class="reference internal" href="#enlace_auth.auth.reset_tokens.password_fingerprint" title="enlace_auth.auth.reset_tokens.password_fingerprint"><code class="xref py py-obj docutils literal notranslate"><span class="pre">password_fingerprint</span></code></a>(record)</p></td>
-<td><p>Return a short, stable fingerprint of a user's current password hash.</p></td>
+<td><p>Return a short, stable fingerprint of an account's current password hash.</p></td>
 </tr>
 <tr class="row-odd"><td><p><a class="reference internal" href="#enlace_auth.auth.reset_tokens.reset_url" title="enlace_auth.auth.reset_tokens.reset_url"><code class="xref py py-obj docutils literal notranslate"><span class="pre">reset_url</span></code></a>(base_url, token)</p></td>
 <td><p>Return the full <code class="docutils literal notranslate"><span class="pre">/auth/reset-password</span></code> link carrying <code class="docutils literal notranslate"><span class="pre">token</span></code>.</p></td>
@@ -561,11 +563,13 @@ second bound independent of the expiry inside the payload.</p>
 <dl class="py function">
 <dt class="sig sig-object py" id="enlace_auth.auth.reset_tokens.password_fingerprint">
 <span class="sig-prename descclassname"><span class="pre">enlace_auth.auth.reset_tokens.</span></span><span class="sig-name descname"><span class="pre">password_fingerprint</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">record</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/enlace_auth/auth/reset_tokens.html#password_fingerprint"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#enlace_auth.auth.reset_tokens.password_fingerprint" title="Link to this definition">#</a></dt>
-<dd><p>Return a short, stable fingerprint of a user’s current password hash.</p>
+<dd><p>Return a short, stable fingerprint of an account’s current password hash.</p>
 <p>Embedded in reset tokens so a token stops working the moment the password
 changes. That is what makes every link naturally single-use (using it
 changes the hash) and what invalidates outstanding links after any other
-password change.</p>
+password change. When the account was made is part of it: every account without a
+password would otherwise share one, and a link would open the next account made
+under the same address.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Return type<span class="colon">:</span></dt>
 <dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">str</span></code></a></span></p>

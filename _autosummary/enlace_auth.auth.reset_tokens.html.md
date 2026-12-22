@@ -18,8 +18,9 @@ Two properties fall out of that shape, and neither needs a server-side token
 store:
 
 - **Single use.** The fingerprint is a hash of the account’s *current* password
-  hash. Consuming a link changes the password, which changes the hash, which
-  invalidates that token — and every other link outstanding for the account.
+  hash, and of when the account was made. Consuming a link changes the password,
+  which changes the hash, which invalidates that token — and every other link
+  outstanding for the account.
 - **Per-link lifetime.** The expiry lives *inside* the signed payload rather
   than being applied at verification time, so one verifier serves both the
   short-lived link sent by email and the longer-lived link an admin hands over
@@ -39,11 +40,11 @@ somehow mis-parsed.
 
 ### Functions
 
-| [`mint_reset_token`](#enlace_auth.auth.reset_tokens.mint_reset_token)(\*, record, email, signing_key)   | Return a signed reset token for `email`, valid for `ttl_seconds`.     |
-|-----------------------------------------------------------------------------------------------------|-----------------------------------------------------------------------|
-| [`password_fingerprint`](#enlace_auth.auth.reset_tokens.password_fingerprint)(record)                       | Return a short, stable fingerprint of a user's current password hash. |
-| [`reset_url`](#enlace_auth.auth.reset_tokens.reset_url)(base_url, token)                         | Return the full `/auth/reset-password` link carrying `token`.         |
-| [`verify_reset_token`](#enlace_auth.auth.reset_tokens.verify_reset_token)(token, \*, signing_key, ...)    | Return `(email, record)` for a valid token, else `(None, None)`.      |
+| [`mint_reset_token`](#enlace_auth.auth.reset_tokens.mint_reset_token)(\*, record, email, signing_key)   | Return a signed reset token for `email`, valid for `ttl_seconds`.         |
+|-----------------------------------------------------------------------------------------------------|---------------------------------------------------------------------------|
+| [`password_fingerprint`](#enlace_auth.auth.reset_tokens.password_fingerprint)(record)                       | Return a short, stable fingerprint of an account's current password hash. |
+| [`reset_url`](#enlace_auth.auth.reset_tokens.reset_url)(base_url, token)                         | Return the full `/auth/reset-password` link carrying `token`.             |
+| [`verify_reset_token`](#enlace_auth.auth.reset_tokens.verify_reset_token)(token, \*, signing_key, ...)    | Return `(email, record)` for a valid token, else `(None, None)`.          |
 
 ### enlace_auth.auth.reset_tokens.DEFAULT_EMAIL_TTL *= 1800*
 
@@ -75,12 +76,14 @@ Return a signed reset token for `email`, valid for `ttl_seconds`.
 
 ### enlace_auth.auth.reset_tokens.password_fingerprint(record)
 
-Return a short, stable fingerprint of a user’s current password hash.
+Return a short, stable fingerprint of an account’s current password hash.
 
 Embedded in reset tokens so a token stops working the moment the password
 changes. That is what makes every link naturally single-use (using it
 changes the hash) and what invalidates outstanding links after any other
-password change.
+password change. When the account was made is part of it: every account without a
+password would otherwise share one, and a link would open the next account made
+under the same address.
 
 * **Return type:**
   [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)

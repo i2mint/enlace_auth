@@ -135,6 +135,13 @@ No `allowCredentials`: the authenticator offers the account’s passkey
 * **Return type:**
   [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)
 
+#### login_with(credential, rp)
+
+[`login()`](#enlace_auth.passkeys.PasskeyService.login), and the key in `credentials` of the passkey that did it.
+
+* **Return type:**
+  [`tuple`](https://docs.python.org/3/builtins/stdtypes.html#tuple)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)]
+
 #### proofs
 
 Proofs and requests, shared with any other step-up method.
@@ -165,12 +172,13 @@ owner confirmed”.
 * **Return type:**
   [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)
 
-#### register(email, credential, rp, `*`, name='', purpose=None)
+#### register(email, credential, rp, `*`, name='', purpose=None, not_before=0)
 
 Verify a registration answer and store the passkey; return its view.
 
 *purpose* must be the one the options were made for (the challenge
-commits to it).
+commits to it). *not_before* is when the account was made: its passkeys are
+never dated earlier, whatever the clock did since (`made_at()`).
 
 * **Return type:**
   [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)

@@ -44,7 +44,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../_static/documentation_options.js?v=45974446"></script>
+    <script src="../_static/documentation_options.js?v=09f5639d"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -58,7 +58,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.1.96" />
+  <meta name="docsearch:version" content="0.1.98" />
   
     
     <script src="../_static/searchtools.js"></script>
@@ -361,6 +361,7 @@
 <li class="toctree-l3"><a class="reference internal" href="enlace_auth.handles.screen.html">enlace_auth.handles.screen</a></li>
 </ul>
 </details></li>
+<li class="toctree-l2"><a class="reference internal" href="enlace_auth.locks.html">enlace_auth.locks</a></li>
 <li class="toctree-l2"><a class="reference internal" href="enlace_auth.oauth_rules.html">enlace_auth.oauth_rules</a></li>
 <li class="toctree-l2 has-children"><a class="reference internal" href="enlace_auth.passkeys.html">enlace_auth.passkeys</a><details><summary><span class="toctree-toggle" role="presentation"><i class="fa-solid fa-chevron-down"></i></span></summary><ul>
 <li class="toctree-l3"><a class="reference internal" href="enlace_auth.passkeys.core.html">enlace_auth.passkeys.core</a></li>
@@ -645,22 +646,25 @@ changes platform behavior unless the operator opts in.</p>
 <tr class="row-odd"><td><p><a class="reference internal" href="enlace_auth.handles.html#module-enlace_auth.handles" title="enlace_auth.handles"><code class="xref py py-obj docutils literal notranslate"><span class="pre">handles</span></code></a></p></td>
 <td><p>Handles (usernames): the public, unique, case-insensitive name of an account.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="enlace_auth.oauth_rules.html#module-enlace_auth.oauth_rules" title="enlace_auth.oauth_rules"><code class="xref py py-obj docutils literal notranslate"><span class="pre">oauth_rules</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="enlace_auth.locks.html#module-enlace_auth.locks" title="enlace_auth.locks"><code class="xref py py-obj docutils literal notranslate"><span class="pre">locks</span></code></a></p></td>
+<td><p>One lock for a &quot;read, check, write back&quot; that several processes may do at once.</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="enlace_auth.oauth_rules.html#module-enlace_auth.oauth_rules" title="enlace_auth.oauth_rules"><code class="xref py py-obj docutils literal notranslate"><span class="pre">oauth_rules</span></code></a></p></td>
 <td><p>The stateless rules of the OAuth 2.1 authorization server, importable alone.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="enlace_auth.passkeys.html#module-enlace_auth.passkeys" title="enlace_auth.passkeys"><code class="xref py py-obj docutils literal notranslate"><span class="pre">passkeys</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="enlace_auth.passkeys.html#module-enlace_auth.passkeys" title="enlace_auth.passkeys"><code class="xref py py-obj docutils literal notranslate"><span class="pre">passkeys</span></code></a></p></td>
 <td><p>Passkeys (WebAuthn): sign-in, a step-up confirmation, and a per-account requirement.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="enlace_auth.ratelimit.html#module-enlace_auth.ratelimit" title="enlace_auth.ratelimit"><code class="xref py py-obj docutils literal notranslate"><span class="pre">ratelimit</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="enlace_auth.ratelimit.html#module-enlace_auth.ratelimit" title="enlace_auth.ratelimit"><code class="xref py py-obj docutils literal notranslate"><span class="pre">ratelimit</span></code></a></p></td>
 <td><p>Rate limits over any <code class="docutils literal notranslate"><span class="pre">MutableMapping</span></code>, in enlace_auth's per-call shape.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="enlace_auth.resource_policy.html#module-enlace_auth.resource_policy" title="enlace_auth.resource_policy"><code class="xref py py-obj docutils literal notranslate"><span class="pre">resource_policy</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="enlace_auth.resource_policy.html#module-enlace_auth.resource_policy" title="enlace_auth.resource_policy"><code class="xref py py-obj docutils literal notranslate"><span class="pre">resource_policy</span></code></a></p></td>
 <td><p>The OAuth per-connector allowlist: its shape, its parsing and its one rule.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="enlace_auth.signup.html#module-enlace_auth.signup" title="enlace_auth.signup"><code class="xref py py-obj docutils literal notranslate"><span class="pre">signup</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="enlace_auth.signup.html#module-enlace_auth.signup" title="enlace_auth.signup"><code class="xref py py-obj docutils literal notranslate"><span class="pre">signup</span></code></a></p></td>
 <td><p>Self-service sign-up and email-code sign-in.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="enlace_auth.stores.html#module-enlace_auth.stores" title="enlace_auth.stores"><code class="xref py py-obj docutils literal notranslate"><span class="pre">stores</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="enlace_auth.stores.html#module-enlace_auth.stores" title="enlace_auth.stores"><code class="xref py py-obj docutils literal notranslate"><span class="pre">stores</span></code></a></p></td>
 <td><p>Per-user stores for enlace.</p></td>
 </tr>
 </tbody>

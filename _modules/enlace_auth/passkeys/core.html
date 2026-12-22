@@ -41,7 +41,7 @@
   <link rel="preload" as="script" href="../../../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../../../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../../../_static/documentation_options.js?v=45974446"></script>
+    <script src="../../../_static/documentation_options.js?v=09f5639d"></script>
     <script src="../../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -411,7 +411,7 @@ window.runMermaid = runMermaid;</script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.1.96" />
+  <meta name="docsearch:version" content="0.1.98" />
   
     
     <script src="../../../_static/searchtools.js"></script>
@@ -976,6 +976,16 @@ window.runMermaid = runMermaid;</script>
     <span class="k">return</span> <span class="n">webauthn</span>
 
 
+<span class="k">def</span><span class="w"> </span><span class="nf">made_at</span><span class="p">(</span><span class="n">record</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">float</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""When an account or a passkey was made; 0 when its record does not say.</span>
+
+<span class="sd">    &gt;&gt;&gt; made_at({"created_at": 12.5}), made_at({"created_at": "2026"}), made_at({})</span>
+<span class="sd">    (12.5, 0, 0)</span>
+<span class="sd">    """</span>
+    <span class="n">at</span> <span class="o">=</span> <span class="n">record</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"created_at"</span><span class="p">)</span> <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">record</span><span class="p">,</span> <span class="nb">dict</span><span class="p">)</span> <span class="k">else</span> <span class="kc">None</span>
+    <span class="k">return</span> <span class="n">at</span> <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">at</span><span class="p">,</span> <span class="p">(</span><span class="nb">int</span><span class="p">,</span> <span class="nb">float</span><span class="p">))</span> <span class="ow">and</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">at</span><span class="p">,</span> <span class="nb">bool</span><span class="p">)</span> <span class="k">else</span> <span class="mi">0</span>
+
+
 <div class="viewcode-block" id="PasskeyService">
 <a class="viewcode-back" href="../../../_autosummary/enlace_auth.passkeys.core.html#enlace_auth.passkeys.PasskeyService">[docs]</a>
 <span class="k">class</span><span class="w"> </span><span class="nc">PasskeyService</span><span class="p">:</span>
@@ -1298,11 +1308,13 @@ window.runMermaid = runMermaid;</script>
         <span class="o">*</span><span class="p">,</span>
         <span class="n">name</span><span class="p">:</span> <span class="n">Any</span> <span class="o">=</span> <span class="s2">""</span><span class="p">,</span>
         <span class="n">purpose</span><span class="p">:</span> <span class="n">Any</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+        <span class="n">not_before</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="mi">0</span><span class="p">,</span>
     <span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">:</span>
 <span class="w">        </span><span class="sd">"""Verify a registration answer and store the passkey; return its view.</span>
 
 <span class="sd">        *purpose* must be the one the options were made for (the challenge</span>
-<span class="sd">        commits to it).</span>
+<span class="sd">        commits to it). *not_before* is when the account was made: its passkeys are</span>
+<span class="sd">        never dated earlier, whatever the clock did since (:func:`made_at`).</span>
 <span class="sd">        """</span>
         <span class="n">wa</span> <span class="o">=</span> <span class="n">_webauthn</span><span class="p">()</span>
         <span class="n">purpose</span> <span class="o">=</span> <span class="n">clean_purpose</span><span class="p">(</span><span class="n">purpose</span><span class="p">)</span>
@@ -1335,7 +1347,7 @@ window.runMermaid = runMermaid;</script>
             <span class="s2">"public_key"</span><span class="p">:</span> <span class="n">b64url</span><span class="p">(</span><span class="n">verified</span><span class="o">.</span><span class="n">credential_public_key</span><span class="p">),</span>
             <span class="s2">"user_handle"</span><span class="p">:</span> <span class="n">b64url</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">user_handle</span><span class="p">(</span><span class="n">email</span><span class="p">,</span> <span class="n">purpose</span><span class="p">)),</span>
             <span class="s2">"name"</span><span class="p">:</span> <span class="n">clean_name</span><span class="p">(</span><span class="n">name</span><span class="p">),</span>
-            <span class="s2">"created_at"</span><span class="p">:</span> <span class="n">now</span><span class="p">,</span>
+            <span class="s2">"created_at"</span><span class="p">:</span> <span class="nb">max</span><span class="p">(</span><span class="n">now</span><span class="p">,</span> <span class="n">not_before</span><span class="p">),</span>
             <span class="s2">"device_type"</span><span class="p">:</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">device_type</span><span class="p">,</span> <span class="s2">"value"</span><span class="p">,</span> <span class="n">device_type</span><span class="p">),</span>
             <span class="s2">"backed_up"</span><span class="p">:</span> <span class="nb">bool</span><span class="p">(</span><span class="n">verified</span><span class="o">.</span><span class="n">credential_backed_up</span><span class="p">),</span>
             <span class="s2">"transports"</span><span class="p">:</span> <span class="p">[</span>
@@ -1488,8 +1500,15 @@ window.runMermaid = runMermaid;</script>
 <a class="viewcode-back" href="../../../_autosummary/enlace_auth.passkeys.core.html#enlace_auth.passkeys.PasskeyService.login">[docs]</a>
     <span class="k">def</span><span class="w"> </span><span class="nf">login</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">credential</span><span class="p">:</span> <span class="n">Any</span><span class="p">,</span> <span class="n">rp</span><span class="p">:</span> <span class="n">RelyingParty</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
 <span class="w">        </span><span class="sd">"""Verify a sign-in assertion; return the account it signs in."""</span>
-        <span class="n">_</span><span class="p">,</span> <span class="n">record</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_assert</span><span class="p">(</span><span class="n">credential</span><span class="p">,</span> <span class="n">rp</span><span class="p">,</span> <span class="n">purpose</span><span class="o">=</span><span class="s2">"login"</span><span class="p">)</span>
-        <span class="k">return</span> <span class="n">record</span><span class="p">[</span><span class="s2">"email"</span><span class="p">]</span></div>
+        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">login_with</span><span class="p">(</span><span class="n">credential</span><span class="p">,</span> <span class="n">rp</span><span class="p">)[</span><span class="mi">0</span><span class="p">]</span></div>
+
+
+<div class="viewcode-block" id="PasskeyService.login_with">
+<a class="viewcode-back" href="../../../_autosummary/enlace_auth.passkeys.core.html#enlace_auth.passkeys.PasskeyService.login_with">[docs]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">login_with</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">credential</span><span class="p">:</span> <span class="n">Any</span><span class="p">,</span> <span class="n">rp</span><span class="p">:</span> <span class="n">RelyingParty</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">str</span><span class="p">]:</span>
+<span class="w">        </span><span class="sd">""":meth:`login`, and the key in ``credentials`` of the passkey that did it."""</span>
+        <span class="n">key</span><span class="p">,</span> <span class="n">record</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_assert</span><span class="p">(</span><span class="n">credential</span><span class="p">,</span> <span class="n">rp</span><span class="p">,</span> <span class="n">purpose</span><span class="o">=</span><span class="s2">"login"</span><span class="p">)</span>
+        <span class="k">return</span> <span class="n">record</span><span class="p">[</span><span class="s2">"email"</span><span class="p">],</span> <span class="n">key</span></div>
 
 
 <div class="viewcode-block" id="PasskeyService.step_up">

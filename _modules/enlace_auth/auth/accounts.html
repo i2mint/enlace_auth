@@ -41,7 +41,7 @@
   <link rel="preload" as="script" href="../../../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../../../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../../../_static/documentation_options.js?v=45974446"></script>
+    <script src="../../../_static/documentation_options.js?v=09f5639d"></script>
     <script src="../../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -411,7 +411,7 @@ window.runMermaid = runMermaid;</script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.1.96" />
+  <meta name="docsearch:version" content="0.1.98" />
   
     
     <script src="../../../_static/searchtools.js"></script>
@@ -729,7 +729,13 @@ window.runMermaid = runMermaid;</script>
 
 <span class="sd">Every sign-in path opens its session through :func:`open_session`, which</span>
 <span class="sd">re-checks the record after creating the session, so a sign-in racing an admin's</span>
-<span class="sd">disable cannot keep a session the revocation already missed.</span>
+<span class="sd">disable, a deletion or a password change cannot keep a session the revocation</span>
+<span class="sd">already missed.</span>
+
+<span class="sd">An account is only ever written under the store's lock: :func:`add_account` makes one,</span>
+<span class="sd">:func:`revise_account` changes one from the record as it is by then, never from a copy</span>
+<span class="sd">read earlier. So of a reset and a password change at once neither undoes the other</span>
+<span class="sd">unseen, and nothing brings a deleted account back.</span>
 
 <span class="sd">The last sign-in time is NOT kept on the user record (a read-modify-write there</span>
 <span class="sd">at every login could overwrite a concurrent disable); ``SessionStore`` records</span>
@@ -740,15 +746,28 @@ window.runMermaid = runMermaid;</script>
 
 <span class="kn">import</span><span class="w"> </span><span class="nn">contextlib</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">logging</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">os</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">time</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">collections.abc</span><span class="w"> </span><span class="kn">import</span> <span class="n">Callable</span><span class="p">,</span> <span class="n">Iterator</span><span class="p">,</span> <span class="n">MutableMapping</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Any</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">pathlib</span><span class="w"> </span><span class="kn">import</span> <span class="n">Path</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Any</span><span class="p">,</span> <span class="n">ContextManager</span><span class="p">,</span> <span class="n">Optional</span>
+
+<span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.locks</span><span class="w"> </span><span class="kn">import</span> <span class="n">file_lock</span><span class="p">,</span> <span class="n">thread_lock</span>
 
 <span class="n">DISABLED_KEY</span> <span class="o">=</span> <span class="s2">"disabled_at"</span>
 <span class="c1">#: What a disabled account is told when it tries to sign in.</span>
 <span class="n">DISABLED_DETAIL</span> <span class="o">=</span> <span class="s2">"This account is disabled. Contact the platform admin."</span>
+<span class="c1">#: :func:`with_new_password` over whatever password there is: an admin's, a reset.</span>
+<span class="n">ANY_PASSWORD</span> <span class="o">=</span> <span class="nb">object</span><span class="p">()</span>
 
 <span class="n">_logger</span> <span class="o">=</span> <span class="n">logging</span><span class="o">.</span><span class="n">getLogger</span><span class="p">(</span><span class="s2">"enlace_auth"</span><span class="p">)</span>
+
+
+<div class="viewcode-block" id="PasswordChanged">
+<a class="viewcode-back" href="../../../_autosummary/enlace_auth.auth.accounts.html#enlace_auth.auth.accounts.PasswordChanged">[docs]</a>
+<span class="k">class</span><span class="w"> </span><span class="nc">PasswordChanged</span><span class="p">(</span><span class="ne">Exception</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""Somebody else changed the password since this request proved to know it."""</span></div>
+
 
 
 <div class="viewcode-block" id="is_disabled">
@@ -788,11 +807,21 @@ window.runMermaid = runMermaid;</script>
 <span class="sd">    record written before this split (#70) may still carry the key itself:</span>
 <span class="sd">    :func:`make_account_records` moves such marks out at startup, and until then</span>
 <span class="sd">    the record stays disabled (rewrites keep it) until an enable clears it.</span>
+
+<span class="sd">    *lock* makes the context manager every write holds; the default holds within this</span>
+<span class="sd">    process only. Give :func:`enlace_auth.locks.file_lock` when several share the store.</span>
 <span class="sd">    """</span>
 
-    <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">users</span><span class="p">:</span> <span class="n">MutableMapping</span><span class="p">,</span> <span class="n">disabled</span><span class="p">:</span> <span class="n">MutableMapping</span><span class="p">):</span>
+    <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span>
+        <span class="bp">self</span><span class="p">,</span>
+        <span class="n">users</span><span class="p">:</span> <span class="n">MutableMapping</span><span class="p">,</span>
+        <span class="n">disabled</span><span class="p">:</span> <span class="n">MutableMapping</span><span class="p">,</span>
+        <span class="o">*</span><span class="p">,</span>
+        <span class="n">lock</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">Callable</span><span class="p">[[],</span> <span class="n">ContextManager</span><span class="p">]]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="p">):</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">users</span> <span class="o">=</span> <span class="n">users</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">disabled</span> <span class="o">=</span> <span class="n">disabled</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_lock</span> <span class="o">=</span> <span class="n">lock</span> <span class="ow">or</span> <span class="n">thread_lock</span><span class="p">()</span>
 
     <span class="k">def</span><span class="w"> </span><span class="fm">__getitem__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">email</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Any</span><span class="p">:</span>
         <span class="n">record</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">users</span><span class="p">[</span><span class="n">email</span><span class="p">]</span>
@@ -805,6 +834,49 @@ window.runMermaid = runMermaid;</script>
         <span class="k">return</span> <span class="p">{</span><span class="o">**</span><span class="n">record</span><span class="p">,</span> <span class="n">DISABLED_KEY</span><span class="p">:</span> <span class="mf">0.0</span> <span class="k">if</span> <span class="n">at</span> <span class="ow">is</span> <span class="kc">None</span> <span class="k">else</span> <span class="n">at</span><span class="p">}</span>
 
     <span class="k">def</span><span class="w"> </span><span class="fm">__setitem__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">email</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">record</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="k">with</span> <span class="bp">self</span><span class="o">.</span><span class="n">_lock</span><span class="p">():</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">_write</span><span class="p">(</span><span class="n">email</span><span class="p">,</span> <span class="n">record</span><span class="p">)</span>
+
+<div class="viewcode-block" id="AccountRecords.add">
+<a class="viewcode-back" href="../../../_autosummary/enlace_auth.auth.accounts.html#enlace_auth.auth.accounts.AccountRecords.add">[docs]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">add</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">email</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">record</span><span class="p">:</span> <span class="nb">dict</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Make an account; ``False``, writing nothing, when there is one already.</span>
+
+<span class="sd">        &gt;&gt;&gt; users = AccountRecords({"a@x.io": {}}, {})</span>
+<span class="sd">        &gt;&gt;&gt; users.add("a@x.io", {"password_hash": "h"}), users.add("b@x.io", {})</span>
+<span class="sd">        (False, True)</span>
+<span class="sd">        """</span>
+        <span class="k">with</span> <span class="bp">self</span><span class="o">.</span><span class="n">_lock</span><span class="p">():</span>
+            <span class="k">if</span> <span class="n">email</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">users</span><span class="p">:</span>
+                <span class="k">return</span> <span class="kc">False</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">_write</span><span class="p">(</span><span class="n">email</span><span class="p">,</span> <span class="n">record</span><span class="p">)</span>
+            <span class="k">return</span> <span class="kc">True</span></div>
+
+
+<div class="viewcode-block" id="AccountRecords.revise">
+<a class="viewcode-back" href="../../../_autosummary/enlace_auth.auth.accounts.html#enlace_auth.auth.accounts.AccountRecords.revise">[docs]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">revise</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">email</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">change</span><span class="p">:</span> <span class="n">Callable</span><span class="p">[[</span><span class="nb">dict</span><span class="p">],</span> <span class="nb">dict</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Write ``change(record)`` over *email*'s record as it is now; return it.</span>
+
+<span class="sd">        Raises ``KeyError`` when there is no such account (any more). *change* may</span>
+<span class="sd">        raise to leave the record as it is.</span>
+
+<span class="sd">        &gt;&gt;&gt; users = AccountRecords({"a@x.io": {"n": 1}}, {})</span>
+<span class="sd">        &gt;&gt;&gt; users.revise("a@x.io", lambda record: {**record, "n": record["n"] + 1})</span>
+<span class="sd">        {'n': 2}</span>
+<span class="sd">        &gt;&gt;&gt; users.revise("b@x.io", dict)</span>
+<span class="sd">        Traceback (most recent call last):</span>
+<span class="sd">        ...</span>
+<span class="sd">        KeyError: 'b@x.io'</span>
+<span class="sd">        """</span>
+        <span class="k">with</span> <span class="bp">self</span><span class="o">.</span><span class="n">_lock</span><span class="p">():</span>
+            <span class="n">record</span> <span class="o">=</span> <span class="bp">self</span><span class="p">[</span><span class="n">email</span><span class="p">]</span>
+            <span class="n">changed</span> <span class="o">=</span> <span class="n">change</span><span class="p">(</span><span class="nb">dict</span><span class="p">(</span><span class="n">record</span><span class="p">)</span> <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">record</span><span class="p">,</span> <span class="nb">dict</span><span class="p">)</span> <span class="k">else</span> <span class="p">{})</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">_write</span><span class="p">(</span><span class="n">email</span><span class="p">,</span> <span class="n">changed</span><span class="p">)</span>
+            <span class="k">return</span> <span class="n">changed</span></div>
+
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">_write</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">email</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">record</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
         <span class="k">if</span> <span class="n">email</span> <span class="ow">not</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">users</span><span class="p">:</span>  <span class="c1"># a new account starts with no stale mark</span>
             <span class="bp">self</span><span class="o">.</span><span class="n">_clear_mark</span><span class="p">(</span><span class="n">email</span><span class="p">)</span>
         <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">record</span><span class="p">,</span> <span class="nb">dict</span><span class="p">):</span>
@@ -815,8 +887,9 @@ window.runMermaid = runMermaid;</script>
         <span class="bp">self</span><span class="o">.</span><span class="n">users</span><span class="p">[</span><span class="n">email</span><span class="p">]</span> <span class="o">=</span> <span class="n">record</span>
 
     <span class="k">def</span><span class="w"> </span><span class="fm">__delitem__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">email</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
-        <span class="k">del</span> <span class="bp">self</span><span class="o">.</span><span class="n">users</span><span class="p">[</span><span class="n">email</span><span class="p">]</span>
-        <span class="bp">self</span><span class="o">.</span><span class="n">_clear_mark</span><span class="p">(</span><span class="n">email</span><span class="p">)</span>
+        <span class="k">with</span> <span class="bp">self</span><span class="o">.</span><span class="n">_lock</span><span class="p">():</span>
+            <span class="k">del</span> <span class="bp">self</span><span class="o">.</span><span class="n">users</span><span class="p">[</span><span class="n">email</span><span class="p">]</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">_clear_mark</span><span class="p">(</span><span class="n">email</span><span class="p">)</span>
 
     <span class="k">def</span><span class="w"> </span><span class="fm">__iter__</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Iterator</span><span class="p">[</span><span class="nb">str</span><span class="p">]:</span>
         <span class="k">return</span> <span class="nb">iter</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">users</span><span class="p">)</span>
@@ -836,17 +909,18 @@ window.runMermaid = runMermaid;</script>
 
 <span class="sd">        Raises ``KeyError`` when there is no such account.</span>
 <span class="sd">        """</span>
-        <span class="n">record</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">users</span><span class="p">[</span><span class="n">email</span><span class="p">]</span>
-        <span class="k">if</span> <span class="n">disabled</span><span class="p">:</span>
-            <span class="bp">self</span><span class="o">.</span><span class="n">disabled</span><span class="p">[</span><span class="n">email</span><span class="p">]</span> <span class="o">=</span> <span class="n">time</span><span class="o">.</span><span class="n">time</span><span class="p">()</span> <span class="k">if</span> <span class="n">now</span> <span class="ow">is</span> <span class="kc">None</span> <span class="k">else</span> <span class="n">now</span>
-            <span class="k">if</span> <span class="n">email</span> <span class="ow">not</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">users</span><span class="p">:</span>  <span class="c1"># deleted meanwhile: leave no orphan mark</span>
+        <span class="k">with</span> <span class="bp">self</span><span class="o">.</span><span class="n">_lock</span><span class="p">():</span>
+            <span class="n">record</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">users</span><span class="p">[</span><span class="n">email</span><span class="p">]</span>
+            <span class="k">if</span> <span class="n">disabled</span><span class="p">:</span>
+                <span class="bp">self</span><span class="o">.</span><span class="n">disabled</span><span class="p">[</span><span class="n">email</span><span class="p">]</span> <span class="o">=</span> <span class="n">time</span><span class="o">.</span><span class="n">time</span><span class="p">()</span> <span class="k">if</span> <span class="n">now</span> <span class="ow">is</span> <span class="kc">None</span> <span class="k">else</span> <span class="n">now</span>
+                <span class="k">if</span> <span class="n">email</span> <span class="ow">not</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">users</span><span class="p">:</span>  <span class="c1"># removed without the lock: no orphan mark</span>
+                    <span class="bp">self</span><span class="o">.</span><span class="n">_clear_mark</span><span class="p">(</span><span class="n">email</span><span class="p">)</span>
+                    <span class="k">raise</span> <span class="ne">KeyError</span><span class="p">(</span><span class="n">email</span><span class="p">)</span>
+            <span class="k">else</span><span class="p">:</span>
                 <span class="bp">self</span><span class="o">.</span><span class="n">_clear_mark</span><span class="p">(</span><span class="n">email</span><span class="p">)</span>
-                <span class="k">raise</span> <span class="ne">KeyError</span><span class="p">(</span><span class="n">email</span><span class="p">)</span>
-        <span class="k">else</span><span class="p">:</span>
-            <span class="bp">self</span><span class="o">.</span><span class="n">_clear_mark</span><span class="p">(</span><span class="n">email</span><span class="p">)</span>
-            <span class="k">if</span> <span class="n">is_disabled</span><span class="p">(</span><span class="n">record</span><span class="p">):</span>  <span class="c1"># clear a pre-split mark too</span>
-                <span class="bp">self</span><span class="o">.</span><span class="n">users</span><span class="p">[</span><span class="n">email</span><span class="p">]</span> <span class="o">=</span> <span class="n">_without_mark</span><span class="p">(</span><span class="n">record</span><span class="p">)</span>
-        <span class="k">return</span> <span class="bp">self</span><span class="p">[</span><span class="n">email</span><span class="p">]</span></div>
+                <span class="k">if</span> <span class="n">is_disabled</span><span class="p">(</span><span class="n">record</span><span class="p">):</span>  <span class="c1"># clear a pre-split mark too</span>
+                    <span class="bp">self</span><span class="o">.</span><span class="n">users</span><span class="p">[</span><span class="n">email</span><span class="p">]</span> <span class="o">=</span> <span class="n">_without_mark</span><span class="p">(</span><span class="n">record</span><span class="p">)</span>
+            <span class="k">return</span> <span class="bp">self</span><span class="p">[</span><span class="n">email</span><span class="p">]</span></div>
 
 
     <span class="k">def</span><span class="w"> </span><span class="nf">_marked</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">email</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
@@ -871,12 +945,15 @@ window.runMermaid = runMermaid;</script>
         <span class="n">moved</span> <span class="o">=</span> <span class="mi">0</span>
         <span class="k">for</span> <span class="n">email</span> <span class="ow">in</span> <span class="nb">list</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">users</span><span class="p">):</span>
             <span class="k">try</span><span class="p">:</span>
-                <span class="n">record</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">users</span><span class="p">[</span><span class="n">email</span><span class="p">]</span>
-                <span class="k">if</span> <span class="ow">not</span> <span class="n">is_disabled</span><span class="p">(</span><span class="n">record</span><span class="p">):</span>
+                <span class="k">if</span> <span class="ow">not</span> <span class="n">is_disabled</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">users</span><span class="p">[</span><span class="n">email</span><span class="p">]):</span>
                     <span class="k">continue</span>
-                <span class="k">if</span> <span class="n">email</span> <span class="ow">not</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">disabled</span><span class="p">:</span>
-                    <span class="bp">self</span><span class="o">.</span><span class="n">disabled</span><span class="p">[</span><span class="n">email</span><span class="p">]</span> <span class="o">=</span> <span class="n">record</span><span class="p">[</span><span class="n">DISABLED_KEY</span><span class="p">]</span>
-                <span class="bp">self</span><span class="o">.</span><span class="n">users</span><span class="p">[</span><span class="n">email</span><span class="p">]</span> <span class="o">=</span> <span class="n">_without_mark</span><span class="p">(</span><span class="n">record</span><span class="p">)</span>
+                <span class="k">with</span> <span class="bp">self</span><span class="o">.</span><span class="n">_lock</span><span class="p">():</span>
+                    <span class="n">record</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">users</span><span class="p">[</span><span class="n">email</span><span class="p">]</span>
+                    <span class="k">if</span> <span class="ow">not</span> <span class="n">is_disabled</span><span class="p">(</span><span class="n">record</span><span class="p">):</span>
+                        <span class="k">continue</span>
+                    <span class="k">if</span> <span class="n">email</span> <span class="ow">not</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">disabled</span><span class="p">:</span>
+                        <span class="bp">self</span><span class="o">.</span><span class="n">disabled</span><span class="p">[</span><span class="n">email</span><span class="p">]</span> <span class="o">=</span> <span class="n">record</span><span class="p">[</span><span class="n">DISABLED_KEY</span><span class="p">]</span>
+                    <span class="bp">self</span><span class="o">.</span><span class="n">users</span><span class="p">[</span><span class="n">email</span><span class="p">]</span> <span class="o">=</span> <span class="n">_without_mark</span><span class="p">(</span><span class="n">record</span><span class="p">)</span>
                 <span class="n">moved</span> <span class="o">+=</span> <span class="mi">1</span>
             <span class="k">except</span> <span class="ne">Exception</span><span class="p">:</span>  <span class="c1"># noqa: BLE001 - one bad record must not stop startup</span>
                 <span class="n">_logger</span><span class="o">.</span><span class="n">warning</span><span class="p">(</span><span class="s2">"enlace_auth: could not migrate the mark of </span><span class="si">%r</span><span class="s2">"</span><span class="p">,</span> <span class="n">email</span><span class="p">)</span>
@@ -889,19 +966,110 @@ window.runMermaid = runMermaid;</script>
 <a class="viewcode-back" href="../../../_autosummary/enlace_auth.auth.accounts.html#enlace_auth.auth.accounts.make_account_records">[docs]</a>
 <span class="k">def</span><span class="w"> </span><span class="nf">make_account_records</span><span class="p">(</span>
     <span class="n">store_factory</span><span class="p">:</span> <span class="n">Callable</span><span class="p">[[</span><span class="nb">str</span><span class="p">],</span> <span class="n">MutableMapping</span><span class="p">],</span>
+    <span class="o">*</span><span class="p">,</span>
+    <span class="n">lock</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">Callable</span><span class="p">[[],</span> <span class="n">ContextManager</span><span class="p">]]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">AccountRecords</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""The platform's user records: ``users`` plus the ``disabled_accounts`` marks.</span>
 
-<span class="sd">    Marks still inside records (written before #71) are moved out first.</span>
+<span class="sd">    Marks still inside records (written before #71) are moved out first. *lock* is</span>
+<span class="sd">    :class:`AccountRecords`'.</span>
 
 <span class="sd">    &gt;&gt;&gt; stores = {}</span>
 <span class="sd">    &gt;&gt;&gt; records = make_account_records(lambda name: stores.setdefault(name, {}))</span>
 <span class="sd">    &gt;&gt;&gt; sorted(stores)</span>
 <span class="sd">    ['disabled_accounts', 'users']</span>
 <span class="sd">    """</span>
-    <span class="n">records</span> <span class="o">=</span> <span class="n">AccountRecords</span><span class="p">(</span><span class="n">store_factory</span><span class="p">(</span><span class="s2">"users"</span><span class="p">),</span> <span class="n">store_factory</span><span class="p">(</span><span class="s2">"disabled_accounts"</span><span class="p">))</span>
+    <span class="n">records</span> <span class="o">=</span> <span class="n">AccountRecords</span><span class="p">(</span>
+        <span class="n">store_factory</span><span class="p">(</span><span class="s2">"users"</span><span class="p">),</span> <span class="n">store_factory</span><span class="p">(</span><span class="s2">"disabled_accounts"</span><span class="p">),</span> <span class="n">lock</span><span class="o">=</span><span class="n">lock</span>
+    <span class="p">)</span>
     <span class="n">records</span><span class="o">.</span><span class="n">migrate_legacy_marks</span><span class="p">()</span>
     <span class="k">return</span> <span class="n">records</span></div>
+
+
+
+<div class="viewcode-block" id="accounts_lock">
+<a class="viewcode-back" href="../../../_autosummary/enlace_auth.auth.accounts.html#enlace_auth.auth.accounts.accounts_lock">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">accounts_lock</span><span class="p">(</span><span class="n">store_root</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Callable</span><span class="p">[[],</span> <span class="n">ContextManager</span><span class="p">]:</span>
+<span class="w">    </span><span class="sd">"""The lock every process that writes accounts under *store_root* holds."""</span>
+    <span class="k">return</span> <span class="n">file_lock</span><span class="p">(</span><span class="n">Path</span><span class="p">(</span><span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">expanduser</span><span class="p">(</span><span class="nb">str</span><span class="p">(</span><span class="n">store_root</span><span class="p">)))</span> <span class="o">/</span> <span class="s2">"users"</span><span class="p">,</span> <span class="n">folder</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span></div>
+
+
+
+<div class="viewcode-block" id="add_account">
+<a class="viewcode-back" href="../../../_autosummary/enlace_auth.auth.accounts.html#enlace_auth.auth.accounts.add_account">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">add_account</span><span class="p">(</span><span class="n">user_store</span><span class="p">:</span> <span class="n">MutableMapping</span><span class="p">,</span> <span class="n">email</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">record</span><span class="p">:</span> <span class="nb">dict</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Make an account; ``False``, writing nothing, when there is one already.</span>
+
+<span class="sd">    Two sign-ups of one address at once make one account, and the second does not</span>
+<span class="sd">    replace the first one's password. On :class:`AccountRecords` (the platform's store)</span>
+<span class="sd">    this holds its lock; a plain mapping is written as it is.</span>
+
+<span class="sd">    &gt;&gt;&gt; s = {}</span>
+<span class="sd">    &gt;&gt;&gt; add_account(s, "a@x.io", {"n": 1}), add_account(s, "a@x.io", {"n": 2}), s</span>
+<span class="sd">    (True, False, {'a@x.io': {'n': 1}})</span>
+<span class="sd">    """</span>
+    <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">user_store</span><span class="p">,</span> <span class="n">AccountRecords</span><span class="p">):</span>
+        <span class="k">return</span> <span class="n">user_store</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">email</span><span class="p">,</span> <span class="n">record</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">email</span> <span class="ow">in</span> <span class="n">user_store</span><span class="p">:</span>
+        <span class="k">return</span> <span class="kc">False</span>
+    <span class="n">user_store</span><span class="p">[</span><span class="n">email</span><span class="p">]</span> <span class="o">=</span> <span class="n">record</span>
+    <span class="k">return</span> <span class="kc">True</span></div>
+
+
+
+<div class="viewcode-block" id="revise_account">
+<a class="viewcode-back" href="../../../_autosummary/enlace_auth.auth.accounts.html#enlace_auth.auth.accounts.revise_account">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">revise_account</span><span class="p">(</span>
+    <span class="n">user_store</span><span class="p">:</span> <span class="n">MutableMapping</span><span class="p">,</span> <span class="n">email</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">change</span><span class="p">:</span> <span class="n">Callable</span><span class="p">[[</span><span class="nb">dict</span><span class="p">],</span> <span class="nb">dict</span><span class="p">]</span>
+<span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Write ``change(record)`` over the account's record as it is now; return it.</span>
+
+<span class="sd">    Do what is slow (hashing, asking a server) before, and check in *change* that what</span>
+<span class="sd">    was decided then still holds: it may raise, and nothing is written. Raises</span>
+<span class="sd">    ``KeyError`` when there is no such account (any more).</span>
+
+<span class="sd">    &gt;&gt;&gt; s = {"a@x.io": {"n": 1}}</span>
+<span class="sd">    &gt;&gt;&gt; revise_account(s, "a@x.io", lambda record: {**record, "n": 2}), s</span>
+<span class="sd">    ({'n': 2}, {'a@x.io': {'n': 2}})</span>
+<span class="sd">    """</span>
+    <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">user_store</span><span class="p">,</span> <span class="n">AccountRecords</span><span class="p">):</span>
+        <span class="k">return</span> <span class="n">user_store</span><span class="o">.</span><span class="n">revise</span><span class="p">(</span><span class="n">email</span><span class="p">,</span> <span class="n">change</span><span class="p">)</span>
+    <span class="n">record</span> <span class="o">=</span> <span class="n">user_store</span><span class="p">[</span><span class="n">email</span><span class="p">]</span>
+    <span class="n">user_store</span><span class="p">[</span><span class="n">email</span><span class="p">]</span> <span class="o">=</span> <span class="n">changed</span> <span class="o">=</span> <span class="n">change</span><span class="p">(</span>
+        <span class="nb">dict</span><span class="p">(</span><span class="n">record</span><span class="p">)</span> <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">record</span><span class="p">,</span> <span class="nb">dict</span><span class="p">)</span> <span class="k">else</span> <span class="p">{}</span>
+    <span class="p">)</span>
+    <span class="k">return</span> <span class="n">changed</span></div>
+
+
+
+<div class="viewcode-block" id="with_new_password">
+<a class="viewcode-back" href="../../../_autosummary/enlace_auth.auth.accounts.html#enlace_auth.auth.accounts.with_new_password">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">with_new_password</span><span class="p">(</span><span class="n">password_hash</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">over</span><span class="p">:</span> <span class="n">Any</span> <span class="o">=</span> <span class="n">ANY_PASSWORD</span><span class="p">,</span> <span class="n">recovery</span><span class="p">:</span> <span class="nb">bool</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""The change that sets a password, for :func:`revise_account`.</span>
+
+<span class="sd">    *over* is the hash the request proved to know: when the record has another one by</span>
+<span class="sd">    now, somebody changed it meanwhile, and :class:`PasswordChanged` is raised rather</span>
+<span class="sd">    than their change undone. *recovery* (a reset, an admin's or the operator's) unlinks</span>
+<span class="sd">    external sign-ins too, or whoever linked one walks straight back in.</span>
+
+<span class="sd">    &gt;&gt;&gt; change = with_new_password("new", over="old", recovery=True)</span>
+<span class="sd">    &gt;&gt;&gt; change({"password_hash": "old", "oauth_links": {"x": "1"}, "created_at": 0})</span>
+<span class="sd">    {'password_hash': 'new', 'created_at': 0}</span>
+<span class="sd">    &gt;&gt;&gt; change({"password_hash": "other"})</span>
+<span class="sd">    Traceback (most recent call last):</span>
+<span class="sd">    ...</span>
+<span class="sd">    enlace_auth.auth.accounts.PasswordChanged</span>
+<span class="sd">    """</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">change</span><span class="p">(</span><span class="n">record</span><span class="p">:</span> <span class="nb">dict</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">:</span>
+        <span class="k">if</span> <span class="n">over</span> <span class="ow">is</span> <span class="ow">not</span> <span class="n">ANY_PASSWORD</span> <span class="ow">and</span> <span class="n">record</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"password_hash"</span><span class="p">)</span> <span class="o">!=</span> <span class="n">over</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="n">PasswordChanged</span>
+        <span class="n">record</span><span class="p">[</span><span class="s2">"password_hash"</span><span class="p">]</span> <span class="o">=</span> <span class="n">password_hash</span>
+        <span class="k">if</span> <span class="n">recovery</span><span class="p">:</span>
+            <span class="n">record</span><span class="o">.</span><span class="n">pop</span><span class="p">(</span><span class="s2">"oauth_links"</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span>
+        <span class="k">return</span> <span class="n">record</span>
+
+    <span class="k">return</span> <span class="n">change</span></div>
 
 
 
@@ -938,7 +1106,12 @@ window.runMermaid = runMermaid;</script>
 <div class="viewcode-block" id="open_session">
 <a class="viewcode-back" href="../../../_autosummary/enlace_auth.auth.accounts.html#enlace_auth.auth.accounts.open_session">[docs]</a>
 <span class="k">def</span><span class="w"> </span><span class="nf">open_session</span><span class="p">(</span>
-    <span class="n">session_store</span><span class="p">,</span> <span class="n">user_store</span><span class="p">:</span> <span class="n">MutableMapping</span><span class="p">,</span> <span class="n">email</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">method</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">"unknown"</span>
+    <span class="n">session_store</span><span class="p">,</span>
+    <span class="n">user_store</span><span class="p">:</span> <span class="n">MutableMapping</span><span class="p">,</span>
+    <span class="n">email</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
+    <span class="o">*</span><span class="p">,</span>
+    <span class="n">method</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">"unknown"</span><span class="p">,</span>
+    <span class="n">still</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">Callable</span><span class="p">[[</span><span class="nb">dict</span><span class="p">],</span> <span class="nb">bool</span><span class="p">]]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Create a session for *email* and return its id, unless it is disabled.</span>
 
@@ -949,10 +1122,13 @@ window.runMermaid = runMermaid;</script>
 <span class="sd">    comes through here, so a path that forgets to name its method is refused</span>
 <span class="sd">    like any method that is not a passkey.</span>
 
-<span class="sd">    The disabled check runs AFTER the session exists: if an admin disabled the</span>
-<span class="sd">    account (and revoked its sessions) while this sign-in was in flight, the</span>
-<span class="sd">    new session is deleted here and the sign-in refused. Raises</span>
-<span class="sd">    ``fastapi.HTTPException(403)`` in either case.</span>
+<span class="sd">    The account is read again AFTER the session exists. If it was disabled or deleted</span>
+<span class="sd">    (and its sessions ended) while this sign-in was in flight, if ``admit`` no longer</span>
+<span class="sd">    lets this method in (it became passkey-only), or if ``still(record)``</span>
+<span class="sd">    says that what the sign-in proved holds no more (the password was changed), the new</span>
+<span class="sd">    session is deleted here and the sign-in refused: whoever changed the account wrote</span>
+<span class="sd">    it before ending its sessions, so one of the two sees the other. Raises</span>
+<span class="sd">    ``fastapi.HTTPException``: 403, or 401 when what was proved holds no more.</span>
 <span class="sd">    """</span>
     <span class="kn">from</span><span class="w"> </span><span class="nn">fastapi</span><span class="w"> </span><span class="kn">import</span> <span class="n">HTTPException</span>
 
@@ -960,15 +1136,25 @@ window.runMermaid = runMermaid;</script>
     <span class="n">refusal</span> <span class="o">=</span> <span class="n">admit</span><span class="p">(</span><span class="n">email</span><span class="p">,</span> <span class="n">method</span><span class="p">)</span> <span class="k">if</span> <span class="nb">callable</span><span class="p">(</span><span class="n">admit</span><span class="p">)</span> <span class="k">else</span> <span class="kc">None</span>
     <span class="k">if</span> <span class="n">refusal</span><span class="p">:</span>
         <span class="k">raise</span> <span class="n">HTTPException</span><span class="p">(</span><span class="n">status_code</span><span class="o">=</span><span class="mi">403</span><span class="p">,</span> <span class="n">detail</span><span class="o">=</span><span class="n">refusal</span><span class="p">)</span>
-    <span class="n">session_id</span> <span class="o">=</span> <span class="n">session_store</span><span class="o">.</span><span class="n">create</span><span class="p">(</span><span class="n">user_id</span><span class="o">=</span><span class="n">email</span><span class="p">,</span> <span class="n">email</span><span class="o">=</span><span class="n">email</span><span class="p">,</span> <span class="n">method</span><span class="o">=</span><span class="n">method</span><span class="p">)</span>
+    <span class="n">session_id</span> <span class="o">=</span> <span class="n">session_store</span><span class="o">.</span><span class="n">create</span><span class="p">(</span>
+        <span class="n">user_id</span><span class="o">=</span><span class="n">email</span><span class="p">,</span> <span class="n">email</span><span class="o">=</span><span class="n">email</span><span class="p">,</span> <span class="n">method</span><span class="o">=</span><span class="n">method</span><span class="p">,</span> <span class="n">admitted</span><span class="o">=</span><span class="kc">False</span>
+    <span class="p">)</span>
     <span class="k">try</span><span class="p">:</span>
-        <span class="n">disabled</span> <span class="o">=</span> <span class="n">is_disabled</span><span class="p">(</span><span class="n">user_store</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">email</span><span class="p">))</span>
-    <span class="k">except</span> <span class="ne">Exception</span><span class="p">:</span>  <span class="c1"># noqa: BLE001 - an unreadable store must not refuse a login</span>
-        <span class="n">_logger</span><span class="o">.</span><span class="n">warning</span><span class="p">(</span><span class="s2">"enlace_auth: user store unreadable re-checking </span><span class="si">%r</span><span class="s2">"</span><span class="p">,</span> <span class="n">email</span><span class="p">)</span>
-        <span class="n">disabled</span> <span class="o">=</span> <span class="kc">False</span>
-    <span class="k">if</span> <span class="n">disabled</span><span class="p">:</span>
+        <span class="n">record</span> <span class="o">=</span> <span class="n">user_store</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">email</span><span class="p">)</span>
+        <span class="n">gone</span> <span class="o">=</span> <span class="n">record</span> <span class="ow">is</span> <span class="kc">None</span> <span class="ow">or</span> <span class="p">(</span><span class="n">still</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">still</span><span class="p">(</span><span class="n">record</span><span class="p">))</span>
+        <span class="n">refusal</span> <span class="o">=</span> <span class="n">admit</span><span class="p">(</span><span class="n">email</span><span class="p">,</span> <span class="n">method</span><span class="p">)</span> <span class="k">if</span> <span class="nb">callable</span><span class="p">(</span><span class="n">admit</span><span class="p">)</span> <span class="k">else</span> <span class="kc">None</span>
+    <span class="k">except</span> <span class="ne">Exception</span><span class="p">:</span>
         <span class="n">session_store</span><span class="o">.</span><span class="n">delete</span><span class="p">(</span><span class="n">session_id</span><span class="p">)</span>
-        <span class="k">raise</span> <span class="n">HTTPException</span><span class="p">(</span><span class="n">status_code</span><span class="o">=</span><span class="mi">403</span><span class="p">,</span> <span class="n">detail</span><span class="o">=</span><span class="n">DISABLED_DETAIL</span><span class="p">)</span>
+        <span class="k">raise</span>
+    <span class="k">if</span> <span class="n">gone</span><span class="p">:</span>
+        <span class="c1"># Also what a record that cannot be read comes to: say whose, for the operator.</span>
+        <span class="n">_logger</span><span class="o">.</span><span class="n">warning</span><span class="p">(</span><span class="s2">"enlace_auth: sign-in of </span><span class="si">%r</span><span class="s2"> by </span><span class="si">%s</span><span class="s2">: overtaken"</span><span class="p">,</span> <span class="n">email</span><span class="p">,</span> <span class="n">method</span><span class="p">)</span>
+        <span class="n">session_store</span><span class="o">.</span><span class="n">delete</span><span class="p">(</span><span class="n">session_id</span><span class="p">)</span>
+        <span class="k">raise</span> <span class="n">HTTPException</span><span class="p">(</span><span class="n">status_code</span><span class="o">=</span><span class="mi">401</span><span class="p">,</span> <span class="n">detail</span><span class="o">=</span><span class="s2">"Invalid credentials"</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">refusal</span> <span class="ow">or</span> <span class="n">is_disabled</span><span class="p">(</span><span class="n">record</span><span class="p">):</span>
+        <span class="n">session_store</span><span class="o">.</span><span class="n">delete</span><span class="p">(</span><span class="n">session_id</span><span class="p">)</span>
+        <span class="k">raise</span> <span class="n">HTTPException</span><span class="p">(</span><span class="n">status_code</span><span class="o">=</span><span class="mi">403</span><span class="p">,</span> <span class="n">detail</span><span class="o">=</span><span class="n">refusal</span> <span class="ow">or</span> <span class="n">DISABLED_DETAIL</span><span class="p">)</span>
+    <span class="n">session_store</span><span class="o">.</span><span class="n">note_sign_in</span><span class="p">(</span><span class="n">email</span><span class="p">)</span>
     <span class="k">return</span> <span class="n">session_id</span></div>
 
 

@@ -41,7 +41,7 @@
   <link rel="preload" as="script" href="../../../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../../../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../../../_static/documentation_options.js?v=45974446"></script>
+    <script src="../../../_static/documentation_options.js?v=09f5639d"></script>
     <script src="../../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -411,7 +411,7 @@ window.runMermaid = runMermaid;</script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.1.96" />
+  <meta name="docsearch:version" content="0.1.98" />
   
     
     <script src="../../../_static/searchtools.js"></script>
@@ -746,7 +746,14 @@ window.runMermaid = runMermaid;</script>
 <span class="kn">from</span><span class="w"> </span><span class="nn">pydantic</span><span class="w"> </span><span class="kn">import</span> <span class="n">BaseModel</span><span class="p">,</span> <span class="n">EmailStr</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.auth</span><span class="w"> </span><span class="kn">import</span> <span class="n">pages</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.auth.accounts</span><span class="w"> </span><span class="kn">import</span> <span class="n">DISABLED_DETAIL</span><span class="p">,</span> <span class="n">is_disabled</span><span class="p">,</span> <span class="n">open_session</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.auth.accounts</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
+    <span class="n">DISABLED_DETAIL</span><span class="p">,</span>
+    <span class="n">PasswordChanged</span><span class="p">,</span>
+    <span class="n">is_disabled</span><span class="p">,</span>
+    <span class="n">open_session</span><span class="p">,</span>
+    <span class="n">revise_account</span><span class="p">,</span>
+    <span class="n">with_new_password</span><span class="p">,</span>
+<span class="p">)</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.auth.cookie_policy</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
     <span class="n">CookiePolicy</span><span class="p">,</span>
     <span class="n">cookies_named</span><span class="p">,</span>
@@ -764,6 +771,7 @@ window.runMermaid = runMermaid;</script>
 <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.auth.reset_tokens</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
     <span class="n">DEFAULT_EMAIL_TTL</span><span class="p">,</span>
     <span class="n">mint_reset_token</span><span class="p">,</span>
+    <span class="n">password_fingerprint</span><span class="p">,</span>
     <span class="n">reset_url</span><span class="p">,</span>
     <span class="n">verify_reset_token</span><span class="p">,</span>
 <span class="p">)</span>
@@ -922,7 +930,13 @@ window.runMermaid = runMermaid;</script>
         <span class="c1"># to someone who does not already hold the credentials.</span>
         <span class="k">if</span> <span class="n">is_disabled</span><span class="p">(</span><span class="n">record</span><span class="p">):</span>
             <span class="k">raise</span> <span class="n">HTTPException</span><span class="p">(</span><span class="n">status_code</span><span class="o">=</span><span class="mi">403</span><span class="p">,</span> <span class="n">detail</span><span class="o">=</span><span class="n">DISABLED_DETAIL</span><span class="p">)</span>
-        <span class="n">session_id</span> <span class="o">=</span> <span class="n">open_session</span><span class="p">(</span><span class="n">session_store</span><span class="p">,</span> <span class="n">user_store</span><span class="p">,</span> <span class="n">email</span><span class="p">,</span> <span class="n">method</span><span class="o">=</span><span class="s2">"password"</span><span class="p">)</span>
+        <span class="n">session_id</span> <span class="o">=</span> <span class="n">open_session</span><span class="p">(</span>
+            <span class="n">session_store</span><span class="p">,</span>
+            <span class="n">user_store</span><span class="p">,</span>
+            <span class="n">email</span><span class="p">,</span>
+            <span class="n">method</span><span class="o">=</span><span class="s2">"password"</span><span class="p">,</span>
+            <span class="n">still</span><span class="o">=</span><span class="k">lambda</span> <span class="n">now</span><span class="p">:</span> <span class="n">now</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"password_hash"</span><span class="p">)</span> <span class="o">==</span> <span class="n">stored</span><span class="p">,</span>
+        <span class="p">)</span>
         <span class="n">_set_session_cookie</span><span class="p">(</span><span class="n">request</span><span class="p">,</span> <span class="n">response</span><span class="p">,</span> <span class="n">session_id</span><span class="p">)</span>
         <span class="k">return</span> <span class="p">{</span><span class="s2">"ok"</span><span class="p">:</span> <span class="kc">True</span><span class="p">,</span> <span class="s2">"email"</span><span class="p">:</span> <span class="n">email</span><span class="p">}</span>
 
@@ -1032,9 +1046,19 @@ window.runMermaid = runMermaid;</script>
             <span class="k">raise</span> <span class="n">HTTPException</span><span class="p">(</span><span class="n">status_code</span><span class="o">=</span><span class="mi">500</span><span class="p">,</span> <span class="n">detail</span><span class="o">=</span><span class="s2">"Corrupt user record"</span><span class="p">)</span>
         <span class="k">if</span> <span class="ow">not</span> <span class="n">verify_password</span><span class="p">(</span><span class="n">record</span><span class="p">[</span><span class="s2">"password_hash"</span><span class="p">],</span> <span class="n">body</span><span class="o">.</span><span class="n">old_password</span><span class="p">):</span>
             <span class="k">raise</span> <span class="n">HTTPException</span><span class="p">(</span><span class="n">status_code</span><span class="o">=</span><span class="mi">401</span><span class="p">,</span> <span class="n">detail</span><span class="o">=</span><span class="s2">"Invalid current password"</span><span class="p">)</span>
-        <span class="n">record</span> <span class="o">=</span> <span class="nb">dict</span><span class="p">(</span><span class="n">record</span><span class="p">)</span>
-        <span class="n">record</span><span class="p">[</span><span class="s2">"password_hash"</span><span class="p">]</span> <span class="o">=</span> <span class="n">hash_password</span><span class="p">(</span><span class="n">body</span><span class="o">.</span><span class="n">new_password</span><span class="p">)</span>
-        <span class="n">user_store</span><span class="p">[</span><span class="n">email</span><span class="p">]</span> <span class="o">=</span> <span class="n">record</span>
+        <span class="n">change</span> <span class="o">=</span> <span class="n">with_new_password</span><span class="p">(</span>
+            <span class="n">hash_password</span><span class="p">(</span><span class="n">body</span><span class="o">.</span><span class="n">new_password</span><span class="p">),</span>
+            <span class="n">over</span><span class="o">=</span><span class="n">record</span><span class="p">[</span><span class="s2">"password_hash"</span><span class="p">],</span>
+            <span class="n">recovery</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span>
+        <span class="p">)</span>
+        <span class="k">try</span><span class="p">:</span>
+            <span class="n">revise_account</span><span class="p">(</span><span class="n">user_store</span><span class="p">,</span> <span class="n">email</span><span class="p">,</span> <span class="n">change</span><span class="p">)</span>
+        <span class="k">except</span> <span class="ne">KeyError</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="n">HTTPException</span><span class="p">(</span><span class="n">status_code</span><span class="o">=</span><span class="mi">404</span><span class="p">,</span> <span class="n">detail</span><span class="o">=</span><span class="s2">"User not found"</span><span class="p">)</span> <span class="kn">from</span><span class="w"> </span><span class="kc">None</span>
+        <span class="k">except</span> <span class="n">PasswordChanged</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="n">HTTPException</span><span class="p">(</span>
+                <span class="n">status_code</span><span class="o">=</span><span class="mi">401</span><span class="p">,</span> <span class="n">detail</span><span class="o">=</span><span class="s2">"Invalid current password"</span>
+            <span class="p">)</span> <span class="kn">from</span><span class="w"> </span><span class="kc">None</span>
         <span class="c1"># Log out every OTHER browser holding this account: a password change</span>
         <span class="c1"># is what a user does when they suspect someone else is signed in.</span>
         <span class="n">credentials_changed</span><span class="p">(</span><span class="n">email</span><span class="p">,</span> <span class="n">keep</span><span class="o">=</span><span class="n">_current_session_id</span><span class="p">(</span><span class="n">request</span><span class="p">))</span>
@@ -1203,17 +1227,35 @@ window.runMermaid = runMermaid;</script>
         <span class="n">admit</span> <span class="o">=</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">session_store</span><span class="p">,</span> <span class="s2">"admit"</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span>
         <span class="k">if</span> <span class="nb">callable</span><span class="p">(</span><span class="n">admit</span><span class="p">)</span> <span class="ow">and</span> <span class="p">(</span><span class="n">refusal</span> <span class="o">:=</span> <span class="n">admit</span><span class="p">(</span><span class="n">email</span><span class="p">,</span> <span class="s2">"password-reset"</span><span class="p">)):</span>
             <span class="k">raise</span> <span class="n">HTTPException</span><span class="p">(</span><span class="n">status_code</span><span class="o">=</span><span class="mi">403</span><span class="p">,</span> <span class="n">detail</span><span class="o">=</span><span class="n">refusal</span><span class="p">)</span>
-        <span class="n">record</span> <span class="o">=</span> <span class="nb">dict</span><span class="p">(</span><span class="n">record</span><span class="p">)</span>
-        <span class="n">record</span><span class="p">[</span><span class="s2">"password_hash"</span><span class="p">]</span> <span class="o">=</span> <span class="n">hash_password</span><span class="p">(</span><span class="n">body</span><span class="o">.</span><span class="n">new_password</span><span class="p">)</span>
-        <span class="c1"># A reset is account recovery: external sign-ins linked to the account</span>
-        <span class="c1"># are unlinked too, or whoever linked one walks straight back in.</span>
-        <span class="n">record</span><span class="o">.</span><span class="n">pop</span><span class="p">(</span><span class="s2">"oauth_links"</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span>
-        <span class="n">user_store</span><span class="p">[</span><span class="n">email</span><span class="p">]</span> <span class="o">=</span> <span class="n">record</span>
+        <span class="n">password_hash</span> <span class="o">=</span> <span class="n">hash_password</span><span class="p">(</span><span class="n">body</span><span class="o">.</span><span class="n">new_password</span><span class="p">)</span>
+        <span class="n">set_it</span> <span class="o">=</span> <span class="n">with_new_password</span><span class="p">(</span><span class="n">password_hash</span><span class="p">,</span> <span class="n">recovery</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+
+        <span class="k">def</span><span class="w"> </span><span class="nf">change</span><span class="p">(</span><span class="n">now</span><span class="p">:</span> <span class="nb">dict</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">:</span>
+            <span class="c1"># The link may have been used, or the account replaced, since it was read.</span>
+            <span class="k">if</span> <span class="n">password_fingerprint</span><span class="p">(</span><span class="n">now</span><span class="p">)</span> <span class="o">!=</span> <span class="n">password_fingerprint</span><span class="p">(</span><span class="n">record</span><span class="p">):</span>
+                <span class="k">raise</span> <span class="n">PasswordChanged</span>
+            <span class="c1"># Asked again: either may have come to be while the password was hashed.</span>
+            <span class="n">refusal</span> <span class="o">=</span> <span class="n">admit</span><span class="p">(</span><span class="n">email</span><span class="p">,</span> <span class="s2">"password-reset"</span><span class="p">)</span> <span class="k">if</span> <span class="nb">callable</span><span class="p">(</span><span class="n">admit</span><span class="p">)</span> <span class="k">else</span> <span class="kc">None</span>
+            <span class="k">if</span> <span class="n">refusal</span> <span class="ow">or</span> <span class="n">is_disabled</span><span class="p">(</span><span class="n">now</span><span class="p">):</span>
+                <span class="k">raise</span> <span class="n">HTTPException</span><span class="p">(</span><span class="n">status_code</span><span class="o">=</span><span class="mi">403</span><span class="p">,</span> <span class="n">detail</span><span class="o">=</span><span class="n">refusal</span> <span class="ow">or</span> <span class="n">DISABLED_DETAIL</span><span class="p">)</span>
+            <span class="k">return</span> <span class="n">set_it</span><span class="p">(</span><span class="n">now</span><span class="p">)</span>
+
+        <span class="k">try</span><span class="p">:</span>
+            <span class="n">revise_account</span><span class="p">(</span><span class="n">user_store</span><span class="p">,</span> <span class="n">email</span><span class="p">,</span> <span class="n">change</span><span class="p">)</span>
+        <span class="k">except</span> <span class="p">(</span><span class="ne">KeyError</span><span class="p">,</span> <span class="n">PasswordChanged</span><span class="p">):</span>
+            <span class="k">raise</span> <span class="n">HTTPException</span><span class="p">(</span>
+                <span class="n">status_code</span><span class="o">=</span><span class="mi">400</span><span class="p">,</span>
+                <span class="n">detail</span><span class="o">=</span><span class="s2">"This reset link is invalid, expired, or already used."</span><span class="p">,</span>
+            <span class="p">)</span> <span class="kn">from</span><span class="w"> </span><span class="kc">None</span>
         <span class="c1"># A reset is the recovery path for a compromised account, so every</span>
         <span class="c1"># session opened with the old password ends here.</span>
         <span class="n">credentials_changed</span><span class="p">(</span><span class="n">email</span><span class="p">)</span>
         <span class="n">session_id</span> <span class="o">=</span> <span class="n">open_session</span><span class="p">(</span>
-            <span class="n">session_store</span><span class="p">,</span> <span class="n">user_store</span><span class="p">,</span> <span class="n">email</span><span class="p">,</span> <span class="n">method</span><span class="o">=</span><span class="s2">"password-reset"</span>
+            <span class="n">session_store</span><span class="p">,</span>
+            <span class="n">user_store</span><span class="p">,</span>
+            <span class="n">email</span><span class="p">,</span>
+            <span class="n">method</span><span class="o">=</span><span class="s2">"password-reset"</span><span class="p">,</span>
+            <span class="n">still</span><span class="o">=</span><span class="k">lambda</span> <span class="n">now</span><span class="p">:</span> <span class="n">now</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"password_hash"</span><span class="p">)</span> <span class="o">==</span> <span class="n">password_hash</span><span class="p">,</span>
         <span class="p">)</span>
         <span class="n">_set_session_cookie</span><span class="p">(</span><span class="n">request</span><span class="p">,</span> <span class="n">response</span><span class="p">,</span> <span class="n">session_id</span><span class="p">)</span>
         <span class="k">return</span> <span class="p">{</span><span class="s2">"ok"</span><span class="p">:</span> <span class="kc">True</span><span class="p">,</span> <span class="s2">"email"</span><span class="p">:</span> <span class="n">email</span><span class="p">}</span>

@@ -146,12 +146,29 @@ Bases: [`object`](https://docs.python.org/3/builtins/functions.html#object)
 
 Thin adapter around a MutableMapping that speaks session semantics.
 
+#### create(user_id, email=None, `*`, method=None, admitted=True)
+
+Make a session, and return its id.
+
+`admitted=False` when the sign-in may still be refused: it is then for the
+caller to [`note_sign_in()`](#enlace_auth.auth.SessionStore.note_sign_in) once it is not.
+
+* **Return type:**
+  [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)
+
 #### last_sign_in(user)
 
 When *user* last opened a session (epoch seconds), if recorded.
 
 * **Return type:**
   [`Optional`](https://docs.python.org/3/library/typing.html#typing.Optional)[[`float`](https://docs.python.org/3/builtins/functions.html#float)]
+
+#### note_sign_in(user)
+
+Remember that *user* signed in now ([`last_sign_in()`](#enlace_auth.auth.SessionStore.last_sign_in)).
+
+* **Return type:**
+  [`None`](https://docs.python.org/3/builtins/constants.html#None)
 
 #### revoke_user(user, `*`, keep=None)
 
