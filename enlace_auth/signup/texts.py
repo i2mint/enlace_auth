@@ -204,6 +204,7 @@ _SERVER_FR = {
     "Invalid current password": "Le mot de passe actuel est incorrect.",
     "Not authenticated": "Votre session a pris fin. Reconnectez-vous.",
     "This password appears in a known data breach. Choose another.": "Ce mot de passe figure dans une fuite de données connue. Choisissez-en un autre.",
+    _EN["no_answer"]: _FR["no_answer"],
     "Could not get a security token. Reload and retry.": "Impossible d'obtenir un jeton de sécurité. Rechargez la page et réessayez.",
     "CSRF check failed": "La vérification de sécurité a échoué. Rechargez la page et réessayez.",
 }

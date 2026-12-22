@@ -22,7 +22,11 @@ from enlace.discover import discover_apps
 from starlette.testclient import TestClient
 
 from enlace_auth import plugin as auth_plugin
-from enlace_auth.auth.pages import render_account_page, render_login_page
+from enlace_auth.auth.pages import (
+    render_account_page,
+    render_login_page,
+    render_reset_page,
+)
 from enlace_auth.auth.passwords import hash_password
 from enlace_auth.signup import texts
 from enlace_auth.stores import make_file_store_factory
@@ -200,7 +204,8 @@ const window = {
 const fetch = async (url, o = {}) => {
   const token = (o.headers || {})["X-CSRF-Token"] || "";
   done.push((o.method || "GET") + " " + url + " " + token);
-  if (STATUS === null && url !== "/auth/csrf") throw new TypeError("Failed to fetch");
+  if (STATUS === "offline" || (STATUS === null && url !== "/auth/csrf"))
+    throw new TypeError("Failed to fetch");
   const ok = STATUS === 200 || (url === "/auth/csrf" && STATUS !== "no csrf");
   const says = async () => {
     if (STATUS === "odd csrf") throw new SyntaxError("Unexpected token '<'");
@@ -225,7 +230,8 @@ def _in_node(
         f"({then}).then(() => console.log(JSON.stringify("
         "{done, disabled: els.signout?.disabled, msg: els['signout-msg'],"
         " said: els.msg?.textContent, looks: els.msg?.className,"
-        " button: els.submit?.textContent, toggles: TOGGLES})));"
+        " button: els.submit?.textContent, stuck: els.submit?.disabled,"
+        " toggles: TOGGLES})));"
     )
     out = subprocess.run(
         ["node", str(tmp_path / "page.js")],
@@ -306,6 +312,16 @@ def test_the_click(tmp_path, status):
         ),
         (
             "en",
+            504,  # the proxy's, without a word of the server
+            "",
+            "No answer from the server. Your password may have been changed:"
+            " sign out, then try the new one.",
+        ),
+        ("en", 504, "The server's own", "The server's own"),
+        ("en", "offline", "", "No answer from the server. Please try again."),
+        ("fr", "offline", "", "Pas de réponse du serveur. Veuillez réessayer."),
+        (
+            "en",
             "no csrf",
             "",
             "Could not get a security token. Reload and retry.",
@@ -322,6 +338,7 @@ def test_what_a_refused_password_change_says(tmp_path, lang, status, says, said)
     got = _in_node(tmp_path, then, status=status, lang=lang)
     assert got["said"] == said
     assert got["looks"] == ("msg ok" if status == 200 else "msg err")
+    assert got["stuck"] == (status == 200)
 
 
 _TYPED = """(async () => {{
@@ -352,11 +369,25 @@ def test_what_is_wrong_with_a_new_password_is_said_first(tmp_path, pw, pw2, said
 
 
 @needs_node
+@pytest.mark.parametrize("typed, sent", [("\U0001f600" * 8, 0), ("\U0001f600" * 15, 1)])
+def test_the_reset_page_counts_characters_too(tmp_path, typed, sent):
+    then = f"""(async () => {{
+      for (const id of ["pw", "pw2"])
+        document.getElementById(id).value = {json.dumps(typed)};
+      await els.f.on.submit({{ preventDefault() {{}} }});
+    }})()"""
+    got = _in_node(tmp_path, then, html=render_reset_page(token="t"), status=400)
+    assert len([d for d in got["done"] if d.startswith("POST")]) == sent
+
+
+@needs_node
 @pytest.mark.parametrize(
     "status, says, said",
     [
         (401, "Invalid credentials", "Adresse ou mot de passe incorrect."),
         (503, "", "La connexion a échoué (503)."),
+        ("offline", "", "Pas de réponse du serveur. Veuillez réessayer."),
+        (502, "", "Pas de réponse du serveur. Veuillez réessayer."),
         (None, "", "Pas de réponse du serveur. Veuillez réessayer."),
         (
             "no csrf",
@@ -389,7 +420,7 @@ def test_what_a_refused_sign_in_says(tmp_path, status, says, said):
         assert got["done"][-1] == "go /studio/"
     else:
         assert (got["said"], got["looks"]) == (said, "msg err")
-        assert got["button"] == "Se connecter"
+        assert (got["button"], got["stuck"]) == ("Se connecter", False)
 
 
 @needs_node
@@ -532,8 +563,8 @@ def test_what_the_server_refuses_with_has_a_translation(make_client, tmp_path):
     said.add(password_problem("a long enough password", breached=lambda pw: True))
     policy = PasskeyPolicy(required=[_EMAIL], count=lambda email: 1, enforce_from=1)
     said.add(policy.refusal(_EMAIL, "password"))
-    [no_token] = re.findall(r"new Error\('(.*?)'\)", render_login_page())
-    said.add(no_token)
+    # and what the script itself says, on whatever page it runs
+    said |= set(re.findall(r"new Error\('(.*?)'\)", render_login_page()))
     assert said == texts.server_texts("fr").keys()
 
 
@@ -541,7 +572,9 @@ def test_a_cache_keeps_the_languages_apart(make_client):
     assert "Accept-Language" in make_client().get("/auth/login").headers["vary"]
 
 
-def test_two_accounts_proposed_one_name_are_told_apart(make_client, tmp_path):
+def test_two_accounts_proposed_one_name_are_told_apart(
+    make_client, tmp_path, monkeypatch
+):
     client = make_client()
     users = make_file_store_factory(str(tmp_path / "platform"))("users")
     twin = "ann@other.example"
@@ -556,6 +589,11 @@ def test_two_accounts_proposed_one_name_are_told_apart(make_client, tmp_path):
         seen.append((name, re.search(r'const WHOSE = "(\w{64})";', html)[1]))
         assert email not in html
     assert seen[0] == seen[2] and seen[0][0] == seen[1][0] and seen[0][1] != seen[1][1]
+
+    # Nobody can work it out from an address: the platform's key is in it.
+    monkeypatch.setenv("ENLACE_SIGNING_KEY", "another-test-key-thirtytwobytes-long!")
+    html = _signed_in(make_client()).get("/auth/handles/choose").text
+    assert re.search(r'const WHOSE = "(\w{64})";', html)[1] not in dict(seen).values()
 
 
 def test_both_languages_say_the_same_things():

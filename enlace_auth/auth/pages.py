@@ -140,10 +140,14 @@ _SHELL = (
 
 # Shared client helper: the CSRF double-submit dance. enlace's CSRFMiddleware
 # requires GET /auth/csrf first, then the unsigned token echoed in a header on
-# every mutating request.
+# every mutating request. ``postJSON`` throws a TypeError (as ``fetch`` does) when the
+# request itself got no answer, from the server or from the proxy before it: it may have
+# been done all the same. It throws an Error when there was no token to send it with.
 _CSRF_JS = """
 async function csrfToken(){
-  const r = await fetch('/auth/csrf', {credentials:'include'});
+  const r = await fetch('/auth/csrf', {credentials:'include'}).catch(() => {
+    throw new Error('No answer from the server. Please try again.');
+  });
   let token = '';
   if(r.ok) { try { token = (await r.json()).csrf; } catch(e) {} }
   if(!token) throw new Error('Could not get a security token. Reload and retry.');
@@ -159,6 +163,8 @@ async function postJSON(url, data){
   let body = {};
   try { body = await r.json(); } catch(e) {}
   body = body || {};
+  if((r.status === 502 || r.status === 504) && !body.detail)
+    throw new TypeError('No answer from the server. Please try again.');
   return {ok:r.ok, status:r.status, detail:body.detail || '', body:body};
 }
 """
@@ -804,7 +810,7 @@ signout.addEventListener('click', async () => {{
     if (res.ok) {{ window.location.replace(NEXT); return; }}
     signoutMsg.textContent = refused(res, T.sign_out_failed);
   }} catch (err) {{
-    // No answer: the session may be over all the same. Else nothing was asked for yet.
+    // No answer: the session may be over all the same. Else it was never asked for.
     signoutMsg.textContent =
       err instanceof TypeError ? T.sign_out_no_answer : T.sign_out_not_sent;
   }}

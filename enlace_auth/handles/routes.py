@@ -78,13 +78,13 @@ class _DisplayNameBody(BaseModel):
 def make_handle_router(
     *,
     registry: HandleRegistry,
+    signing_key: str,
     display_names: Optional[DisplayNames] = None,
     rate_limiter: Optional[RateLimiter] = None,
     check_limit: int = 120,
     check_window_seconds: float = 60.0,
     claim_limit: int = 20,
     cookie_domain: Optional[str] = None,
-    signing_key: str = "",
 ) -> APIRouter:
     """Build the ``/auth/handles`` router over *registry*.
 
