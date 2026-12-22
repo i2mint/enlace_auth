@@ -23,6 +23,11 @@ An account is only ever written under the store's lock: :func:`add_account` make
 read earlier. So of a reset and a password change at once neither undoes the other
 unseen, and nothing brings a deleted account back.
 
+Deleting an account takes several steps, and any can fail. Its address is held until all
+are done (:exc:`AddressHeld`): nobody can sign up with it while something of the old
+account is still there, and the deletion can be asked again until nothing is
+(:func:`make_account_deleter`).
+
 The last sign-in time is NOT kept on the user record (a read-modify-write there
 at every login could overwrite a concurrent disable); ``SessionStore`` records
 it in its own mapping (``sign_ins``).
@@ -34,15 +39,21 @@ import contextlib
 import logging
 import os
 import time
-from collections.abc import Callable, Iterator, MutableMapping
+from collections.abc import Callable, Iterator, Mapping, MutableMapping
 from pathlib import Path
 from typing import Any, ContextManager, Optional
 
+from enlace_auth.emails import account_spellings
 from enlace_auth.locks import file_lock, thread_lock
 
 DISABLED_KEY = "disabled_at"
 #: What a disabled account is told when it tries to sign in.
 DISABLED_DETAIL = "This account is disabled. Contact the platform admin."
+#: What whoever asks for the address of an account being deleted is told.
+ADDRESS_HELD_DETAIL = (
+    "This address cannot be used yet: the account it belonged to is not completely "
+    "deleted. Contact the platform admin."
+)
 #: :func:`with_new_password` over whatever password there is: an admin's, a reset.
 ANY_PASSWORD = object()
 
@@ -51,6 +62,11 @@ _logger = logging.getLogger("enlace_auth")
 
 class PasswordChanged(Exception):
     """Somebody else changed the password since this request proved to know it."""
+
+
+class AddressHeld(Exception):
+    """The last account of this address is not completely deleted: a new one would get
+    what is left of it."""
 
 
 def is_disabled(record: Any) -> bool:
@@ -86,8 +102,22 @@ class AccountRecords(MutableMapping):
     :func:`make_account_records` moves such marks out at startup, and until then
     the record stays disabled (rewrites keep it) until an enable clears it.
 
-    *lock* makes the context manager every write holds; the default holds within this
-    process only. Give :func:`enlace_auth.locks.file_lock` when several share the store.
+    *lock* makes the context manager every write holds, and *deletion_lock* the one a
+    whole deletion does; the defaults hold within this process only. Give
+    :func:`enlace_auth.locks.file_lock` when several share the store.
+
+    *deletions* holds the address of each account whose deletion began and did not
+    finish. No account can be made for one:
+
+    >>> users = AccountRecords({"a@x.io": {}}, {})
+    >>> users.start_deletion("a@x.io")
+    >>> users.add("a@x.io", {})
+    Traceback (most recent call last):
+    ...
+    enlace_auth.auth.accounts.AddressHeld: a@x.io
+    >>> users.finish_deletion("a@x.io")
+    >>> users.add("a@x.io", {})
+    True
     """
 
     def __init__(
@@ -95,15 +125,19 @@ class AccountRecords(MutableMapping):
         users: MutableMapping,
         disabled: MutableMapping,
         *,
+        deletions: Optional[MutableMapping] = None,
         lock: Optional[Callable[[], ContextManager]] = None,
+        deletion_lock: Optional[Callable[[], ContextManager]] = None,
     ):
         self.users = users
         self.disabled = disabled
+        self.deletions = {} if deletions is None else deletions
         self._lock = lock or thread_lock()
+        self._deletion_lock = deletion_lock or thread_lock()
 
     def __getitem__(self, email: str) -> Any:
         record = self.users[email]
-        if not isinstance(record, dict) or not self._marked(email):
+        if not isinstance(record, dict) or not _is_stored(self.disabled, email):
             return record
         try:
             at = self.disabled[email]
@@ -117,6 +151,7 @@ class AccountRecords(MutableMapping):
 
     def add(self, email: str, record: dict) -> bool:
         """Make an account; ``False``, writing nothing, when there is one already.
+        Raises :exc:`AddressHeld` while the last one's deletion is unfinished.
 
         >>> users = AccountRecords({"a@x.io": {}}, {})
         >>> users.add("a@x.io", {"password_hash": "h"}), users.add("b@x.io", {})
@@ -149,8 +184,11 @@ class AccountRecords(MutableMapping):
             return changed
 
     def _write(self, email: str, record: Any) -> None:
-        if email not in self.users:  # a new account starts with no stale mark
-            self._clear_mark(email)
+        if email not in self.users:
+            # In either spelling: a grant left in one admits the other.
+            if any(self.is_being_deleted(key) for key in account_spellings(email)):
+                raise AddressHeld(email)
+            self._clear_mark(email)  # a new account starts with no stale mark
         if isinstance(record, dict):
             record = _without_mark(record)
             stored = self.users.get(email)
@@ -192,10 +230,28 @@ class AccountRecords(MutableMapping):
                     self.users[email] = _without_mark(record)
             return self[email]
 
-    def _marked(self, email: str) -> bool:
-        # A file store says whether the mark exists even when it cannot be read.
-        stored = getattr(self.disabled, "stored", None)
-        return stored(email) if callable(stored) else email in self.disabled
+    def deleting(self) -> ContextManager:
+        """Held for a whole deletion. A second one that ran beside the first could still
+        be removing things when the address is given to somebody else."""
+        return self._deletion_lock()
+
+    def start_deletion(self, email: str) -> None:
+        """Remove the record, and hold the address until :meth:`finish_deletion`."""
+        with self._lock():
+            # First: a stop in between leaves an account that can still be deleted.
+            self.deletions[email] = time.time()
+            with contextlib.suppress(KeyError):
+                del self.users[email]
+            self._clear_mark(email)
+
+    def finish_deletion(self, email: str) -> None:
+        """Free the address: nothing of the account is left."""
+        with contextlib.suppress(KeyError):
+            del self.deletions[email]
+
+    def is_being_deleted(self, email: str) -> bool:
+        """Whether a deletion of *email* began and has not finished."""
+        return _is_stored(self.deletions, email)
 
     def _clear_mark(self, email: str) -> None:
         # Not ``pop``: its read-then-delete raises if a racing call got there first.
@@ -227,23 +283,35 @@ class AccountRecords(MutableMapping):
         return moved
 
 
+def _is_stored(marks: MutableMapping, email: str) -> bool:
+    """Whether there is a mark: a file store says so even when it cannot be read."""
+    stored = getattr(marks, "stored", None)
+    return stored(email) if callable(stored) else email in marks
+
+
 def make_account_records(
     store_factory: Callable[[str], MutableMapping],
     *,
     lock: Optional[Callable[[], ContextManager]] = None,
+    deletion_lock: Optional[Callable[[], ContextManager]] = None,
 ) -> AccountRecords:
-    """The platform's user records: ``users`` plus the ``disabled_accounts`` marks.
+    """The platform's user records: ``users``, the ``disabled_accounts`` marks, and the
+    ``unfinished_deletions``.
 
-    Marks still inside records (written before #71) are moved out first. *lock* is
+    Marks still inside records (written before #71) are moved out first. The locks are
     :class:`AccountRecords`'.
 
     >>> stores = {}
     >>> records = make_account_records(lambda name: stores.setdefault(name, {}))
     >>> sorted(stores)
-    ['disabled_accounts', 'users']
+    ['disabled_accounts', 'unfinished_deletions', 'users']
     """
     records = AccountRecords(
-        store_factory("users"), store_factory("disabled_accounts"), lock=lock
+        store_factory("users"),
+        store_factory("disabled_accounts"),
+        deletions=store_factory("unfinished_deletions"),
+        lock=lock,
+        deletion_lock=deletion_lock,
     )
     records.migrate_legacy_marks()
     return records
@@ -254,12 +322,19 @@ def accounts_lock(store_root) -> Callable[[], ContextManager]:
     return file_lock(Path(os.path.expanduser(str(store_root))) / "users", folder=True)
 
 
+def deletions_lock(store_root) -> Callable[[], ContextManager]:
+    """The lock every process that deletes an account under *store_root* holds."""
+    root = Path(os.path.expanduser(str(store_root)))
+    return file_lock(root / "unfinished_deletions", folder=True)
+
+
 def add_account(user_store: MutableMapping, email: str, record: dict) -> bool:
     """Make an account; ``False``, writing nothing, when there is one already.
 
     Two sign-ups of one address at once make one account, and the second does not
     replace the first one's password. On :class:`AccountRecords` (the platform's store)
-    this holds its lock; a plain mapping is written as it is.
+    this holds its lock, and raises :exc:`AddressHeld` while the last account of that
+    address is not completely deleted; a plain mapping is written as it is.
 
     >>> s = {}
     >>> add_account(s, "a@x.io", {"n": 1}), add_account(s, "a@x.io", {"n": 2}), s
@@ -321,6 +396,16 @@ def with_new_password(password_hash: str, *, over: Any = ANY_PASSWORD, recovery:
         return record
 
     return change
+
+
+def is_being_deleted(user_store: MutableMapping, email: str) -> bool:
+    """Whether a deletion of *email* began and has not finished."""
+    return isinstance(user_store, AccountRecords) and user_store.is_being_deleted(email)
+
+
+def unfinished_deletions(user_store: MutableMapping) -> list[str]:
+    """The accounts whose deletion began and has not finished, in order."""
+    return sorted(getattr(user_store, "deletions", ()))
 
 
 def set_disabled(
@@ -418,20 +503,28 @@ def make_account_deleter(
 ) -> Callable[[str], dict]:
     """Return ``delete(email)``: remove an account and what hangs off it.
 
-    The record goes first, then its sessions and connector refresh families
-    (``credentials_changed``), so a failure later cannot leave a deleted account
-    signed in. Then, each optional and each failing alone: the shares naming it,
-    its runtime grants (stored under exactly its key: the other spelling of the
-    address may be another account), its per-user data (every key under
-    ``{email}/`` in the base store), its last-sign-in time, its passkeys, and its
-    handle (released into quarantine with the email erased) and display name, and what
-    it accepted (``forget_conditions``). Raises
-    ``KeyError`` when there is no such account; a damaged grant or data key is
-    logged and skipped.
+    1. Its sessions and connector refresh families end (``credentials_changed``). When
+       the sessions cannot be ended this raises, and nothing else is removed.
+    2. The record goes, and the address is held. From here every guard that asks whether
+       the account is there turns away what is under way.
+    3. The sessions of whoever signed in meanwhile end. Then, each optional and each
+       failing alone: the shares naming it, its runtime grants (stored under exactly its
+       key: the other spelling of the address may be another account), its per-user data
+       (every key under ``{email}/`` in the base store), its last-sign-in time, its
+       passkeys, its handle (released into quarantine with the email erased) and display
+       name, and what it accepted (``forget_conditions``).
+    4. When nothing failed, the address is free again.
+
+    So nobody gets what a failed step left behind, and asking for the same deletion
+    again does what is left. Raises ``KeyError`` when there is no such account, nor a
+    deletion of it to finish. One deletion runs at a time.
 
     It returns what it removed: ``{what: count}`` for each store it was given,
-    and ``None`` for a step that failed (logged; the account is gone anyway), so
-    an operator can tell a partial erasure from a complete one.
+    and ``None`` for a step that failed (logged), so an operator can tell a partial
+    erasure from a complete one. ``credentials_changed`` may return such counts too.
+
+    Holding the address needs the platform's :class:`AccountRecords`: with a plain
+    mapping only a retry through this same function works.
 
     >>> users, ended = {"a@x.io": {}, "b@x.io": {}}, []
     >>> data = {"a@x.io/game/progress": 1, "b@x.io/game/progress": 2}
@@ -439,14 +532,21 @@ def make_account_deleter(
     ...     user_store=users, credentials_changed=ended.append, user_data=data
     ... )
     >>> delete("a@x.io")
-    {'user data': 1}
+    {'sessions': 0, 'user data': 1}
     >>> sorted(users), ended, sorted(data)
-    (['b@x.io'], ['a@x.io'], ['b@x.io/game/progress'])
+    (['b@x.io'], ['a@x.io', 'a@x.io'], ['b@x.io/game/progress'])
     """
+    records = (
+        user_store
+        if isinstance(user_store, AccountRecords)
+        else AccountRecords(user_store, {})
+    )
+
+    def _end_sessions(email: str) -> dict:
+        ended = credentials_changed(email)
+        return {"sessions": 0, **(ended if isinstance(ended, Mapping) else {})}
 
     def _remove_grants(email: str) -> int:
-        from enlace_auth.emails import account_spellings
-
         # A grant admits the account in either spelling of an internationalized
         # domain, so one written in the other spelling goes too, unless that
         # spelling is another account's key.
@@ -484,8 +584,28 @@ def make_account_deleter(
         return 1
 
     def delete(email: str) -> dict:
-        del user_store[email]
-        credentials_changed(email)
+        with records.deleting():
+            removed = {}
+            if email in records:
+                removed = _end_sessions(email)
+            elif not records.is_being_deleted(email):
+                raise KeyError(email)
+            records.start_deletion(email)
+            removed = _remove_all(email, removed)
+            if None not in removed.values():
+                records.finish_deletion(email)
+        return removed
+
+    def _remove_all(email: str, before: dict) -> dict:
+        """Run every step; what it removed, with the sessions ended *before*."""
+        try:
+            removed = _end_sessions(email)
+        except Exception:  # noqa: BLE001 - as for the steps below
+            removed = {"sessions": None}
+            _logger.exception("enlace_auth: deleting %r: its sessions remain", email)
+        for what, count in removed.items():
+            if count is not None:
+                removed[what] = count + (before.get(what) or 0)
         steps = [
             ("shares", share_store is not None and share_store.remove_account),
             ("grants", grant_store is not None and _remove_grants),
@@ -499,16 +619,18 @@ def make_account_deleter(
             ),
             ("conditions", forget_conditions),
         ]
-        removed: dict = {}
         for what, step in steps:
             if not step:
                 continue
             try:
                 removed[what] = int(step(email) or 0)
-            except Exception:  # noqa: BLE001 - the account is gone; report the rest
+            except Exception:  # noqa: BLE001 - do the rest, and report this one
                 removed[what] = None
                 _logger.exception(
-                    "enlace_auth: deleting %r: could not remove its %s", email, what
+                    "enlace_auth: deleting %r: could not remove its %s; its address is "
+                    "held until the deletion is asked again and finishes",
+                    email,
+                    what,
                 )
         return removed
 

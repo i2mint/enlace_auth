@@ -304,6 +304,7 @@ _SERVER_FR_ABOUT = {
         "the part before @ {}": "Un caractère avant le @ ne convient pas. Saisissez l'adresse à nouveau.",
         "An admin account is removed by the platform owner, not here.": "Un compte d'administrateur se supprime auprès du responsable de la plateforme, pas ici.",
         "User not found": "Ce compte n'existe plus.",
+        "This address cannot be used yet: the account it belonged to is not completely deleted. Contact the platform admin.": "Cette adresse ne peut pas encore servir : le compte auquel elle appartenait n'est pas entièrement supprimé. Adressez-vous à l'administrateur.",
     },
     "passkeys": {
         "Request failed ({}).": "La demande a échoué ({}).",

@@ -50,6 +50,7 @@ import contextlib
 import threading
 import time
 from collections.abc import Iterable, Mapping, MutableMapping
+from functools import partial
 from importlib.resources import files
 from typing import Annotated, Any, Optional
 
@@ -60,10 +61,13 @@ from starlette.concurrency import run_in_threadpool
 
 from enlace_auth.auth.accounts import (
     DISABLED_KEY,
+    AddressHeld,
     add_account,
+    is_being_deleted,
     is_disabled,
     revise_account,
     set_disabled,
+    unfinished_deletions,
     with_new_password,
 )
 from enlace_auth.auth.grants import GrantError, parse_expires_at
@@ -316,7 +320,9 @@ def make_admin_router(
                     "is_admin": email.lower() in admin_set,
                 }
             )
-        return {"users": items}
+        # Their addresses are held: nobody can sign up with one until it is finished.
+        unfinished = [{"email": email} for email in unfinished_deletions(user_store)]
+        return {"users": items, "unfinished_deletions": unfinished}
 
     @router.post("/users")
     async def create_user(body: _CreateUserBody, request: Request) -> dict[str, Any]:
@@ -334,8 +340,15 @@ def make_admin_router(
             "created_at": time.time(),
             "created_via": "admin",
         }
-        if not add_account(user_store, email, record):
-            raise HTTPException(status_code=409, detail="Email already registered")
+        try:
+            if not add_account(user_store, email, record):
+                raise HTTPException(status_code=409, detail="Email already registered")
+        except AddressHeld:
+            raise HTTPException(
+                status_code=409,
+                detail="The last account with this address is not completely deleted: "
+                "finish that first",
+            ) from None
         return {"ok": True, "email": email}
 
     def _account_key(email: str) -> str:
@@ -346,6 +359,14 @@ def make_admin_router(
         exact match wins. Falls back to the lowercased path (then a 404).
         """
         return resolve_account(email, user_store.__contains__) or email.lower()
+
+    def _key_to_delete(email: str) -> str:
+        """:func:`_account_key`, or that of an account whose deletion is unfinished."""
+        key = _account_key(email)
+        if key in user_store:
+            return key
+        held = partial(is_being_deleted, user_store)
+        return resolve_account(email, held) or key
 
     #: Held from the look for another admin to the end of what was decided on it: two
     #: admins who remove each other at once would leave none.
@@ -367,19 +388,19 @@ def make_admin_router(
     @router.delete("/users/{email}")
     async def delete_user(email: str, request: Request) -> dict[str, Any]:
         _require_admin(request)
-        target = _account_key(email)
-        # The deleter removes the record, then ends its sessions and connector
-        # sessions (before anything else, so a later failure cannot leave a
-        # deleted account signed in; an actor deleting themselves is logged
-        # out), then its shares, grants, per-user data, last sign-in and
-        # passkeys. A share or grant never outlives the account it names (ADR
-        # 0001 §2): the address is free to be registered again by someone else.
+        target = _key_to_delete(email)
+        # The deleter ends its sessions (an actor deleting themselves is logged out),
+        # then removes its record and everything else. A share or grant never outlives
+        # the account it names (ADR 0001 §2): the address is free to be registered
+        # again by someone else, once nothing failed. After a failure, the same request
+        # does what is left.
 
         def delete() -> dict:
             with _changing(target):
-                if target not in user_store:
+                there = target in user_store
+                if not there and not is_being_deleted(user_store, target):
                     raise HTTPException(status_code=404, detail="User not found")
-                if target in admin_set and not _another_admin(target):
+                if there and target in admin_set and not _another_admin(target):
                     raise HTTPException(
                         status_code=409, detail="Cannot delete the last admin user"
                     )

@@ -25,7 +25,8 @@ from __future__ import annotations
 import hashlib
 import secrets
 import time
-from collections.abc import MutableMapping, Sequence
+from collections.abc import Callable, MutableMapping, Sequence
+from contextlib import suppress
 from typing import Optional
 
 from enlace_auth.auth.shares import MAX_LABEL, ShareError, _app, _email
@@ -50,10 +51,20 @@ def _active(rec: dict, now: float) -> bool:
 
 
 class ShareLinkStore:
-    """Share-link semantics over a ``MutableMapping`` (``backend``)."""
+    """Share-link semantics over a ``MutableMapping`` (``backend``).
 
-    def __init__(self, backend: MutableMapping):
+    With ``account_exists`` (``email -> bool``), no link is made for an owner without an
+    account, nor left behind for one deleted meanwhile.
+    """
+
+    def __init__(
+        self,
+        backend: MutableMapping,
+        *,
+        account_exists: Optional[Callable[[str], bool]] = None,
+    ):
         self._store = backend
+        self._account_exists = account_exists or (lambda email: True)
 
     def create(
         self,
@@ -97,6 +108,10 @@ class ShareLinkStore:
             "expires_at": float(expires_at),
         }
         self._store[key] = record
+        if not self._account_exists(owner):  # it may be past removing its links
+            with suppress(KeyError):
+                del self._store[key]
+            raise ShareError(f"No account for {owner}.", code="no_account")
         return token, record
 
     def resolve(

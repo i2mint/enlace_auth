@@ -375,7 +375,7 @@ def test_the_second_of_two_deletions_finds_nobody(platform, monkeypatch):
     def act():
         assert boss.delete(url).status_code == 200
 
-    _once_before(monkeypatch, AccountRecords, "__delitem__", act)
+    _once_before(monkeypatch, AccountRecords, "deleting", act)
     assert boss.delete(url).status_code == 404
 
 
@@ -673,7 +673,7 @@ def test_a_deletion_by_command_that_comes_second_says_so(tmp_path, monkeypatch, 
     _once_before(
         monkeypatch,
         AccountRecords,
-        "__delitem__",
+        "deleting",
         lambda: cli._load_user_store(toml).pop(ANN),
     )
     with pytest.raises(SystemExit):
@@ -751,4 +751,8 @@ def test_workers_that_revise_one_account_lose_nothing(tmp_path):
     assert workers[1].add(ANN, {"n": 1}) and workers[0][ANN] == {"n": 1}
     (tmp_path / "away").rename(tmp_path / "disabled_accounts" / "away")
     # No lock file that a command run as another user would leave behind.
-    assert sorted(p.name for p in tmp_path.iterdir()) == ["disabled_accounts", "users"]
+    assert sorted(p.name for p in tmp_path.iterdir()) == [
+        "disabled_accounts",
+        "unfinished_deletions",
+        "users",
+    ]

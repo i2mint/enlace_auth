@@ -143,13 +143,21 @@ def _revoke_connector_subject(email: str, toml_path: Path) -> int:
 
 def _load_user_store(toml_path: Path = Path("platform.toml")):
     """Open the platform's user store (email -> {password_hash, ...})."""
-    from enlace_auth.auth.accounts import accounts_lock, make_account_records
+    from enlace_auth.auth.accounts import (
+        accounts_lock,
+        deletions_lock,
+        make_account_records,
+    )
     from enlace_auth.stores import make_file_store_factory
 
     config = PlatformConfig.from_toml(toml_path)
     auth = coerce_auth_config(config.auth)
     factory = make_file_store_factory(auth.stores.path)
-    return make_account_records(factory, lock=accounts_lock(auth.stores.path))
+    return make_account_records(
+        factory,
+        lock=accounts_lock(auth.stores.path),
+        deletion_lock=deletions_lock(auth.stores.path),
+    )
 
 
 def _load_grant_store(toml_path: Path = Path("platform.toml")):
@@ -396,15 +404,21 @@ def delete_user(email: str, *, keep_data: bool = False, toml: str = "platform.to
     passkeys, and prints what went from each. The same deleter serves the
     self-service deletion and the admin page, so all three erase the same things.
 
+    When something could not be removed this says so and exits with 1, and nobody can
+    sign up with that address: put it right, then run the same command again.
+
     Args:
         email: The account (either spelling of an internationalized domain).
         keep_data: Keep the account's per-user data (every key under
             ``{email}/`` in ``[stores.user_data]``); remove everything else.
         toml: Path to platform.toml (default: ./platform.toml).
     """
-    from enlace_auth.auth.accounts import make_account_deleter
+    from functools import partial
+
+    from enlace_auth.auth.accounts import is_being_deleted, make_account_deleter
     from enlace_auth.conditions.service import make_forgetter
     from enlace_auth.emails import resolve_account
+    from enlace_auth.handles import DisplayNames
     from enlace_auth.stores import make_file_store_factory
 
     toml_path = Path(toml)
@@ -412,21 +426,25 @@ def delete_user(email: str, *, keep_data: bool = False, toml: str = "platform.to
     # Exactly as stored, as the admin page resolves it: normalizing first would
     # fold a look-alike spelling onto someone else's account.
     typed = email.strip()
-    key = resolve_account(typed, users.__contains__) or typed.lower()
-    if key not in users:
-        print(f"No user {key!r} in store.", file=sys.stderr)
-        sys.exit(1)
+    key = (
+        resolve_account(typed, users.__contains__)
+        or resolve_account(typed, partial(is_being_deleted, users))
+        or typed.lower()
+    )
     auth = coerce_auth_config(PlatformConfig.from_toml(toml_path).auth)
     sessions = _load_session_store(toml_path)
-    ended = {}
 
-    def credentials_changed(account: str, **_) -> None:
-        ended["sessions"] = sessions.revoke_user(account)
+    def credentials_changed(account: str, **_) -> dict:
+        ended = {"sessions": sessions.revoke_user(account)}
         try:
             ended["connector sessions"] = _revoke_connector_subject(account, toml_path)
         except Exception as e:  # noqa: BLE001 - go on removing; report it below
             print(f"Could not revoke connector sessions: {e}", file=sys.stderr)
             ended["connector sessions"] = None
+        return ended
+
+    stores = make_file_store_factory(auth.stores.path)
+    handles = _load_handles(toml_path)  # also when off: erase what it kept
 
     delete = make_account_deleter(
         user_store=users,
@@ -434,34 +452,39 @@ def delete_user(email: str, *, keep_data: bool = False, toml: str = "platform.to
         share_store=_load_share_store(toml_path),
         grant_store=_load_grant_store(toml_path),
         user_data=None if keep_data else _load_user_data(toml_path),
-        sign_ins=make_file_store_factory(auth.stores.path)("sign_ins"),
+        sign_ins=stores("sign_ins"),
         passkeys=_load_passkeys(toml_path),
-        handles=_load_handles(toml_path),  # also when off: erase what it kept
+        handles=handles,
+        display_names=DisplayNames(stores("handle_display_names"), registry=handles),
         forget_conditions=make_forgetter(auth.conditions, store_root=auth.stores.path),
     )
     try:
-        removed = {**ended, **delete(key)}
-    except KeyError:  # somebody else's deletion came first
+        removed = delete(key)
+    except KeyError:
         print(f"No user {key!r} in store.", file=sys.stderr)
         sys.exit(1)
     failed = [what for what, n in removed.items() if n is None]
-    print(f"Deleted {key}.")
+    print(f"Deleted {key}{', but not all of it' if failed else ''}.")
     for what, n in removed.items():
         print(f"  {what}: {'FAILED (see the log)' if n is None else n}")
     if keep_data:
         print("  user data: kept (--keep-data)")
     if failed:
+        print(
+            f"Nobody can sign up with {key} until the rest is removed: put that right, "
+            "then run this again.",
+            file=sys.stderr,
+        )
         sys.exit(1)
 
 
 def forget_conditions(email: str, *, toml: str = "platform.toml"):
     """Remove what an account accepted (``[auth.conditions]``), and nothing else.
 
-    For an account that is already deleted, when its deletion said that
-    ``conditions`` failed: put the key or the package back, then run this. An
-    account that still exists is asked to accept everything again. Exits with 1 when
-    nothing is recorded: it never accepted anything or was forgotten already, or this is
-    another folder, spelling or key than the server's.
+    For an account that was deleted before an unfinished deletion could be finished by
+    running ``delete-user`` again. An account that still exists is asked to accept
+    everything again. Exits with 1 when nothing is recorded: it never accepted anything,
+    was forgotten already, or this is another folder, spelling or key than the server's.
 
     Args:
         email: The account, spelled exactly as the deletion printed it.
@@ -630,7 +653,7 @@ def _load_share_store(toml_path: Path = Path("platform.toml")):
         factory("shares"),
         root=root,
         account_exists=users.__contains__,
-        links=ShareLinkStore(factory("share_links")),
+        links=ShareLinkStore(factory("share_links"), account_exists=users.__contains__),
     )
 
 

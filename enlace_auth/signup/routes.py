@@ -48,7 +48,12 @@ from fastapi.responses import HTMLResponse, JSONResponse
 from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
 
-from enlace_auth.auth.accounts import add_account, open_session
+from enlace_auth.auth.accounts import (
+    ADDRESS_HELD_DETAIL,
+    AddressHeld,
+    add_account,
+    open_session,
+)
 from enlace_auth.auth.cookie_policy import CookiePolicy, request_host
 from enlace_auth.auth.cookies import sign_cookie
 from enlace_auth.auth.email import EmailSender
@@ -430,7 +435,12 @@ def make_signup_router(
                 record["terms_accepted_at"] = now
             # Of two sign-ups of the address at once, one makes the account and the
             # other signs in to it: both proved the mailbox.
-            created = add_account(user_store, email, record)
+            try:
+                created = add_account(user_store, email, record)
+            except AddressHeld:
+                raise HTTPException(
+                    status_code=409, detail=ADDRESS_HELD_DETAIL
+                ) from None
             on_created = getattr(policy, "on_created", None)
             if created and callable(on_created):
                 on_created(email)

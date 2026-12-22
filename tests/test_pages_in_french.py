@@ -360,6 +360,7 @@ NOT_FOR_A_PAGE = {
 #: fails here until somebody has looked at where its words come from.
 PASSED_ON = {
     "DISABLED_DETAIL",  # tests/test_account_sign_out.py
+    "ADDRESS_HELD_DETAIL",  # tests/test_unfinished_deletion.py
     "problem",
     "refusal",
     "refusal or DISABLED_DETAIL",
