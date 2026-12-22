@@ -69,8 +69,10 @@ body{font:16px/1.5 system-ui,-apple-system,Segoe UI,sans-serif;
       border-radius:12px;padding:28px 32px}
 .card.wide{max-width:560px}
 h1{margin:0 0 6px;font-size:21px;font-weight:600;text-align:center}
-h2{margin:24px 0 0;font-size:17px;font-weight:600;text-align:center}
-.sub{margin:0 0 20px;color:#8a90a0;font-size:14px;text-align:center}
+h2{margin:24px 0 6px;font-size:17px;font-weight:600;text-align:center}
+.card>h2:first-child{margin-top:0}
+.sub{margin:0 0 20px;color:#8a90a0;font-size:14px;text-align:center;
+  overflow-wrap:anywhere}
 p{color:#c4c8d0;margin:0 0 16px}
 label{display:block;font-size:13px;color:#8a90a0;margin:14px 0 4px}
 input{width:100%;background:#0f1115;border:1px solid #2a2e38;border-radius:8px;
@@ -661,8 +663,8 @@ def render_account_page(
 
     *extra_section* is trusted markup appended as a second card (the account
     deletion step from :mod:`enlace_auth.signup.pages`). *username_url* adds a
-    "Your username" link (the platform's choose-your-username page, which takes a
-    ``?next=``) that comes back here.
+    "Your username" link (the platform's choose-your-username page, given without a
+    query: ``?next=`` is added to it) that comes back here.
 
     Posts to ``/auth/me/password``, which requires the *current* password —
     so this page is safe to leave reachable on a shared machine: possession of
@@ -670,9 +672,7 @@ def render_account_page(
     under the owner.
     """
     who = fill_template('<p class="sub">Signed in as {email}</p>', email=email)
-    old_field = _password_input(
-        id="old", autocomplete="current-password", extra=" autofocus"
-    )
+    old_field = _password_input(id="old", autocomplete="current-password")
     pw_field = _password_input(
         id="pw", autocomplete="new-password", extra=f' minlength="{MIN_PASSWORD_LEN}"'
     )
@@ -724,7 +724,8 @@ signout.addEventListener('click', async () => {{
     if (res.ok) {{ window.location.replace(NEXT); return; }}
     signoutMsg.textContent = res.detail || ('Sign out failed (' + res.status + ').');
   }} catch (err) {{
-    signoutMsg.textContent = err.message || 'Something went wrong.';
+    signoutMsg.textContent = 'Sign out did not go through. ' +
+      'You may still be signed in: please try again.';
   }}
   signoutMsg.className = 'msg err'; signout.disabled = false; signout.focus();
 }});

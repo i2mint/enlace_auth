@@ -36,6 +36,7 @@ def test_sign_out_in_the_browser(gateway):  # noqa: F811
         sync_api.expect(page.locator("#signout-msg")).to_have_text(
             "Sign out failed (503)."
         )
+        sync_api.expect(page.locator("#signout-msg")).to_be_visible()
         sync_api.expect(page.locator("#signout")).to_be_focused()
         page.unroute("**/auth/logout")
 

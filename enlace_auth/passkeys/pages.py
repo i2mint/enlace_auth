@@ -101,7 +101,7 @@ def render_account_section(*, lang: str) -> str:
     )
     texts = _js_string(json.dumps(texts_for(lang, keys)))
     return f"""{_CSS}<div class="card" id="pk-card">
-<h1>{t(lang, "card_title")}</h1>
+<h2>{t(lang, "card_title")}</h2>
 <p>{t(lang, "card_body")}</p>
 <p id="pk-policy" class="muted" hidden></p>
 <ul id="pk-list" class="pk-list"></ul>

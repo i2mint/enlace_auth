@@ -252,7 +252,7 @@ def render_delete_section(*, lang: str, email: str) -> str:
     """The account page's "delete my account" card: send a code, then confirm."""
     card = fill_template(
         """<div class="card">
-<h1>{title}</h1>
+<h2>{title}</h2>
 <p>{text}</p>
 <button id="d-send" class="danger" type="button">{send}</button>
 <form id="df" hidden>
