@@ -44,7 +44,7 @@ changes platform behavior unless the operator opts in.
 | [`EnlaceAuthConfigError`](#enlace_auth.EnlaceAuthConfigError)   | Raised when auth configuration is unusable at startup.   |
 |--------------------------------------------------------------------------|----------------------------------------------------------|
 
-### *class* enlace_auth.AuthConfig(\*, enabled=False, session_cookie_name='enlace_session', session_max_age_seconds=86400, signing_key_env='ENLACE_SIGNING_KEY', secure_cookies=True, cookie_domain=None, password_breach_check=False, stores=<factory>, user_store_limits=<factory>, oauth=<factory>, oauth_server=<factory>, admin_emails=<factory>, admin_emails_env='ENLACE_ADMIN_EMAILS', registration_open=False, registration_allowlist_env='ENLACE_REGISTRATION_ALLOWLIST', signup=<factory>, passkeys=<factory>, handles=<factory>, groups=<factory>, rings=None, default_ring=None)
+### *class* enlace_auth.AuthConfig(\*, enabled=False, session_cookie_name='enlace_session', session_max_age_seconds=86400, signing_key_env='ENLACE_SIGNING_KEY', secure_cookies=True, cookie_domain=None, password_breach_check=False, stores=<factory>, user_store_limits=<factory>, oauth=<factory>, oauth_server=<factory>, admin_emails=<factory>, admin_emails_env='ENLACE_ADMIN_EMAILS', registration_open=False, registration_allowlist_env='ENLACE_REGISTRATION_ALLOWLIST', signup=<factory>, passkeys=<factory>, handles=<factory>, conditions=<factory>, groups=<factory>, rings=None, default_ring=None)
 
 Bases: `_StrictModel`
 
@@ -122,6 +122,7 @@ Plugin entry point. Safe to call when auth is disabled — does nothing.
 |-----------------------------------------------------------------------------------------------------|------------------------------------------------------------------------------------------------|
 | [`appmeta`](enlace_auth.appmeta.html.md#module-enlace_auth.appmeta)                 | Editable app-metadata overlay: the write surface for the launcher.                             |
 | [`auth`](enlace_auth.auth.html.md#module-enlace_auth.auth)                       | Authentication subsystem for enlace.                                                           |
+| [`conditions`](enlace_auth.conditions.html.md#module-enlace_auth.conditions)           | Conditions to accept before an app opens: the gate's third answer.                             |
 | [`config`](enlace_auth.config.html.md#module-enlace_auth.config)                   | Auth-side configuration models.                                                                |
 | [`diagnostics`](enlace_auth.diagnostics.html.md#module-enlace_auth.diagnostics)         | Auth-specific doctor checks that plug into `enlace.doctor.run_doctor`.                         |
 | [`emails`](enlace_auth.emails.html.md#module-enlace_auth.emails)                   | One normal form for an email address, wherever one is compared.                                |

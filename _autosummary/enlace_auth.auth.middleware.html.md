@@ -39,6 +39,10 @@ somewhere meaningful instead of seeing a raw JSON error. Non-HTML requests
 (XHR, fetch with `Accept: application/json`, curl, etc.) keep getting the
 machine-readable 401.
 
+Conditions (`[auth.conditions]`, [`enlace_auth.conditions`](enlace_auth.conditions.html.md#module-enlace_auth.conditions)) are looked at last,
+once the rule above admitted the request: something still to accept sends a browser to
+`/auth/conditions` (303) and answers anything else 403 `conditions_required`.
+
 Design notes:
 
 - Pure ASGI three-callable pattern. Never `BaseHTTPMiddleware` (see
@@ -88,7 +92,7 @@ pre-enlace apps working out of the box without each having to implement
 the `/auth/csrf` double-submit flow. The auth endpoints themselves
 (`/auth/login`, `/auth/register`, `/auth/logout`) stay protected.
 
-### *class* enlace_auth.auth.middleware.PlatformAuthMiddleware(app, `*`, access_rules, session_store, signing_key, cookie_name='enlace_session', max_age=86400, auth_path_prefix='/auth', login_redirect_path='/', shared_login_path=None, dynamic_allowed_users=None, cookie_domain=None, groups_of=None, features_of=None)
+### *class* enlace_auth.auth.middleware.PlatformAuthMiddleware(app, `*`, access_rules, session_store, signing_key, cookie_name='enlace_session', max_age=86400, auth_path_prefix='/auth', login_redirect_path='/', shared_login_path=None, dynamic_allowed_users=None, cookie_domain=None, groups_of=None, features_of=None, conditions=None)
 
 Bases: [`object`](https://docs.python.org/3/builtins/functions.html#object)
 

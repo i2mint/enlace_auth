@@ -1,0 +1,27 @@
+enlace\_auth.conditions.service
+===============================
+
+.. automodule:: enlace_auth.conditions.service
+
+   
+   .. rubric:: Module Attributes
+
+   .. autosummary::
+   
+      LONGEST_ASK
+   
+   .. rubric:: Functions
+
+   .. autosummary::
+   
+      load_conditions
+      make_forgetter
+   
+   .. rubric:: Classes
+
+   .. autosummary::
+   
+      AppConditions
+      Ask
+      Refusal
+   

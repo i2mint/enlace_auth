@@ -1,0 +1,134 @@
+# enlace_auth.conditions.service
+
+From `[auth.conditions]` to the check that the gate makes for each request.
+
+Conditions only ever narrow: [`AppConditions.check()`](#enlace_auth.conditions.service.AppConditions.check) is asked once the gate has let
+the request through, so nobody learns that an app has conditions who may not open it.
+What cannot be read (the package missing, a broken file, no key) shuts the apps that
+have rules, and no other.
+
+There is no route that takes a path and says what it asks for. The gate signs what it
+asks of this person, here and now (an [`Ask`](#enlace_auth.conditions.service.Ask)), and the page reads that.
+
+### Module Attributes
+
+| [`LONGEST_ASK`](#enlace_auth.conditions.service.LONGEST_ASK)   | A signed question longer than this is asked without where they were going.   |
+|----------------------------------------------------------------|------------------------------------------------------------------------------|
+
+### Functions
+
+| [`load_conditions`](#enlace_auth.conditions.service.load_conditions)(cfg, \*, app_names, ...)   | What `[auth.conditions]` says, or `None` when it is off.                 |
+|---------------------------------------------------------------------------------------------|--------------------------------------------------------------------------|
+| [`make_forgetter`](#enlace_auth.conditions.service.make_forgetter)(cfg, \*, store_root)        | `forget(email)` for an account that is deleted: how many answers it had. |
+
+### Classes
+
+| [`AppConditions`](#enlace_auth.conditions.service.AppConditions)(\*, tables[, make, registry, ...])   | The conditions of a platform's apps.                                          |
+|-----------------------------------------------------------------------------------------------------|-------------------------------------------------------------------------------|
+| [`Ask`](#enlace_auth.conditions.service.Ask)(who, app, require[, offer, next])              | What the gate asked of one person: signed, so the page asks that and no more. |
+| [`Refusal`](#enlace_auth.conditions.service.Refusal)(kind[, pending, ask])                      | Why conditions keep a request out.                                            |
+
+### *class* enlace_auth.conditions.service.AppConditions(`*`, tables, make=None, registry=None, ledger=None, subject_of=None, signing_key, ask_ttl=3600)
+
+Bases: [`object`](https://docs.python.org/3/builtins/functions.html#object)
+
+The conditions of a platform’s apps. Built by [`load_conditions()`](#enlace_auth.conditions.service.load_conditions).
+
+#### answers
+
+To record and to ask about answers, whatever the app.
+
+#### *property* apps *: [frozenset](https://docs.python.org/3/builtins/stdtypes.html#frozenset)[[str](https://docs.python.org/3/builtins/stdtypes.html#str)]*
+
+The apps that have rules.
+
+#### check(app, `*`, mounts, path, normalized, email)
+
+`None` when the request may go on, else why not.
+
+`path` is the request’s, `normalized` the one the gate matched. `mounts`
+are all the prefixes the app may be served under: which one the router took is
+not known here, so a rule holds when the path is under it from any of them.
+
+* **Return type:**
+  [`Optional`](https://docs.python.org/3/library/typing.html#typing.Optional)[[`Refusal`](#enlace_auth.conditions.service.Refusal)]
+
+#### seal(ask)
+
+The question as a signed text, for the page’s address.
+
+* **Return type:**
+  [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)
+
+#### subject(email)
+
+The name the ledger knows an account by: a keyed hash, never the address.
+
+*email* is the account’s key exactly as it is stored: two accounts may have
+addresses that read the same ([`enlace_auth.emails`](enlace_auth.emails.html.md#module-enlace_auth.emails)).
+
+* **Return type:**
+  [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)
+
+#### unseal(token)
+
+The question that was sealed; `None` for anything else, or too old.
+
+* **Return type:**
+  [`Optional`](https://docs.python.org/3/library/typing.html#typing.Optional)[[`Ask`](#enlace_auth.conditions.service.Ask)]
+
+#### was_asked(ask, subject)
+
+Whether *ask* was put to *subject*.
+
+* **Return type:**
+  [`bool`](https://docs.python.org/3/builtins/functions.html#bool)
+
+### *class* enlace_auth.conditions.service.Ask(who, app, require, offer=(), next=None)
+
+Bases: [`object`](https://docs.python.org/3/builtins/functions.html#object)
+
+What the gate asked of one person: signed, so the page asks that and no more.
+
+`who` tells whether it was asked of a given subject, and nothing else: the
+question is part of an address, which ends up in logs and histories.
+
+#### next *: [Optional](https://docs.python.org/3/library/typing.html#typing.Optional)[[str](https://docs.python.org/3/builtins/stdtypes.html#str)]* *= None*
+
+Where they were going; `None` for a request that no person can be sent back to.
+
+### enlace_auth.conditions.service.LONGEST_ASK *= 8000*
+
+A signed question longer than this is asked without where they were going.
+
+### *class* enlace_auth.conditions.service.Refusal(kind, pending=(), ask=None)
+
+Bases: [`object`](https://docs.python.org/3/builtins/functions.html#object)
+
+Why conditions keep a request out.
+
+`kind` is `pending` (there is something to accept: `pending`, and `ask` to
+do it with), `sign_in` (nobody is signed in to accept it), `unclear` (the path
+can be read in two ways) or `unavailable` (what is asked cannot be worked out).
+
+### enlace_auth.conditions.service.load_conditions(cfg, `*`, app_names, store_root, signing_key)
+
+What `[auth.conditions]` says, or `None` when it is off.
+
+It never stops the platform. When something is wrong, the error is logged and every
+app with rules is shut (503) until it is put right.
+
+* **Return type:**
+  [`Optional`](https://docs.python.org/3/library/typing.html#typing.Optional)[[`AppConditions`](#enlace_auth.conditions.service.AppConditions)]
+
+### enlace_auth.conditions.service.make_forgetter(cfg, `*`, store_root)
+
+`forget(email)` for an account that is deleted: how many answers it had.
+
+It works from the ledger that is there, whether or not conditions are on now: what
+was accepted last month is erased all the same. When it cannot be (no key, no
+package), it raises, and the deletion says so; `enlace-auth forget-conditions`
+does it later. A record made with another key cannot be found.
+
+* **Return type:**
+  [`Callable`](https://docs.python.org/3/library/typing.html#typing.Callable)[[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str)], [`int`](https://docs.python.org/3/builtins/functions.html#int)]

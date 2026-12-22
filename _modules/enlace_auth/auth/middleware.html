@@ -41,7 +41,7 @@
   <link rel="preload" as="script" href="../../../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../../../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../../../_static/documentation_options.js?v=ad8de784"></script>
+    <script src="../../../_static/documentation_options.js?v=f9250636"></script>
     <script src="../../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -411,7 +411,7 @@ window.runMermaid = runMermaid;</script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.1.99" />
+  <meta name="docsearch:version" content="0.1.101" />
   
     
     <script src="../../../_static/searchtools.js"></script>
@@ -751,6 +751,10 @@ window.runMermaid = runMermaid;</script>
 <span class="sd">(XHR, fetch with ``Accept: application/json``, curl, etc.) keep getting the</span>
 <span class="sd">machine-readable 401.</span>
 
+<span class="sd">Conditions (``[auth.conditions]``, :mod:`enlace_auth.conditions`) are looked at last,</span>
+<span class="sd">once the rule above admitted the request: something still to accept sends a browser to</span>
+<span class="sd">``/auth/conditions`` (303) and answers anything else 403 ``conditions_required``.</span>
+
 <span class="sd">Design notes:</span>
 <span class="sd">- Pure ASGI three-callable pattern. Never ``BaseHTTPMiddleware`` (see</span>
 <span class="sd">  CLAUDE.md).</span>
@@ -761,7 +765,7 @@ window.runMermaid = runMermaid;</script>
 
 <span class="kn">import</span><span class="w"> </span><span class="nn">logging</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">dataclasses</span><span class="w"> </span><span class="kn">import</span> <span class="n">dataclass</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Callable</span><span class="p">,</span> <span class="n">Iterable</span><span class="p">,</span> <span class="n">Mapping</span><span class="p">,</span> <span class="n">Optional</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Any</span><span class="p">,</span> <span class="n">Callable</span><span class="p">,</span> <span class="n">Iterable</span><span class="p">,</span> <span class="n">Mapping</span><span class="p">,</span> <span class="n">Optional</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">urllib.parse</span><span class="w"> </span><span class="kn">import</span> <span class="n">unquote</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">enlace.access</span><span class="w"> </span><span class="kn">import</span> <span class="n">granted_users</span><span class="p">,</span> <span class="n">is_user_allowed</span>
@@ -878,6 +882,16 @@ window.runMermaid = runMermaid;</script>
                 <span class="n">best</span> <span class="o">=</span> <span class="n">r</span>
                 <span class="n">best_len</span> <span class="o">=</span> <span class="nb">len</span><span class="p">(</span><span class="n">r</span><span class="o">.</span><span class="n">prefix</span><span class="p">)</span>
     <span class="k">return</span> <span class="n">best</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_mount_of</span><span class="p">(</span><span class="n">rule</span><span class="p">:</span> <span class="n">AccessRule</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Where the app that *rule* is for starts.</span>
+
+<span class="sd">    Its per-user store may have a rule of its own (an app mounted elsewhere), and is</span>
+<span class="sd">    still ``/store/`` in the app.</span>
+<span class="sd">    """</span>
+    <span class="n">store</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"/api/</span><span class="si">{</span><span class="n">rule</span><span class="o">.</span><span class="n">app_id</span><span class="si">}</span><span class="s2">/store"</span>
+    <span class="k">return</span> <span class="n">rule</span><span class="o">.</span><span class="n">prefix</span><span class="p">[:</span> <span class="o">-</span><span class="nb">len</span><span class="p">(</span><span class="s2">"/store"</span><span class="p">)]</span> <span class="k">if</span> <span class="n">rule</span><span class="o">.</span><span class="n">prefix</span> <span class="o">==</span> <span class="n">store</span> <span class="k">else</span> <span class="n">rule</span><span class="o">.</span><span class="n">prefix</span>
 
 
 <span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">_send_json_response</span><span class="p">(</span><span class="n">send</span><span class="p">,</span> <span class="n">status</span><span class="p">:</span> <span class="nb">int</span><span class="p">,</span> <span class="n">body</span><span class="p">:</span> <span class="nb">dict</span><span class="p">):</span>
@@ -1069,6 +1083,7 @@ window.runMermaid = runMermaid;</script>
         <span class="n">cookie_domain</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
         <span class="n">groups_of</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">Callable</span><span class="p">[[</span><span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]],</span> <span class="nb">frozenset</span><span class="p">[</span><span class="nb">str</span><span class="p">]]]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
         <span class="n">features_of</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">Callable</span><span class="p">[</span><span class="o">...</span><span class="p">,</span> <span class="nb">frozenset</span><span class="p">]]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+        <span class="n">conditions</span><span class="p">:</span> <span class="n">Any</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="p">):</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">app</span> <span class="o">=</span> <span class="n">app</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">_rules</span> <span class="o">=</span> <span class="nb">list</span><span class="p">(</span><span class="n">access_rules</span><span class="p">)</span>
@@ -1097,6 +1112,99 @@ window.runMermaid = runMermaid;</script>
         <span class="c1"># app's [features] this account gets (enlace_auth.features). Set only once</span>
         <span class="c1"># the request has passed its app's gate; None means no features anywhere.</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">_features_of</span> <span class="o">=</span> <span class="n">features_of</span>
+        <span class="c1"># What else must hold once an app's gate said yes: a condition to accept</span>
+        <span class="c1"># (enlace_auth.conditions.service.AppConditions). None means nothing.</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_conditions</span> <span class="o">=</span> <span class="n">conditions</span>
+        <span class="c1"># Every prefix each app may be served at: an app at "/" also has a rule for</span>
+        <span class="c1"># "/{app}", and what is under that may be a path of its own.</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_mounts</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">set</span><span class="p">[</span><span class="nb">str</span><span class="p">]]</span> <span class="o">=</span> <span class="p">{}</span>
+        <span class="k">for</span> <span class="n">rule</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">_rules</span><span class="p">:</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">_mounts</span><span class="o">.</span><span class="n">setdefault</span><span class="p">(</span><span class="n">rule</span><span class="o">.</span><span class="n">app_id</span><span class="p">,</span> <span class="nb">set</span><span class="p">())</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">_mount_of</span><span class="p">(</span><span class="n">rule</span><span class="p">))</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">_session_of</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">cookies</span><span class="p">:</span> <span class="n">Mapping</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">str</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="n">Optional</span><span class="p">[</span><span class="n">Mapping</span><span class="p">]:</span>
+<span class="w">        </span><span class="sd">"""The live session of the request's cookie, or None."""</span>
+        <span class="n">token</span> <span class="o">=</span> <span class="n">cookies</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_cookie</span><span class="p">)</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="n">token</span><span class="p">:</span>
+            <span class="k">return</span> <span class="kc">None</span>
+        <span class="n">session_id</span> <span class="o">=</span> <span class="n">verify_cookie</span><span class="p">(</span>
+            <span class="n">token</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">_signing_key</span><span class="p">,</span> <span class="n">max_age</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">_max_age</span><span class="p">,</span> <span class="n">salt</span><span class="o">=</span><span class="s2">"session"</span>
+        <span class="p">)</span>
+        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_sessions</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">session_id</span><span class="p">)</span> <span class="k">if</span> <span class="n">session_id</span> <span class="k">else</span> <span class="kc">None</span>
+
+    <span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">_kept_out</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">scope</span><span class="p">,</span> <span class="n">send</span><span class="p">,</span> <span class="n">rule</span><span class="p">,</span> <span class="n">normalized</span><span class="p">,</span> <span class="n">email</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Answer a request that its app's conditions keep out; False to let it go on.</span>
+
+<span class="sd">        Asked only once the gate said yes: a visitor who may not open the app never</span>
+<span class="sd">        learns that it has conditions. Whatever goes wrong here keeps out too.</span>
+<span class="sd">        """</span>
+        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">_conditions</span> <span class="ow">is</span> <span class="kc">None</span> <span class="ow">or</span> <span class="n">rule</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="k">return</span> <span class="kc">False</span>
+        <span class="k">try</span><span class="p">:</span>
+            <span class="n">refusal</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_conditions</span><span class="o">.</span><span class="n">check</span><span class="p">(</span>
+                <span class="n">rule</span><span class="o">.</span><span class="n">app_id</span><span class="p">,</span>
+                <span class="n">mounts</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">_mounts</span><span class="p">[</span><span class="n">rule</span><span class="o">.</span><span class="n">app_id</span><span class="p">],</span>
+                <span class="n">path</span><span class="o">=</span><span class="n">scope</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"path"</span><span class="p">,</span> <span class="s2">"/"</span><span class="p">),</span>
+                <span class="n">normalized</span><span class="o">=</span><span class="n">normalized</span><span class="p">,</span>
+                <span class="n">email</span><span class="o">=</span><span class="n">email</span> <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">email</span><span class="p">,</span> <span class="nb">str</span><span class="p">)</span> <span class="k">else</span> <span class="kc">None</span><span class="p">,</span>
+            <span class="p">)</span>
+        <span class="k">except</span> <span class="ne">Exception</span><span class="p">:</span>  <span class="c1"># noqa: BLE001 - fail closed</span>
+            <span class="n">_logger</span><span class="o">.</span><span class="n">exception</span><span class="p">(</span><span class="s2">"conditions of </span><span class="si">%r</span><span class="s2"> could not be checked"</span><span class="p">,</span> <span class="n">rule</span><span class="o">.</span><span class="n">app_id</span><span class="p">)</span>
+            <span class="n">kind</span><span class="p">,</span> <span class="n">refusal</span> <span class="o">=</span> <span class="s2">"unavailable"</span><span class="p">,</span> <span class="kc">None</span>
+        <span class="k">else</span><span class="p">:</span>
+            <span class="k">if</span> <span class="n">refusal</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+                <span class="k">return</span> <span class="kc">False</span>
+            <span class="n">kind</span> <span class="o">=</span> <span class="n">refusal</span><span class="o">.</span><span class="n">kind</span>
+        <span class="k">if</span> <span class="n">kind</span> <span class="o">==</span> <span class="s2">"sign_in"</span><span class="p">:</span>
+            <span class="k">await</span> <span class="bp">self</span><span class="o">.</span><span class="n">_deny</span><span class="p">(</span><span class="n">scope</span><span class="p">,</span> <span class="n">send</span><span class="p">,</span> <span class="s2">"user"</span><span class="p">)</span>
+        <span class="k">elif</span> <span class="n">scope</span><span class="p">[</span><span class="s2">"type"</span><span class="p">]</span> <span class="o">==</span> <span class="s2">"websocket"</span><span class="p">:</span>
+            <span class="k">await</span> <span class="n">_reject_websocket</span><span class="p">(</span><span class="n">send</span><span class="p">)</span>
+        <span class="k">elif</span> <span class="n">kind</span> <span class="o">==</span> <span class="s2">"pending"</span><span class="p">:</span>
+            <span class="k">await</span> <span class="bp">self</span><span class="o">.</span><span class="n">_ask</span><span class="p">(</span><span class="n">scope</span><span class="p">,</span> <span class="n">send</span><span class="p">,</span> <span class="n">refusal</span><span class="p">)</span>
+        <span class="k">elif</span> <span class="n">kind</span> <span class="o">==</span> <span class="s2">"unclear"</span><span class="p">:</span>
+            <span class="k">await</span> <span class="n">_send_json_response</span><span class="p">(</span><span class="n">send</span><span class="p">,</span> <span class="mi">400</span><span class="p">,</span> <span class="p">{</span><span class="s2">"detail"</span><span class="p">:</span> <span class="s2">"Bad request path"</span><span class="p">})</span>
+        <span class="k">else</span><span class="p">:</span>
+            <span class="k">await</span> <span class="n">_send_json_response</span><span class="p">(</span>
+                <span class="n">send</span><span class="p">,</span>
+                <span class="mi">503</span><span class="p">,</span>
+                <span class="p">{</span>
+                    <span class="s2">"detail"</span><span class="p">:</span> <span class="s2">"What this app asks you to accept cannot be read now"</span><span class="p">,</span>
+                    <span class="s2">"auth"</span><span class="p">:</span> <span class="s2">"conditions_unavailable"</span><span class="p">,</span>
+                <span class="p">},</span>
+            <span class="p">)</span>
+        <span class="k">return</span> <span class="kc">True</span>
+
+    <span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">_ask</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">scope</span><span class="p">,</span> <span class="n">send</span><span class="p">,</span> <span class="n">refusal</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Send a browser to the page that asks; tell anything else what is asked."""</span>
+        <span class="kn">from</span><span class="w"> </span><span class="nn">dataclasses</span><span class="w"> </span><span class="kn">import</span> <span class="n">replace</span>
+
+        <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.conditions.service</span><span class="w"> </span><span class="kn">import</span> <span class="n">CONDITIONS_PATH</span><span class="p">,</span> <span class="n">LONGEST_ASK</span>
+
+        <span class="n">page</span><span class="p">,</span> <span class="n">going</span> <span class="o">=</span> <span class="s2">""</span><span class="p">,</span> <span class="n">_original_target</span><span class="p">(</span><span class="n">scope</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">origins</span> <span class="o">:=</span> <span class="n">_sign_in_origins</span><span class="p">(</span><span class="n">scope</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">_cookie_domain</span><span class="p">):</span>
+            <span class="n">page</span><span class="p">,</span> <span class="n">going</span> <span class="o">=</span> <span class="n">origins</span><span class="p">[</span><span class="mi">1</span><span class="p">],</span> <span class="n">origins</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="o">+</span> <span class="n">going</span>
+        <span class="c1"># A fetch is no place to send a person back to: its page says where to go.</span>
+        <span class="n">html</span> <span class="o">=</span> <span class="n">_wants_html</span><span class="p">(</span><span class="n">scope</span><span class="p">)</span>
+        <span class="c1"># Nor is an address too long to be sent on: they come back to the page alone.</span>
+        <span class="k">for</span> <span class="n">target</span> <span class="ow">in</span> <span class="p">(</span><span class="n">going</span><span class="p">,</span> <span class="n">going</span><span class="o">.</span><span class="n">partition</span><span class="p">(</span><span class="s2">"?"</span><span class="p">)[</span><span class="mi">0</span><span class="p">],</span> <span class="kc">None</span><span class="p">):</span>
+            <span class="n">sealed</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_conditions</span><span class="o">.</span><span class="n">seal</span><span class="p">(</span>
+                <span class="n">replace</span><span class="p">(</span><span class="n">refusal</span><span class="o">.</span><span class="n">ask</span><span class="p">,</span> <span class="nb">next</span><span class="o">=</span><span class="n">target</span> <span class="k">if</span> <span class="n">html</span> <span class="k">else</span> <span class="kc">None</span><span class="p">)</span>
+            <span class="p">)</span>
+            <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">sealed</span><span class="p">)</span> <span class="o">&lt;=</span> <span class="n">LONGEST_ASK</span><span class="p">:</span>
+                <span class="k">break</span>
+        <span class="n">url</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">page</span><span class="si">}{</span><span class="n">CONDITIONS_PATH</span><span class="si">}</span><span class="s2">?ask=</span><span class="si">{</span><span class="n">sealed</span><span class="si">}</span><span class="s2">"</span>
+        <span class="k">if</span> <span class="n">html</span><span class="p">:</span>
+            <span class="k">await</span> <span class="n">_send_redirect</span><span class="p">(</span><span class="n">send</span><span class="p">,</span> <span class="n">url</span><span class="p">)</span>
+            <span class="k">return</span>
+        <span class="k">await</span> <span class="n">_send_json_response</span><span class="p">(</span>
+            <span class="n">send</span><span class="p">,</span>
+            <span class="mi">403</span><span class="p">,</span>
+            <span class="p">{</span>
+                <span class="s2">"detail"</span><span class="p">:</span> <span class="s2">"There are conditions to accept first"</span><span class="p">,</span>
+                <span class="s2">"auth"</span><span class="p">:</span> <span class="s2">"conditions_required"</span><span class="p">,</span>
+                <span class="s2">"pending"</span><span class="p">:</span> <span class="nb">list</span><span class="p">(</span><span class="n">refusal</span><span class="o">.</span><span class="n">pending</span><span class="p">),</span>
+                <span class="s2">"accept_url"</span><span class="p">:</span> <span class="n">url</span><span class="p">,</span>
+            <span class="p">},</span>
+        <span class="p">)</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">_set_identity</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">state</span><span class="p">,</span> <span class="n">session</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
 <span class="w">        </span><span class="sd">"""Copy the session's account into *state*, with its groups and slug."""</span>
@@ -1188,6 +1296,9 @@ window.runMermaid = runMermaid;</script>
                 <span class="n">session</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_sessions</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">session_id</span><span class="p">)</span> <span class="k">if</span> <span class="n">session_id</span> <span class="k">else</span> <span class="kc">None</span>
                 <span class="k">if</span> <span class="n">session</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
                     <span class="bp">self</span><span class="o">.</span><span class="n">_set_identity</span><span class="p">(</span><span class="n">state</span><span class="p">,</span> <span class="n">session</span><span class="p">)</span>
+            <span class="n">email</span> <span class="o">=</span> <span class="n">state</span><span class="p">[</span><span class="s2">"user_email"</span><span class="p">]</span>
+            <span class="k">if</span> <span class="k">await</span> <span class="bp">self</span><span class="o">.</span><span class="n">_kept_out</span><span class="p">(</span><span class="n">scope</span><span class="p">,</span> <span class="n">send</span><span class="p">,</span> <span class="n">rule</span><span class="p">,</span> <span class="n">normalized</span><span class="p">,</span> <span class="n">email</span><span class="p">):</span>
+                <span class="k">return</span>
             <span class="bp">self</span><span class="o">.</span><span class="n">_set_features</span><span class="p">(</span><span class="n">state</span><span class="p">,</span> <span class="n">rule</span><span class="p">)</span>
             <span class="k">await</span> <span class="bp">self</span><span class="o">.</span><span class="n">app</span><span class="p">(</span><span class="n">scope</span><span class="p">,</span> <span class="n">receive</span><span class="p">,</span> <span class="n">send</span><span class="p">)</span>
             <span class="k">return</span>
@@ -1203,6 +1314,11 @@ window.runMermaid = runMermaid;</script>
                 <span class="n">max_age</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">_max_age</span><span class="p">,</span>
             <span class="p">):</span>
                 <span class="k">return</span> <span class="k">await</span> <span class="bp">self</span><span class="o">.</span><span class="n">_deny</span><span class="p">(</span><span class="n">scope</span><span class="p">,</span> <span class="n">send</span><span class="p">,</span> <span class="s2">"shared"</span><span class="p">,</span> <span class="n">app_id</span><span class="o">=</span><span class="n">app_id</span><span class="p">)</span>
+            <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">_conditions</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+                <span class="c1"># The app sees "shared", but only an account can accept something.</span>
+                <span class="n">email</span> <span class="o">=</span> <span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_session_of</span><span class="p">(</span><span class="n">cookies</span><span class="p">)</span> <span class="ow">or</span> <span class="p">{})</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"email"</span><span class="p">)</span>
+                <span class="k">if</span> <span class="k">await</span> <span class="bp">self</span><span class="o">.</span><span class="n">_kept_out</span><span class="p">(</span><span class="n">scope</span><span class="p">,</span> <span class="n">send</span><span class="p">,</span> <span class="n">rule</span><span class="p">,</span> <span class="n">normalized</span><span class="p">,</span> <span class="n">email</span><span class="p">):</span>
+                    <span class="k">return</span>
             <span class="n">state</span><span class="p">[</span><span class="s2">"user_id"</span><span class="p">]</span> <span class="o">=</span> <span class="s2">"shared"</span>
             <span class="k">await</span> <span class="bp">self</span><span class="o">.</span><span class="n">app</span><span class="p">(</span><span class="n">scope</span><span class="p">,</span> <span class="n">receive</span><span class="p">,</span> <span class="n">send</span><span class="p">)</span>
             <span class="k">return</span>
@@ -1234,6 +1350,9 @@ window.runMermaid = runMermaid;</script>
                 <span class="k">return</span> <span class="k">await</span> <span class="bp">self</span><span class="o">.</span><span class="n">_deny</span><span class="p">(</span>
                     <span class="n">scope</span><span class="p">,</span> <span class="n">send</span><span class="p">,</span> <span class="s2">"forbidden"</span><span class="p">,</span> <span class="n">signed_in_403</span><span class="o">=</span><span class="n">rule</span><span class="o">.</span><span class="n">deny_signed_in</span>
                 <span class="p">)</span>
+            <span class="n">email</span> <span class="o">=</span> <span class="n">state</span><span class="p">[</span><span class="s2">"user_email"</span><span class="p">]</span>
+            <span class="k">if</span> <span class="k">await</span> <span class="bp">self</span><span class="o">.</span><span class="n">_kept_out</span><span class="p">(</span><span class="n">scope</span><span class="p">,</span> <span class="n">send</span><span class="p">,</span> <span class="n">rule</span><span class="p">,</span> <span class="n">normalized</span><span class="p">,</span> <span class="n">email</span><span class="p">):</span>
+                <span class="k">return</span>
             <span class="bp">self</span><span class="o">.</span><span class="n">_set_features</span><span class="p">(</span><span class="n">state</span><span class="p">,</span> <span class="n">rule</span><span class="p">)</span>
             <span class="k">await</span> <span class="bp">self</span><span class="o">.</span><span class="n">app</span><span class="p">(</span><span class="n">scope</span><span class="p">,</span> <span class="n">receive</span><span class="p">,</span> <span class="n">send</span><span class="p">)</span>
             <span class="k">return</span>

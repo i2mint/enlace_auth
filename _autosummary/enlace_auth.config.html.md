@@ -27,6 +27,7 @@ we just deserialize them into typed objects here when the plugin runs.
 
 | [`AuthConfig`](#enlace_auth.config.AuthConfig)(\*[, enabled, ...])                     | Platform-wide authentication configuration.                                 |
 |-----------------------------------------------------------------------------------------------------|-----------------------------------------------------------------------------|
+| [`ConditionsConfig`](#enlace_auth.config.ConditionsConfig)(\*[, enabled, sources, ...])      | `[auth.conditions]`: what must be accepted before an app opens.             |
 | [`HandlesConfig`](#enlace_auth.config.HandlesConfig)(\*[, enabled, reserved, ...])        | `[auth.handles]`: usernames, the public name of each account.               |
 | [`OAuthProviderConfig`](#enlace_auth.config.OAuthProviderConfig)(\*, client_id_env, ...[, ...]) | Configuration for a single OAuth2/OIDC provider.                            |
 | [`OAuthServerConfig`](#enlace_auth.config.OAuthServerConfig)(\*[, enabled, issuer, ...])      | OAuth 2.1 authorization-server settings (for MCP connectors).               |
@@ -36,7 +37,7 @@ we just deserialize them into typed objects here when the plugin runs.
 | [`StoreBackendConfig`](#enlace_auth.config.StoreBackendConfig)(\*[, backend, path])            | Backend configuration for a MutableMapping-backed store.                    |
 | [`UserStoreLimits`](#enlace_auth.config.UserStoreLimits)(\*[, max_value_bytes, ...])        | Per user and app limits on `/api/{app}/store` (`[auth.user_store_limits]`). |
 
-### *class* enlace_auth.config.AuthConfig(\*, enabled=False, session_cookie_name='enlace_session', session_max_age_seconds=86400, signing_key_env='ENLACE_SIGNING_KEY', secure_cookies=True, cookie_domain=None, password_breach_check=False, stores=<factory>, user_store_limits=<factory>, oauth=<factory>, oauth_server=<factory>, admin_emails=<factory>, admin_emails_env='ENLACE_ADMIN_EMAILS', registration_open=False, registration_allowlist_env='ENLACE_REGISTRATION_ALLOWLIST', signup=<factory>, passkeys=<factory>, handles=<factory>, groups=<factory>, rings=None, default_ring=None)
+### *class* enlace_auth.config.AuthConfig(\*, enabled=False, session_cookie_name='enlace_session', session_max_age_seconds=86400, signing_key_env='ENLACE_SIGNING_KEY', secure_cookies=True, cookie_domain=None, password_breach_check=False, stores=<factory>, user_store_limits=<factory>, oauth=<factory>, oauth_server=<factory>, admin_emails=<factory>, admin_emails_env='ENLACE_ADMIN_EMAILS', registration_open=False, registration_allowlist_env='ENLACE_REGISTRATION_ALLOWLIST', signup=<factory>, passkeys=<factory>, handles=<factory>, conditions=<factory>, groups=<factory>, rings=None, default_ring=None)
 
 Bases: `_StrictModel`
 
@@ -63,6 +64,19 @@ The effective platform-wide sign-up policy.
 
 * **Return type:**
   [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)
+
+### *class* enlace_auth.config.ConditionsConfig(\*, enabled=False, sources=<factory>, rules=<factory>, subject_key_env='ENLACE_CONDITIONS_KEY', ask_ttl_seconds=3600, keep_facts=False)
+
+Bases: `_StrictModel`
+
+`[auth.conditions]`: what must be accepted before an app opens.
+
+Off unless `enabled`. Needs the `enlace_conditions` package. See
+[`enlace_auth.conditions`](enlace_auth.conditions.html.md#module-enlace_auth.conditions).
+
+#### model_config *: [ClassVar](https://docs.python.org/3/library/typing.html#typing.ClassVar)[ConfigDict]* *= {'extra': 'forbid'}*
+
+Configuration for the model, should be a dictionary conforming to [`ConfigDict`][pydantic.config.ConfigDict].
 
 ### *class* enlace_auth.config.HandlesConfig(\*, enabled=True, reserved=<factory>, min_length=3, max_length=30, quarantine_days=90, rename_cooldown_days=30, display_name_max_length=50, check_per_minute=120, screen=True, screen_words=<factory>, screen_substrings=<factory>, screen_allow=<factory>)
 

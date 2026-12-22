@@ -34,6 +34,7 @@
    admin
    appmeta
    auth
+   conditions
    config
    diagnostics
    emails

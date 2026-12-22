@@ -44,7 +44,7 @@
   <link rel="preload" as="script" href="_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="_static/documentation_options.js?v=ad8de784"></script>
+    <script src="_static/documentation_options.js?v=f9250636"></script>
     <script src="_static/doctools.js?v=fd6eb6e6"></script>
     <script src="_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="_static/clipboard.min.js?v=a7894cd8"></script>
@@ -57,7 +57,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.1.99" />
+  <meta name="docsearch:version" content="0.1.101" />
   
     
     <script src="_static/searchtools.js"></script>
@@ -530,6 +530,30 @@ skill<span class="w"> </span>link-skills<span class="w"> </span><span class="s2"
 <li><p><strong>A new password removes no passkey.</strong> Not a reset, not one set by an admin, nor <code class="docutils literal notranslate"><span class="pre">enlace-auth</span> <span class="pre">set-password</span></code>: else whoever reads an account’s mail could replace its passkeys with their own, and confirm things as its owner. The answer says how many are left (<code class="docutils literal notranslate"><span class="pre">passkeys_kept</span></code>). When somebody else had the password, look at <code class="docutils literal notranslate"><span class="pre">enlace-auth</span> <span class="pre">list-passkeys</span> <span class="pre">EMAIL</span></code> and remove what they may have added with <code class="docutils literal notranslate"><span class="pre">enlace-auth</span> <span class="pre">remove-passkey</span> <span class="pre">EMAIL</span> <span class="pre">--passkey-id</span> <span class="pre">ID</span></code>.</p></li>
 </ul>
 </section>
+<section id="conditions-to-accept-first">
+<h3>Conditions to accept first<a class="headerlink" href="#conditions-to-accept-first" title="Link to this heading">#</a></h3>
+<p>An app can ask for something to be accepted before it opens: terms, an agreement for one section, a notice. Somebody who opens a page is shown only what they have not accepted yet. Off by default.</p>
+<div class="highlight-toml notranslate"><div class="highlight"><pre><span></span><span class="k">[auth.conditions]</span>
+<span class="n">enabled</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kc">true</span>
+<span class="n">sources</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">notes</span><span class="w"> </span><span class="p">=</span><span class="w"> </span><span class="s2">"/srv/notes/conditions"</span><span class="w"> </span><span class="p">}</span><span class="w">   </span><span class="c1"># a folder of condition files; declares the "notes.*" ones</span>
+
+<span class="k">[auth.conditions.rules.notes]</span><span class="w">                    </span><span class="c1"># the app's own paths, wherever it is mounted</span>
+<span class="s2">"/"</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[</span><span class="s2">"notes.terms"</span><span class="p">]</span>
+<span class="s2">"/family/"</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">require</span><span class="w"> </span><span class="p">=</span><span class="w"> </span><span class="p">[</span><span class="s2">"notes.family"</span><span class="p">],</span><span class="w"> </span><span class="n">offer</span><span class="w"> </span><span class="p">=</span><span class="w"> </span><span class="p">[</span><span class="s2">"notes.share"</span><span class="p">]</span><span class="w"> </span><span class="p">}</span>
+</pre></div>
+</div>
+<p>It needs the <code class="docutils literal notranslate"><span class="pre">enlace_conditions</span></code> package, which is not on PyPI yet, and a key of at least 32 characters in <code class="docutils literal notranslate"><span class="pre">ENLACE_CONDITIONS_KEY</span></code>: the record of who accepted what names nobody, only a keyed hash of the account. Keep that key: with another one, everybody is asked again.</p>
+<ul class="simple">
+<li><p><strong>The gate’s third answer.</strong> Conditions are looked at once the app’s own <code class="docutils literal notranslate"><span class="pre">access</span></code> said yes (a path with a <code class="docutils literal notranslate"><span class="pre">.</span></code> or <code class="docutils literal notranslate"><span class="pre">..</span></code> step is refused with 400 on an app that has rules), so who may not open an app never learns that it has any. A browser is sent to <code class="docutils literal notranslate"><span class="pre">/auth/conditions</span></code>; anything else gets 403 <code class="docutils literal notranslate"><span class="pre">{&quot;auth&quot;:</span> <span class="pre">&quot;conditions_required&quot;,</span> <span class="pre">&quot;pending&quot;:</span> <span class="pre">[...],</span> <span class="pre">&quot;accept_url&quot;:</span> <span class="pre">...}</span></code>. On a public app, a rule means that visitors sign in.</p></li>
+<li><p><strong>Rules add up.</strong> A deeper prefix adds to those above it, under every prefix the app is served at (<code class="docutils literal notranslate"><span class="pre">/notes/</span></code>, <code class="docutils literal notranslate"><span class="pre">/api/notes/</span></code>, its store). <code class="docutils literal notranslate"><span class="pre">offer</span></code> is shown apart, unticked, and never needed: a consent to a use of data that the page can do without belongs there.</p></li>
+<li><p><strong><code class="docutils literal notranslate"><span class="pre">/auth/conditions</span></code></strong> shows an account what it accepted, and lets it withdraw what can be withdrawn. <code class="docutils literal notranslate"><span class="pre">GET</span> <span class="pre">/auth/conditions/mine</span></code> is the same as JSON.</p></li>
+<li><p><strong>When something is wrong</strong> (no package, no key, a file or a rule that cannot be read), the apps with rules answer 503 and the others go on. The log says why. A rule for a name that is no app is only logged.</p></li>
+<li><p><strong>Deleting an account</strong> removes what it accepted, also while <code class="docutils literal notranslate"><span class="pre">[auth.conditions]</span></code> is off. If that cannot be done (no key, no package), the answer names <code class="docutils literal notranslate"><span class="pre">conditions</span></code> under <code class="docutils literal notranslate"><span class="pre">failed</span></code>: put it right, then run <code class="docutils literal notranslate"><span class="pre">enlace-auth</span> <span class="pre">forget-conditions</span> <span class="pre">EMAIL</span></code>. A record made with another key cannot be found. Set <code class="docutils literal notranslate"><span class="pre">keep_facts</span> <span class="pre">=</span> <span class="pre">true</span></code> to keep it, without a name, when your retention rule asks for proof: an account made again with that address has then accepted it.</p></li>
+<li><p><strong>An <code class="docutils literal notranslate"><span class="pre">offer</span></code> is only shown beside something to accept.</strong> Alone, it stops nobody and is not shown.</p></li>
+<li><p><strong>Connectors</strong> (the authorization server below) are not covered: a token is given to an account that accepted nothing, and a connector on a public app that has a rule gets 401, since nobody is signed in to accept it. Write such an app’s rules on the paths its pages use, not on <code class="docutils literal notranslate"><span class="pre">/</span></code>.</p></li>
+<li><p>A condition asked each time (<code class="docutils literal notranslate"><span class="pre">mode</span> <span class="pre">=</span> <span class="pre">&quot;per_use&quot;</span></code>) cannot be used in a rule yet.</p></li>
+</ul>
+</section>
 <section id="oauth-2-1-authorization-server-mcp-connectors">
 <span id="oauth-21-authorization-server-mcp-connectors"></span><h3>OAuth 2.1 authorization server (MCP connectors)<a class="headerlink" href="#oauth-2-1-authorization-server-mcp-connectors" title="Link to this heading">#</a></h3>
 <p><code class="docutils literal notranslate"><span class="pre">enlace_auth</span></code> can act as the authorization server that issues the JWTs an MCP
@@ -764,7 +788,7 @@ python<span class="w"> </span>-m<span class="w"> </span>pytest<span class="w"> <
 </section>
 </section>
 
-<p class="epythet-provenance" style="font-size:.8em;opacity:.65;margin-top:2.5em;text-align:right">built 2026-12-22 05:04 UTC from <a href="https://github.com/i2mint/enlace_auth/commit/b38668445b974096c436cf82969bc7ed6caf9d8d">b386684</a> (main) · enlace_auth 0.1.99 · <a href="about-this-build.html">about this build</a></p>
+<p class="epythet-provenance" style="font-size:.8em;opacity:.65;margin-top:2.5em;text-align:right">built 2026-12-22 05:25 UTC from <a href="https://github.com/i2mint/enlace_auth/commit/7624d748118c5656adac08ef0f256ee8ca320664">7624d74</a> (main) · enlace_auth 0.1.101 · <a href="about-this-build.html">about this build</a></p>
 
                 </article>
               
@@ -810,6 +834,7 @@ python<span class="w"> </span>-m<span class="w"> </span>pytest<span class="w"> <
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#one-sign-in-across-sibling-subdomains">One sign-in across sibling subdomains</a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#self-service-sign-up">Self-service sign-up</a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#passkeys-and-step-up">Passkeys and step-up</a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#conditions-to-accept-first">Conditions to accept first</a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#oauth-2-1-authorization-server-mcp-connectors">OAuth 2.1 authorization server (MCP connectors)</a><ul class="nav section-nav flex-column">
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#keeping-a-connector-alive">Keeping a connector alive</a></li>
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#mounting-the-authorization-server-behind-another-login">Mounting the authorization server behind another login</a></li>

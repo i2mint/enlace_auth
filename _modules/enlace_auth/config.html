@@ -41,7 +41,7 @@
   <link rel="preload" as="script" href="../../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../../_static/documentation_options.js?v=ad8de784"></script>
+    <script src="../../_static/documentation_options.js?v=f9250636"></script>
     <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -411,7 +411,7 @@ window.runMermaid = runMermaid;</script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.1.99" />
+  <meta name="docsearch:version" content="0.1.101" />
   
     
     <script src="../../_static/searchtools.js"></script>
@@ -1225,6 +1225,56 @@ window.runMermaid = runMermaid;</script>
 
 
 
+<div class="viewcode-block" id="ConditionsConfig">
+<a class="viewcode-back" href="../../_autosummary/enlace_auth.config.html#enlace_auth.ConditionsConfig">[docs]</a>
+<span class="k">class</span><span class="w"> </span><span class="nc">ConditionsConfig</span><span class="p">(</span><span class="n">_StrictModel</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""``[auth.conditions]``: what must be accepted before an app opens.</span>
+
+<span class="sd">    Off unless ``enabled``. Needs the ``enlace_conditions`` package. See</span>
+<span class="sd">    :mod:`enlace_auth.conditions`.</span>
+<span class="sd">    """</span>
+
+    <span class="n">enabled</span><span class="p">:</span> <span class="n">StrictBool</span> <span class="o">=</span> <span class="kc">False</span>
+    <span class="n">sources</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="n">Field</span><span class="p">(</span>
+        <span class="n">default_factory</span><span class="o">=</span><span class="nb">dict</span><span class="p">,</span>
+        <span class="n">description</span><span class="o">=</span><span class="p">(</span>
+            <span class="s2">"For each owner of conditions, the folder of its condition files: "</span>
+            <span class="s2">"{notes = '/srv/notes/conditions'} declares the 'notes.*' ones."</span>
+        <span class="p">),</span>
+    <span class="p">)</span>
+    <span class="n">rules</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]]</span> <span class="o">=</span> <span class="n">Field</span><span class="p">(</span>
+        <span class="n">default_factory</span><span class="o">=</span><span class="nb">dict</span><span class="p">,</span>
+        <span class="n">description</span><span class="o">=</span><span class="p">(</span>
+            <span class="s2">"For each app, which conditions its paths ask for: [auth.conditions.rules."</span>
+            <span class="s2">"notes] '/' = ['notes.terms'], '/family/' = {require = [...], offer = "</span>
+            <span class="s2">"[...]}. Paths start where the app is mounted, and a rule holds under "</span>
+            <span class="s2">"every prefix the app is served at. A deeper rule only adds."</span>
+        <span class="p">),</span>
+    <span class="p">)</span>
+    <span class="n">subject_key_env</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">Field</span><span class="p">(</span>
+        <span class="n">default</span><span class="o">=</span><span class="s2">"ENLACE_CONDITIONS_KEY"</span><span class="p">,</span>
+        <span class="n">description</span><span class="o">=</span><span class="p">(</span>
+            <span class="s2">"Env var holding the key that turns an account into the name the ledger "</span>
+            <span class="s2">"knows it by (32 characters or more). Never change it: every acceptance "</span>
+            <span class="s2">"would be asked again, and a deleted account's older ones not found."</span>
+        <span class="p">),</span>
+    <span class="p">)</span>
+    <span class="n">ask_ttl_seconds</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="n">Field</span><span class="p">(</span>
+        <span class="n">default</span><span class="o">=</span><span class="mi">3600</span><span class="p">,</span>
+        <span class="n">gt</span><span class="o">=</span><span class="mi">0</span><span class="p">,</span>
+        <span class="n">le</span><span class="o">=</span><span class="mi">86400</span><span class="p">,</span>
+        <span class="n">description</span><span class="o">=</span><span class="s2">"How long the page that asks for the conditions stays usable."</span><span class="p">,</span>
+    <span class="p">)</span>
+    <span class="n">keep_facts</span><span class="p">:</span> <span class="n">StrictBool</span> <span class="o">=</span> <span class="n">Field</span><span class="p">(</span>
+        <span class="n">default</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span>
+        <span class="n">description</span><span class="o">=</span><span class="p">(</span>
+            <span class="s2">"Keep who accepted what (under a name that is no address) when an account "</span>
+            <span class="s2">"is deleted. An account made again with that address has then accepted it."</span>
+        <span class="p">),</span>
+    <span class="p">)</span></div>
+
+
+
 <div class="viewcode-block" id="AuthConfig">
 <a class="viewcode-back" href="../../_autosummary/enlace_auth.config.html#enlace_auth.AuthConfig">[docs]</a>
 <span class="k">class</span><span class="w"> </span><span class="nc">AuthConfig</span><span class="p">(</span><span class="n">_StrictModel</span><span class="p">):</span>
@@ -1324,6 +1374,7 @@ window.runMermaid = runMermaid;</script>
     <span class="n">signup</span><span class="p">:</span> <span class="n">SignupConfig</span> <span class="o">=</span> <span class="n">Field</span><span class="p">(</span><span class="n">default_factory</span><span class="o">=</span><span class="n">SignupConfig</span><span class="p">)</span>
     <span class="n">passkeys</span><span class="p">:</span> <span class="n">PasskeysConfig</span> <span class="o">=</span> <span class="n">Field</span><span class="p">(</span><span class="n">default_factory</span><span class="o">=</span><span class="n">PasskeysConfig</span><span class="p">)</span>
     <span class="n">handles</span><span class="p">:</span> <span class="n">HandlesConfig</span> <span class="o">=</span> <span class="n">Field</span><span class="p">(</span><span class="n">default_factory</span><span class="o">=</span><span class="n">HandlesConfig</span><span class="p">)</span>
+    <span class="n">conditions</span><span class="p">:</span> <span class="n">ConditionsConfig</span> <span class="o">=</span> <span class="n">Field</span><span class="p">(</span><span class="n">default_factory</span><span class="o">=</span><span class="n">ConditionsConfig</span><span class="p">)</span>
     <span class="n">groups</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">]]</span> <span class="o">=</span> <span class="n">Field</span><span class="p">(</span>
         <span class="n">default_factory</span><span class="o">=</span><span class="nb">dict</span><span class="p">,</span>
         <span class="n">description</span><span class="o">=</span><span class="p">(</span>

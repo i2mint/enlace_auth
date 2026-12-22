@@ -1,0 +1,14 @@
+enlace\_auth.conditions.pages
+=============================
+
+.. automodule:: enlace_auth.conditions.pages
+
+   
+   .. rubric:: Functions
+
+   .. autosummary::
+   
+      render_ask_page
+      render_mine_page
+      texts
+   

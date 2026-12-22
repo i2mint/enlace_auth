@@ -41,7 +41,7 @@
   <link rel="preload" as="script" href="../../../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../../../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../../../_static/documentation_options.js?v=ad8de784"></script>
+    <script src="../../../_static/documentation_options.js?v=f9250636"></script>
     <script src="../../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -411,7 +411,7 @@ window.runMermaid = runMermaid;</script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.1.99" />
+  <meta name="docsearch:version" content="0.1.101" />
   
     
     <script src="../../../_static/searchtools.js"></script>
@@ -1213,18 +1213,22 @@ window.runMermaid = runMermaid;</script>
     <span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">delete_confirm</span><span class="p">(</span>
         <span class="n">body</span><span class="p">:</span> <span class="n">_DeleteBody</span><span class="p">,</span> <span class="n">request</span><span class="p">:</span> <span class="n">Request</span><span class="p">,</span> <span class="n">response</span><span class="p">:</span> <span class="n">Response</span>
     <span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]:</span>
-<span class="w">        </span><span class="sd">"""Delete the signed-in account, given the code mailed to it."""</span>
+<span class="w">        </span><span class="sd">"""Delete the signed-in account, given the code mailed to it.</span>
+
+<span class="sd">        ``failed`` names what could not be removed with it (the log says why).</span>
+<span class="sd">        """</span>
         <span class="n">email</span> <span class="o">=</span> <span class="n">_deletable_account</span><span class="p">(</span><span class="n">request</span><span class="p">)</span>
         <span class="k">if</span> <span class="ow">not</span> <span class="n">_verify_allowed</span><span class="p">(</span><span class="n">email</span><span class="p">,</span> <span class="n">client_ip</span><span class="p">(</span><span class="n">request</span><span class="p">)):</span>
             <span class="k">raise</span> <span class="n">_too_many</span><span class="p">()</span>
         <span class="k">if</span> <span class="n">codes</span><span class="o">.</span><span class="n">check</span><span class="p">(</span><span class="n">email</span><span class="p">,</span> <span class="n">body</span><span class="o">.</span><span class="n">code</span><span class="p">,</span> <span class="n">purpose</span><span class="o">=</span><span class="s2">"delete"</span><span class="p">)</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
             <span class="k">raise</span> <span class="n">_wrong_code</span><span class="p">()</span>
         <span class="k">try</span><span class="p">:</span>
-            <span class="n">delete_account</span><span class="p">(</span><span class="n">email</span><span class="p">)</span>
+            <span class="n">removed</span> <span class="o">=</span> <span class="n">delete_account</span><span class="p">(</span><span class="n">email</span><span class="p">)</span> <span class="ow">or</span> <span class="p">{}</span>
         <span class="k">except</span> <span class="ne">KeyError</span><span class="p">:</span>
             <span class="k">raise</span> <span class="n">HTTPException</span><span class="p">(</span><span class="n">status_code</span><span class="o">=</span><span class="mi">404</span><span class="p">,</span> <span class="n">detail</span><span class="o">=</span><span class="s2">"User not found"</span><span class="p">)</span> <span class="kn">from</span><span class="w"> </span><span class="kc">None</span>
         <span class="n">session_cookies</span><span class="o">.</span><span class="n">clear_cookie</span><span class="p">(</span><span class="n">response</span><span class="p">,</span> <span class="n">cookie_name</span><span class="p">)</span>
-        <span class="k">return</span> <span class="p">{</span><span class="s2">"ok"</span><span class="p">:</span> <span class="kc">True</span><span class="p">,</span> <span class="s2">"email"</span><span class="p">:</span> <span class="n">email</span><span class="p">}</span>
+        <span class="n">failed</span> <span class="o">=</span> <span class="nb">sorted</span><span class="p">(</span><span class="n">what</span> <span class="k">for</span> <span class="n">what</span><span class="p">,</span> <span class="n">n</span> <span class="ow">in</span> <span class="n">removed</span><span class="o">.</span><span class="n">items</span><span class="p">()</span> <span class="k">if</span> <span class="n">n</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">)</span>
+        <span class="k">return</span> <span class="p">{</span><span class="s2">"ok"</span><span class="p">:</span> <span class="kc">True</span><span class="p">,</span> <span class="s2">"email"</span><span class="p">:</span> <span class="n">email</span><span class="p">,</span> <span class="s2">"failed"</span><span class="p">:</span> <span class="n">failed</span><span class="p">}</span>
 
     <span class="k">return</span> <span class="n">router</span></div>
 

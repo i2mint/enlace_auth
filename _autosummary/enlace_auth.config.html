@@ -44,7 +44,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../_static/documentation_options.js?v=ad8de784"></script>
+    <script src="../_static/documentation_options.js?v=f9250636"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -54,11 +54,11 @@
     <link rel="index" title="Index" href="../genindex.html" />
     <link rel="search" title="Search" href="../search.html" />
     <link rel="next" title="enlace_auth.diagnostics" href="enlace_auth.diagnostics.html" />
-    <link rel="prev" title="enlace_auth.auth.step_up" href="enlace_auth.auth.step_up.html" />
+    <link rel="prev" title="enlace_auth.conditions.service" href="enlace_auth.conditions.service.html" />
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.1.99" />
+  <meta name="docsearch:version" content="0.1.101" />
   
     
     <script src="../_static/searchtools.js"></script>
@@ -346,6 +346,12 @@
 <li class="toctree-l3"><a class="reference internal" href="enlace_auth.auth.step_up.html">enlace_auth.auth.step_up</a></li>
 </ul>
 </details></li>
+<li class="toctree-l2 has-children"><a class="reference internal" href="enlace_auth.conditions.html">enlace_auth.conditions</a><details><summary><span class="toctree-toggle" role="presentation"><i class="fa-solid fa-chevron-down"></i></span></summary><ul>
+<li class="toctree-l3"><a class="reference internal" href="enlace_auth.conditions.pages.html">enlace_auth.conditions.pages</a></li>
+<li class="toctree-l3"><a class="reference internal" href="enlace_auth.conditions.routes.html">enlace_auth.conditions.routes</a></li>
+<li class="toctree-l3"><a class="reference internal" href="enlace_auth.conditions.service.html">enlace_auth.conditions.service</a></li>
+</ul>
+</details></li>
 <li class="toctree-l2 current active"><a aria-current="page" class="current reference internal" href="#">enlace_auth.config</a></li>
 <li class="toctree-l2"><a class="reference internal" href="enlace_auth.diagnostics.html">enlace_auth.diagnostics</a></li>
 <li class="toctree-l2"><a class="reference internal" href="enlace_auth.emails.html">enlace_auth.emails</a></li>
@@ -493,28 +499,31 @@ we just deserialize them into typed objects here when the plugin runs.</p>
 <tr class="row-odd"><td><p><a class="reference internal" href="#enlace_auth.config.AuthConfig" title="enlace_auth.config.AuthConfig"><code class="xref py py-obj docutils literal notranslate"><span class="pre">AuthConfig</span></code></a>(*[, enabled, ...])</p></td>
 <td><p>Platform-wide authentication configuration.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#enlace_auth.config.HandlesConfig" title="enlace_auth.config.HandlesConfig"><code class="xref py py-obj docutils literal notranslate"><span class="pre">HandlesConfig</span></code></a>(*[, enabled, reserved, ...])</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#enlace_auth.config.ConditionsConfig" title="enlace_auth.config.ConditionsConfig"><code class="xref py py-obj docutils literal notranslate"><span class="pre">ConditionsConfig</span></code></a>(*[, enabled, sources, ...])</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">[auth.conditions]</span></code>: what must be accepted before an app opens.</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#enlace_auth.config.HandlesConfig" title="enlace_auth.config.HandlesConfig"><code class="xref py py-obj docutils literal notranslate"><span class="pre">HandlesConfig</span></code></a>(*[, enabled, reserved, ...])</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">[auth.handles]</span></code>: usernames, the public name of each account.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#enlace_auth.config.OAuthProviderConfig" title="enlace_auth.config.OAuthProviderConfig"><code class="xref py py-obj docutils literal notranslate"><span class="pre">OAuthProviderConfig</span></code></a>(*, client_id_env, ...[, ...])</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#enlace_auth.config.OAuthProviderConfig" title="enlace_auth.config.OAuthProviderConfig"><code class="xref py py-obj docutils literal notranslate"><span class="pre">OAuthProviderConfig</span></code></a>(*, client_id_env, ...[, ...])</p></td>
 <td><p>Configuration for a single OAuth2/OIDC provider.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#enlace_auth.config.OAuthServerConfig" title="enlace_auth.config.OAuthServerConfig"><code class="xref py py-obj docutils literal notranslate"><span class="pre">OAuthServerConfig</span></code></a>(*[, enabled, issuer, ...])</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#enlace_auth.config.OAuthServerConfig" title="enlace_auth.config.OAuthServerConfig"><code class="xref py py-obj docutils literal notranslate"><span class="pre">OAuthServerConfig</span></code></a>(*[, enabled, issuer, ...])</p></td>
 <td><p>OAuth 2.1 authorization-server settings (for MCP connectors).</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#enlace_auth.config.PasskeysConfig" title="enlace_auth.config.PasskeysConfig"><code class="xref py py-obj docutils literal notranslate"><span class="pre">PasskeysConfig</span></code></a>(*[, enabled, rp_id, rp_name, ...])</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#enlace_auth.config.PasskeysConfig" title="enlace_auth.config.PasskeysConfig"><code class="xref py py-obj docutils literal notranslate"><span class="pre">PasskeysConfig</span></code></a>(*[, enabled, rp_id, rp_name, ...])</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">[auth.passkeys]</span></code>: sign-in and step-up confirmation by passkey (WebAuthn).</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#enlace_auth.config.SignupConfig" title="enlace_auth.config.SignupConfig"><code class="xref py py-obj docutils literal notranslate"><span class="pre">SignupConfig</span></code></a>(*[, default, apps, allowlist, ...])</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#enlace_auth.config.SignupConfig" title="enlace_auth.config.SignupConfig"><code class="xref py py-obj docutils literal notranslate"><span class="pre">SignupConfig</span></code></a>(*[, default, apps, allowlist, ...])</p></td>
 <td><p>Self-service sign-up and email-code sign-in (<code class="docutils literal notranslate"><span class="pre">[auth.signup]</span></code>).</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#enlace_auth.config.SignupLimitsConfig" title="enlace_auth.config.SignupLimitsConfig"><code class="xref py py-obj docutils literal notranslate"><span class="pre">SignupLimitsConfig</span></code></a>(*[, window_seconds, ...])</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#enlace_auth.config.SignupLimitsConfig" title="enlace_auth.config.SignupLimitsConfig"><code class="xref py py-obj docutils literal notranslate"><span class="pre">SignupLimitsConfig</span></code></a>(*[, window_seconds, ...])</p></td>
 <td><p>Rate limits on the endpoints that send mail or check a code.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#enlace_auth.config.StoreBackendConfig" title="enlace_auth.config.StoreBackendConfig"><code class="xref py py-obj docutils literal notranslate"><span class="pre">StoreBackendConfig</span></code></a>(*[, backend, path])</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#enlace_auth.config.StoreBackendConfig" title="enlace_auth.config.StoreBackendConfig"><code class="xref py py-obj docutils literal notranslate"><span class="pre">StoreBackendConfig</span></code></a>(*[, backend, path])</p></td>
 <td><p>Backend configuration for a MutableMapping-backed store.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#enlace_auth.config.UserStoreLimits" title="enlace_auth.config.UserStoreLimits"><code class="xref py py-obj docutils literal notranslate"><span class="pre">UserStoreLimits</span></code></a>(*[, max_value_bytes, ...])</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#enlace_auth.config.UserStoreLimits" title="enlace_auth.config.UserStoreLimits"><code class="xref py py-obj docutils literal notranslate"><span class="pre">UserStoreLimits</span></code></a>(*[, max_value_bytes, ...])</p></td>
 <td><p>Per user and app limits on <code class="docutils literal notranslate"><span class="pre">/api/{app}/store</span></code> (<code class="docutils literal notranslate"><span class="pre">[auth.user_store_limits]</span></code>).</p></td>
 </tr>
 </tbody>
@@ -522,7 +531,7 @@ we just deserialize them into typed objects here when the plugin runs.</p>
 </div>
 <dl class="py class">
 <dt class="sig sig-object py" id="enlace_auth.config.AuthConfig">
-<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">enlace_auth.config.</span></span><span class="sig-name descname"><span class="pre">AuthConfig</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">*</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">enabled</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">session_cookie_name</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'enlace_session'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">session_max_age_seconds</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">86400</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">signing_key_env</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'ENLACE_SIGNING_KEY'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">secure_cookies</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">True</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">cookie_domain</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">password_breach_check</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">stores</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">&lt;factory&gt;</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">user_store_limits</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">&lt;factory&gt;</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">oauth</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">&lt;factory&gt;</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">oauth_server</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">&lt;factory&gt;</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">admin_emails</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">&lt;factory&gt;</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">admin_emails_env</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'ENLACE_ADMIN_EMAILS'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">registration_open</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">registration_allowlist_env</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'ENLACE_REGISTRATION_ALLOWLIST'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">signup</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">&lt;factory&gt;</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">passkeys</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">&lt;factory&gt;</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">handles</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">&lt;factory&gt;</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">groups</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">&lt;factory&gt;</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">rings</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">default_ring</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/enlace_auth/config.html#AuthConfig"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#enlace_auth.config.AuthConfig" title="Link to this definition">#</a></dt>
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">enlace_auth.config.</span></span><span class="sig-name descname"><span class="pre">AuthConfig</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">*</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">enabled</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">session_cookie_name</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'enlace_session'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">session_max_age_seconds</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">86400</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">signing_key_env</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'ENLACE_SIGNING_KEY'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">secure_cookies</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">True</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">cookie_domain</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">password_breach_check</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">stores</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">&lt;factory&gt;</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">user_store_limits</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">&lt;factory&gt;</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">oauth</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">&lt;factory&gt;</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">oauth_server</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">&lt;factory&gt;</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">admin_emails</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">&lt;factory&gt;</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">admin_emails_env</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'ENLACE_ADMIN_EMAILS'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">registration_open</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">registration_allowlist_env</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'ENLACE_REGISTRATION_ALLOWLIST'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">signup</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">&lt;factory&gt;</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">passkeys</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">&lt;factory&gt;</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">handles</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">&lt;factory&gt;</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">conditions</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">&lt;factory&gt;</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">groups</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">&lt;factory&gt;</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">rings</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">default_ring</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/enlace_auth/config.html#AuthConfig"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#enlace_auth.config.AuthConfig" title="Link to this definition">#</a></dt>
 <dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">_StrictModel</span></code></p>
 <p>Platform-wide authentication configuration.</p>
 <dl class="field-list simple">
@@ -559,6 +568,23 @@ we just deserialize them into typed objects here when the plugin runs.</p>
 <dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">str</span></code></a></span></p>
 </dd>
 </dl>
+</dd></dl>
+
+</dd></dl>
+
+<dl class="py class">
+<dt class="sig sig-object py" id="enlace_auth.config.ConditionsConfig">
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">enlace_auth.config.</span></span><span class="sig-name descname"><span class="pre">ConditionsConfig</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">*</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">enabled</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">sources</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">&lt;factory&gt;</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">rules</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">&lt;factory&gt;</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">subject_key_env</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'ENLACE_CONDITIONS_KEY'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">ask_ttl_seconds</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">3600</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">keep_facts</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/enlace_auth/config.html#ConditionsConfig"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#enlace_auth.config.ConditionsConfig" title="Link to this definition">#</a></dt>
+<dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">_StrictModel</span></code></p>
+<p><code class="docutils literal notranslate"><span class="pre">[auth.conditions]</span></code>: what must be accepted before an app opens.</p>
+<p>Off unless <code class="docutils literal notranslate"><span class="pre">enabled</span></code>. Needs the <code class="docutils literal notranslate"><span class="pre">enlace_conditions</span></code> package. See
+<a class="reference internal" href="enlace_auth.conditions.html#module-enlace_auth.conditions" title="enlace_auth.conditions"><code class="xref py py-mod docutils literal notranslate"><span class="pre">enlace_auth.conditions</span></code></a>.</p>
+<dl class="field-list simple">
+</dl>
+<dl class="py attribute">
+<dt class="sig sig-object py" id="enlace_auth.config.ConditionsConfig.model_config">
+<span class="sig-name descname"><span class="pre">model_config</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.ClassVar" title="(in Python v3.15)"><span class="pre">ClassVar</span></a><span class="p"><span class="pre">[</span></span><span class="pre">ConfigDict</span><span class="p"><span class="pre">]</span></span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">{'extra':</span> <span class="pre">'forbid'}</span></span><a class="headerlink" href="#enlace_auth.config.ConditionsConfig.model_config" title="Link to this definition">#</a></dt>
+<dd><p>Configuration for the model, should be a dictionary conforming to [<code class="code docutils literal notranslate"><span class="pre">ConfigDict</span></code>][pydantic.config.ConfigDict].</p>
 </dd></dl>
 
 </dd></dl>
@@ -763,12 +789,12 @@ hold without forcing enlace to know about <code class="docutils literal notransl
                   
 <div class="prev-next-area">
     <a class="left-prev"
-       href="enlace_auth.auth.step_up.html"
+       href="enlace_auth.conditions.service.html"
        title="previous page">
       <i class="fa-solid fa-angle-left"></i>
       <div class="prev-next-info">
         <p class="prev-next-subtitle">previous</p>
-        <p class="prev-next-title">enlace_auth.auth.step_up</p>
+        <p class="prev-next-title">enlace_auth.conditions.service</p>
       </div>
     </a>
     <a class="right-next"
@@ -804,6 +830,10 @@ hold without forcing enlace to know about <code class="docutils literal notransl
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.config.AuthConfig.resolved_default_ring"><code class="docutils literal notranslate"><span class="pre">AuthConfig.resolved_default_ring</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.config.AuthConfig.resolved_rings"><code class="docutils literal notranslate"><span class="pre">AuthConfig.resolved_rings</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.config.AuthConfig.signup_default"><code class="docutils literal notranslate"><span class="pre">AuthConfig.signup_default()</span></code></a></li>
+</ul>
+</li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.config.ConditionsConfig"><code class="docutils literal notranslate"><span class="pre">ConditionsConfig</span></code></a><ul class="nav section-nav flex-column">
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.config.ConditionsConfig.model_config"><code class="docutils literal notranslate"><span class="pre">ConditionsConfig.model_config</span></code></a></li>
 </ul>
 </li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.config.HandlesConfig"><code class="docutils literal notranslate"><span class="pre">HandlesConfig</span></code></a><ul class="nav section-nav flex-column">
