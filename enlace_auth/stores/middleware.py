@@ -414,6 +414,13 @@ def make_store_router(
         _scoped_store(request, app_id, write=True)
         _check_scope(request, key)
 
+    def _is_shared_still(request: Request, app_id: str) -> bool:
+        try:
+            _scoped_store(request, app_id, write=True)
+        except HTTPException:
+            return False
+        return True
+
     def _over(limit: str, most: int, message: str) -> HTTPException:
         return HTTPException(
             status_code=413,
@@ -600,9 +607,15 @@ def make_store_router(
             except (KeyError, ValueError) as e:
                 # "a/b" beside a value "a", or the reverse; or too long in all.
                 raise HTTPException(status_code=400, detail=str(e)) from e
-            if there and not account_exists(owner):
-                store.pop(key, None)  # deleted meanwhile, perhaps cleared already
-                if owner != str(request.state.user_id).lower():
+            if account_exists is None or account_exists(owner):
+                return
+            # Deleted meanwhile, and perhaps cleared already. The account goes first,
+            # its shares next and its data last: when it was gone from the start, a
+            # share that is gone too by now says that it was being deleted.
+            shared = owner != str(request.state.user_id).lower()
+            if there or (shared and not _is_shared_still(request, app_id)):
+                store.pop(key, None)
+                if shared:
                     raise HTTPException(status_code=404, detail=NO_ACCESS)
                 raise HTTPException(status_code=401, detail="Not authenticated")
 

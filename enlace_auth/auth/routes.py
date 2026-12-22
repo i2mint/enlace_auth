@@ -115,6 +115,7 @@ def make_auth_router(
     reset_token_max_age: int = DEFAULT_EMAIL_TTL,
     public_base_url: Optional[str] = None,
     on_credentials_changed: Optional[CredentialsChanged] = None,
+    count_passkeys: Callable[[str], int] = lambda _email: 0,
     reset_allowed: Callable[[str, Request], bool] = lambda _email, _request: True,
     login_page_extras: Optional[Callable[[Request, str], dict]] = None,
     account_page_extras: Optional[Callable[[Request, str], dict]] = None,
@@ -150,6 +151,9 @@ def make_auth_router(
             browser sessions only; the plugin injects one that also revokes the
             account's OAuth connector refresh families (see
             ``enlace_auth.auth.revocation``).
+        count_passkeys: ``count(email) -> int``. A reset keeps the account's
+            passkeys (whoever reads its mail must not swap them for their own),
+            so its answer says how many are still registered, as ``passkeys_kept``.
         reset_allowed: ``allowed(email, request)``, the rate limit on
             password-reset mail; False answers 429.
         login_page_extras / account_page_extras: ``(request, next_url or
@@ -542,7 +546,12 @@ def make_auth_router(
             still=lambda now: now.get("password_hash") == password_hash,
         )
         _set_session_cookie(request, response, session_id)
-        return {"ok": True, "email": email}
+        kept = count_passkeys(email)
+        return {
+            "ok": True,
+            "email": email,
+            **({"passkeys_kept": kept} if kept else {}),
+        }
 
     @router.get("/csrf")
     async def csrf(request: Request) -> dict[str, Any]:

@@ -356,6 +356,23 @@ def set_password(email: str, *, toml: str = "platform.toml"):
         f"Password updated for {key}; {revoked} existing session(s) and "
         f"{families} connector session(s) revoked."
     )
+    _say_passkeys_left(key, Path(toml))
+
+
+def _say_passkeys_left(key: str, toml: Path) -> None:
+    """Say that an account keeps its passkeys: whoever had it may have added one.
+
+    A new password removes none, or whoever reads an account's mail could replace its
+    passkeys with their own. The operator can, knowing whose they are.
+    """
+    from enlace_auth.passkeys.core import ANY_PURPOSE
+
+    if n := _load_passkeys(toml).count(key, purpose=ANY_PURPOSE):
+        print(
+            f"It still has {n} passkey(s): see `enlace-auth "
+            f"list-passkeys {key}`, and remove what is not theirs with `enlace-auth "
+            f"remove-passkey {key} --passkey-id ID`."
+        )
 
 
 def _load_user_data(toml_path: Path = Path("platform.toml")):
@@ -582,7 +599,7 @@ def share(
     owner: str,
     grantee: str,
     *,
-    access: str = "rw",
+    access: str = None,
     label: str = None,
     expires: str = None,
     toml: str = "platform.toml",
@@ -595,7 +612,8 @@ def share(
         app_id: The app name.
         owner: Email of the account whose data is shared.
         grantee: Email of the account given access.
-        access: "rw" (read-write, default) or "ro" (read-only).
+        access: "rw" (read-write) or "ro" (read-only). Default: what the share has
+            already, "rw" for a new one.
         label: How the grantee sees this space (e.g. a first name).
         expires: Optional expiry — a date (YYYY-MM-DD, end of day UTC) or full
             ISO-8601 timestamp. Omit for a non-expiring share.
@@ -610,7 +628,7 @@ def share(
             app_id,
             owner,
             grantee,
-            access=access,
+            **({} if access is None else {"access": access}),
             label=label,
             expires_at=parse_expires_at(expires),
             granted_by="cli",

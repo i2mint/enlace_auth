@@ -30,7 +30,7 @@ from __future__ import annotations
 
 import secrets
 import time
-from collections.abc import Iterable, MutableMapping
+from collections.abc import Callable, Iterable, MutableMapping
 from typing import Optional
 
 from enlace_auth.auth.share_links import hash_token
@@ -44,10 +44,22 @@ ALL_APPS = "*"
 
 
 class InviteTokenStore:
-    """Invitation-link semantics over a ``MutableMapping`` (``backend``)."""
+    """Invitation-link semantics over a ``MutableMapping`` (``backend``).
 
-    def __init__(self, backend: MutableMapping):
+    ``claim_once(sha256 hex) -> bool`` is true for the first caller only, also between
+    processes: a link is used by whoever has it. Without one it is used by whoever
+    deletes its record, which is not one caller on macOS: there, several that unlink a
+    file at once are all told that they did.
+    """
+
+    def __init__(
+        self,
+        backend: MutableMapping,
+        *,
+        claim_once: Optional[Callable[[str], bool]] = None,
+    ):
         self._store = backend
+        self._claim = claim_once or (lambda _key: True)
 
     def create(
         self,
@@ -117,10 +129,18 @@ class InviteTokenStore:
         """:meth:`redeem` for a token's hash."""
         if self.resolve_key(app, key, now=now) is None:
             return False
+        claim = hash_token(f"invite:{key}")
+        if not self._claim(claim):
+            return False
         try:
             del self._store[key]
         except KeyError:
             return False  # another request spent it first
+        except Exception:
+            # Still there, so not used: the next request may try again.
+            if release := getattr(self._claim, "release", None):
+                release(claim)
+            raise
         return True
 
     def live(self, *, now: Optional[float] = None) -> list[dict]:

@@ -155,7 +155,8 @@ async function postJSON(url, data){
   });
   let body = {};
   try { body = await r.json(); } catch(e) {}
-  return {ok:r.ok, status:r.status, detail:(body && body.detail) || ''};
+  body = body || {};
+  return {ok:r.ok, status:r.status, detail:body.detail || '', body:body};
 }
 """
 
@@ -586,6 +587,12 @@ def render_reset_page(*, token: str, error: Optional[str] = None) -> str:
   <button id="submit" type="submit">Set new password</button>
 </form>
 {_msg_div(error)}
+<div id="kept" hidden>
+  <p>Passkeys still registered on this account: <strong id="kept-n"></strong>. A new
+  password does not remove them. If one of them may not be yours, tell the people who
+  run this site.</p>
+  <div class="actions"><a class="btn" href="/">Continue</a></div>
+</div>
 <div class="nav">
   <a href="/auth/login">Back to sign in</a>
 </div>
@@ -619,7 +626,12 @@ f.addEventListener('submit', async (e) => {{
       msg.textContent = "Password updated — you're now signed in.";
       msg.className = 'msg ok';
       f.style.display = 'none';
-      setTimeout(() => window.location.assign('/'), 1200);
+      // A new password removes no passkey: say so, and give time to read it.
+      const kept = res.body.passkeys_kept || 0;
+      if (kept) {{
+        document.getElementById('kept-n').textContent = kept;
+        document.getElementById('kept').hidden = false;
+      }} else setTimeout(() => window.location.assign('/'), 1200);
     }} else {{
       msg.textContent = res.detail || ('Reset failed (' + res.status + ').');
       msg.className = 'msg err';

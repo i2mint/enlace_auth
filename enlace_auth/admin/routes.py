@@ -148,6 +148,7 @@ def make_admin_router(
     oauth_server_enabled: bool = False,
     public_base_url: Optional[str] = None,
     on_credentials_changed=None,  # CredentialsChanged; default: sessions only
+    count_passkeys=lambda _email: 0,  # count(email) -> how many passkeys it has
     delete_account=None,  # delete(email) -> {what: count}; default: built here
     handles=None,  # HandleRegistry — optional; handle endpoints 503 without it
 ) -> APIRouter:
@@ -441,9 +442,12 @@ def make_admin_router(
         except KeyError:
             raise HTTPException(status_code=404, detail="User not found") from None
         # An admin reset is how a compromised account is recovered: whoever
-        # holds a session opened with the old password must lose it.
+        # holds a session opened with the old password must lose it. Its passkeys
+        # stay: an admin's session must not be enough to confirm things as others.
         credentials_changed(target)
-        return {"ok": True, "email": target}
+        kept = count_passkeys(target)
+        said = {"passkeys_kept": kept} if kept else {}
+        return {"ok": True, "email": target, **said}
 
     @router.post("/users/{email}/reset-link")
     async def admin_reset_link(email: str, request: Request) -> dict[str, Any]:
@@ -588,7 +592,8 @@ def make_admin_router(
                 app_id,
                 body.owner,
                 body.grantee,
-                access=body.access,
+                # Left out, a share keeps the access it has.
+                **body.model_dump(include={"access"} & body.model_fields_set),
                 label=body.label,
                 expires_at=parse_expires_at(body.expires_at),
                 granted_by=actor,

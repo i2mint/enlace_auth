@@ -29,6 +29,7 @@ from enlace_auth.auth.shares import ShareError, ShareStore
 
 
 class _ShareBody(BaseModel):
+    # "ro" or "rw". Left out: what the share has already, "rw" for a new one.
     access: str = "rw"
     label: Optional[str] = None
     # Key prefixes the share reaches (``playlists/<id>``); null = the whole store.
@@ -134,9 +135,12 @@ def make_share_router(
                 app_id,
                 me,
                 grantee,
-                access=body.access,
                 label=body.label,
-                prefixes=body.prefixes,
+                # Left out, a share keeps the access and prefixes it has: it is never
+                # made wider by omission. Null is the whole store, and is said.
+                **body.model_dump(
+                    include={"access", "prefixes"} & body.model_fields_set
+                ),
                 expires_at=parse_expires_at(body.expires_at),
                 granted_by=me,
             )

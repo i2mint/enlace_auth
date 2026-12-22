@@ -25,6 +25,7 @@ from starlette.websockets import WebSocketDisconnect
 
 from enlace_auth import plugin as auth_plugin
 from enlace_auth.auth.passwords import hash_password
+from enlace_auth.auth.shares import ShareStore
 from enlace_auth.stores import make_file_store_factory
 from enlace_auth.stores.backends import _FileDict
 from enlace_auth.stores.middleware import make_store_router
@@ -423,6 +424,41 @@ def test_nor_one_whose_owner_is_deleted_just_before(platform, monkeypatch, who, 
     doc = "/api/desk/store/doc"
     r = writer.put(doc, params={"owner": ANN}, json={"value": "late"})
     assert once and r.status_code == answer
+    assert not list(platform.data.rglob("doc"))
+
+
+def test_nor_one_begun_while_its_owner_is_being_deleted(platform, monkeypatch):
+    """The account is gone, and the share that lets Bob write is not yet."""
+    app = platform()
+    ann, bob, boss = (_login(app, one) for one in (ANN, BOB, BOSS))
+    r = ann.put(f"/auth/shares/desk/{BOB}", json={"access": "rw"})
+    assert r.status_code == 200
+    doc, answers = "/api/desk/store/doc", []
+    forget, usage = ShareStore.remove_account, _FileDict.usage_under
+    unshared, deleted = threading.Event(), threading.Event()
+
+    def forgetting(self, email):
+        """Bob writes now, and the deletion goes on while his limits are counted."""
+        writer.start()
+        assert unshared.wait(10)
+        return forget(self, email)
+
+    def counted(self, *args, **kw):
+        if not unshared.is_set():
+            unshared.set()
+            assert deleted.wait(10)
+        return usage(self, *args, **kw)
+
+    def write():
+        answers.append(bob.put(doc, params={"owner": ANN}, json={"value": "late"}))
+
+    writer = threading.Thread(target=write)
+    monkeypatch.setattr(ShareStore, "remove_account", forgetting)
+    monkeypatch.setattr(_FileDict, "usage_under", counted)
+    assert boss.delete(f"/_admin/api/users/{ANN}").status_code == 200
+    deleted.set()
+    writer.join()
+    assert [r.status_code for r in answers] == [404]
     assert not list(platform.data.rglob("doc"))
 
 

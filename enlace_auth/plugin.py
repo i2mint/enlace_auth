@@ -837,6 +837,7 @@ def _wire_signup(
     policy,
     admin_emails: tuple[str, ...],
     delete_account,
+    single_use: Optional[Callable[[str], bool]] = None,
 ) -> dict:
     """Build the sign-up router and the hooks it adds to the auth pages.
 
@@ -896,6 +897,7 @@ def _wire_signup(
     bot_check = TimedHoneypot(signing_key, min_seconds=cfg.bot_min_seconds)
     codes = PendingCodes(
         platform_factory("signin_codes"),
+        claim_once=single_use,
         signing_key=signing_key,
         ttl=cfg.code_ttl_seconds,
         max_attempts=cfg.max_attempts,
@@ -1056,6 +1058,18 @@ def _build_passkeys(
     return out
 
 
+def _passkey_records(*, platform_factory, signing_key):
+    """The passkeys accounts have while ``[auth.passkeys]`` is off, to remove them with
+    their account: one left behind would sign in again once the feature is back."""
+    from enlace_auth.passkeys.core import PasskeyService
+
+    return PasskeyService(
+        platform_factory("passkeys"),
+        signing_key=signing_key,
+        usage=platform_factory("passkey_usage"),
+    )
+
+
 def _passkey_page_extras(passkeys: Optional[dict], signup: dict) -> dict:
     """The sign-in and account page hooks, with the passkey markup added.
 
@@ -1173,6 +1187,19 @@ def wire(parent: "FastAPI", config) -> None:
         admin_emails=admin_emails,
         signing_key=signing_key,
     )
+    passkey_records = (
+        passkeys["service"]
+        if passkeys
+        else _passkey_records(
+            platform_factory=platform_factory, signing_key=signing_key
+        )
+    )
+
+    def count_passkeys(email: str) -> int:
+        from enlace_auth.passkeys.core import ANY_PURPOSE
+
+        return passkey_records.count(email, purpose=ANY_PURPOSE)
+
     session_store = SessionStore(
         session_backend,
         max_age=auth_cfg.session_max_age_seconds,
@@ -1211,11 +1238,17 @@ def wire(parent: "FastAPI", config) -> None:
     invites = platform_factory("invites")
     from enlace_auth.signup.invite_tokens import InviteTokenStore
 
+    # What says that a code or an invitation is used by this request and no other.
+    single_use = _make_file_claim(
+        Path(os.path.expanduser(auth_cfg.stores.path)) / "signup_claims"
+    )
     signup_policy = _build_signup_policy(
         auth_cfg,
         admin_emails,
         invites=invites,
-        tokens=InviteTokenStore(platform_factory("invite_tokens")),
+        tokens=InviteTokenStore(
+            platform_factory("invite_tokens"), claim_once=single_use
+        ),
     )
 
     def can_register(email: str) -> bool:
@@ -1397,7 +1430,7 @@ def wire(parent: "FastAPI", config) -> None:
         grant_store=grant_store,
         user_data=user_data_backend,
         sign_ins=platform_factory("sign_ins"),
-        passkeys=passkeys["service"] if passkeys else None,
+        passkeys=passkey_records,
         handles=handles_registry,
         display_names=display_names,
     )
@@ -1427,6 +1460,7 @@ def wire(parent: "FastAPI", config) -> None:
         policy=signup_policy,
         admin_emails=admin_emails,
         delete_account=delete_account,
+        single_use=single_use,
     )
     passkey_pages = _passkey_page_extras(passkeys, signup)
 
@@ -1442,6 +1476,7 @@ def wire(parent: "FastAPI", config) -> None:
         send_email=email_sender,
         public_base_url=_public_base_url(config, auth_cfg),
         on_credentials_changed=on_credentials_changed,
+        count_passkeys=count_passkeys,
         reset_allowed=signup["reset_allowed"],
         login_page_extras=passkey_pages["login_page_extras"],
         account_page_extras=_with_username_link(
@@ -1663,6 +1698,7 @@ def wire(parent: "FastAPI", config) -> None:
         oauth_server_enabled=auth_cfg.oauth_server.enabled,
         public_base_url=_public_base_url(config, auth_cfg),
         on_credentials_changed=on_credentials_changed,
+        count_passkeys=count_passkeys,
         delete_account=delete_account,
         handles=handles,
     )

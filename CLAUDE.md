@@ -32,6 +32,7 @@ CI installs the `dev` extra (`[tool.wads.ci.install]`): without `httpx` and `aut
 - An account record is written only through `add_account`, `revise_account` and `set_disabled` (`auth/accounts.py`), which hold the store's lock (`locks.py`): never write back a copy read earlier. Do what is slow first, and re-check in the change what was decided before it. A sign-in that proved something tells `open_session` how to check it again (`still=`).
 - A file being written is named so that no key can name it (`stores/backends.py`, `is_temp_name`). Never hide a file by a name `sanitize_key` accepts: it escapes the limits, the listing and the erasure of an account.
 - A credential change must end sessions and connector refresh families together: route it through `on_credentials_changed` (`auth/revocation.py`).
+- What may be used once is claimed (`_make_file_claim`, `claim_once=`), then deleted. Deleting alone is no claim: on macOS, several processes that unlink one file at once are all told that they did.
 - Tests build a real platform: write apps into `tmp_path`, `discover_apps`, `build_backend(config, plugins=[auth_plugin])`, `TestClient`. Copy a nearby test (`tests/test_csrf_scope.py` is the smallest) rather than mocking the middleware.
 - A bug fix lands with a test that fails first. Security-relevant changes also get a test for the unchanged denial path.
 

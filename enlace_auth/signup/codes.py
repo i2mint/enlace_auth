@@ -65,12 +65,15 @@ class PendingCodes:
         ttl: int = 600,
         max_attempts: int = 3,
         clock: Callable[[], float] = time.time,
+        claim_once: Optional[Callable[[str], bool]] = None,
     ):
         self.store = store
         self._signing_key = signing_key
         self.ttl = ttl
         self.max_attempts = max_attempts
         self._clock = clock
+        # As for InviteTokenStore: true for the first caller only.
+        self._claim = claim_once or (lambda _key: True)
 
     def _mac(self, purpose: str, email: str, code: str) -> str:
         msg = f"{purpose}\0{email}\0{code}".encode()
@@ -118,8 +121,11 @@ class PendingCodes:
         if len(given) == CODE_DIGITS and hmac.compare_digest(
             record["mac"], self._mac(purpose, email, given)
         ):
-            # Spent by whoever deletes it: a concurrent check that loses the
-            # race gets None, so a code signs in once.
+            # Spent by whoever claims and deletes it: a concurrent check that loses
+            # the race gets None, so a code signs in once.
+            spent = f"code:{key}:{record['mac']}:{record.get('expires')}"
+            if not self._claim(hashlib.sha256(spent.encode()).hexdigest()):
+                return None
             try:
                 del self.store[key]
             except KeyError:
