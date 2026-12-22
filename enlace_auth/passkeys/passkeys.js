@@ -64,8 +64,10 @@
       headers: headers,
       body: body === undefined ? undefined : JSON.stringify(body),
     });
-    var data = {};
-    try { data = await r.json(); } catch (e) { /* not JSON */ }
+    var data = null;
+    try { data = await r.json(); } catch (e) { /* a proxy's page */ }
+    if (r.ok && !data) throw new Error("No answer from the server. Please try again.");
+    data = data || {};
     if (!r.ok) {
       var err = new Error(
         typeof data.detail === "string" ? data.detail : "Request failed (" + r.status + ")."

@@ -237,12 +237,15 @@ const btn = document.getElementById('pk-go'), msg = document.getElementById('pk-
 function say(text, cls) {{ msg.textContent = text || ''; msg.className = 'msg ' + (cls || ''); }}
 if (!P || !P.supported()) return;
 let prepared = null;
+// The button works once the request is ready, or could not be got: a tap then asks again.
 function arm() {{
+  btn.disabled = true;
   P.prepareStepUp({{request: REQ}}).then(
     (p) => {{ prepared = p; btn.hidden = false; }},
-    (e) => say(whyNot(e), 'err'));
+    (e) => say(whyNot(e), 'err')).then(() => {{ btn.disabled = false; }});
 }}
 btn.addEventListener('click', async () => {{
+  if (!prepared) {{ say(''); arm(); return; }}
   btn.disabled = true; say(T.confirm_waiting);
   try {{
     const r = await P.stepUp(prepared);
@@ -254,7 +257,7 @@ btn.addEventListener('click', async () => {{
     say(T.confirm_done, 'ok');
   }} catch (e) {{
     say(whyNot(e), 'err');
-    prepared = null; btn.disabled = false; arm();
+    prepared = null; arm();
   }}
 }});
 arm();

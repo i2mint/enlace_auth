@@ -223,7 +223,8 @@ def render_link_page(*, lang: str) -> str:
         verify=t(lang, "verify"),
         back=t(lang, "back"),
     )
-    texts = _said_js(lang, {"link_bad": t(lang, "link_bad")}, "email")
+    strings = {k: t(lang, k) for k in ("link_bad", "too_many")}
+    texts = _said_js(lang, {**strings, "failed": _failed(lang)}, "email")
     script = f"""<script>
 {_CSRF_JS}
 {texts}
@@ -232,19 +233,19 @@ history.replaceState(null, '', location.pathname);
 const go = document.getElementById('go'), msg = document.getElementById('msg');
 if (!token) {{ go.disabled = true; msg.textContent = T.link_bad; msg.className = 'msg err'; }}
 go.addEventListener('click', async () => {{
-  go.disabled = true;
+  go.disabled = true; msg.textContent = ''; msg.className = 'msg';
+  let text;
   try {{
-    const csrf = await csrfToken();
-    const r = await fetch('/auth/email/verify', {{
-      method:'POST', credentials:'include',
-      headers:{{'Content-Type':'application/json','X-CSRF-Token':csrf}},
-      body: JSON.stringify({{token}}),
-    }});
-    const b = await r.json().catch(() => ({{}}));
-    if (r.ok) {{ window.location.assign(b.next || '/'); return; }}
-    msg.textContent = r.status === 403 ? refused({{...b, status: 403}}, T.link_bad) : T.link_bad;
-    msg.className = 'msg err';
-  }} catch (err) {{ msg.textContent = why(err); msg.className = 'msg err'; go.disabled = false; }}
+    const res = await postJSON('/auth/email/verify', {{token}});
+    if (res.ok) {{ window.location.assign(res.body.next || '/'); return; }}
+    const bad = res.status === 400 || res.status === 422;
+    text = bad ? T.link_bad : res.status === 429 ? T.too_many : refused(res, T.failed);
+    go.disabled = bad || res.status === 403;
+  }} catch (err) {{
+    // Whatever it was, never "reload": the token is no longer in the address.
+    text = T.no_answer; go.disabled = false;
+  }}
+  msg.textContent = text; msg.className = 'msg err';
 }});
 </script>"""
     return _page(t(lang, "link_title"), body + script, lang=lang)

@@ -26,7 +26,9 @@ from enlace_auth.auth.reset_tokens import mint_reset_token
 from enlace_auth.auth.step_up import audience_key
 from enlace_auth.handles import texts as handles_texts
 from enlace_auth.passkeys import texts as passkeys_texts
+from enlace_auth.passkeys.pages import render_confirm_section
 from enlace_auth.signup import texts
+from enlace_auth.signup.pages import render_email_section, render_link_page
 from enlace_auth.stores.backends import make_file_store_factory
 from tests.test_account_sign_out import (  # noqa: F401
     _EMAIL,
@@ -187,6 +189,30 @@ def test_a_page_in_french_says_nothing_else(open_page, page):
     assert '<html lang="en">' in open_page(page, headers={})
 
 
+@pytest.mark.parametrize("mode", ["open", "invite", "closed"])
+@pytest.mark.parametrize(
+    "links", [("terms_url", "privacy_url"), ("terms_url",), ("privacy_url",)]
+)
+def test_the_email_step_in_french_says_nothing_else(mode, links):
+    """Its notes, legal line and other ways in: no one platform shows them all."""
+    urls = {name: "https://x.example/" for name in links}
+    html = render_email_section(
+        lang="fr",
+        next_url="/",
+        app=None,
+        challenge="c",
+        min_seconds=0,
+        mode=mode,
+        code_minutes=10,
+        providers=[("Google", "/auth/login/google")],
+        **urls,
+    )
+    labels = re.findall(r"<a [^>]*>(.*?)</a>", html)  # some inside a sentence
+    page = _Reader(re.sub(r"<a [^>]*>.*?</a>", "x", html) + "\n".join(labels))
+    said = [text.replace("Google", "x") for text in page.texts]
+    assert [left for text in said if (left := _not_french(text))] == []
+
+
 #: Words of the scripts that nobody is shown.
 NOT_SAID = {
     "use strict",
@@ -202,8 +228,19 @@ NOT_SAID = {
     # said() finds the sentence that the two make
     "Request failed (",
 }
-#: Where a script reads the server's words without showing them.
-ONLY_READ = {"!body.detail", "body.detail ||", "c.note ?", "body.detail) || {}"}
+#: Where a script reads the server's words without showing them: each a whole statement,
+#: or all of it but what is shown through ``said``.
+ONLY_READ = {
+    "if((r.status === 502 || r.status === 504) && !body.detail)",
+    "return {ok:r.ok, status:r.status, detail:body.detail || '', body:body};",
+    "const words = c.note ? T.free : T.available;",
+    "const d = (body && body.detail) || {};",
+}
+#: An error put on a page as it is.
+BARE_ERROR = (
+    r"(?:\b(?:say|refuse)\(|textContent\s*=)\s*(?:String\()?"
+    r"(?:e|err|error)\b(?!\s*(?:\.name|instanceof))"
+)
 
 
 def _code(script: str) -> str:
@@ -244,6 +281,7 @@ def test_no_script_shows_the_words_of_the_server_as_they_came(open_page):
     for name, code in scripts.items():
         for use in ONLY_READ:
             code = code.replace(use, "")
+        assert re.findall(rf".*{BARE_ERROR}.*", code) == [], name
         code = re.sub(r"said\(\w+(\.\w+)?\)", "", code)
         assert re.findall(r".*\.(?:detail|problem|note|message)\b.*", code) == [], name
 
@@ -255,9 +293,9 @@ def test_no_script_shows_the_words_of_the_server_as_they_came(open_page):
 #: whose answer is shown).
 SAID_BY = {
     "passkeys": [
-        ("passkeys/core.py", "refusal"),
+        ("passkeys/core.py", "refusal", "_passkey_still_there"),
         ("passkeys/routes.py",),
-        ("auth/step_up.py",),
+        ("auth/step_up.py", "purpose_problem"),
     ],
     "handles": [
         ("handles/core.py", "handle_problem"),
@@ -268,6 +306,7 @@ SAID_BY = {
         ("auth/passwords.py", "password_problem", "password_length_problem"),
         ("auth/passwords.py", "password_problem_async"),
         ("auth/routes.py",),
+        ("auth/accounts.py",),
     ],
     "email": [
         ("signup/routes.py",),
@@ -287,6 +326,7 @@ NOT_FOR_A_PAGE = {
         "An audience key needs an audience.",
         "Not this audience's key.",
         "The account behind this proof is gone.",
+        "The passkey behind this proof was removed.",
         "This step-up proof has expired.",
         "This step-up proof is for another account.",
         "This step-up proof is for another action.",
@@ -294,6 +334,7 @@ NOT_FOR_A_PAGE = {
         "This step-up proof was already used.",
         "This step-up proof was made with another passkey kind.",
         "This step-up was confirmed by {}, refused here.",
+        "purpose {} is not one of audience {} ({} or '{}.<name>')",
         "return_url must be a path on this site (or an https URL "
         "under [auth] cookie_domain).",
     },
@@ -320,7 +361,8 @@ PASSED_ON = {
     "problem",
     "refusal",
     "refusal or DISABLED_DETAIL",
-    "await run_in_threadpool(password_problem, password, min_length=min_length)",
+    "f'{problem}: {_shown(email)}'",
+    "run_in_threadpool(password_problem, password, min_length=min_length)",
     "password_problem(password, min_length=min_length, breached=_never)",
     "_email_adapter().validate_python(bare).lower()",
     "str(e)",
@@ -343,9 +385,21 @@ IN_PIECES = {
 REFUSALS = {"HTTPException", "PasskeyError", "HandleError", "StepUpError"}
 
 
+#: The keys of an answer whose value a page may show.
+SAYING = ("detail", "note", "message", "problem")
+
+
+#: Functions whose answer is read where they are, not where they are called: those of
+#: :data:`SAID_BY`, the passkey policy's (``refusal``), and an app backend's own.
+READ_ELSEWHERE = {
+    name for files in SAID_BY.values() for _, *names in files for name in names
+} | {"admit", "purpose_problem", "still_valid"}
+
+
 def _sentences(file: str, *inside: str) -> tuple[set[str], set[str]]:
     """What *file* can say, with ``{}`` for each value: what it raises, or gives as a
-    ``detail``, ``note`` or ``message``, and what the functions named *inside* return or
+    ``detail``, ``note``, ``message`` or ``problem``, what it calls a ``problem`` or
+    a ``refusal``, and what the functions named *inside* return or
     raise. And the code of what this cannot read."""
     tree = ast.parse((HERE / file).read_text(encoding="utf-8"))
     constants = {
@@ -362,9 +416,16 @@ def _sentences(file: str, *inside: str) -> tuple[set[str], set[str]]:
             said.add(str(node.value or ""))
         elif isinstance(node, ast.JoinedStr):
             parts = [getattr(part, "value", None) for part in node.values]
-            said.add("".join(p if isinstance(p, str) else "{}" for p in parts))
+            text = "".join(p if isinstance(p, str) else "{}" for p in parts)
+            said.add(text)
+            if not re.search(r"[A-Za-z]{2}", text):
+                unread.add(ast.unparse(node))  # nothing but holes
         elif isinstance(node, ast.IfExp):
             read(node.body), read(node.orelse)
+        elif isinstance(node, ast.Await):
+            read(node.value)
+        elif getattr(getattr(node, "func", None), "id", None) in READ_ELSEWHERE:
+            pass
         elif isinstance(node, ast.Name) and node.id in constants:
             read(constants[node.id])
         else:
@@ -381,8 +442,17 @@ def _sentences(file: str, *inside: str) -> tuple[set[str], set[str]]:
                     read(value)
         if isinstance(node, ast.Dict):
             for key, value in zip(node.keys, node.values):
-                if getattr(key, "value", None) in ("detail", "note", "message"):
+                if getattr(key, "value", None) in SAYING:
                     if not isinstance(value, ast.Dict):  # that one is read by itself
+                        read(value)
+        if isinstance(node, (ast.Assign, ast.AnnAssign, ast.NamedExpr)):
+            targets = getattr(node, "targets", None) or [node.target]
+            for target in targets:
+                pairs = [(target, node.value)]
+                if isinstance(target, ast.Tuple) and isinstance(node.value, ast.Tuple):
+                    pairs = zip(target.elts, node.value.elts)
+                for name, value in pairs:
+                    if getattr(name, "id", None) in ("problem", "refusal"):
                         read(value)
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and (
             node.name in inside
@@ -518,6 +588,94 @@ def test_the_mail_with_a_reset_link_is_in_french_too():
     assert "https://x.example" in mail and "  L\n" in mail and "30 minutes" in mail
 
 
+#: A page of its own for a script: elements by id, and one tap at a time.
+_DOM = """
+const window = globalThis, els = {}, went = [];
+const element = () => ({disabled: false, hidden: true, textContent: '', className: '',
+  addEventListener(kind, f) { this[kind] = f; }});
+globalThis.document = {getElementById: (id) => els[id] ??= element()};
+globalThis.location = {hash: '#t=tok', pathname: '/p', assign: (to) => went.push(to)};
+globalThis.history = {replaceState() {}};
+const rest = () => new Promise((done) => setTimeout(done, 5));
+const tap = async (id) => { if (!els[id].disabled) els[id].click(); await rest(); };
+const seen = (id, msg) => [els[id].disabled, els[msg].textContent];
+"""
+
+
+def _drive(tmp_path, html, before, steps):
+    """What *steps* prints as JSON, on the page of *html* after *before*."""
+    code = "\n".join(_Reader(html).scripts)
+    script = tmp_path / "page.js"
+    script.write_text(
+        f"{_DOM}{before}\n{{{code}}}\n(async () => {{ await rest();\n{steps}\n}})();"
+    )
+    run = ["node", str(script)]
+    out = subprocess.run(run, capture_output=True, text=True, timeout=30, check=True)
+    return json.loads(out.stdout)
+
+
+@needs_node
+def test_the_confirm_page_never_asks_the_device_with_nothing_prepared(tmp_path):
+    """A second tap before the new request was ready read as a fault of the device."""
+    html = render_confirm_section(
+        lang="fr", request_id="r", action="42", audience="jobs", return_url=""
+    )
+    before = """
+const asked = [];
+let ready;
+window.enlacePasskeys = {
+  supported: () => true,
+  prepareStepUp: () => new Promise((ok, no) => { ready = {ok, no}; }),
+  stepUp: async (p) => {
+    asked.push(p);
+    throw new DOMException('x', 'NotAllowedError');
+  },
+};"""
+    steps = """
+const told = [];
+ready.ok('one'); await rest();
+await tap('pk-go'); told.push(seen('pk-go', 'pk-msg'));      // cancelled: not ready yet
+await tap('pk-go');
+ready.no(new Error('No answer from the server. Please try again.')); await rest();
+told.push(seen('pk-go', 'pk-msg'));
+await tap('pk-go'); told.push(seen('pk-go', 'pk-msg'));      // asks for another
+ready.ok('two'); await rest();
+told.push(seen('pk-go', 'pk-msg'));
+await tap('pk-go');
+console.log(JSON.stringify([told, asked]));"""
+    told, asked = _drive(tmp_path, html, before, steps)
+    no_answer = "Pas de réponse du serveur. Veuillez réessayer."
+    assert told == [[True, "Annulé."], [False, no_answer], [True, ""], [False, ""]]
+    assert asked == ["one", "two"]
+
+
+@needs_node
+@pytest.mark.parametrize(
+    "answer, spent, said",
+    [
+        ("{status: 400, body: {detail: 'x'}}", True, "link_bad"),
+        ("{status: 422, body: {detail: [{}]}}", True, "link_bad"),
+        ("{status: 403, body: {detail: 'This account is disabled.'}}", True, None),
+        ("{status: 429, body: {detail: 'x'}}", False, "too_many"),
+        ("{status: 502}", False, "no_answer"),
+        ("{status: 200, csrf: true}", False, "no_answer"),
+    ],
+)
+def test_an_emailed_link_is_called_bad_only_when_it_is(tmp_path, answer, spent, said):
+    """And the page never says to reload: its token is gone from the address."""
+    before = f"""
+const answer = {answer};
+const reply = (status, body) => ({{ok: status < 300, status,
+  json: async () => {{ if (!body) throw new SyntaxError(); return body; }}}});
+globalThis.fetch = async (url) => url === '/auth/csrf'
+  ? reply(200, answer.csrf ? null : {{csrf: 'c'}})
+  : reply(answer.status, answer.body);"""
+    steps = "await tap('go'); console.log(JSON.stringify(seen('go', 'msg')));"
+    done, told = _drive(tmp_path, render_link_page(lang="fr"), before, steps)
+    want = texts.t("fr", said) if said else "This account is disabled."
+    assert (done, told) == (spent, want)
+
+
 @needs_node
 @pytest.mark.parametrize(
     "fetch, said",
@@ -530,13 +688,18 @@ def test_the_mail_with_a_reset_link_is_in_french_too():
             "Promise.resolve({json: () => Promise.reject(new SyntaxError())})",
             "Could not get a security token. Reload and retry.",
         ),
+        (
+            "Promise.resolve({ok: true, status: 200, json: () => url === '/auth/csrf' "
+            "? Promise.resolve({csrf: 'c'}) : Promise.reject(new SyntaxError())})",
+            "No answer from the server. Please try again.",
+        ),
     ],
 )
 def test_passkeys_js_says_what_went_wrong_in_words_we_know(tmp_path, fetch, said):
     file = (HERE / "passkeys" / "passkeys.js").read_text(encoding="utf-8")
     script = tmp_path / "passkeys_js.js"
     script.write_text(
-        f"const window = globalThis; globalThis.fetch = () => {fetch};\n{file}\n"
+        f"const window = globalThis; globalThis.fetch = (url) => {fetch};\n{file}\n"
         "window.enlacePasskeys.prepareSignIn().catch((e) => "
         "console.log(JSON.stringify([e.name, e.message])));"
     )

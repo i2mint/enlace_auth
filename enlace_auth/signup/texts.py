@@ -164,7 +164,7 @@ _FR = {
     "provider": "Continuer avec {name}",
     "link_title": "Terminer la connexion",
     "link_body": "Appuyez sur le bouton pour terminer la connexion dans ce navigateur.",
-    "link_bad": "Ce lien est invalide, a expiré, ou a été ouvert dans un autre navigateur que celui qui l'a demandé. Ouvrez-le dans ce navigateur, ou saisissez-y le code.",
+    "link_bad": "Ce lien est invalide, a expiré, ou a été ouvert dans un autre navigateur que celui qui l'a demandé. Ouvrez-le dans le navigateur d'où vient la demande, ou saisissez-y le code.",
     "back": "Retour à la connexion",
     "delete_title": "Supprimer mon compte",
     "delete_body": "Cela supprime votre compte, vos données enregistrées dans chaque application et tous les partages dont vous faites partie. C'est définitif.",
