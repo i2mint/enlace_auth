@@ -222,10 +222,10 @@ It needs the `enlace_conditions` package, which is not on PyPI yet, and a key of
   from enlace_auth.conditions import require_conditions, require_purposes
 
   @app.get("/albums/{id}", dependencies=[Depends(require_conditions("notes.family"))])
-  @app.post("/summary", dependencies=[Depends(require_purposes("notes.ai"))])
+  @app.post("/summary", dependencies=[Depends(require_purposes("notes.ai"))])  # a fetch
   ```
 
-  Whoever has not accepted gets the gate's own answer: a browser is sent to the page that asks for just that, anything else gets the 403 with `accept_url`. An app may name its own conditions (`notes.*`), and any that its rules name; another one, or one of the wrong kind, answers 503 and the log says why. `require_purposes` takes only conditions with `kind = "purpose"`: put it where the data is used, so that taking the consent back holds from the next request. Without FastAPI: `request.state.conditions.require("notes.ai")`.
+  Whoever has not accepted gets the gate's own answer: a browser is sent to the page that asks for just that, anything else gets the 403 with `accept_url`. An app may name its own conditions (`notes.*`), and any that its rules name; another one, or one of the wrong kind, answers 503 and the log says why. `require_purposes` takes only conditions with `kind = "purpose"`: put it where the data is used, so that taking the consent back holds from the next request. A form that a page posts gets the 403 as JSON, like the path rules' own: ask on the page that holds the form too. Without FastAPI: `request.state.conditions.require("notes.ai")`, and answer with the `status_code` and the `headers` of the exception it raises. An app that runs in a process of its own (`mode = "process"`) has no `request.state` from the platform, so there these answer 503: use path rules.
 - **Connectors** (the authorization server below) are not covered: a token is given to an account that accepted nothing, and a connector on a public app that has a rule gets 401, since nobody is signed in to accept it. Write such an app's rules on the paths its pages use, not on `/`.
 - A condition asked each time (`mode = "per_use"`) cannot be used in a rule yet.
 

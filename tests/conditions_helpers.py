@@ -28,7 +28,15 @@ _SERVER = textwrap.dedent(
     """
     from fastapi import Depends, FastAPI, HTTPException, Request, WebSocket
     from enlace_auth.conditions import require_conditions, require_purposes
+    class Versions:  # as some apps do: an address with a version is the one without
+        def __init__(self, app):
+            self.app = app
+        async def __call__(self, scope, receive, send):
+            if "path" in scope:
+                scope["path"] = scope["path"].replace("/v1/", "/")
+            await self.app(scope, receive, send)
     app = FastAPI()
+    app.add_middleware(Versions)
     FAMILY = [Depends(require_conditions("notes.family"))]
     SHARING = [Depends(require_purposes("notes.share"))]
     @app.get("/album", dependencies=FAMILY)
@@ -56,6 +64,13 @@ _SERVER = textwrap.dedent(
         except HTTPException:
             return "without"  # the app goes on in its own way
         return "with"
+    @app.get("/own/{status}")
+    def own(status: int, request: Request):
+        try:
+            request.state.conditions.require("notes.family")
+        except HTTPException:
+            pass
+        raise HTTPException(status, "for the app's own reason")
     @app.websocket("/album/live")
     async def album_live(ws: WebSocket, _=FAMILY[0]):
         await ws.accept()

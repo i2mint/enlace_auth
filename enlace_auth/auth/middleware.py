@@ -493,15 +493,16 @@ class PlatformAuthMiddleware:
         scope["state"]["conditions"] = here
         if scope["type"] != "http":
             return send
+        asked = dict(scope)  # as it came: an app may write to its own
         answered = False
 
         async def answering(message):
             nonlocal answered
             if message["type"] == "http.response.start":
-                refusal = here.instead(message["status"])
+                refusal = here.instead(message.get("headers") or ())
                 if refusal is not None:
                     answered = True
-                    await self._refuse(scope, send, refusal.kind, refusal)
+                    await self._refuse(asked, send, refusal.kind, refusal)
             if not answered:
                 await send(message)
 

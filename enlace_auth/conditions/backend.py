@@ -15,13 +15,17 @@ writes that answer itself, in place of the app's own 403 (:meth:`HereAndNow.inst
 so an app never handles the signed question.
 
 An app without FastAPI calls ``request.state.conditions.require("notes.ai")``, and
-answers with the ``status_code`` of the
-:class:`~fastapi.HTTPException` it raises (Starlette's too, which that one extends).
+answers with the ``status_code`` and the ``headers`` of the
+:class:`~fastapi.HTTPException` it raises (Starlette's too, which that one extends). By
+those headers the gate knows the answer for the one to replace: an app that catches the
+refusal and goes on, or refuses for a reason of its own, is left alone.
 """
 
 from __future__ import annotations
 
 import logging
+import secrets
+from collections.abc import Iterable
 from typing import TYPE_CHECKING, Callable, Optional
 
 from fastapi import HTTPException
@@ -34,6 +38,8 @@ _logger = logging.getLogger("enlace_auth")
 
 #: What each kind of refusal is answered with.
 STATUS = {"pending": 403, "sign_in": 401, "unavailable": 503}
+#: What a refusal's exception carries, for the gate alone: it never leaves the platform.
+_REFUSAL_HEADER = "x-conditions-refusal"
 _SAID = {
     "pending": "There are conditions to accept first",
     "sign_in": "Not authenticated",
@@ -51,8 +57,8 @@ class HereAndNow:
         self._conditions = conditions
         self._app = app
         self._email = email
-        #: Why this request was refused, once :meth:`require` did.
-        self.refusal: Optional[Refusal] = None
+        #: What :meth:`require` refused, by what its exception carries.
+        self._refusals: dict[bytes, Refusal] = {}
 
     def require(self, *conditions: str, kind: Optional[str] = None) -> None:
         """Raise, unless this person accepted all of *conditions*, as they stand now.
@@ -76,16 +82,20 @@ class HereAndNow:
             return
         if refusal.kind not in STATUS:
             refusal = Refusal("unavailable")
-        self.refusal = refusal
-        raise HTTPException(STATUS[refusal.kind], _SAID[refusal.kind])
+        mark = secrets.token_hex(8)  # an app cannot copy it from another request
+        self._refusals[mark.encode()] = refusal
+        raise HTTPException(
+            STATUS[refusal.kind],
+            _SAID[refusal.kind],
+            headers={_REFUSAL_HEADER: mark},
+        )
 
-    def instead(self, status: int) -> Optional[Refusal]:
-        """What to answer in place of the app's own *status*: the refusal that
-        :meth:`require` raised, when this is the answer it led to."""
-        refusal = self.refusal
-        if refusal is not None and STATUS[refusal.kind] == status:
-            return refusal
-        return None
+    def instead(self, headers: Iterable[tuple[bytes, bytes]]) -> Optional[Refusal]:
+        """What to answer in place of an answer of the app's with these *headers*: the
+        refusal that :meth:`require` raised, when that is what the app answers with."""
+        name = _REFUSAL_HEADER.encode()
+        marks = (value for key, value in headers if key.lower() == name)
+        return next(filter(None, map(self._refusals.get, marks)), None)
 
 
 def _requiring(conditions: tuple[str, ...], *, kind: Optional[str], name: str):
@@ -94,10 +104,11 @@ def _requiring(conditions: tuple[str, ...], *, kind: Optional[str], name: str):
 
     def required(connection: HTTPConnection) -> None:
         here = getattr(connection.state, "conditions", None)
-        if here is None:  # off, or a request that did not come through the gate
+        if here is None:  # nothing came through the gate in this process
             _logger.error(
-                "enlace_auth: an app requires %s, but [auth.conditions] is off here: "
-                "refused",
+                "enlace_auth: an app requires %s, but the gate says nothing about "
+                "conditions here: refused. [auth.conditions] is off, or the app runs "
+                "in a process of its own, which only path rules cover",
                 ", ".join(conditions),
             )
             raise HTTPException(STATUS["unavailable"], _SAID["unavailable"])

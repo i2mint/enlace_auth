@@ -128,6 +128,26 @@ def test_an_app_can_go_on_without(make_platform):  # noqa: F811
     assert client.get("/api/notes/mine").json() == "without"
 
 
+@pytest.mark.parametrize("status", [401, 403, 503])
+def test_an_app_that_refuses_for_its_own_reason_says_so(make_platform, status):  # noqa: F811
+    """Also when it asked first, and went on without."""
+    client = sign_in(make_platform(NO_RULES))
+    for headers in ({}, HTML):
+        r = client.get(f"/api/notes/own/{status}", headers=headers)
+        assert r.status_code == status
+        assert r.json()["detail"] == "for the app's own reason"
+        assert "x-conditions-refusal" not in r.headers
+
+
+def test_a_person_comes_back_to_the_address_they_asked_for(make_platform):  # noqa: F811
+    """Not to the one that the app made of it."""
+    client = sign_in(make_platform(NO_RULES))
+    _, ask, shown = _asked(client, "/api/notes/v1/album")
+    _accept(client, ask, shown["notes.family"][0])
+    back = client.get(f"/auth/conditions?ask={ask}")
+    assert back.headers["location"] == "/api/notes/v1/album"
+
+
 def test_a_ledger_that_cannot_be_read_opens_nothing(make_platform, monkeypatch):  # noqa: F811
     client = sign_in(make_platform(NO_RULES))
 
