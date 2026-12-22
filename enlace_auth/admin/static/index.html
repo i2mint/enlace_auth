@@ -256,7 +256,7 @@ async function loadUsers() {
       const email = escapeHtml(u.email);
       tr.innerHTML = `
         <td><code>${email}</code></td>
-        <td colspan="2">Deleted, but something of it is left. Nobody can sign up with this address until it is gone.</td>
+        <td colspan="2">Deleted, but ${escapeHtml((u.left || []).join(", ") || "something of it")} could not be removed. Nobody can sign up with this address until that is gone.</td>
         <td><span class="badge expired">unfinished</span></td>
         <td class="actions">
           <button class="danger" data-act="delete" data-email="${email}">Finish deleting</button>

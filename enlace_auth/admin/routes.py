@@ -50,7 +50,6 @@ import contextlib
 import threading
 import time
 from collections.abc import Iterable, Mapping, MutableMapping
-from functools import partial
 from importlib.resources import files
 from typing import Annotated, Any, Optional
 
@@ -62,6 +61,7 @@ from starlette.concurrency import run_in_threadpool
 from enlace_auth.auth.accounts import (
     DISABLED_KEY,
     AddressHeld,
+    account_to_delete,
     add_account,
     is_being_deleted,
     is_disabled,
@@ -321,7 +321,10 @@ def make_admin_router(
                 }
             )
         # Their addresses are held: nobody can sign up with one until it is finished.
-        unfinished = [{"email": email} for email in unfinished_deletions(user_store)]
+        unfinished = [
+            {"email": email, "left": left}
+            for email, left in unfinished_deletions(user_store).items()
+        ]
         return {"users": items, "unfinished_deletions": unfinished}
 
     @router.post("/users")
@@ -360,14 +363,6 @@ def make_admin_router(
         """
         return resolve_account(email, user_store.__contains__) or email.lower()
 
-    def _key_to_delete(email: str) -> str:
-        """:func:`_account_key`, or that of an account whose deletion is unfinished."""
-        key = _account_key(email)
-        if key in user_store:
-            return key
-        held = partial(is_being_deleted, user_store)
-        return resolve_account(email, held) or key
-
     #: Held from the look for another admin to the end of what was decided on it: two
     #: admins who remove each other at once would leave none.
     changing_admins = threading.Lock()
@@ -388,7 +383,7 @@ def make_admin_router(
     @router.delete("/users/{email}")
     async def delete_user(email: str, request: Request) -> dict[str, Any]:
         _require_admin(request)
-        target = _key_to_delete(email)
+        target = account_to_delete(user_store, email)
         # The deleter ends its sessions (an actor deleting themselves is logged out),
         # then removes its record and everything else. A share or grant never outlives
         # the account it names (ADR 0001 §2): the address is free to be registered

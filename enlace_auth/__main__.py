@@ -221,6 +221,8 @@ def list_users(*, json: bool = False, toml: str = "platform.toml"):
         json: Output as JSON.
         toml: Path to platform.toml (default: ./platform.toml).
     """
+    from enlace_auth.auth.accounts import unfinished_deletions
+
     store = _load_user_store(Path(toml))
     rows = []
     for email in list(store):
@@ -240,6 +242,12 @@ def list_users(*, json: bool = False, toml: str = "platform.toml"):
     if json:
         print(json_module.dumps(rows, indent=2))
         return
+    for email, left in unfinished_deletions(store).items():
+        print(
+            f"{email} is deleted, but not all of it ({', '.join(left) or 'stopped'}): "
+            f"run `enlace-auth delete-user {email}` again.",
+            file=sys.stderr,
+        )
     if not rows:
         print("No users.")
         return
@@ -299,6 +307,7 @@ def add_user(email: str, *, toml: str = "platform.toml"):
     """
     import time
 
+    from enlace_auth.auth.accounts import AddressHeld, check_address_is_free
     from enlace_auth.auth.passwords import hash_password as _hash
 
     key = _normalized_email(email)
@@ -310,13 +319,22 @@ def add_user(email: str, *, toml: str = "platform.toml"):
             file=sys.stderr,
         )
         sys.exit(1)
-    record = {
-        "password_hash": _hash(_prompt_new_password()),
-        "created_at": time.time(),
-        "created_via": "add-user",
-    }
-    if not store.add(key, record):
-        print(f"User {key!r} was created meanwhile.", file=sys.stderr)
+    try:
+        check_address_is_free(store, key)
+        record = {
+            "password_hash": _hash(_prompt_new_password()),
+            "created_at": time.time(),
+            "created_via": "add-user",
+        }
+        if not store.add(key, record):
+            print(f"User {key!r} was created meanwhile.", file=sys.stderr)
+            sys.exit(1)
+    except AddressHeld:
+        print(
+            f"The last account of {key} is not completely deleted: finish that first, "
+            f"with `enlace-auth delete-user {key}`.",
+            file=sys.stderr,
+        )
         sys.exit(1)
     print(f"Created {key}.")
 
@@ -396,7 +414,13 @@ def _load_user_data(toml_path: Path = Path("platform.toml")):
     return make_file_store_factory(cfg.path, any_key=True)("user_data")
 
 
-def delete_user(email: str, *, keep_data: bool = False, toml: str = "platform.toml"):
+def delete_user(
+    email: str,
+    *,
+    keep_data: bool = False,
+    give_up: str = "",
+    toml: str = "platform.toml",
+):
     """Delete an account and everything that hangs off it, as the admin page does.
 
     Removes the account record, ends its sessions and connector sessions, then
@@ -410,14 +434,15 @@ def delete_user(email: str, *, keep_data: bool = False, toml: str = "platform.to
     Args:
         email: The account (either spelling of an internationalized domain).
         keep_data: Keep the account's per-user data (every key under
-            ``{email}/`` in ``[stores.user_data]``); remove everything else.
+            ``{email}/`` in ``[stores.user_data]``); remove everything else. A
+            deletion that began so stays so when it is run again.
+        give_up: Comma-separated steps, named as this prints them, that can never be
+            done (``conditions`` when their key is lost, say). The address is then free
+            again, and whoever signs up with it next may get what they left behind.
         toml: Path to platform.toml (default: ./platform.toml).
     """
-    from functools import partial
-
-    from enlace_auth.auth.accounts import is_being_deleted, make_account_deleter
+    from enlace_auth.auth.accounts import account_to_delete, make_account_deleter
     from enlace_auth.conditions.service import make_forgetter
-    from enlace_auth.emails import resolve_account
     from enlace_auth.handles import DisplayNames
     from enlace_auth.stores import make_file_store_factory
 
@@ -425,12 +450,7 @@ def delete_user(email: str, *, keep_data: bool = False, toml: str = "platform.to
     users = _load_user_store(toml_path)
     # Exactly as stored, as the admin page resolves it: normalizing first would
     # fold a look-alike spelling onto someone else's account.
-    typed = email.strip()
-    key = (
-        resolve_account(typed, users.__contains__)
-        or resolve_account(typed, partial(is_being_deleted, users))
-        or typed.lower()
-    )
+    key = account_to_delete(users, email.strip())
     auth = coerce_auth_config(PlatformConfig.from_toml(toml_path).auth)
     sessions = _load_session_store(toml_path)
 
@@ -451,7 +471,7 @@ def delete_user(email: str, *, keep_data: bool = False, toml: str = "platform.to
         credentials_changed=credentials_changed,
         share_store=_load_share_store(toml_path),
         grant_store=_load_grant_store(toml_path),
-        user_data=None if keep_data else _load_user_data(toml_path),
+        user_data=_load_user_data(toml_path),
         sign_ins=stores("sign_ins"),
         passkeys=_load_passkeys(toml_path),
         handles=handles,
@@ -459,20 +479,31 @@ def delete_user(email: str, *, keep_data: bool = False, toml: str = "platform.to
         forget_conditions=make_forgetter(auth.conditions, store_root=auth.stores.path),
     )
     try:
-        removed = delete(key)
+        given_up = [what.strip() for what in give_up.split(",") if what.strip()]
+        removed = delete(key, keep_data=keep_data, give_up=given_up)
     except KeyError:
         print(f"No user {key!r} in store.", file=sys.stderr)
+        sys.exit(1)
+    except ValueError as e:
+        print(f"Sessions cannot be given up: {e}.", file=sys.stderr)
+        sys.exit(1)
+    except OSError as e:
+        print(
+            f"Nothing was removed, and {key} still has its account: its sessions could "
+            f"not be ended ({e}). Put that right, then run this again.",
+            file=sys.stderr,
+        )
         sys.exit(1)
     failed = [what for what, n in removed.items() if n is None]
     print(f"Deleted {key}{', but not all of it' if failed else ''}.")
     for what, n in removed.items():
         print(f"  {what}: {'FAILED (see the log)' if n is None else n}")
-    if keep_data:
+    if "user data" not in removed:
         print("  user data: kept (--keep-data)")
-    if failed:
+    if set(failed) - set(given_up):
         print(
             f"Nobody can sign up with {key} until the rest is removed: put that right, "
-            "then run this again.",
+            "then run this again (--give-up if it can never be done).",
             file=sys.stderr,
         )
         sys.exit(1)

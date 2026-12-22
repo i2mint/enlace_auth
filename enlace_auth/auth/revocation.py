@@ -23,6 +23,8 @@ import time
 from collections.abc import MutableMapping
 from typing import Any, Optional, Protocol
 
+from enlace_auth.stores.backends import every_key
+
 _logger = logging.getLogger("enlace_auth")
 
 __all__ = [
@@ -114,7 +116,7 @@ def revoke_refresh_family(
         "exp": now + tombstone_ttl,
     }
     revoked = 0
-    for key in list(refresh_store):
+    for key in every_key(refresh_store):
         try:
             record = refresh_store[key]
         except KeyError:
@@ -170,7 +172,7 @@ def revoke_refresh_subject(
         return isinstance(subject, str) and subject.lower() == target
 
     families: set[str] = set()
-    for key in list(refresh_store):
+    for key in every_key(refresh_store):
         try:
             record = refresh_store[key]
         except KeyError:
@@ -182,7 +184,7 @@ def revoke_refresh_subject(
             refresh_store, family, reason=reason, tombstone_ttl=tombstone_ttl, now=now
         )
     if code_store is not None:
-        for key in list(code_store):
+        for key in every_key(code_store):
             try:
                 record = code_store[key]
             except KeyError:

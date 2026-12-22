@@ -142,6 +142,21 @@ def test_a_valid_link_admits_one_sign_up_and_a_second_use_is_refused(platform, o
     assert _code(outbox, "second@example.com") is None  # spent: refused mail, no code
 
 
+def test_an_address_that_is_held_spends_no_link(platform, outbox):
+    """Nobody can sign up with it yet; once they can, the link still works."""
+    client = platform(default="closed", apps={"beta": "invite"})
+    token, _ = _tokens(platform).create(["beta"], ttl=3600)
+    held = make_file_store_factory(str(platform.users_dir.parent))(
+        "unfinished_deletions"
+    )
+    held["guest@example.com"] = {"at": 0}
+    for status in (409, 200):
+        _start(client, "guest@example.com", app="beta", invite=token)
+        r = _verify(client, "guest@example.com", _code(outbox, "guest@example.com"))
+        assert r.status_code == status, r.text
+        held.pop("guest@example.com", None)
+
+
 def test_two_people_holding_one_link_create_one_account(platform, outbox):
     client = platform(default="closed", apps={"beta": "invite"})
     token, _ = _tokens(platform).create(["beta"], ttl=3600)

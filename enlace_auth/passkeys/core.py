@@ -50,6 +50,7 @@ from enlace_auth.auth.step_up import (  # noqa: E402 - re-exported
     StepUpProofs,
     challenge_binding,
 )
+from enlace_auth.stores.backends import every_key
 
 #: Longest name a passkey may be given.
 MAX_NAME_LEN = 60
@@ -318,7 +319,7 @@ class PasskeyService:
         A damaged record is skipped, never raised: the store is hand-editable.
         """
         out = []
-        for key in list(self.credentials):
+        for key in every_key(self.credentials):
             try:
                 record = self.credentials[key]
             except KeyError:

@@ -6,7 +6,10 @@ its address is held: nobody can sign up with it, and asking again does what is l
 
 from __future__ import annotations
 
+import json
+import os
 import threading
+import time
 from concurrent.futures import ThreadPoolExecutor
 from concurrent.futures import TimeoutError as FutureTimeout
 
@@ -17,7 +20,10 @@ from enlace_auth.auth.accounts import (
     ADDRESS_HELD_DETAIL,
     AccountRecords,
     AddressHeld,
+    accounts_lock,
+    deletions_lock,
     make_account_deleter,
+    make_account_records,
 )
 from enlace_auth.auth.revocation import make_on_credentials_changed
 from enlace_auth.auth.sessions import SessionStore
@@ -26,6 +32,7 @@ from enlace_auth.auth.shares import ShareError, ShareStore
 from enlace_auth.handles import DisplayNames
 from enlace_auth.handles.display import DisplayNameError
 from enlace_auth.signup import texts
+from enlace_auth.signup.pages import render_email_section
 from enlace_auth.stores import make_file_store_factory
 from tests.signup_helpers import sign_up
 from tests.test_account_races import (  # noqa: F401 - the platform fixture
@@ -37,6 +44,7 @@ from tests.test_account_races import (  # noqa: F401 - the platform fixture
     _login,
     platform,
 )
+from tests.test_account_sign_out import _in_node, needs_node
 from tests.test_cli import _make_platform_toml
 from tests.test_oauth_state_and_links import CLAIMS, _make_app, _start_login
 
@@ -104,7 +112,7 @@ def test_an_address_is_held_until_its_deletion_is_finished(
     refused = boss.post("/_admin/api/users", json=body)
     assert refused.status_code == 409 and "finish that first" in refused.text
     listed = boss.get("/_admin/api/users").json()
-    assert listed["unfinished_deletions"] == [{"email": ANN}]
+    assert listed["unfinished_deletions"] == [{"email": ANN, "left": ["shares"]}]
     assert ANN not in [u["email"] for u in listed["users"]]
     assert ANN not in platform.users
     assert sign_up(_client(app), ZED).status_code == 200  # nobody else waits
@@ -318,6 +326,246 @@ def test_the_command_finishes_a_deletion(tmp_path, monkeypatch, capsys):
     with pytest.raises(SystemExit):
         cli.delete_user(ANN, toml=str(toml))
     assert "No user" in capsys.readouterr().err
+
+
+def test_the_command_says_what_holds_an_address(tmp_path, monkeypatch, capsys):
+    toml = _make_platform_toml(tmp_path)
+    cli._load_user_store(toml).start_deletion(ANN)
+    monkeypatch.setattr(cli, "getpass", lambda _: pytest.fail("asked for a password"))
+    with pytest.raises(SystemExit):
+        cli.add_user(ANN, toml=str(toml))
+    assert f"delete-user {ANN}" in capsys.readouterr().err
+    cli.list_users(toml=str(toml))
+    assert f"{ANN} is deleted, but not all of it" in capsys.readouterr().err
+
+
+# ----- it is the account that was meant, and all that was meant ------------------
+
+UNICODE, PUNYCODE = "ann@bücher.example", "ann@xn--bcher-kva.example"
+
+
+@pytest.mark.parametrize("half, other", [(UNICODE, PUNYCODE), (PUNYCODE, UNICODE)])
+def test_finishing_a_deletion_leaves_the_other_spelling_s_account(
+    platform,  # noqa: F811
+    monkeypatch,
+    half,
+    other,
+):
+    app = platform()
+    boss, _ = _login(app, BOSS)
+    for email in (half, other):
+        platform.users[email] = {"password_hash": "x"}
+    with monkeypatch.context() as patch:
+        patch.setattr(ShareStore, "remove_account", _broken)
+        assert boss.delete(f"/_admin/api/users/{half}").json()["failed"] == ["shares"]
+    done = boss.delete(f"/_admin/api/users/{half}").json()
+    assert done["ok"] and done["email"] == half
+    assert other in platform.users
+    # With nothing left under the one, asking for it means the other, as before.
+    assert boss.delete(f"/_admin/api/users/{half}").json()["email"] == other
+
+
+def test_the_command_leaves_the_other_spelling_s_account(tmp_path, capsys):
+    toml = _make_platform_toml(tmp_path)
+    users = cli._load_user_store(toml)
+    for email in (UNICODE, PUNYCODE):
+        users[email] = {"password_hash": "x"}
+    users.start_deletion(UNICODE)
+    cli.delete_user(UNICODE, toml=str(toml))
+    assert f"Deleted {UNICODE}." in capsys.readouterr().out
+    assert list(users) == [PUNYCODE]
+
+
+def test_data_that_was_to_be_kept_is_kept_when_the_deletion_is_finished(
+    tmp_path, monkeypatch, capsys
+):
+    toml = _make_platform_toml(tmp_path)
+    cli._load_user_store(toml)[ANN] = {"password_hash": "x"}
+    data = cli._load_user_data(toml)
+    data[f"{ANN}/game/progress"] = 1
+    with monkeypatch.context() as patch:
+        patch.setattr(ShareStore, "remove_account", _broken)
+        with pytest.raises(SystemExit):
+            cli.delete_user(ANN, keep_data=True, toml=str(toml))
+    cli.delete_user(ANN, toml=str(toml))
+    assert "user data: kept" in capsys.readouterr().out
+    assert data[f"{ANN}/game/progress"] == 1
+    # A later account's own deletion starts afresh.
+    cli._load_user_store(toml)[ANN] = {"password_hash": "x"}
+    cli.delete_user(ANN, toml=str(toml))
+    assert "user data: 1" in capsys.readouterr().out and not list(data)
+
+
+def test_an_account_that_is_still_there_is_not_called_deleted(platform):  # noqa: F811
+    """A server that stopped between holding the address and removing the record."""
+    app = platform()
+    boss, _ = _login(app, BOSS)
+    make_file_store_factory(str(platform.root))("unfinished_deletions")[ANN] = {"at": 0}
+    assert boss.get("/_admin/api/users").json()["unfinished_deletions"] == []
+    _login(app, ANN)
+    assert boss.delete(URL).json()["ok"]
+    platform.users[ANN] = {}
+
+
+def test_what_can_never_be_removed_is_given_up_by_name(tmp_path, monkeypatch, capsys):
+    toml = _make_platform_toml(tmp_path)
+    users = cli._load_user_store(toml)
+    users[ANN] = {"password_hash": "x"}
+    monkeypatch.setattr(ShareStore, "remove_account", _broken)
+    for other in ("", "passkeys, grants"):  # not what failed: still held
+        with pytest.raises(SystemExit):
+            cli.delete_user(ANN, give_up=other, toml=str(toml))
+        assert "--give-up" in capsys.readouterr().err
+        with pytest.raises(AddressHeld):
+            users.add(ANN, {})
+    cli.delete_user(ANN, give_up="shares", toml=str(toml))
+    assert "shares: FAILED" in capsys.readouterr().out
+    assert users.add(ANN, {})
+    with pytest.raises(SystemExit):
+        cli.delete_user(ANN, give_up="sessions", toml=str(toml))
+    assert "cannot be given up" in capsys.readouterr().err and ANN in users
+
+
+def test_an_address_is_held_before_its_account_goes():
+    """A stop between the two must leave an account that can still be deleted."""
+
+    class Stops(dict):
+        def __delitem__(self, key):
+            raise KeyboardInterrupt
+
+    users = AccountRecords(Stops({"a@x.io": {}}), {})
+    with pytest.raises(KeyboardInterrupt):
+        users.start_deletion("a@x.io")
+    assert "a@x.io" in users and users.is_being_deleted("a@x.io")
+
+
+def test_the_server_and_the_command_take_turns_at_deleting(
+    platform,  # noqa: F811
+    monkeypatch,
+):
+    """The same lock in both: each deletion waits while another process deletes."""
+    app = platform()
+    boss, _ = _login(app, BOSS)
+    other = make_account_records(
+        make_file_store_factory(str(platform.root)),
+        lock=accounts_lock(platform.root),
+        deletion_lock=deletions_lock(platform.root),
+    )
+    with ThreadPoolExecutor(1) as pool:
+        with other.deleting():
+            waits = pool.submit(boss.delete, URL)
+            with pytest.raises(FutureTimeout):
+                waits.result(timeout=0.5)
+            assert ANN in platform.users
+        assert waits.result(timeout=30).json()["ok"]
+
+
+def test_the_command_waits_for_another_deletion(tmp_path):
+    toml = _make_platform_toml(tmp_path)
+    cli._load_user_store(toml)[ANN] = {"password_hash": "x"}
+    with ThreadPoolExecutor(1) as pool:
+        with deletions_lock(tmp_path / "platform_store")():
+            waits = pool.submit(cli.delete_user, ANN, toml=str(toml))
+            with pytest.raises(FutureTimeout):
+                waits.result(timeout=0.5)
+        waits.result(timeout=30)
+    assert ANN not in cli._load_user_store(toml)
+
+
+def test_no_link_is_made_for_an_account_that_is_gone(platform):  # noqa: F811
+    """Its session is still open: the deletion is between the two."""
+    app = platform()
+    ann, _ = _login(app, ANN)
+    del platform.users[ANN]
+    r = ann.post("/auth/shares/desk/links", json={"expires_at": time.time() + 3600})
+    assert r.status_code == 422 and "No account" in r.text
+    assert not list(make_file_store_factory(str(platform.root))("share_links"))
+
+
+@needs_node
+@pytest.mark.parametrize(
+    "status, detail, said",
+    [
+        (409, ADDRESS_HELD_DETAIL, ADDRESS_HELD_DETAIL),
+        (400, "x", texts.t("en", "wrong_code")),
+        (403, "", texts.t("en", "signup_closed")),
+        (503, "", texts.t("en", "failed", status=503)),
+    ],
+)
+def test_the_page_says_why_a_code_was_refused(tmp_path, status, detail, said):
+    """A held address is not a wrong code: another code would not help."""
+    html = render_email_section(
+        next_url="/",
+        app=None,
+        mode="open",
+        challenge="c",
+        lang="en",
+        min_seconds=0,
+        code_minutes=10,
+    )
+    got = _in_node(
+        tmp_path,
+        "els.cf.on.submit({preventDefault() {}}).then(() => { els.msg = els.emsg; })",
+        status=status,
+        html=html,
+        first=f"globalThis.SAYS = {json.dumps({'detail': detail})};",
+    )
+    assert got["said"] == said
+
+
+# ----- a folder that cannot be listed is not an empty one -------------------------
+
+
+@pytest.mark.skipif(os.name == "nt" or os.geteuid() == 0, reason="needs file modes")
+@pytest.mark.parametrize("mode", [0o300, 0o600], ids=["not listed", "not entered"])
+@pytest.mark.parametrize(
+    "folder, key, what",
+    [
+        ("grants/desk", ANN, "grants"),
+        (f"shares/desk/{BOSS}", ANN, "shares"),
+        ("share_links", "abc", "shares"),
+        ("passkeys", "abc", "passkeys"),
+        ("handles", "ann", "handle"),
+        ("oauth_refresh_tokens", "abc", "connector sessions"),
+        ("oauth_codes", "abc", "connector sessions"),
+    ],
+)
+def test_what_cannot_be_listed_is_not_taken_for_nothing(
+    tmp_path, capsys, folder, key, what, mode
+):
+    toml = _make_platform_toml(tmp_path)
+    users = cli._load_user_store(toml)
+    users[ANN] = {"password_hash": "x"}
+    shut = tmp_path / "platform_store" / folder
+    shut.mkdir(parents=True, exist_ok=True)
+    (shut / key).write_text("{}")
+    shut.chmod(mode)
+    try:
+        with pytest.raises(SystemExit):
+            cli.delete_user(ANN, toml=str(toml))
+        assert f"{what}: FAILED" in capsys.readouterr().out
+        with pytest.raises(AddressHeld):
+            users.add(ANN, {})
+    finally:
+        shut.chmod(0o700)
+    cli.delete_user(ANN, toml=str(toml))
+    assert users.add(ANN, {})
+
+
+@pytest.mark.skipif(os.name == "nt" or os.geteuid() == 0, reason="needs file modes")
+def test_sessions_that_cannot_be_listed_keep_the_account(tmp_path):
+    toml = _make_platform_toml(tmp_path)
+    users = cli._load_user_store(toml)
+    users[ANN] = {"password_hash": "x"}
+    shut = tmp_path / "platform_store" / "sessions"
+    shut.mkdir(exist_ok=True)
+    shut.chmod(0o300)
+    try:
+        with pytest.raises(OSError):
+            cli.delete_user(ANN, toml=str(toml))
+    finally:
+        shut.chmod(0o700)
+    assert ANN in users
 
 
 def test_the_refusal_is_said_in_french():

@@ -185,7 +185,7 @@ cf.addEventListener('submit', async (e) => {{
       email: EMAIL, code: document.getElementById('e-code').value,
     }});
     if (res.ok) {{ window.location.assign(nextUrl(NEXT)); return; }}
-    say(res.status === 429 ? T.too_many : res.status === 403 ? refused(res, T.signup_closed) : T.wrong_code, 'err');
+    say(res.status === 429 ? T.too_many : res.status === 400 ? T.wrong_code : refused(res, res.status === 403 ? T.signup_closed : T.failed), 'err');
   }} catch (err) {{ say(why(err), 'err'); }}
   cs.disabled = false; cs.textContent = T.verify;
 }});

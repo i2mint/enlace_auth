@@ -39,11 +39,11 @@ import contextlib
 import logging
 import os
 import time
-from collections.abc import Callable, Iterator, Mapping, MutableMapping
+from collections.abc import Callable, Iterable, Iterator, Mapping, MutableMapping
 from pathlib import Path
 from typing import Any, ContextManager, Optional
 
-from enlace_auth.emails import account_spellings
+from enlace_auth.emails import account_spellings, resolve_account
 from enlace_auth.locks import file_lock, thread_lock
 
 DISABLED_KEY = "disabled_at"
@@ -107,7 +107,8 @@ class AccountRecords(MutableMapping):
     :func:`enlace_auth.locks.file_lock` when several share the store.
 
     *deletions* holds the address of each account whose deletion began and did not
-    finish. No account can be made for one:
+    finish (the default forgets them with the process: give one that lasts as long as
+    the accounts). No account can be made for one:
 
     >>> users = AccountRecords({"a@x.io": {}}, {})
     >>> users.start_deletion("a@x.io")
@@ -186,8 +187,7 @@ class AccountRecords(MutableMapping):
     def _write(self, email: str, record: Any) -> None:
         if email not in self.users:
             # In either spelling: a grant left in one admits the other.
-            if any(self.is_being_deleted(key) for key in account_spellings(email)):
-                raise AddressHeld(email)
+            check_address_is_free(self, email)
             self._clear_mark(email)  # a new account starts with no stale mark
         if isinstance(record, dict):
             record = _without_mark(record)
@@ -235,14 +235,36 @@ class AccountRecords(MutableMapping):
         be removing things when the address is given to somebody else."""
         return self._deletion_lock()
 
-    def start_deletion(self, email: str) -> None:
-        """Remove the record, and hold the address until :meth:`finish_deletion`."""
+    def start_deletion(self, email: str, *, keep_data: bool = False) -> bool:
+        """Remove the record, and hold the address until :meth:`finish_deletion`.
+
+        Returns whether the account's data is kept: as asked now, or when this deletion
+        began, so that finishing it never erases what was to stay.
+
+        >>> users = AccountRecords({"a@x.io": {}}, {})
+        >>> users.start_deletion("a@x.io", keep_data=True)
+        True
+        >>> users.start_deletion("a@x.io")
+        True
+        """
         with self._lock():
+            before = self.deletions.get(email)
+            keep = keep_data or (
+                isinstance(before, dict) and before.get("keep_data") is True
+            )
             # First: a stop in between leaves an account that can still be deleted.
-            self.deletions[email] = time.time()
+            self.deletions[email] = {"at": time.time(), "keep_data": keep}
             with contextlib.suppress(KeyError):
                 del self.users[email]
             self._clear_mark(email)
+            return keep
+
+    def left_behind(self, email: str, what: Iterable[str]) -> None:
+        """Note *what* a deletion could not remove: the address stays held."""
+        with self._lock():
+            mark = self.deletions.get(email)
+            mark = mark if isinstance(mark, dict) else {"at": time.time()}
+            self.deletions[email] = {**mark, "left": sorted(what)}
 
     def finish_deletion(self, email: str) -> None:
         """Free the address: nothing of the account is left."""
@@ -403,9 +425,52 @@ def is_being_deleted(user_store: MutableMapping, email: str) -> bool:
     return isinstance(user_store, AccountRecords) and user_store.is_being_deleted(email)
 
 
-def unfinished_deletions(user_store: MutableMapping) -> list[str]:
-    """The accounts whose deletion began and has not finished, in order."""
-    return sorted(getattr(user_store, "deletions", ()))
+def check_address_is_free(user_store: MutableMapping, email: str) -> None:
+    """Raise :exc:`AddressHeld` when no account can be made for *email* yet.
+
+    In either spelling of it: what is left of one can admit the other.
+    """
+    if any(is_being_deleted(user_store, key) for key in account_spellings(email)):
+        raise AddressHeld(email)
+
+
+def account_to_delete(user_store: MutableMapping, email: str) -> str:
+    """The key that a request to delete a written *email* is about: an account, or one
+    whose deletion is unfinished.
+
+    An exact match wins, whichever of the two it is: the other spelling of an
+    internationalized domain can be another account. When there is none, *email* in
+    lower case, which names nobody.
+
+    >>> users = AccountRecords({"ann@bücher.example": {}}, {})
+    >>> account_to_delete(users, "ann@xn--bcher-kva.example")
+    'ann@bücher.example'
+    >>> users.users["ann@xn--bcher-kva.example"] = {}
+    >>> _ = users.start_deletion("ann@bücher.example")
+    >>> account_to_delete(users, "ann@bücher.example")
+    'ann@bücher.example'
+    """
+
+    def known(key: str) -> bool:
+        return key in user_store or is_being_deleted(user_store, key)
+
+    return resolve_account(email, known) or email.strip().lower()
+
+
+def unfinished_deletions(user_store: MutableMapping) -> dict[str, list[str]]:
+    """The accounts that are gone, but not all that hung off them, in order; with what
+    could not be removed of each (nothing for one that stopped before it could say).
+
+    Not one whose deletion stopped before the account itself went: it is still an
+    account like any other.
+    """
+    held = getattr(user_store, "deletions", {})
+    found = {}
+    for email in sorted(email for email in held if email not in user_store):
+        mark = held.get(email)
+        left = mark.get("left") if isinstance(mark, dict) else None
+        found[email] = [str(what) for what in left] if isinstance(left, list) else []
+    return found
 
 
 def set_disabled(
@@ -500,8 +565,9 @@ def make_account_deleter(
     handles: Any = None,
     display_names: Any = None,
     forget_conditions: Optional[Callable[[str], int]] = None,
-) -> Callable[[str], dict]:
-    """Return ``delete(email)``: remove an account and what hangs off it.
+) -> Callable[..., dict]:
+    """Return ``delete(email, *, keep_data=False, give_up=())``: remove an account and
+    what hangs off it (all but its per-user data, with ``keep_data``).
 
     1. Its sessions and connector refresh families end (``credentials_changed``). When
        the sessions cannot be ended this raises, and nothing else is removed.
@@ -516,12 +582,19 @@ def make_account_deleter(
     4. When nothing failed, the address is free again.
 
     So nobody gets what a failed step left behind, and asking for the same deletion
-    again does what is left. Raises ``KeyError`` when there is no such account, nor a
-    deletion of it to finish. One deletion runs at a time.
+    again does what is left (and keeps the data that the first one was to keep). Raises
+    ``KeyError`` when there is no such account, nor a deletion of it to finish. One
+    deletion runs at a time.
 
-    It returns what it removed: ``{what: count}`` for each store it was given,
-    and ``None`` for a step that failed (logged), so an operator can tell a partial
-    erasure from a complete one. ``credentials_changed`` may return such counts too.
+    ``give_up`` names steps that may fail for good (a lost key, a store that is beyond
+    repair): they are tried and reported like the others, and hold the address no more.
+    What they leave is the next account's of that address, so only an operator who has
+    looked says so; the sessions cannot be given up.
+
+    It returns what it removed: ``{what: count}`` for each store it was given (without
+    ``"user data"`` when that is kept), and ``None`` for a step that failed (logged), so
+    an operator can tell a partial erasure from a complete one. ``credentials_changed``
+    may return such counts too.
 
     Holding the address needs the platform's :class:`AccountRecords`: with a plain
     mapping only a retry through this same function works.
@@ -583,20 +656,28 @@ def make_account_deleter(
             return 0
         return 1
 
-    def delete(email: str) -> dict:
+    def delete(
+        email: str, *, keep_data: bool = False, give_up: Iterable[str] = ()
+    ) -> dict:
+        given_up = frozenset(give_up)
+        if "sessions" in given_up:
+            raise ValueError("whoever is signed in would be the next account")
         with records.deleting():
             removed = {}
             if email in records:
                 removed = _end_sessions(email)
             elif not records.is_being_deleted(email):
                 raise KeyError(email)
-            records.start_deletion(email)
-            removed = _remove_all(email, removed)
-            if None not in removed.values():
+            kept = records.start_deletion(email, keep_data=keep_data)
+            removed = _remove_all(email, removed, data=not kept)
+            failed = {what for what, count in removed.items() if count is None}
+            if failed <= given_up:
                 records.finish_deletion(email)
+            else:
+                records.left_behind(email, failed)
         return removed
 
-    def _remove_all(email: str, before: dict) -> dict:
+    def _remove_all(email: str, before: dict, *, data: bool) -> dict:
         """Run every step; what it removed, with the sessions ended *before*."""
         try:
             removed = _end_sessions(email)
@@ -609,7 +690,7 @@ def make_account_deleter(
         steps = [
             ("shares", share_store is not None and share_store.remove_account),
             ("grants", grant_store is not None and _remove_grants),
-            ("user data", user_data is not None and _remove_user_data),
+            ("user data", data and user_data is not None and _remove_user_data),
             ("last sign-in", sign_ins is not None and _forget_sign_in),
             ("passkeys", passkeys is not None and passkeys.remove_account),
             ("handle", handles is not None and handles.release_account),

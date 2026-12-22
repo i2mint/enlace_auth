@@ -30,6 +30,7 @@ from contextlib import suppress
 from typing import Optional
 
 from enlace_auth.auth.shares import MAX_LABEL, ShareError, _app, _email
+from enlace_auth.stores.backends import every_key
 from enlace_auth.stores.scope import clean_prefixes
 
 #: A link is valid for at most this long (seconds): 30 days.
@@ -188,7 +189,7 @@ class ShareLinkStore:
         )
 
     def _records(self):
-        for key in list(self._store):
+        for key in every_key(self._store):
             try:
                 rec = self._store[key]
             except KeyError:

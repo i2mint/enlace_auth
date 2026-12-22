@@ -46,7 +46,7 @@ from enlace_auth.auth.grants import (
     _validate_app_id,
 )
 from enlace_auth.emails import account_spellings, resolve_account
-from enlace_auth.stores.backends import maybe_temp_name
+from enlace_auth.stores.backends import every_key, maybe_temp_name
 from enlace_auth.stores.scope import clean_prefixes
 
 if TYPE_CHECKING:
@@ -342,7 +342,7 @@ class ShareStore:
         except ShareError:
             return 0
         gone = self.links.remove_account(email) if self.links is not None else 0
-        for key in list(self._store):
+        for key in every_key(self._store):
             parts = key.split("/") if isinstance(key, str) else []
             named = len(parts) == 3 and email in parts[1:]
             if not named:
