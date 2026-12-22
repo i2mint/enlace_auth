@@ -231,8 +231,8 @@ class StoreAndNothingElse(BaseRoute):
     """Refuses what the store's own routes, which come first, left under its path.
 
     For an app that is mounted elsewhere: ``/api/{app}/store`` is let in by that app's
-    rule, and ``POST`` there would go on to whichever app has ``/api`` or ``/``, past the
-    rule of that one.
+    rule, and ``POST`` there would go on to whichever app has ``/api`` or ``/``,
+    past the rule of that one.
     """
 
     def __init__(self, app_ids: Iterable[str]):
