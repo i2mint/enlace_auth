@@ -26,8 +26,9 @@
  *   (`problem: "signed-out"`). The same person signing in again, in another tab, gets it
  *   saved. It is never written to the device, which may be shared, so it lasts as long as
  *   this page does.
- * - **A save whose answer never came** may have reached the server or not. The next copy
- *   read says which, and what was edited since starts from there (`doubts`).
+ * - **A save whose answer never came** may have reached the server or not, or do so later.
+ *   Every copy read until it no longer can says which, and what was edited since starts from
+ *   there (`doubts`).
  * - **A document too large for the account** is not sent, and not tried again until it is
  *   edited (`problem: "too-large"`). It is measured as the server does.
  * - **A save that never ends** is given up after `timeoutMs`, and does not hold up another
@@ -37,7 +38,8 @@
  *   says so (`problem: "unreachable"`) and asks again by itself.
  *
  * FRONTEND NOTE: create one for each document, at module level, and call `open()`. It
- * listens to the page (hidden, closed, restored, focused) until `close()`.
+ * listens to the page (hidden, closed, restored, focused) until `close()`. It is never let
+ * go of: a sign-out has to save and empty a closed one too.
  */
 import { createStoreClient, csrfFromEndpoint, type FetchLike, isOwnerChanged, isStoreError, type StoreClient, StoreError } from "./client.js";
 import { rebaseJson, sameJson, storedSize } from "./json.js";
@@ -355,18 +357,17 @@ export function createKeeper<T, S>(options: KeeperOptions<T, S>): Keeper<T> {
 
   /**
    * What the edits on screen are to be counted from, put on the copy `d` of the document:
-   * `from`, with the edits of a save whose answer never came when `d` has them all. They
+   * `from`, with the edits of each save whose answer never came when `d` has them all. They
    * are not to be made a second time then, and one taken back since is to be taken back
    * there too. (When another device has undone a part of them by now, `d` has not got them
    * all, and what is left of them counts as that device's.)
    */
   function start(d: T, from: T): T {
-    for (let i = doubts.length - 1; i >= 0; i--) {
-      const { from: before, to, made, settled, until } = doubts[i]!;
-      if (settled && Date.now() > until) continue; // it was not stored, and never will be
-      if (sameJson(d, made) || sameJson(rebase(d, before, to), d)) return rebase(from, before, to);
+    let start = from;
+    for (const { from: before, to, made } of doubts) {
+      if (sameJson(d, made) || sameJson(rebase(d, before, to), d)) start = rebase(start, before, to);
     }
-    return from;
+    return start;
   }
 
   /** Remember a save that may have been stored, though nobody said so. */
@@ -571,9 +572,19 @@ export function createKeeper<T, S>(options: KeeperOptions<T, S>): Keeper<T> {
     }
     dropping = false;
     if (trouble?.problem === "failed") trouble = stuck = null;
-    if (flight === null && !held) for (const doubt of doubts) doubt.settled = true;
+    if (flight === null && !held) {
+      for (const doubt of doubts) doubt.settled = true;
+      // This copy was read when the request could no longer arrive: it was the last to ask.
+      doubts = doubts.filter((doubt) => asked <= doubt.until);
+    }
     clearTimeout(retry);
-    if (unreached() && !closed) retry = setTimeout(() => void refresh(), retryMs);
+    if (closed) {
+      // Nobody waits for it.
+    } else if (unreached()) retry = setTimeout(() => void refresh(), retryMs);
+    else if (doubts.length > 0 && !held) {
+      const last = Math.max(...doubts.map((doubt) => doubt.until));
+      retry = setTimeout(() => void refresh(), Math.max(0, last - Date.now()) + 1);
+    }
     publish();
     if (doc.get().where === "account") csrf().catch(() => undefined); // so that a last save is one request
     if (!(stuck && sameJson(stuck, now()))) await save();
@@ -644,15 +655,14 @@ export function createKeeper<T, S>(options: KeeperOptions<T, S>): Keeper<T> {
   /** This keeper, when somebody signs out of the page. */
   const peer: Peer = {
     async settle() {
-      if (closed) return flight?.done; // it saves once more, and no more than that
+      if (early() && asking) await asking; // typed before the read on its way: not saved before it
       // The save on its way, what nobody knows the end of, then what was typed since.
       await save();
-      if (doubts.some((doubt) => !doubt.settled)) await refresh();
+      if (held || doubts.some((doubt) => !doubt.settled)) await refresh();
       await save();
     },
     wouldLose: () =>
       at !== "device" &&
-      !(closed && flight === null) &&
       (unsaved() || early() || doubts.some((doubt) => !doubt.settled && !sameJson(doubt.to, now()))),
     async left() {
       // The account leaves the screen first, whatever comes next.
@@ -725,7 +735,7 @@ export function createKeeper<T, S>(options: KeeperOptions<T, S>): Keeper<T> {
         const res = await http("/auth/logout", {
           method: "POST",
           credentials: "include",
-          headers: { "X-CSRF-Token": await csrf({ refresh: true }) },
+          headers: { "X-CSRF-Token": await within(timeoutMs, csrf({ refresh: true })) },
         });
         if (!res.ok) return "failed";
       } catch {

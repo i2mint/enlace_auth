@@ -78,7 +78,7 @@ const keeper = createKeeper({
   read: (state) => ({ ids: state.starIds }),          // the part of the state that is kept
   write: (doc) => ({ starIds: doc.ids }),             // and back, every key `read` looks at
 });
-void keeper.open();                                   // one keeper for each document, made at module level
+void keeper.open();                                   // made at module level: one for each document, and no two for one part of the state
 
 keeper.subscribe(() => renderStatus(keeper.get()));   // {where, ready, saving, problem, reason, offer, canSignIn, visit}
 ```

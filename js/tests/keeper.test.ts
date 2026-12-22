@@ -5,7 +5,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 
-import { createKeeper, createStoreClient, deviceDocKey, type FetchLike, type Keeper, type KeeperOptions } from "../src/index";
+import { deviceDocKey, type FetchLike, type Keeper, type KeeperOptions } from "../src/index";
 import { type Device, fakeDevice } from "./fakeDevice";
 import { type FakeEnlace, fakeEnlace } from "./fakeEnlace";
 
@@ -67,6 +67,7 @@ function openTab(
 }
 
 let opened: Keeper<Doc>[] = [];
+let { createKeeper, createStoreClient } = {} as typeof import("../src/index");
 
 /** One tab, its document read. */
 async function setup(
@@ -108,7 +109,10 @@ const random = (seed: number) => () => {
 const wait = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
 
 let page: { visibilityState: string } & EventTarget;
-beforeEach(() => {
+beforeEach(async () => {
+  // Each test is a page of its own: the keepers of the last one are not on it.
+  vi.resetModules();
+  ({ createKeeper, createStoreClient } = await import("../src/index"));
   vi.useFakeTimers();
   const window = new EventTarget();
   page = Object.assign(new EventTarget(), { visibilityState: "visible" });
@@ -120,7 +124,7 @@ beforeEach(() => {
 });
 afterEach(async () => {
   opened.forEach((k) => k.close());
-  await pass(60_000); // the last saves end, or are given up: the next test is another page
+  await pass(60_000); // the last saves end, or are given up
   vi.useRealTimers();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
@@ -620,6 +624,65 @@ describe("createKeeper, a save that was stored though its answer never came", ()
     await keeper.refresh();
     await pass(SAVE);
     expect(held(server)).toEqual(["a"]);
+  });
+
+  // [how long after the page gave up it arrives, when the page is looked at again]
+  it.each([[10_000, 60_000], [16_000, 1_000], [16_000, 60_000], [19_000, 60_000]])(
+    "a request that arrives %i ms after it was given up does not bring back what was taken away (seen %i ms later)",
+    async (arrives, seen) => {
+      const server = fakeEnlace({ user: ANN });
+      server.write("stars", doc(["a"]));
+      let cut = false;
+      const fetch: FetchLike = async (u, i) => {
+        if (i?.method !== "PUT" || cut) return server.fetch(u, i);
+        cut = true;
+        setTimeout(() => void server.fetch(u, i), arrives);
+        throw new TypeError("cut off");
+      };
+      const { keeper, store, star, stars } = openTab({ server, device: fakeDevice(KEY) }, { fetch });
+      await keeper.open();
+      star("x");
+      await pass(SAVE);
+      store.setState({ stars: ["a"] });
+      await pass(arrives + seen);
+      await keeper.refresh();
+      await pass(SAVE);
+      expect([stars(), held(server)]).toEqual([["a"], ["a"]]);
+      const reads = () => server.requests.filter((r) => r.method === "GET").length;
+      const before = reads();
+      await pass(3_600_000);
+      expect(reads()).toBe(before); // it does not go on asking
+    },
+  );
+
+  describe.each([[false], [true]])("one dropped connection, then two saves in doubt (another device saved: %s)", (other) => {
+    it.each([
+      ["an item taken out", doc(["a", "k", "x"], "one"), doc(["a", "k"], "one")],
+      ["a text put back", doc(["a", "k"], "two"), doc(["a", "k"], "one")],
+    ])("%s stays so", async (_, first, second) => {
+      const server = fakeEnlace({ user: ANN });
+      server.write("stars", doc(["a"], "one"));
+      let [lost, down] = [false, false];
+      const fetch: FetchLike = async (u, i) => {
+        if (down) throw new TypeError("Failed to fetch");
+        const answer = await server.fetch(u, i);
+        if (i?.method !== "PUT" || lost) return answer;
+        lost = down = true;
+        throw new TypeError("connection lost");
+      };
+      const { keeper, store } = openTab({ server, device: fakeDevice(KEY) }, { fetch });
+      await keeper.open();
+      store.setState(first);
+      await pass(SAVE); // stored, and nobody said so
+      store.setState(second);
+      await pass(3_000); // never sent
+      down = false;
+      if (other) server.write("stars", { ...first, stars: [...first.stars, "phone"] });
+      await pass(40_000);
+      const want = other ? { ...second, stars: [...second.stars, "phone"] } : second;
+      expect([store.getState(), server.value("stars", { owner: ANN })]).toEqual([expect.objectContaining(want), want]);
+      expect(keeper.get().problem).toBeNull();
+    });
   });
 
   it("of many that nobody knows the end of, the first and the last are remembered", async () => {
@@ -1303,6 +1366,100 @@ describe("createKeeper, signOut", () => {
     void route.keeper.open();
     await pass(1_000);
     expect(route.stars()).toEqual([]);
+  });
+
+  describe.each([["plain", {}], ["forced", { force: true }]])("%s, over an edit of a keeper that is closed", (_, how) => {
+    async function two() {
+      const server = fakeEnlace({ user: ANN });
+      server.write("stars", doc(["a"]));
+      const device = fakeDevice(KEY);
+      const net = { down: false, hangs: false, slow: 0 };
+      const fetch: FetchLike = async (u, i) => {
+        if (net.down) throw new TypeError("no network");
+        if (net.hangs && i?.method === "PUT") return new Promise(() => {});
+        if (net.slow && u.includes("/store")) await wait(net.slow);
+        return server.fetch(u, i);
+      };
+      const route = openTab({ server, device }, { fetch });
+      const bar = openTab({ server, device }, { fetch, key: "other" });
+      await bar.keeper.open();
+      const signOut = async () => {
+        const said = bar.keeper.signOut(how);
+        await pass(30_000);
+        return said;
+      };
+      return { server, net, route, signOut };
+    }
+
+    it("saves it, when its last save had failed", async () => {
+      const { server, net, route, signOut } = await two();
+      await route.keeper.open();
+      route.star("mine");
+      net.down = true;
+      route.keeper.close();
+      await pass(1_000);
+      net.down = false;
+      expect([await signOut(), held(server), route.stars()]).toEqual(["done", ["a", "mine"], []]);
+    });
+
+    it("saves it, when it was typed before the first read, or under a save", async () => {
+      for (const readFirst of [false, true]) {
+        const { server, net, route, signOut } = await two();
+        if (readFirst) await route.keeper.open();
+        net.slow = 1_000;
+        void (readFirst ? route.star("one") : route.keeper.open());
+        void route.keeper.save();
+        await pass(10);
+        route.star("two");
+        route.keeper.close();
+        const all = readFirst ? ["a", "one", "two"] : ["a", "two"];
+        expect([await signOut(), held(server), route.stars()]).toEqual(["done", all, []]);
+      }
+    });
+  });
+
+  it("does not lose the edit of a closed keeper whose save hangs, however often it is asked", async () => {
+    const server = fakeEnlace({ user: ANN });
+    server.write("stars", doc(["a"]));
+    let hangs = true;
+    const fetch: FetchLike = (u, i) => (hangs && i?.method === "PUT" ? new Promise(() => {}) : server.fetch(u, i));
+    const [route, bar] = [{}, { key: "other" }].map((o) => openTab({ server, device: fakeDevice(KEY) }, { fetch, ...o }));
+    await Promise.all([route!.keeper.open(), bar!.keeper.open()]);
+    route!.star("mine");
+    route!.keeper.close();
+    const ask = async () => {
+      const said = bar!.keeper.signOut();
+      await pass(25_000);
+      return said;
+    };
+    expect([await ask(), await ask(), held(server)]).toEqual(["unsaved", "unsaved", ["a"]]);
+    hangs = false;
+    await pass(25_000);
+    expect([await ask(), held(server)]).toEqual(["done", ["a", "mine"]]);
+  });
+
+  it("is not held up by a closed keeper with an edit of somebody who has left", async () => {
+    const server = fakeEnlace({ user: ANN });
+    server.write("stars", doc(["a"]));
+    server.write("stars", doc(["b"]), { owner: BOB });
+    const device = fakeDevice(KEY);
+    const [route, bar] = [openTab({ server, device }), openTab({ server, device }, { key: "other" })];
+    await Promise.all([route.keeper.open(), bar.keeper.open()]);
+    route.star("anns");
+    server.signIn(null);
+    route.keeper.close();
+    await pass(1_000);
+    server.signIn(BOB);
+    await bar.keeper.refresh();
+    expect(await bar.keeper.signOut()).toBe("done");
+    expect([held(server, BOB), held(server), device.value(), route.stars()]).toEqual([["b"], ["a"], undefined, []]);
+  });
+
+  it("ends when the app's own CSRF source never answers", async () => {
+    const { keeper } = await setup({}, { csrf: () => new Promise(() => {}) });
+    const out = keeper.signOut();
+    await pass(30_000);
+    expect(await out).toBe("failed");
   });
 
   it("is done when only its answer was lost, and not when nobody can tell", async () => {
