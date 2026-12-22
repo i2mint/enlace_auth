@@ -247,17 +247,19 @@ def _fetches_a_page(scope) -> bool:
     """True if a request that names no type may be after a page: a crawler's.
 
     Many link-preview crawlers send ``Accept: */*`` or none. A script's request is
-    told apart by what browsers add to it, and keeps its JSON 401. Asked only of the
-    pages an app lists for link previews.
+    told apart by what browsers add to it, by a cookie (a crawler has none) or by asking
+    for JSON, and keeps its JSON 401. Asked only of the pages an app lists for link
+    previews.
     """
     if scope.get("method", "GET").upper() not in ("GET", "HEAD"):
         return False
     headers = {k.lower(): v.lower() for k, v in scope.get("headers", [])}
-    if b"x-requested-with" in headers:
+    if b"x-requested-with" in headers or b"cookie" in headers:
         return False
     if headers.get(b"sec-fetch-mode", b"navigate") != b"navigate":
         return False
-    return b"accept" not in headers or b"*/*" in headers[b"accept"]
+    accept = headers.get(b"accept", b"*/*")
+    return b"*/*" in accept and b"json" not in accept
 
 
 def _original_target(scope) -> str:

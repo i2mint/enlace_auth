@@ -149,6 +149,9 @@ def test_a_crawler_that_names_no_type_reaches_the_card(platform, method, accept)
     assert (
         answer("/demo/play/one.html", **{"X-Requested-With": "XMLHttpRequest"}) == 401
     )
+    assert answer("/demo/play/one.html", Cookie="enlace_session=ended") == 401
+    json_first = {"Accept": "application/json, text/plain, */*"}
+    assert answer("/demo/play/one.html", **json_first) == 401
 
 
 @pytest.mark.parametrize(
@@ -261,10 +264,17 @@ def test_a_value_that_looks_like_a_mark_stays_text():
     assert '"/__HEAD____BODY__"' in html
 
 
-def test_an_emoji_made_of_several_is_text(platform):
-    family = "Family \U0001f468\u200d\U0001f469\u200d\U0001f467"
-    client = platform(({**ONE, "title": family},))
-    assert _tags(_asked(client, "/demo/play/one.html"))["og:title"] == family
+@pytest.mark.parametrize(
+    "title",
+    [
+        "Family \U0001f468\u200d\U0001f469\u200d\U0001f467",
+        "\u0645\u06cc\u200c\u062e\u0648\u0627\u0647\u0645",  # Persian: a non-joiner
+        "\U0001f3f4\U000e0067\U000e0062\U000e0065\U000e006e\U000e0067\U000e007f",
+    ],
+)
+def test_words_and_emoji_that_need_invisible_characters_are_text(platform, title):
+    client = platform(({**ONE, "title": title},))
+    assert _tags(_asked(client, "/demo/play/one.html"))["og:title"] == title
 
 
 @pytest.mark.parametrize(
@@ -274,7 +284,8 @@ def test_an_emoji_made_of_several_is_text(platform):
         ("demo", "/demo/deep/x", False),  # another app's route, inside this one's name
         ("api", "/api/demo/x", False),
         ("api", "/api/x", True),
-        ("two", "/two/x", False),  # both claim it: the gate goes by the first
+        ("one", "/two/x", False),  # both claim it
+        ("two", "/two/x", False),
         ("auth", "/auth/oauth/authorize", False),
         ("Auth", "/Auth/x", False),
         ("_admin", "/_admin/x", False),

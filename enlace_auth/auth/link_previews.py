@@ -65,10 +65,11 @@ MAX_LIST_BYTES = 1_000_000
 MAX_IMAGE_BYTES = 600_000
 #: All pictures of the platform together, in each worker; past it a card has no picture.
 MAX_IMAGES_BYTES = 40_000_000
-#: What a text may not hold: control, invisible and direction marks, half characters.
-#: The joiner is let through, as many emoji are made with it.
+#: What a text may not hold: control and direction marks, half and unknown characters.
 _REFUSED_CHARACTERS = {"Cc", "Cf", "Cs", "Co", "Cn"}
-_JOINER = "\u200d"
+#: Invisible ones that words and emoji are written with: the soft hyphen, the two
+#: joiners, and the tags that flags such as England's are made of.
+_ALLOWED_INVISIBLE = {"\u00ad", "\u200c", "\u200d", *map(chr, range(0xE0020, 0xE0080))}
 
 
 @dataclass(frozen=True)
@@ -165,11 +166,10 @@ def page_owner_check(access_rules: Iterable[AccessRule]) -> Callable[[str, str],
         if path.split("/")[1].lower() in ("auth", "_admin"):
             return False
         rule = _longest_prefix(path, rules)
-        return (
-            rule is not None
-            and rule.app_id == app_name
-            and rule.level == "protected:user"
-        )
+        if rule is None or rule.level != "protected:user":
+            return False
+        # Two apps on one prefix: which of them serves the page is not known here.
+        return {r.app_id for r in rules if r.prefix == rule.prefix} == {app_name}
 
     return owns
 
@@ -293,13 +293,9 @@ def _text(value: Any, name: str, longest: int) -> str:
     if not isinstance(value, str):
         raise ValueError(f"{name} is not text")
     value = " ".join(value.split())
-    if (
-        any(
-            unicodedata.category(c) in _REFUSED_CHARACTERS and c != _JOINER
-            for c in value
-        )
-        or not value.strip(_JOINER) == value
-    ):
+    kinds = [unicodedata.category(c) for c in value if c not in _ALLOWED_INVISIBLE]
+    blank = bool(value) and all(kind[0] in "MZ" for kind in kinds)
+    if blank or not _REFUSED_CHARACTERS.isdisjoint(kinds):
         raise ValueError(f"{name} holds a character that cannot be shown")
     if len(value) > longest:
         raise ValueError(f"{name} is longer than {longest} characters")
