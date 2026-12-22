@@ -32,6 +32,7 @@ _EN = {
     "not_now": "Not now",
     "changed": "This page is out of date. Loading it again…",
     "failed": "That did not work. Please try again.",
+    "slow": "Too many tries. Wait an hour, then open the page again.",
     "old_title": "This page is out of date",
     "old_body": "Open the page you wanted again: it asks what is still to accept.",
     "home": "Home",
@@ -55,6 +56,7 @@ _FR = {
     "not_now": "Plus tard",
     "changed": "Cette page n'est plus à jour. Elle se recharge…",
     "failed": "Cela n'a pas fonctionné. Réessayez.",
+    "slow": "Trop d'essais. Attendez une heure, puis rouvrez la page.",
     "old_title": "Cette page n'est plus à jour",
     "old_body": "Rouvrez la page voulue : elle demande ce qui reste à accepter.",
     "home": "Accueil",
@@ -159,7 +161,7 @@ def render_ask_page(
         go=say["continue"],
         not_now=say["not_now"],
     )
-    said = _js_string(json.dumps({k: say[k] for k in ("changed", "failed")}))
+    said = _js_string(json.dumps({k: say[k] for k in ("changed", "failed", "slow")}))
     script = f"""<script>
 {_CSRF_JS}
 {_RELOAD_RESTORED_JS}
@@ -189,6 +191,7 @@ form.addEventListener('submit', async (e) => {{
   if (res.status === 409 || res.status === 401) {{
     say(T.changed); setTimeout(() => window.location.reload(), 1200); return;
   }}
+  if (res.status === 429) {{ say(T.slow, 'err'); return; }}
   say(T.failed, 'err'); go.disabled = false;
 }});
 }})();
@@ -239,7 +242,9 @@ document.querySelectorAll('button[data-condition]').forEach((b) => {{
     }} catch (_) {{ res = {{ok: false}}; }}
     if (res.ok) {{ window.location.reload(); return; }}
     const msg = document.getElementById('msg');
-    msg.textContent = {_js_string(say["failed"])}; msg.className = 'msg err';
+    msg.textContent = res.status === 429 ? {_js_string(say["slow"])}
+      : {_js_string(say["failed"])};
+    msg.className = 'msg err';
     b.disabled = false;
   }});
 }});

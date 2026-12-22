@@ -194,7 +194,8 @@ def make_forgetter(cfg, *, store_root) -> Callable[[str], int]:
 
     It works from the ledger that is there, whether or not conditions are on now: what
     was accepted last month is erased all the same. When it cannot be (no key, no
-    package), it raises, and the deletion says so.
+    package), it raises, and the deletion says so; ``enlace-auth forget-conditions``
+    does it later. A record made with another key cannot be found.
     """
     folder = _ledger_folder(store_root)
 

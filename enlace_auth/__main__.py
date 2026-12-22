@@ -453,6 +453,34 @@ def delete_user(email: str, *, keep_data: bool = False, toml: str = "platform.to
         sys.exit(1)
 
 
+def forget_conditions(email: str, *, toml: str = "platform.toml"):
+    """Remove what an account accepted (``[auth.conditions]``), and nothing else.
+
+    For an account that is already deleted, when its deletion said that
+    ``conditions`` failed: put the key or the package back, then run this. An
+    account that still exists is asked to accept everything again.
+
+    Args:
+        email: The account, spelled exactly as the deletion printed it.
+        toml: Path to platform.toml (default: ./platform.toml).
+    """
+    from enlace_auth.conditions.service import make_forgetter
+
+    auth = coerce_auth_config(PlatformConfig.from_toml(Path(toml)).auth)
+    forget = make_forgetter(auth.conditions, store_root=auth.stores.path)
+    try:
+        answered = forget(email.strip())
+    except (ValueError, ImportError, OSError) as error:
+        print(f"Could not remove what {email} accepted: {error}", file=sys.stderr)
+        sys.exit(1)
+    if not answered:
+        print(f"Nothing is recorded for {email}, spelled so and with this key.")
+    elif auth.conditions.keep_facts:
+        print(f"{email}: {answered} condition(s), kept without a name (keep_facts).")
+    else:
+        print(f"Removed what {email} answered to {answered} condition(s).")
+
+
 def reset_link(
     email: str,
     *,
@@ -1468,6 +1496,7 @@ COMMANDS = [
     add_user,
     set_password,
     delete_user,
+    forget_conditions,
     reset_link,
     grant,
     revoke_grant,

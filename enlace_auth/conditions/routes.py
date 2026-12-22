@@ -10,6 +10,7 @@ hash, and they must be the ones in force.
 
 from __future__ import annotations
 
+import logging
 import uuid
 from typing import Any, Callable, Iterable, Optional
 from urllib.parse import quote
@@ -28,6 +29,7 @@ from enlace_auth.conditions.service import CONDITIONS_PATH, AppConditions, Ask
 from enlace_auth.ratelimit import SlidingWindowLimiter
 from enlace_auth.signup.texts import pick_lang
 
+_logger = logging.getLogger("enlace_auth")
 _MOST = 100
 
 
@@ -62,7 +64,7 @@ def make_conditions_router(
     *rate_limiter* (``allow(key, *, limit, window)``) bounds how often one account may
     answer: each answer is kept for good. The default counts in memory, per process.
     """
-    from enlace_conditions import NotAcceptable
+    from enlace_conditions import NotAcceptable, UnreadableLedger
 
     router = APIRouter(prefix=CONDITIONS_PATH)
     answers, registry = conditions.answers, conditions.registry
@@ -81,6 +83,15 @@ def make_conditions_router(
 
     def _next(raw: Optional[str]) -> str:
         return safe_next(raw, cookie_domain=cookie_domain)
+
+    def _standing(subject: str) -> dict:
+        try:
+            return conditions.ledger.standing(subject)
+        except UnreadableLedger:
+            _logger.exception("enlace_auth: what an account accepted cannot be read")
+            raise HTTPException(
+                status_code=503, detail="What you accepted cannot be read now"
+            ) from None
 
     def _left(ids, subject: str) -> list[str]:
         return [c for c in ids if not answers.has_accepted(subject, c)]
@@ -103,30 +114,33 @@ def make_conditions_router(
         if ask is None:
             return _html(render_mine_page(lang=lang, mine=_mine(subject, languages)))
         asked = conditions.unseal(ask)
+        say = texts(lang)
         if asked is None:
-            say = texts(lang)
-            return _html(
-                render_notice_page(
-                    title=say["old_title"],
-                    heading=say["old_title"],
-                    message=say["old_body"],
-                    links=[(say["home"], "/", True)],
-                ),
-                400,
-            )
+            return _old(say, link=(say["home"], "/", True), status=400)
         going = _next(asked.next or next)
-        mine_to_answer = conditions.was_asked(asked, subject)
-        left = _left(asked.require, subject) if mine_to_answer else []
+        if not conditions.was_asked(asked, subject):
+            # Of another account. A link, not a redirect: where two hosts hold two
+            # sessions, the gate and this page would send each other round for ever.
+            return _old(say, link=(say["continue"], going, True), status=409)
+        standing = _standing(subject)
+        left = _left(asked.require, subject)
         if not left:
-            # Accepted meanwhile, or asked of another account: the gate asks again.
             return RedirectResponse(going, status_code=303)
-        standing = conditions.ledger.standing(subject)
         required = [(_shown(c, languages), _changed(c, standing)) for c in left]
         offers = [_shown(c, languages) for c in _left(asked.offer, subject)]
         return _html(
             render_ask_page(
                 lang=lang, ask=ask, required=required, offered=offers, next_url=going
             )
+        )
+
+    def _old(say: dict[str, str], *, link, status: int) -> HTMLResponse:
+        title = say["old_title"]
+        return _html(
+            render_notice_page(
+                title=title, heading=title, message=say["old_body"], links=[link]
+            ),
+            status,
         )
 
     def _show(condition: str, version: int, languages: Iterable[str]) -> dict[str, Any]:
@@ -149,7 +163,7 @@ def make_conditions_router(
 
     def _mine(subject: str, languages: Iterable[str]) -> list[dict[str, Any]]:
         out = []
-        for name, stands in sorted(conditions.ledger.standing(subject).items()):
+        for name, stands in sorted(_standing(subject).items()):
             condition = registry.get(name)
             if condition is None:
                 continue
@@ -201,6 +215,7 @@ def make_conditions_router(
         try:
             for shown in body.accepted:
                 _check(shown)
+            to_decline = [c for c in body.declined if not _said_no(subject, c)]
             batch = uuid.uuid4().hex
             for shown in body.accepted:
                 if answers.has_accepted(subject, shown.condition):
@@ -208,9 +223,8 @@ def make_conditions_router(
                 answers.accept(
                     subject, **shown.model_dump(), context=asked.app, batch_id=batch
                 )
-            for condition in body.declined:
-                if not _said_no(subject, condition):
-                    answers.decline(subject, condition, context=asked.app)
+            for condition in to_decline:
+                answers.decline(subject, condition, context=asked.app)
         except NotAcceptable:
             raise HTTPException(
                 status_code=409, detail="These words have changed: open the page again"
@@ -218,7 +232,7 @@ def make_conditions_router(
         return {"ok": True, "left": _left(asked.require, subject)}
 
     def _said_no(subject: str, condition: str) -> bool:
-        stands = conditions.ledger.standing(subject).get(condition)
+        stands = _standing(subject).get(condition)
         current = registry[condition].current(answers.now())
         if stands is None or stands.refused is None or current is None:
             return False

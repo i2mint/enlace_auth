@@ -144,7 +144,8 @@ def test_only_what_was_asked_of_this_account_can_be_answered(
     bob = sign_in(make_platform(rules_for_all()), BOB)
     assert _accept(bob, ask, box).status_code == 409
     r = bob.get(f"/auth/conditions?ask={ask}")
-    assert (r.status_code, r.headers["location"]) == (303, "/api/notes/x")
+    # A link, not a redirect: the gate could send them straight back.
+    assert r.status_code == 409 and 'href="/api/notes/x"' in r.text
     assert bob.get("/api/open/x").status_code == 403
 
 
@@ -241,12 +242,15 @@ def test_an_account_that_is_deleted_is_forgotten(make_platform, keep):  # noqa: 
         {"rules": {"notes": {"family": ["notes.terms"]}}},
         {"rules": {"notes": {"/a/../b/": ["notes.terms"]}}},
         {"rules": {"notes": {"/./": ["notes.terms"]}}},
+        {"rules": {"notes": {"/": ["notes.each"]}}},
         {"sources": {}},
         {"sources": {"notes": "/nowhere/at/all"}},
         {"sources": {"notes": "~nobody-of-that-name/x"}},
     ],
 )
 def test_a_mistake_shuts_the_app_and_no_other(make_platform, said):  # noqa: F811
+    each = (make_platform.words / "terms.toml").read_text().replace("terms", "each")
+    (make_platform.words / "each.toml").write_text('mode = "per_use"\n' + each)
     client = sign_in(make_platform(said))
     assert client.get("/api/notes/x").status_code == 503
     assert client.get("/api/open/x").status_code == 200
@@ -340,6 +344,61 @@ def test_a_no_is_not_an_older_yes(make_platform):  # noqa: F811
     assert "changed since" not in _asked(client)[0]
 
 
+def test_all_is_checked_before_any_is_recorded(make_platform):  # noqa: F811
+    client = sign_in(make_platform())
+    _, ask, shown = _asked(client, "/api/notes/family/1")
+    good, bad = shown["notes.terms"][0], shown["notes.family"][0]
+    r = _accept(client, ask, good, {**bad, "content_hash": "0" * 64})
+    assert r.status_code == 409 and not _facts(make_platform)
+
+
+def test_a_record_that_cannot_be_read(make_platform):  # noqa: F811
+    """It opens nothing, is said plainly, and is erased with the account."""
+    from tests.test_admin import _seed_account
+
+    client = sign_in(make_platform())
+    url = client.get("/api/notes/x", headers=HTML).headers["location"]
+    _, ask, shown = _asked(client, "/api/notes/family/1")
+    assert _accept(client, ask, shown["notes.terms"][0]).status_code == 200
+    (fact,) = _facts(make_platform)
+    fact.write_text("{")
+    for kept in (make_platform.root / "platform" / "conditions").glob("state/*"):
+        kept.unlink()
+    assert client.get("/api/notes/x").status_code == 503
+    for page in (url, "/auth/conditions", "/auth/conditions/mine"):
+        assert client.get(page).status_code == 503
+    r = _accept(client, ask, shown["notes.family"][0], declined=["notes.share"])
+    assert r.status_code == 503 and _facts(make_platform) == [fact]
+    boss = make_platform()
+    _seed_account(make_platform.root / "platform", "boss@example.com", PASSWORD)
+    sign_in(boss, "boss@example.com")
+    r = boss.delete(f"/_admin/api/users/{ANN}", headers=token(boss)).json()
+    assert r["failed"] == [] and not _facts(make_platform)
+
+
+def test_the_store_of_an_app_mounted_elsewhere(make_platform):  # noqa: F811
+    """Its store is at ``/api/{app}/store``, and is ``/store/`` in its rules."""
+    folder = make_platform.root / "apps" / "far"
+    folder.mkdir()
+    (folder / "app.toml").write_text('route = "/away/far"\naccess = "protected:user"\n')
+    server = make_platform.root / "apps" / "open" / "server.py"
+    (folder / "server.py").write_text(server.read_text())
+    client = sign_in(make_platform({"rules": {"far": {"/store/": ["notes.terms"]}}}))
+    r = client.get("/api/far/store/k")
+    assert r.status_code == 403 and r.json()["auth"] == "conditions_required"
+    assert client.get("/away/far/x").status_code == 200
+
+
+def test_the_page_is_on_the_host_that_signs_in(make_platform):  # noqa: F811
+    client = make_platform(cookie_domain="testserver.example")
+    client.base_url = "https://testserver.example"
+    sign_in(client)
+    there = "https://notes.testserver.example/api/notes/x"
+    where = client.get(there, headers=HTML).headers["location"]
+    assert where.startswith("https://testserver.example/auth/conditions?ask=")
+    assert f'"{there}"' in client.get(where).text
+
+
 @pytest.mark.parametrize("now", ["off", "no key"])
 def test_a_deletion_while_conditions_are_off(
     make_platform,  # noqa: F811
@@ -364,6 +423,33 @@ def test_the_command_forgets_too(make_platform, capsys):  # noqa: F811
     from enlace_auth.__main__ import delete_user
 
     _accept_all(sign_in(make_platform()))
+    delete_user(ANN, toml=str(_toml(make_platform)))
+    assert "conditions: 1" in capsys.readouterr().out
+    assert not _facts(make_platform)
+
+
+def test_what_a_deletion_left_can_be_forgotten_later(
+    make_platform,  # noqa: F811
+    monkeypatch,
+    capsys,
+):
+    from enlace_auth.__main__ import delete_user, forget_conditions
+
+    _accept_all(sign_in(make_platform()))
+    toml = str(_toml(make_platform))
+    with monkeypatch.context() as without:
+        without.delenv("ENLACE_CONDITIONS_KEY")
+        for command in (delete_user, forget_conditions):
+            with pytest.raises(SystemExit):
+                command(ANN, toml=toml)
+    assert _facts(make_platform)
+    forget_conditions("someone@example.com", toml=toml)
+    assert "Nothing is recorded" in capsys.readouterr().out and _facts(make_platform)
+    forget_conditions(ANN, toml=toml)
+    assert not _facts(make_platform)
+
+
+def _toml(make_platform):  # noqa: F811
     toml = make_platform.root / "platform.toml"
     toml.write_text(
         '[auth]\nenabled = true\n[auth.stores]\nbackend = "file"\n'
@@ -371,9 +457,7 @@ def test_the_command_forgets_too(make_platform, capsys):  # noqa: F811
         '[stores.user_data]\nbackend = "file"\n'
         f'path = "{make_platform.root / "ud"}"\n'
     )
-    delete_user(ANN, toml=str(toml))
-    assert "conditions: 1" in capsys.readouterr().out
-    assert not _facts(make_platform)
+    return toml
 
 
 @pytest.mark.parametrize(
@@ -387,7 +471,8 @@ def test_nobody_is_sent_elsewhere(make_platform, where, going):  # noqa: F811
         "/auth/conditions",
         params={"ask": _seal_for_nobody(next=where)},
     )
-    assert (r.status_code, r.headers["location"]) == (303, going)
+    assert r.status_code == 409
+    assert re.findall(r'<a [^>]*href="([^"]*)"', r.text) == [going]
 
 
 def _seal_for_nobody(**given):
@@ -399,7 +484,7 @@ def test_the_page_of_a_sibling_host_is_gone_back_to(make_platform):  # noqa: F81
     client = sign_in(make_platform(cookie_domain="testserver.example"))
     there = "https://notes.testserver.example/x"
     r = client.get("/auth/conditions", params={"ask": _seal_for_nobody(next=there)})
-    assert r.headers["location"] == there
+    assert f'href="{there}"' in r.text
 
 
 def test_both_pages_are_private_and_never_framed(make_platform):  # noqa: F811

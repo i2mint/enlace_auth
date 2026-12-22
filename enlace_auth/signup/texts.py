@@ -48,6 +48,7 @@ _EN = {
     "delete_confirm": "Delete my account for good",
     "delete_sent": "We sent a 6-digit code to {email}. Enter it to confirm.",
     "deleted": "Your account is deleted.",
+    "deleted_partly": "Your account is deleted, but some of its data could not be removed. Please tell the owner of this site.",
     # emails
     "mail_code_subject": "{code} is your sign-in code",
     "mail_code_body": (
@@ -105,6 +106,7 @@ _FR = {
     "delete_confirm": "Supprimer définitivement mon compte",
     "delete_sent": "Nous avons envoyé un code à 6 chiffres à {email}. Saisissez-le pour confirmer.",
     "deleted": "Votre compte est supprimé.",
+    "deleted_partly": "Votre compte est supprimé, mais une partie de ses données n'a pas pu l'être. Prévenez le responsable de ce site.",
     "mail_code_subject": "{code} est votre code de connexion",
     "mail_code_body": (
         "Votre code pour vous connecter à {site} :\n\n    {code}\n\n"

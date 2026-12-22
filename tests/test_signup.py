@@ -462,6 +462,22 @@ def test_delete_needs_the_mailed_code_then_removes_everything(platform, outbox):
     )
 
 
+def test_delete_says_what_could_not_be_removed(platform, outbox, monkeypatch):
+    def forget(email):
+        raise ValueError("no key")
+
+    monkeypatch.setattr(
+        "enlace_auth.conditions.service.make_forgetter", lambda *_, **__: forget
+    )
+    client = _signed_in(platform, outbox)
+    headers = _csrf(client)
+    client.post("/auth/account/delete/start", headers=headers)
+    code = re.search(r"\b(\d{6})\b", outbox.to("a@example.com")[-1][1]).group(1)
+    r = client.post("/auth/account/delete", json={"code": code}, headers=headers)
+    assert r.json()["failed"] == ["conditions"]
+    assert "a@example.com" not in _users(platform)
+
+
 def test_delete_ends_every_session_of_the_account(platform, outbox):
     client = _signed_in(platform, outbox)
     other = platform(default="open")  # a second browser

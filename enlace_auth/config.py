@@ -513,7 +513,7 @@ class ConditionsConfig(_StrictModel):
         description=(
             "Env var holding the key that turns an account into the name the ledger "
             "knows it by (32 characters or more). Never change it: every acceptance "
-            "would be asked again."
+            "would be asked again, and a deleted account's older ones not found."
         ),
     )
     ask_ttl_seconds: int = Field(
