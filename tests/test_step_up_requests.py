@@ -11,9 +11,12 @@ one refuses it. Proofs are method-agnostic (``auth/step_up.py``).
 
 from __future__ import annotations
 
+import time
+
 import pytest
 
 from enlace_auth.auth.step_up import StepUpError, StepUpProofs, audience_key
+from enlace_auth.passkeys.core import PasskeyService
 from enlace_auth.passkeys.pages import PROOF_FRAGMENT
 from tests.test_passkeys import (  # noqa: F401 - fixture re-export
     ALICE,
@@ -271,13 +274,82 @@ def test_a_non_ascii_key_is_refused_not_a_crash(platform):
     assert r.status_code == 401
 
 
+def _step(client, step, **body):
+    return client.post(
+        f"/auth/passkeys/step-up/{step}", json=body, headers=_csrf(client)
+    )
+
+
 def test_one_request_yields_one_proof(platform):
     client, (device,) = _enrolled(platform)
     request_id = _request(platform()).json()["request"]
+    ready = [_step(client, "options", request=request_id).json() for _ in range(2)]
+    first, second = (
+        _step(client, "verify", request=request_id, credential=device.get(options))
+        for options in ready
+    )
+    assert (first.status_code, second.status_code) == (200, 400)
+    assert "already used" in second.json()["detail"]
+
+
+def test_a_request_that_was_used_is_not_offered_again(platform):
+    """The answer may have been lost: then the device was asked once more, in vain."""
+    client, (device,) = _enrolled(platform)
+    request_id, other = (_request(platform()).json()["request"] for _ in range(2))
+    confirm = {"url": "/auth/passkeys/confirm", "params": {"r": request_id}}
+    for _ in range(2):  # looking uses nothing up
+        assert client.get(**confirm).status_code == 200
+        assert _step(client, "options", request=request_id).status_code == 200
     assert _confirm(client, device, request_id).status_code == 200
-    again = _confirm(client, device, request_id)
-    assert again.status_code == 400
-    assert "already used" in again.json()["detail"]
+
+    refused = _step(client, "options", request=request_id)
+    assert refused.status_code == 400  # for which the page's script hides its button
+    assert "already used" in refused.json()["detail"]
+    page = client.get(**confirm)
+    assert page.status_code == 400 and "already confirmed" in page.text
+    assert "<button" not in page.text and ACTION not in page.text
+    page = client.get(**confirm, headers={"Accept-Language": "fr"})
+    assert "Cette demande a déjà été confirmée." in page.text
+    # who it is not for learns nothing of it
+    other_page = platform().get(**confirm, follow_redirects=False)
+    assert other_page.status_code == 303
+    alice = platform()
+    assert _sign_in(alice, ALICE).status_code == 200
+    assert alice.get(**confirm).status_code == 403
+    assert _step(alice, "options", request=request_id).status_code == 403
+    assert _confirm(client, device, other).status_code == 200
+
+
+def test_two_requests_at_once_still_yield_one_proof(platform, monkeypatch):
+    """Both saw it unused: what decides is who marks it."""
+    client, (device,) = _enrolled(platform)
+    request_id = _request(platform()).json()["request"]
+    monkeypatch.setattr(StepUpProofs, "check_unspent", lambda self, request_id: None)
+    got = [_confirm(client, device, request_id).status_code for _ in range(2)]
+    assert got == [200, 400]
+
+
+def test_another_claim_than_ours_need_not_know_what_is_taken():
+    spent = []
+    proofs = StepUpProofs("k" * 32, claim_once=lambda key: not spent.append(key))
+    rid = proofs.create_request(
+        email=OWNER, action=ACTION, audience=APP, key=audience_key("k" * 32, APP)
+    )
+    proofs.check_unspent(rid)
+    assert not spent
+
+
+def test_a_request_stays_used_for_as_long_as_it_is_valid(monkeypatch):
+    """Also in a service with no claim of the platform's."""
+    service = PasskeyService({}, signing_key="k" * 32, request_ttl=900)
+    rid = service.proofs.create_request(
+        email=OWNER, action=ACTION, audience=APP, key=audience_key("k" * 32, APP)
+    )
+    service.proofs.spend_request(rid)
+    start = time.monotonic()
+    monkeypatch.setattr(time, "monotonic", lambda: start + 899)
+    with pytest.raises(StepUpError, match="already used"):
+        service.proofs.spend_request(rid)
 
 
 def test_a_failed_confirmation_does_not_spend_the_request(platform):

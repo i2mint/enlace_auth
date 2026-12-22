@@ -238,6 +238,13 @@ def _make_file_claim(claim_dir, *, keep_seconds: int = 600):
             if path.read_bytes() == nonce:
                 path.unlink()
 
+    def taken(key: str) -> bool:
+        """Whether *key* is claimed now, without claiming it."""
+        try:
+            return time.time() - (claim_dir / key).stat().st_mtime <= keep_seconds
+        except OSError:  # not there, or not to be known: claiming it will tell
+            return False
+
     def claim(key: str) -> bool:
         # `key` is a sha256 hex digest, so it is already a safe filename.
         path = claim_dir / key
@@ -276,6 +283,7 @@ def _make_file_claim(claim_dir, *, keep_seconds: int = 600):
         return True
 
     claim.release = release  # type: ignore[attr-defined]
+    claim.taken = taken  # type: ignore[attr-defined]
     return claim
 
 

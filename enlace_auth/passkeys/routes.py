@@ -453,6 +453,10 @@ def make_passkey_router(
             raise HTTPException(
                 status_code=403, detail="This confirmation is for another account."
             )
+        try:  # before a passkey is asked for in vain
+            service.proofs.check_unspent(body.request)
+        except StepUpError as e:
+            raise HTTPException(status_code=400, detail=str(e)) from None
         return wanted["action"], wanted["audience"], wanted.get("purpose")
 
     @router.post("/step-up/request")
@@ -536,6 +540,17 @@ def make_passkey_router(
                 lang=lang,
             )
             return HTMLResponse(page, status_code=403, headers=PRIVATE_PAGE_HEADERS)
+        try:
+            service.proofs.check_unspent(request_id)
+        except StepUpError:
+            page = render_notice_page(
+                title=t(lang, "confirm_title"),
+                heading=t(lang, "confirm_title"),
+                message=t(lang, "confirm_used"),
+                links=[],
+                lang=lang,
+            )
+            return HTMLResponse(page, status_code=400, headers=PRIVATE_PAGE_HEADERS)
         body = render_confirm_section(
             lang=lang,
             request_id=request_id,

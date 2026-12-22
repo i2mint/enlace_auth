@@ -153,13 +153,20 @@ def memory_claim(*, keep_seconds: float = 3600.0) -> Callable[[str], bool]:
     several worker processes injects a cross-process claim instead (the plugin
     uses the same ``O_EXCL`` file claim as the OAuth server). Claims older than
     *keep_seconds* are forgotten, which is safe because every claimed thing
-    (a challenge, a proof) expires well before.
+    (a challenge, a proof) expires well before. ``claim.taken(key)`` says whether a key
+    is claimed, and does not claim it.
 
     >>> claim = memory_claim()
     >>> claim("a"), claim("a"), claim("b")
     (True, False, True)
+    >>> claim.taken("a"), claim.taken("c"), claim("c")
+    (True, False, True)
     """
     held: dict[str, float] = {}
+
+    def taken(key: str) -> bool:
+        at = held.get(key)
+        return at is not None and time.monotonic() - at <= keep_seconds
 
     def claim(key: str) -> bool:
         now = time.monotonic()
@@ -170,6 +177,7 @@ def memory_claim(*, keep_seconds: float = 3600.0) -> Callable[[str], bool]:
         held[key] = now
         return True
 
+    claim.taken = taken  # type: ignore[attr-defined]
     return claim
 
 
@@ -275,7 +283,7 @@ class PasskeyService:
         self.usage = {} if usage is None else usage
         self._key = signing_key.encode("utf-8")
         self._claim = claim_once or memory_claim(
-            keep_seconds=max(challenge_ttl, proof_ttl) * 2
+            keep_seconds=max(challenge_ttl, proof_ttl, request_ttl) * 2
         )
         self.challenge_ttl = challenge_ttl
         self.proof_ttl = proof_ttl
