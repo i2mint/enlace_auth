@@ -1,4 +1,4 @@
-"""What the sign-up flow says, in English and French: page text and emails.
+"""What the sign-in, sign-up and account pages say, in English and French, and the emails.
 
 Plain dictionaries, one per language, so a translation is a reviewable diff and
 a missing key falls back to English rather than raising. :func:`pick_lang`
@@ -49,6 +49,36 @@ _EN = {
     "delete_sent": "We sent a 6-digit code to {email}. Enter it to confirm.",
     "deleted": "Your account is deleted.",
     "deleted_partly": "Your account is deleted, but some of its data could not be removed. Please tell the owner of this site.",
+    # the sign-in page's password form, and the account page's own card
+    "sign_in_title": "Sign in",
+    "sign_in_sub": "Access your apps on this platform.",
+    "password": "Password",
+    "show": "Show",
+    "hide": "Hide",
+    "show_password": "Show password",
+    "hide_password": "Hide password",
+    "signing_in": "Signing in…",
+    "sign_in_failed": "Sign in failed ({status}).",
+    "forgot": "Forgot password?",
+    "back_to_apps": "Back to apps",
+    "no_answer": "No answer from the server. Please try again.",
+    "account_title": "Your account",
+    "signed_in_as": "Signed in as {email}",
+    "sign_out": "Sign out",
+    "sign_out_failed": "Sign out failed ({status}).",
+    "sign_out_not_sent": "Sign out did not go through. You may still be signed in: please try again.",
+    "sign_out_no_answer": "No answer from the server. You may still be signed in: please try again.",
+    "change_title": "Change your password",
+    "old_password": "Current password",
+    "new_password": "New password",
+    "repeat_password": "Confirm new password",
+    "change": "Change password",
+    "changing": "Saving…",
+    "changed": "Password changed.",
+    "change_failed": "Change failed ({status}).",
+    "mismatch": "The two new passwords don't match.",
+    "too_short": "Use at least {min} characters.",
+    "your_username": "Your username",
     # emails
     "mail_code_subject": "{code} is your sign-in code",
     "mail_code_body": (
@@ -107,6 +137,35 @@ _FR = {
     "delete_sent": "Nous avons envoyé un code à 6 chiffres à {email}. Saisissez-le pour confirmer.",
     "deleted": "Votre compte est supprimé.",
     "deleted_partly": "Votre compte est supprimé, mais une partie de ses données n'a pas pu l'être. Prévenez le responsable de ce site.",
+    "sign_in_title": "Connexion",
+    "sign_in_sub": "Accédez à vos applications sur cette plateforme.",
+    "password": "Mot de passe",
+    "show": "Afficher",
+    "hide": "Masquer",
+    "show_password": "Afficher le mot de passe",
+    "hide_password": "Masquer le mot de passe",
+    "signing_in": "Connexion…",
+    "sign_in_failed": "La connexion a échoué ({status}).",
+    "forgot": "Mot de passe oublié ?",
+    "back_to_apps": "Retour aux applications",
+    "no_answer": "Pas de réponse du serveur. Veuillez réessayer.",
+    "account_title": "Votre compte",
+    "signed_in_as": "Connecté en tant que {email}",
+    "sign_out": "Se déconnecter",
+    "sign_out_failed": "La déconnexion a échoué ({status}).",
+    "sign_out_not_sent": "La déconnexion n'a pas abouti. Vous êtes peut-être encore connecté : veuillez réessayer.",
+    "sign_out_no_answer": "Pas de réponse du serveur. Vous êtes peut-être encore connecté : veuillez réessayer.",
+    "change_title": "Changer votre mot de passe",
+    "old_password": "Mot de passe actuel",
+    "new_password": "Nouveau mot de passe",
+    "repeat_password": "Confirmez le nouveau mot de passe",
+    "change": "Changer le mot de passe",
+    "changing": "Enregistrement…",
+    "changed": "Mot de passe changé.",
+    "change_failed": "Le changement a échoué ({status}).",
+    "mismatch": "Les deux nouveaux mots de passe sont différents.",
+    "too_short": "Utilisez au moins {min} caractères.",
+    "your_username": "Votre nom d'utilisateur",
     "mail_code_subject": "{code} est votre code de connexion",
     "mail_code_body": (
         "Votre code pour vous connecter à {site} :\n\n    {code}\n\n"
@@ -134,6 +193,26 @@ _FR = {
 }
 
 _STRINGS = {"en": _EN, "fr": _FR}
+
+#: What the server answers in English to those pages (a ``detail``), in the others.
+_SERVER_FR = {
+    "Invalid credentials": "Adresse ou mot de passe incorrect.",
+    "This account is disabled. Contact the platform admin.": "Ce compte est désactivé. Adressez-vous à l'administrateur.",
+    "Invalid current password": "Le mot de passe actuel est incorrect.",
+    "Not authenticated": "Votre session a pris fin. Reconnectez-vous.",
+    "This password appears in a known data breach. Choose another.": "Ce mot de passe figure dans une fuite de données connue. Choisissez-en un autre.",
+    "Could not get a security token. Reload and retry.": "Impossible d'obtenir un jeton de sécurité. Rechargez la page et réessayez.",
+    "CSRF check failed": "La vérification de sécurité a échoué. Rechargez la page et réessayez.",
+}
+
+
+def server_texts(lang: str) -> dict[str, str]:
+    """The server's own sentences in *lang*: one that is not here is shown as it came.
+
+    >>> server_texts("fr")["Invalid credentials"], server_texts("en")
+    ('Adresse ou mot de passe incorrect.', {})
+    """
+    return _SERVER_FR if lang == "fr" else {}
 
 
 def pick_lang(accept_language: Optional[str], *, explicit: Optional[str] = None) -> str:

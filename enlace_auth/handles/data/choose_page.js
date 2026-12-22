@@ -52,7 +52,7 @@ function suggest(list) {
     const b = document.createElement('button');
     b.type = 'button';
     b.textContent = '@' + s;
-    b.addEventListener('click', () => { input.value = s; check(); input.focus(); });
+    b.addEventListener('click', () => { input.value = s; keep(); check(); input.focus(); });
     sugg.appendChild(b);
   }
 }
@@ -113,7 +113,19 @@ async function check() {
     }
   }
 }
+// The browser asks for this page again on Back, so what is being typed is kept in its
+// place in the history, with the name it was to replace: another account's is not shown.
+function keep() {
+  try {
+    history.replaceState({username: {draft: input.value, of: current}}, '');
+  } catch (e) { /* too many in a short time: the last ones are not kept */ }
+}
+function kept() {
+  const was = (history.state || {}).username;
+  return was && was.of === current && was.draft !== current ? was.draft : null;
+}
 input.addEventListener('input', () => {
+  keep();
   clearTimeout(timer);
   invalidate();
   setButton();
@@ -207,5 +219,7 @@ $('f').addEventListener('submit', async (e) => {
   input.disabled = false;
   checked = current; preview = current; ok = true;
   unchanged(); setButton();
+  const draft = kept();
+  if (draft !== null) { input.value = draft; check(); }
   input.focus(); input.select();
 })();

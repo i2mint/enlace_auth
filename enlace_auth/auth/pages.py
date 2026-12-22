@@ -21,9 +21,10 @@ from typing import Optional
 from urllib.parse import quote
 
 from enlace_auth.auth.passwords import MIN_PASSWORD_LEN
+from enlace_auth.signup.texts import server_texts, t
 
 
-def _js_string(value: str) -> str:
+def _js_string(value: object) -> str:
     """Encode a Python string as a JS string literal safe to embed inline in a
     ``<script>`` element.
 
@@ -115,7 +116,7 @@ code{background:#0f1115;padding:1px 6px;border-radius:4px;
 details.pw-alt{margin-top:18px;border-top:1px solid #2a2e38;padding-top:12px}
 details.pw-alt summary{cursor:pointer;color:#8a90a0;font-size:14px;text-align:center}
 .hp{position:absolute;left:-10000px;width:1px;height:1px;overflow:hidden}
-.card+.card{margin-top:16px}
+.card~.card{margin-top:16px}
 a.alt{display:block;text-align:center;margin-top:12px;padding:10px;
       border:1px solid #2a2e38;border-radius:8px;color:#e6e8eb}
 a.alt:hover{border-color:#7cc4ff;text-decoration:none}
@@ -189,8 +190,9 @@ function wirePasswordToggles(){
       if(!inp) return;
       var reveal = inp.type === 'password';
       inp.type = reveal ? 'text' : 'password';
-      btn.textContent = reveal ? 'Hide' : 'Show';
-      btn.setAttribute('aria-label', reveal ? 'Hide password' : 'Show password');
+      var d = btn.dataset;
+      btn.textContent = reveal ? d.hide : d.show;
+      btn.setAttribute('aria-label', reveal ? d.hideLabel : d.showLabel);
     });
   });
 }
@@ -198,7 +200,31 @@ wirePasswordToggles();
 """
 
 
-def _password_input(*, id: str, autocomplete: str, extra: str = "") -> str:
+# Shared client helper: the page's sentences. ``said(text)`` is the server's own in the
+# page's language, ``refused(res, otherwise)`` why the server refused, and ``why(err)``
+# what a request that threw means: no answer at all (``fetch`` throws a TypeError), or
+# our own Error with its message.
+_TEXTS_JS = """
+const T = __TEXTS__;
+function said(text){ return (Object.hasOwn(T.server, text) && T.server[text]) || text; }
+function why(err){ return err instanceof TypeError ? T.no_answer : said(err.message); }
+function refused(res, otherwise){
+  return said(res.detail) || otherwise.replace('{status}', res.status);
+}
+"""
+
+
+def _texts_js(lang: str, *keys: str, **values: object) -> str:
+    """:data:`_TEXTS_JS` with ``T``: *keys* in *lang* (``{status}`` is left for the
+    script to fill in), and the server's sentences."""
+    texts = {k: t(lang, k, status="{status}", **values) for k in ("no_answer", *keys)}
+    literal = _js_string({**texts, "server": server_texts(lang)})
+    return _TEXTS_JS.replace("__TEXTS__", literal)
+
+
+def _password_input(
+    *, id: str, autocomplete: str, extra: str = "", lang: str = "en"
+) -> str:
     """Render a password input wrapped with a show/hide visibility toggle.
 
     The toggle button carries ``data-target`` so the shared
@@ -209,9 +235,17 @@ def _password_input(*, id: str, autocomplete: str, extra: str = "") -> str:
         f'<div class="pw-wrap">'
         f'<input id="{id}" name="{id}" type="password" required '
         f'autocomplete="{autocomplete}"{extra}>'
-        f'<button type="button" class="pw-toggle" data-target="{id}" '
-        f'aria-label="Show password">Show</button>'
-        f"</div>"
+        + fill_template(
+            '<button type="button" class="pw-toggle" data-target="{id}" '
+            'data-show="{show}" data-hide="{hide}" data-show-label="{show_label}" '
+            'data-hide-label="{hide_label}" aria-label="{show_label}">{show}</button>',
+            id=id,
+            show=t(lang, "show"),
+            hide=t(lang, "hide"),
+            show_label=t(lang, "show_password"),
+            hide_label=t(lang, "hide_password"),
+        )
+        + "</div>"
     )
 
 
@@ -333,7 +367,7 @@ def render_login_page(
     error: Optional[str] = None,
     show_register_hint: bool = True,
     email_section: str = "",
-    password_summary: str = "Sign in with a password instead",
+    password_summary: Optional[str] = None,
     lang: str = "en",
     passkey_section: str = "",
 ) -> str:
@@ -348,39 +382,44 @@ def render_login_page(
             "continue with email" step from :mod:`enlace_auth.signup.pages`).
             When given, the password form folds under *password_summary* and
             the section carries its own sign-up note instead of the hint.
-        lang: the page's ``lang`` attribute.
+        lang: the page's language (:mod:`enlace_auth.signup.texts`).
         passkey_section: trusted markup shown first (the passkey button and
             autofill from :mod:`enlace_auth.passkeys.pages`).
     """
     next_js = _js_string(next_url)
+
+    def say(key: str) -> str:
+        return escape(t(lang, key))
+
     hint = (
-        '<p class="muted">No account? Accounts are created by the platform admin.</p>'
+        f'<p class="muted">{say("note_closed")}</p>'
         if show_register_hint and not email_section
         else ""
     )
     password_form = f"""<form id="f" autocomplete="on">
-  <label for="email">Email</label>
+  <label for="email">{say("email")}</label>
   <input id="email" name="email" type="email" required autocomplete="username"
          {"" if email_section else "autofocus"}>
-  <label for="password">Password</label>
-  {_password_input(id="password", autocomplete="current-password")}
-  <button id="submit" type="submit">Sign in</button>
+  <label for="password">{say("password")}</label>
+  {_password_input(id="password", autocomplete="current-password", lang=lang)}
+  <button id="submit" type="submit">{say("verify")}</button>
 </form>"""
     if email_section:
+        summary = escape(password_summary or t(lang, "or_password"))
         password_form = (
-            f'<details class="pw-alt"><summary>{escape(password_summary)}</summary>'
+            f'<details class="pw-alt"><summary>{summary}</summary>'
             f"{password_form}</details>"
         )
     body = f"""<div class="card">
-<h1>Sign in</h1>
-<p class="sub">Access your apps on this platform.</p>
+<h1>{say("sign_in_title")}</h1>
+<p class="sub">{say("sign_in_sub")}</p>
 {passkey_section}
 {email_section}
 {password_form}
 {_msg_div(error)}
 <div class="nav">
-  <a href="/auth/forgot-password">Forgot password?</a>
-  <a href="/">Back to apps</a>
+  <a href="/auth/forgot-password">{say("forgot")}</a>
+  <a href="/">{say("back_to_apps")}</a>
 </div>
 {hint}
 </div>
@@ -388,29 +427,30 @@ def render_login_page(
 {_CSRF_JS}
 {_PW_TOGGLE_JS}
 {_NEXT_JS}
+{_texts_js(lang, "signing_in", "sign_in_failed", "verify")}
 const NEXT = {next_js};
 const f = document.getElementById('f');
 const msg = document.getElementById('msg');
 const submit = document.getElementById('submit');
 f.addEventListener('submit', async (e) => {{
   e.preventDefault();
-  msg.className = 'msg'; submit.disabled = true; submit.textContent = 'Signing in…';
+  msg.className = 'msg'; submit.disabled = true; submit.textContent = T.signing_in;
   try {{
     const res = await postJSON('/auth/login', {{
       email: document.getElementById('email').value.trim(),
       password: document.getElementById('password').value,
     }});
     if (res.ok) {{ window.location.assign(nextUrl(NEXT)); return; }}
-    msg.textContent = res.detail || ('Sign in failed (' + res.status + ').');
+    msg.textContent = refused(res, T.sign_in_failed);
     msg.className = 'msg err';
   }} catch (err) {{
-    msg.textContent = err.message || 'Something went wrong.';
+    msg.textContent = why(err);
     msg.className = 'msg err';
   }}
-  submit.disabled = false; submit.textContent = 'Sign in';
+  submit.disabled = false; submit.textContent = T.verify;
 }});
 </script>"""
-    return _page("Sign in", body, lang=lang)
+    return _page(t(lang, "sign_in_title"), body, lang=lang)
 
 
 # --------------------------------------------------------------------------
@@ -670,8 +710,11 @@ def render_account_page(
     extra_section: str = "",
     username_url: Optional[str] = None,
     next_url: str = "/",
+    lang: str = "en",
 ) -> str:
     """Render the signed-in user's account page: "Sign out" and "change my password".
+
+    *lang* is its language (:mod:`enlace_auth.signup.texts`), and *extra_section*'s.
 
     *next_url* is where "Sign out" leaves for, already sanitized by the caller
     via :func:`safe_next`. The script replaces the page in the history; an earlier
@@ -689,49 +732,61 @@ def render_account_page(
     a live session alone doesn't let someone change the password out from
     under the owner.
     """
-    who = fill_template('<p class="sub">Signed in as {email}</p>', email=email)
-    old_field = _password_input(id="old", autocomplete="current-password")
-    pw_field = _password_input(
-        id="pw", autocomplete="new-password", extra=f' minlength="{MIN_PASSWORD_LEN}"'
+
+    def say(key: str) -> str:
+        return escape(t(lang, key))
+
+    who = fill_template(
+        '<p class="sub">{who}</p>', who=t(lang, "signed_in_as", email=email)
     )
-    pw2_field = _password_input(
-        id="pw2", autocomplete="new-password", extra=f' minlength="{MIN_PASSWORD_LEN}"'
+    old_field = _password_input(id="old", autocomplete="current-password", lang=lang)
+    new = dict(
+        autocomplete="new-password",
+        extra=f' minlength="{MIN_PASSWORD_LEN}"',
+        lang=lang,
     )
+    pw_field = _password_input(id="pw", **new)
+    pw2_field = _password_input(id="pw2", **new)
     username_link = (
         fill_template(
-            '\n  <a href="{url}?next={back}">Your username</a>',
+            '\n  <a href="{url}?next={back}">{label}</a>',
+            label=t(lang, "your_username"),
             url=username_url,
             back=quote(account_url(next_url), safe=""),
         )
         if username_url
         else ""
     )
+    keys = ("sign_out_failed", "sign_out_not_sent", "sign_out_no_answer", "mismatch")
+    keys += ("too_short", "changing", "changed", "change_failed", "change")
+    texts = _texts_js(lang, *keys, min=MIN_PASSWORD_LEN)
     body = f"""<div class="card">
-<h1>Your account</h1>
+<h1>{say("account_title")}</h1>
 {who}
 <div class="actions">
-  <button id="signout" class="quiet" type="button">Sign out</button>
+  <button id="signout" class="quiet" type="button">{say("sign_out")}</button>
 </div>
 <div id="signout-msg" class="msg" role="alert"></div>
-<h2>Change your password</h2>
+<h2>{say("change_title")}</h2>
 <form id="f">
-  <label for="old">Current password</label>
+  <label for="old">{say("old_password")}</label>
   {old_field}
-  <label for="pw">New password</label>
+  <label for="pw">{say("new_password")}</label>
   {pw_field}
-  <label for="pw2">Confirm new password</label>
+  <label for="pw2">{say("repeat_password")}</label>
   {pw2_field}
-  <button id="submit" type="submit">Change password</button>
+  <button id="submit" type="submit">{say("change")}</button>
 </form>
 {_msg_div(error)}
 <div class="nav">
-  <a href="/">Back to apps</a>{username_link}
+  <a href="/">{say("back_to_apps")}</a>{username_link}
 </div>
 </div>
 {extra_section}
 <script>
 {_CSRF_JS}
 {_PW_TOGGLE_JS}
+{texts}
 {_RELOAD_RESTORED_JS}
 const NEXT = {_js_string(next_url)};
 const signout = document.getElementById('signout');
@@ -741,10 +796,11 @@ signout.addEventListener('click', async () => {{
   try {{
     const res = await postJSON('/auth/logout', {{}});
     if (res.ok) {{ window.location.replace(NEXT); return; }}
-    signoutMsg.textContent = res.detail || ('Sign out failed (' + res.status + ').');
+    signoutMsg.textContent = refused(res, T.sign_out_failed);
   }} catch (err) {{
-    signoutMsg.textContent = 'Sign out did not go through. ' +
-      'You may still be signed in: please try again.';
+    // No answer: the session may be over all the same. Else nothing was asked for yet.
+    signoutMsg.textContent =
+      err instanceof TypeError ? T.sign_out_no_answer : T.sign_out_not_sent;
   }}
   signoutMsg.className = 'msg err'; signout.disabled = false; signout.focus();
 }});
@@ -758,35 +814,35 @@ f.addEventListener('submit', async (e) => {{
   const pw2 = document.getElementById('pw2').value;
   msg.className = 'msg';
   if (pw !== pw2) {{
-    msg.textContent = "The two new passwords don't match.";
+    msg.textContent = T.mismatch;
     msg.className = 'msg err'; return;
   }}
   if (pw.length < {MIN_PASSWORD_LEN}) {{
-    msg.textContent = 'Use at least {MIN_PASSWORD_LEN} characters.';
+    msg.textContent = T.too_short;
     msg.className = 'msg err'; return;
   }}
-  submit.disabled = true; submit.textContent = 'Saving…';
+  submit.disabled = true; submit.textContent = T.changing;
   try {{
     const res = await postJSON('/auth/me/password', {{
       old_password: old, new_password: pw,
     }});
     if (res.ok) {{
-      msg.textContent = 'Password changed.';
+      msg.textContent = T.changed;
       msg.className = 'msg ok';
       f.style.display = 'none';
     }} else {{
-      msg.textContent = res.detail || ('Change failed (' + res.status + ').');
+      msg.textContent = refused(res, T.change_failed);
       msg.className = 'msg err';
-      submit.disabled = false; submit.textContent = 'Change password';
+      submit.disabled = false; submit.textContent = T.change;
     }}
   }} catch (err) {{
-    msg.textContent = err.message || 'Something went wrong.';
+    msg.textContent = why(err);
     msg.className = 'msg err';
-    submit.disabled = false; submit.textContent = 'Change password';
+    submit.disabled = false; submit.textContent = T.change;
   }}
 }});
 </script>"""
-    return _page("Your account", body)
+    return _page(t(lang, "account_title"), body, lang=lang)
 
 
 # --------------------------------------------------------------------------

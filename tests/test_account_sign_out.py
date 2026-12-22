@@ -12,6 +12,8 @@ import re
 import shutil
 import subprocess
 from html import unescape
+from html.parser import HTMLParser
+from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
 import pytest
@@ -23,6 +25,7 @@ from starlette.testclient import TestClient
 from enlace_auth import plugin as auth_plugin
 from enlace_auth.auth.pages import render_account_page
 from enlace_auth.auth.passwords import hash_password
+from enlace_auth.signup import texts
 from enlace_auth.stores import make_file_store_factory
 
 _EMAIL, _PASSWORD = "ann@example.com", "annpw1!-long-enough"
@@ -178,7 +181,7 @@ def test_the_username_step_comes_back_with_the_same_next(make_client):
 
 #: A stand-in page: what the account page's script touches, recording what it did.
 _STAND_IN = """
-const done = [], els = {}, onWindow = {};
+const done = [], els = {}, onWindow = {}, SAYS = globalThis.SAYS || {};
 const document = {
   getElementById: (id) => els[id] ||= {
     id, on: {}, addEventListener(kind, f) { this.on[kind] = f; },
@@ -196,15 +199,16 @@ const fetch = async (url, o = {}) => {
   const token = (o.headers || {})["X-CSRF-Token"] || "";
   done.push((o.method || "GET") + " " + url + " " + token);
   if (STATUS === null && url !== "/auth/csrf") throw new TypeError("Failed to fetch");
-  const ok = url === "/auth/csrf" || STATUS === 200;
-  return { ok, status: ok ? 200 : STATUS, json: async () => ({ csrf: "tok" }) };
+  const ok = STATUS === 200 || (url === "/auth/csrf" && STATUS !== "no csrf");
+  const says = { csrf: "tok", ...SAYS };
+  return { ok, status: ok ? 200 : STATUS, json: async () => says };
 };
 """
 
 
-def _in_node(tmp_path, then: str, *, status=200) -> dict:
+def _in_node(tmp_path, then: str, *, status=200, lang="en") -> dict:
     """What the page's script did, after *then* (JavaScript giving a promise)."""
-    html = render_account_page(email=_EMAIL, next_url="/studio/?a=1&b=2")
+    html = render_account_page(email=_EMAIL, next_url="/studio/?a=1&b=2", lang=lang)
     [script] = re.findall(r"<script>(.*?)</script>", html, re.S)
     (tmp_path / "page.js").write_text(
         f"const STATUS = {json.dumps(status)};{_STAND_IN}{script}\n"
@@ -234,10 +238,14 @@ def test_a_page_the_browser_restores_is_asked_for_again(tmp_path, persisted, don
 
 
 @needs_node
-@pytest.mark.parametrize("status", [200, 503, None])  # None: no answer at all
+@pytest.mark.parametrize(
+    "status", [200, 503, None, "no csrf"]
+)  # None: no answer at all
 def test_the_click(tmp_path, status):
     got = _in_node(tmp_path, "els.signout.on.click()", status=status)
-    asked = ["GET /auth/csrf ", "POST /auth/logout tok"]
+    asked = ["GET /auth/csrf ", "POST /auth/logout tok"][
+        : 1 if status == "no csrf" else 2
+    ]
     if status == 200:
         assert got["done"] == [*asked, "leave /studio/?a=1&b=2"]
         assert got["disabled"] is True
@@ -245,8 +253,140 @@ def test_the_click(tmp_path, status):
         assert got["done"] == [*asked, "focus signout"]
         assert got["disabled"] is False
         assert got["msg"]["className"] == "msg err"  # hidden without it
-        said = "Sign out failed (503)." if status else "may still be signed in"
-        assert said in got["msg"]["textContent"]
+        maybe = " You may still be signed in: please try again."
+        said = {
+            503: "Sign out failed (503).",
+            None: "No answer from the server." + maybe,  # it may have been done
+            "no csrf": "Sign out did not go through." + maybe,  # never asked for
+        }
+        assert got["msg"]["textContent"] == said[status]
+
+
+@needs_node
+@pytest.mark.parametrize(
+    "lang, status, says, said",
+    [
+        (
+            "fr",
+            401,
+            "Invalid current password",
+            "Le mot de passe actuel est incorrect.",
+        ),
+        ("fr", 400, "Something new", "Something new"),  # shown as it came
+        ("fr", 400, "constructor", "constructor"),
+        ("fr", 503, "", "Le changement a échoué (503)."),
+        ("fr", None, "", "Pas de réponse du serveur. Veuillez réessayer."),
+        ("en", 401, "Invalid current password", "Invalid current password"),
+        ("en", None, "", "No answer from the server. Please try again."),
+    ],
+)
+def test_what_a_refused_password_change_says(tmp_path, lang, status, says, said):
+    then = f"""(async () => {{
+      SAYS.detail = {json.dumps(says)};
+      for (const id of ["old", "pw", "pw2"])
+        document.getElementById(id).value = "long enough to be tried";
+      await els.f.on.submit({{ preventDefault() {{}} }});
+      els["signout-msg"] = els.msg;
+    }})()"""
+    assert (
+        _in_node(tmp_path, then, status=status, lang=lang)["msg"]["textContent"] == said
+    )
+
+
+# --- the page itself ------------------------------------------------------------------
+
+_LONG = "a-rather-long-name" * 3 + "@example.com"
+
+
+class _Page(HTMLParser):
+    """The elements of a page, as ``(tag, attributes)``."""
+
+    def __init__(self, html: str):
+        super().__init__()
+        self.found: list[tuple[str, dict]] = []
+        self.feed(html)
+
+    def handle_starttag(self, tag, attrs):
+        self.found.append((tag, dict(attrs)))
+
+
+def _whole_page(client) -> str:
+    """The account page with the cards of passkeys and of deleting the account."""
+    return _signed_in(client).get("/auth/account").text
+
+
+_EVERY_CARD = {"signup": {"email_code": True}, "passkeys": {"enabled": True}}
+
+
+def test_the_page_has_one_title_and_leaves_the_focus_alone(make_client):
+    html = _whole_page(make_client(**_EVERY_CARD))
+    page = _Page(html).found
+    assert [tag for tag, _ in page].count("h1") == 1
+    assert sum(attrs.get("class") == "card" for _, attrs in page) >= 3
+    # A reader starts at the top, and a phone's keyboard stays down.
+    assert not [tag for tag, attrs in page if "autofocus" in attrs]
+
+
+def test_the_cards_are_apart_whatever_stands_between_them(make_client):
+    html = _whole_page(make_client(**_EVERY_CARD))
+    assert re.search(r"</div>\s*<(style|script)", html)  # so "+" would not do
+    assert ".card~.card{margin-top:16px}" in html
+
+
+def test_a_long_address_wraps(make_client):
+    html = render_account_page(email=_LONG)
+    assert f'<p class="sub">Signed in as {_LONG}</p>' in html
+    [rule] = re.findall(r"^\.sub\{(.*?)\}", html, re.S | re.M)
+    assert "overflow-wrap:anywhere" in rule
+
+
+def test_the_account_page_is_in_the_browser_s_language(make_client):
+    client = _signed_in(make_client())
+    french = {"Accept-Language": "fr-CH, fr;q=0.9, en;q=0.8"}
+    html = client.get("/auth/account", headers=french).text
+    assert '<html lang="fr">' in html and "<title>Votre compte</title>" in html
+    for text in (
+        "Se déconnecter",
+        "Mot de passe actuel",
+        "Votre nom d&#x27;utilisateur",
+    ):
+        assert text in html, text
+    for text in (
+        "Sign out",
+        "Current password",
+        ">Show<",
+        "Back to apps",
+        "Signed in as",
+    ):
+        assert text not in html, text
+    assert '<html lang="en">' in client.get("/auth/account").text
+
+
+@pytest.mark.parametrize("email_code", [True, False])
+def test_the_sign_in_page_is_in_the_browser_s_language(make_client, email_code):
+    client = make_client(signup={"email_code": email_code})
+    html = client.get("/auth/login", headers={"Accept-Language": "fr"}).text
+    assert '<html lang="fr">' in html and "<h1>Connexion</h1>" in html
+    assert "Mot de passe oublié ?" in html and "Mot de passe</label>" in html
+    for text in ("Password", "Forgot", "Access your apps", "No account?", ">Show<"):
+        assert text not in re.sub(r"<script>.*?</script>", "", html, flags=re.S), text
+
+
+def test_every_server_sentence_with_a_translation_is_still_the_server_s():
+    """A sentence reworded in the code would be shown in English without a sound."""
+    package = Path(texts.__file__).parents[1]
+    code = "".join(
+        p.read_text("utf-8") for p in package.rglob("*.py") if p.name != "texts.py"
+    )
+    for sentence in texts.server_texts("fr"):
+        assert sentence in code, sentence
+
+
+def test_both_languages_say_the_same_things():
+    assert texts._EN.keys() == texts._FR.keys()
+    holes = lambda text: sorted(re.findall(r"\{\w+\}", text))  # noqa: E731
+    for key in texts._EN:
+        assert holes(texts._EN[key]) == holes(texts._FR[key]), key
 
 
 def test_sign_in_again_comes_back_to_the_page_as_it_was_opened():
