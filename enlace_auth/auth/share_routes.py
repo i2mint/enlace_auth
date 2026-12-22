@@ -25,7 +25,7 @@ from __future__ import annotations
 from typing import Any, Callable, Iterable, Optional, Union
 
 from fastapi import APIRouter, HTTPException, Request
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict
 
 from enlace_auth.auth.grants import GrantError, parse_expires_at
 from enlace_auth.auth.shares import ShareError, ShareStore
@@ -49,8 +49,12 @@ class _LinkBody(BaseModel):
 
 
 class _PrefixBody(BaseModel):
-    # "ro" or "rw", for the share that is made when there is none. One that is there
-    # keeps its own; without this, there must be one.
+    # An end date or a label is not for one prefix: refused, or the owner would think
+    # that the share they made this way ends.
+    model_config = ConfigDict(extra="forbid")
+    # "ro" or "rw", for the share that is made when there is none, or one that reaches
+    # nothing. Another keeps its own, and "ro" is refused where it allows writing.
+    # Without this, there must be a share.
     access: Optional[str] = None
 
 

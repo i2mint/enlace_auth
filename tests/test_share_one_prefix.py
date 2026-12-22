@@ -10,6 +10,7 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
+import enlace_auth.__main__ as cli
 from enlace_auth.auth import ShareError, ShareStore
 from enlace_auth.auth.sessions import SessionStore
 from enlace_auth.auth.shares import shares_lock
@@ -68,6 +69,8 @@ def test_a_share_that_lost_its_last_prefix_is_not_opened_by_omission():
     shares.share("lib", KID, MUM, access="ro", prefixes=["a"])
     shares.remove_prefix("lib", KID, MUM, "a")
     shares.share("lib", KID, MUM, label="Kid")
+    assert shares.scope("lib", KID, MUM) == []
+    shares.share("lib", KID, MUM, prefixes=[])  # written back as it was read
     assert shares.scope("lib", KID, MUM) == []
     with pytest.raises(ShareError) as refused:
         shares.remove_prefix("lib", KID, MUM, "a")
@@ -167,7 +170,9 @@ def test_the_two_spellings_of_an_address_are_two_accounts():
     accounts = {KID, here}
     shares = ShareStore({}, account_exists=accounts.__contains__)
     shares.add_prefix("lib", KID, there, "a", access="ro")  # who it names today
-    assert shares.scope("lib", KID, here) == ["a"]
+    shares.add_prefix("lib", KID, there, "b", access="ro")  # to the same share
+    assert shares.scope("lib", KID, here) == ["a", "b"]
+    shares.remove_prefix("lib", KID, there, "b")
     accounts.add(there)
     with pytest.raises(ShareError):  # the other account's share is not widened
         shares.add_prefix("lib", KID, there, "b")
@@ -337,3 +342,62 @@ def test_a_change_whose_session_ended_while_its_body_came_is_refused(
     kid = _signed_in(platform, KID)  # and with a session, each goes through
     r = kid.request(method, f"/auth/shares/practice{path}", json=body)
     assert r.status_code == 200, r.text
+
+
+def test_a_prefix_is_not_taken_out_by_a_session_that_ended(platform, monkeypatch):  # noqa: F811
+    kid = _signed_in(platform, KID)
+    _signed_in(platform, MUM)
+    path = f"{URL}/prefixes/lists/a"
+    assert kid.post(path, json={"access": "ro"}).status_code == 200
+    get = SessionStore.get
+
+    def ends_after_the_gate(self, session_id):
+        session = get(self, session_id)
+        self.delete(session_id)
+        return session
+
+    with monkeypatch.context() as patch:
+        patch.setattr(SessionStore, "get", ends_after_the_gate)
+        assert kid.delete(path).status_code == 401
+    shares = _signed_in(platform, KID).get("/auth/shares/practice").json()["granted"]
+    assert [s["prefixes"] for s in shares] == [["lists/a"]]
+
+
+def test_what_one_prefix_cannot_say_is_refused(platform):  # noqa: F811
+    """An end date that nobody reads would make a share that never ends."""
+    kid = _signed_in(platform, KID)
+    _signed_in(platform, MUM)
+    path = f"{URL}/prefixes/lists/a"
+    body = {"access": "ro", "expires_at": "2027-01-01"}
+    assert kid.post(path, json=body).status_code == 422
+    assert kid.get("/auth/shares/practice").json()["granted"] == []
+    assert kid.put(URL, json={"expires_at": "2020-01-01"}).status_code == 200
+    r = kid.post(path)
+    assert r.status_code == 409 and "expired" in r.json()["detail"]
+
+
+def test_the_server_and_the_command_take_turns_at_a_share(
+    platform,  # noqa: F811
+    tmp_path,
+    capsys,
+):
+    kid = _signed_in(platform, KID)
+    _signed_in(platform, MUM)
+    path = f"{URL}/prefixes/lists/a"
+    toml = tmp_path / "platform.toml"
+    toml.write_text(
+        f'[auth]\nenabled = true\n[auth.stores]\nbackend = "file"\n'
+        f'path = "{tmp_path / "platform_store"}"\n'
+    )
+    with ThreadPoolExecutor() as pool:
+        for change in (
+            lambda: kid.post(path, json={"access": "ro"}),
+            lambda: cli.revoke_share("practice", KID, MUM, toml=str(toml)),
+        ):
+            with shares_lock(tmp_path / "platform_store")():
+                waits = pool.submit(change)
+                with pytest.raises(FutureTimeout):
+                    waits.result(0.5)
+            waits.result(20)
+    assert "Revoked" in capsys.readouterr().out
+    assert kid.get("/auth/shares/practice").json()["granted"] == []

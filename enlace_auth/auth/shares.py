@@ -255,6 +255,8 @@ class ShareStore:
                 raise ShareError(f"say the access: one of {ACCESS_LEVELS}")
         if prefixes is KEEP:
             scope = previous.get("prefixes") if previous else None
+        elif prefixes == [] and previous and previous.get("prefixes") == []:
+            scope = []  # written back as it was read
         else:
             scope = _prefixes(prefixes)
         record = {
