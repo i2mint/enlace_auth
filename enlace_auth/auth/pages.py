@@ -315,6 +315,18 @@ def fill_template(template: str, /, **values: object) -> str:
     return template.format(**{k: escape(str(v), quote=True) for k, v in values.items()})
 
 
+def say_naming(lang: str, key: str, **names: object) -> str:
+    """The *key* sentence as markup, with what it names in bold. Escapes both.
+
+    >>> say_naming("en", "signed_in_as", email="a<b@example.com")
+    'Signed in as <strong>a&lt;b@example.com</strong>'
+    """
+    bold = {
+        k: fill_template("<strong>{v}</strong>", v=value) for k, value in names.items()
+    }
+    return escape(t(lang, key)).format(**bold)
+
+
 def _page(title: str, body: str, *, lang: str = "en", head: str = "") -> str:
     """Wrap ``body`` HTML in the shared shell with ``title``.
 
@@ -378,22 +390,28 @@ def safe_next(
     return raw
 
 
-def render_forbidden_page(*, email: Optional[str], switch_url: str) -> str:
+def render_forbidden_page(
+    *, email: Optional[str], switch_url: str, lang: str = "en"
+) -> str:
     """The 403 a signed-in user sees for a page their account may not open.
 
     Says who they are signed in as (a redirect to sign-in would read as "you
     are not signed in", which is false) and offers to switch account.
     """
-    body = fill_template(
-        "<h1>Not available to this account</h1>"
-        "<p>You are signed in as <strong>{email}</strong>, and this page is not "
-        "open to that account.</p>"
-        '<p><a href="{switch_url}">Sign in with another account</a> &middot; '
-        '<a href="/">Home</a></p>',
-        email=email or "an account",
-        switch_url=switch_url,
+    title = t(lang, "forbidden_title")
+    who = (
+        say_naming(lang, "forbidden_body", email=email)
+        if email
+        else say_naming(lang, "forbidden_nameless")
     )
-    return _page("Not available", body)
+    links = fill_template(
+        '<a href="{switch_url}">{other}</a> &middot; <a href="/">{home}</a>',
+        switch_url=switch_url,
+        other=t(lang, "other_account"),
+        home=t(lang, "home"),
+    )
+    body = f"<h1>{escape(title)}</h1><p>{who}</p><p>{links}</p>"
+    return _page(title, body, lang=lang)
 
 
 # --------------------------------------------------------------------------

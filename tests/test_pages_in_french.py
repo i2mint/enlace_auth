@@ -14,6 +14,7 @@ import json
 import re
 import shutil
 import subprocess
+from html import unescape
 from html.parser import HTMLParser
 from pathlib import Path
 
@@ -30,6 +31,7 @@ from enlace_auth.passkeys.pages import render_confirm_section
 from enlace_auth.signup import texts
 from enlace_auth.signup.pages import render_email_section, render_link_page
 from enlace_auth.stores.backends import make_file_store_factory
+from tests import test_oauth_server as connector
 from tests.test_account_sign_out import (  # noqa: F401
     _EMAIL,
     _EVERY_CARD,
@@ -62,6 +64,13 @@ PAGES = {
     "confirm, another's": ("Confirmer une action", set()),
     "confirm, bad link": ("Confirmer une action", set()),
     "confirm, used": ("Confirmer une action", set()),
+    "not for them": ("Page non ouverte à ce compte", set()),
+    "consent": ("Autoriser l'accès", set()),
+    "consent, named": ("Autoriser l'accès", set()),
+    "consent, not for them": ("Accès refusé", set()),
+    "consent, too late": ("Autorisation expirée", set()),
+    "consent, unknown app": ("Erreur d'autorisation", set()),
+    "consent, for an app now gone": ("Erreur d'autorisation", set()),
 }
 WHERE = {
     "sign in": "/auth/login",
@@ -81,6 +90,44 @@ def _used(self, request_id):
     raise StepUpError("used")
 
 
+def _consent(folder, page, headers):
+    """A page of the connectors' authorization server."""
+    kwargs = {"resource_display_names": {connector.RESOURCE: "jobs"}}
+    if page == "consent, not for them":
+        kwargs = {"resource_allowlist": {connector.RESOURCE: ["bob@example.com"]}}
+    apps = {}
+    client, cookie = connector._build(folder, client_store=apps, **kwargs)
+    app = connector._register(client)
+    _, challenge = connector._pkce()
+    params = {
+        "response_type": "code",
+        "client_id": app,
+        "redirect_uri": connector.REDIRECT,
+        "code_challenge": challenge,
+        "code_challenge_method": "S256",
+        "resource": connector.RESOURCE,
+    }
+    if page == "consent":  # of a connector that nobody gave a name
+        params["resource"] = "https://unnamed.example/mcp"
+    if page == "consent, unknown app":
+        params["client_id"] = "nobody"
+    url = "/auth/oauth/authorize"
+    if page == "consent, too late":
+        form = {**params, "csrf": "old", "decision": "approve"}
+        r = client.post(url, data=form, headers=headers)
+    elif page == "consent, for an app now gone":  # since its form was opened
+        html = client.get(url, params=params).text
+        form = dict(re.findall(r'name="(\w+)" value="([^"]*)"', html))
+        apps.clear()
+        form["decision"] = "approve"
+        r = client.post(url, data=form, headers=headers)
+    else:
+        r = client.get(url, params=params, headers=headers)
+    assert r.headers["cache-control"] == "no-store"
+    assert r.headers["x-frame-options"] == "DENY"
+    return r.text
+
+
 @pytest.fixture
 def open_page(make_client, tmp_path, monkeypatch):  # noqa: F811
     """``open_page(page)``: the html of one of :data:`PAGES`, with every card on."""
@@ -89,6 +136,12 @@ def open_page(make_client, tmp_path, monkeypatch):  # noqa: F811
     (folder / "server.py").write_text("from fastapi import FastAPI\napp = FastAPI()\n")
     (folder / "app.toml").write_text(
         'access = "protected:shared"\nshared_password_env = "SHARED_PW"\n'
+    )
+    hers = tmp_path / "apps" / "hers"
+    hers.mkdir()
+    (hers / "server.py").write_text("from fastapi import FastAPI\napp = FastAPI()\n")
+    (hers / "app.toml").write_text(
+        'access = "protected:user"\nallowed_users = ["bob@example.com"]\n'
     )
     monkeypatch.setenv("SHARED_PW", hash_password("the shared one"))
     monkeypatch.setenv("ENLACE_SIGNING_KEY", KEY)
@@ -117,7 +170,15 @@ def open_page(make_client, tmp_path, monkeypatch):  # noqa: F811
             monkeypatch.delenv("ENLACE_SMTP_HOST", raising=False)
         else:
             monkeypatch.setenv("ENLACE_SMTP_HOST", "localhost")
+        if page.startswith("consent"):
+            return _consent(tmp_path / "oauth", page, headers)
         client = make_client(**_EVERY_CARD)
+        if page == "not for them":
+            _signed_in(client)
+            asks = {**headers, "Accept": "text/html"}
+            r = client.get("/api/hers/x", headers=asks)
+            assert r.status_code == 403
+            return r.text
         if page in ("account", "username") or page.startswith("confirm"):
             _signed_in(client)
         return client.get(where(client, page), headers=headers).text
@@ -131,20 +192,28 @@ class _Reader(HTMLParser):
     def __init__(self, html):
         super().__init__()
         self.inside, self.texts, self.scripts = [], [], []
+        self.in_a_sentence = self.after_text = False
         self.feed(html)
 
     def handle_starttag(self, tag, attrs):
+        # a name in bold does not end the sentence it stands in
+        self.in_a_sentence = tag == "strong" and self.after_text
+        self.after_text = False
         if tag in ("script", "style"):
             self.inside.append(tag)
         said = ("title", "alt", "placeholder", "aria-label", "aria-description")
         self.texts += [value for name, value in attrs if name in said and value]
 
     def handle_endtag(self, tag):
+        self.in_a_sentence, self.after_text = tag == "strong", False
         if self.inside and self.inside[-1] == tag:
             self.inside.pop()
 
     def handle_data(self, data):
-        if self.inside == ["script"]:
+        self.after_text = True
+        if self.in_a_sentence and not self.inside:
+            self.texts[-1] += data
+        elif self.inside == ["script"]:
             self.scripts.append(data)
         elif not self.inside:
             self.texts.append(data)
@@ -168,7 +237,7 @@ def _not_french(text: str) -> str:
     for sentence in sorted(said, key=len, reverse=True):
         parts = re.split(r"\{\w+\}", " ".join(sentence.split()))
         if any(re.search(r"\w\w", part) for part in parts):
-            form = r"[\w@.{}-]+".join(map(re.escape, parts))
+            form = r"[\w@.:/{}-]+".join(map(re.escape, parts))
             left = re.sub(rf"(?<!\w){form}(?!\w)", " ", left)
     return " ".join(re.findall(r"[^\W\d_]{2,}.*", left))
 
@@ -194,6 +263,68 @@ def test_a_page_in_french_says_nothing_else(open_page, page):
         known = texts.server_texts("fr", thing).items()
         assert any(known <= server.items() for server in servers), thing
     assert '<html lang="en">' in open_page(page, headers={})
+
+
+def test_consent_says_the_same_in_both_languages(open_page):
+    """Who asks, for what, as whom, and where it sends them: every name is in both."""
+    for page in ("consent", "consent, named"):
+        named, sent = [], []
+        for headers in ({}, FRENCH):
+            html = open_page(page, headers=headers)
+            named.append(sorted(re.findall("<strong>(.*?)</strong>", html)))
+            form = re.findall(r'name="(\w+)" value="([^"]*)"', html)
+            one_time = ("client_id", "csrf", "code_challenge")
+            sent.append([f for f in form if f[0] not in one_time])
+            assert [value for name, value in form if name == "decision"] == [
+                "approve",
+                "deny",
+            ]
+        assert sent[0] == sent[1] and len(sent[0]) > 2  # more than the two answers
+        english, french = (names[:] for names in named)
+        app = next(name for name in english if name not in french)  # one per run
+        english.remove(app)
+        assert set(english) < set(french) and len(english) == len(french) - 1
+        assert connector.EMAIL in english and "https://claude.ai" in english
+        assert ("jobs" in english) == (page == "consent, named")
+
+
+@pytest.mark.parametrize(
+    "headers, yes, no, asks, sends",
+    [
+        ({}, "Approve", "Deny", "{app} is requesting access to your jobs data as {me}.", "sends you, with an access code, to {to}."),  # noqa: E501
+        (FRENCH, "Autoriser", "Refuser", "{app} demande l'accès à vos données jobs en tant que {me}.", "vous serez envoyé, avec un code d'accès, vers {to}."),  # noqa: E501
+    ],
+)  # fmt: skip
+def test_each_button_and_name_is_in_its_place(open_page, headers, yes, no, asks, sends):
+    """A label on the wrong button, or a name on the wrong side, grants by mistake."""
+    html = open_page("consent, named", headers=headers)
+    buttons = re.findall(r"<button([^>]*)>\s*(.*?)</button>", html, re.S)
+    said = {re.search(r'value="(\w+)"', at)[1]: label for at, label in buttons}
+    assert said == {"approve": yes, "deny": no}
+    app = re.search(r'name="client_id" value="([^"]*)"', html)[1]
+    text = unescape(re.sub(r"\s+", " ", re.sub("<[^>]+>", "", html)))
+    assert asks.format(app=app, me=connector.EMAIL) in text
+    assert sends.format(to="https://claude.ai") in text
+
+
+def test_what_has_no_name_is_said_in_french_too():
+    from enlace_auth.auth.oauth_server import _redirect_destination
+    from enlace_auth.auth.pages import render_forbidden_page
+
+    page = render_forbidden_page(email=None, switch_url="/", lang="fr")
+    assert "Cette page n'est pas ouverte au compte" in unescape(page)
+    assert "signed in" in render_forbidden_page(email=None, switch_url="/")
+    assert _redirect_destination("//[", lang="fr") == "une adresse non reconnue"
+
+
+def test_a_name_on_these_pages_is_never_markup():
+    from enlace_auth.auth.pages import render_forbidden_page, say_naming
+
+    bad = "<img src=x>{client}"
+    said = say_naming("fr", "consent_named", client=bad, connector=bad, email=bad)
+    assert "<img" not in said and said.count("&lt;img src=x&gt;{client}") == 3
+    page = render_forbidden_page(email=bad, switch_url='"><img>', lang="fr")
+    assert "<img" not in page
 
 
 @pytest.mark.parametrize("mode", ["open", "invite", "closed"])

@@ -83,6 +83,7 @@ from enlace_auth.resource_policy import (
     parse_resource_allowlist,
     parse_resource_display_names,
 )
+from enlace_auth.signup.texts import pick_lang, t
 from enlace_auth.stores.validation import sanitize_key
 
 _logger = logging.getLogger("enlace_auth")
@@ -94,11 +95,18 @@ _CONSENT_SALT = "oauth-consent"  # CSRF token salt for the consent form
 _CONSENT_TTL = 600  # seconds a rendered consent form stays submittable (#49)
 #: Sent with the consent page: a page that may not be framed cannot be clickjacked
 #: into a one-click approval by a page that overlays it (#46).
+#: Of every page here: no other site may frame it, and nobody keeps a copy (it is in one
+#: person's language, and may name them).
 _NO_FRAMING = {
     "Content-Security-Policy": "frame-ancestors 'none'",
     "X-Frame-Options": "DENY",
+    "Cache-Control": "no-store",
 }
 _SESSION_SALT = "session"  # must match make_auth_router's session-cookie salt
+
+
+def _lang(request: Request) -> str:
+    return pick_lang(request.headers.get("accept-language"))
 
 
 def _now() -> int:
@@ -731,7 +739,7 @@ def make_oauth_server_router(
     # Authorization endpoint
     # ------------------------------------------------------------------ #
     def _validate_authorize(
-        params,
+        params, *, lang: str
     ) -> tuple[Optional[_Authorized], Optional[HTMLResponse]]:
         """Parse + validate /authorize params. Returns (ok, error_page)."""
         client_id = params.get("client_id", "")
@@ -750,10 +758,9 @@ def make_oauth_server_router(
         ):
             # Cannot safely redirect to an unverified URI — show an error page.
             return None, HTMLResponse(
-                pages._page(
-                    "Authorization error", "<p>Unknown client or redirect URI.</p>"
-                ),
+                _note_page(lang, "consent_error_title", "consent_error"),
                 status_code=400,
+                headers=_NO_FRAMING,
             )
         auth = _Authorized(
             client_id=client_id,
@@ -793,8 +800,8 @@ def make_oauth_server_router(
 
     @router.get("/auth/oauth/authorize", include_in_schema=False)
     async def authorize(request: Request):
-        params = dict(request.query_params)
-        auth, err = _validate_authorize(params)
+        params, lang = dict(request.query_params), _lang(request)
+        auth, err = _validate_authorize(params, lang=lang)
         if err is not None:
             return err
         if params.get("response_type") != "code":
@@ -815,7 +822,11 @@ def make_oauth_server_router(
 
         if _consent_refusal(email, auth.resource, sid):
             return HTMLResponse(
-                _denied_page(email), status_code=403, headers=_NO_FRAMING
+                _note_page(
+                    lang, "consent_refused_title", "consent_refused", email=email
+                ),
+                status_code=403,
+                headers=_NO_FRAMING,
             )
 
         # Always a consent page, never a code: this GET is reachable by a
@@ -826,7 +837,13 @@ def make_oauth_server_router(
             salt=_CONSENT_SALT,
         )
         return HTMLResponse(
-            _consent_page(auth, email, csrf, display_name=_display_name(auth.resource)),
+            _consent_page(
+                auth,
+                email,
+                csrf,
+                display_name=_display_name(auth.resource),
+                lang=lang,
+            ),
             headers=_NO_FRAMING,
         )
 
@@ -855,8 +872,9 @@ def make_oauth_server_router(
             _narrow_scope(scope),
             resource,
         )
+        lang = _lang(request)
         stale = HTMLResponse(
-            pages._page("Authorization expired", _CONSENT_STALE_BODY),
+            _note_page(lang, "consent_stale_title", "consent_stale"),
             status_code=403,
             headers=_NO_FRAMING,
         )
@@ -879,7 +897,7 @@ def make_oauth_server_router(
         if not _spend("consent", expected):
             return stale
         _, err = _validate_authorize(
-            {"client_id": client_id, "redirect_uri": redirect_uri}
+            {"client_id": client_id, "redirect_uri": redirect_uri}, lang=lang
         )
         if err is not None:
             return err
@@ -1349,29 +1367,6 @@ def make_oauth_server_router(
 # filled fragments — never leave an un-escaped hole in a template.
 # ---------------------------------------------------------------------- #
 
-_DENIED_BODY = (
-    "<h1>Access denied</h1><p><strong>{email}</strong> is not authorized to "
-    "use this connector. Contact the connector owner if you believe this is "
-    "a mistake.</p>"
-)
-
-# Named vs generic consent copy. The generic form is what a resource with no
-# configured display name gets: it names no product, because this one server
-# renders the consent screen for every connector on the platform.
-_CONSENT_PROMPT_NAMED = (
-    "<p><strong>{client}</strong> is requesting access to your "
-    "<strong>{connector}</strong> data as <strong>{email}</strong>.</p>"
-)
-_CONSENT_PROMPT_GENERIC = (
-    "<p><strong>{client}</strong> is requesting access to your data on this "
-    "platform as <strong>{email}</strong>.</p>"
-)
-
-_CONSENT_STALE_BODY = """<h1>Authorization expired</h1>
-<p>This approval form has expired, was already submitted, or was opened in
-another sign-in. Nothing was approved by this submission. Go back to the
-application and connect again.</p>"""
-
 _CONSENT_FORM = """<form method="post" action="/auth/oauth/authorize">
   <input type="hidden" name="client_id" value="{client_id}">
   <input type="hidden" name="redirect_uri" value="{redirect_uri}">
@@ -1380,14 +1375,14 @@ _CONSENT_FORM = """<form method="post" action="/auth/oauth/authorize">
   <input type="hidden" name="scope" value="{scope}">
   <input type="hidden" name="resource" value="{resource}">
   <input type="hidden" name="csrf" value="{csrf}">
-  <p>Approving sends you, with an access code, to <strong>{destination}</strong>.
-  Only approve if you started this from that application.</p>
-  <button type="submit" name="decision" value="approve">Approve</button>
-  <button type="submit" name="decision" value="deny">Deny</button>
+"""
+_CONSENT_BUTTONS = """  <button type="submit" name="decision" value="approve">
+    {yes}</button>
+  <button type="submit" name="decision" value="deny">{no}</button>
 </form>"""
 
 
-def _redirect_destination(uri: str) -> str:
+def _redirect_destination(uri: str, *, lang: str = "en") -> str:
     """The part of a redirect URI a person can judge: its origin, or scheme."""
     from urllib.parse import urlsplit
 
@@ -1395,7 +1390,7 @@ def _redirect_destination(uri: str) -> str:
         parts = urlsplit(uri)
         host, port = parts.hostname, parts.port
     except ValueError:
-        return "an unrecognised address"
+        return t(lang, "unknown_address")
     if parts.scheme.lower() in ("http", "https") and host:
         try:
             # Punycode, so a look-alike Unicode host cannot pass for another.
@@ -1413,9 +1408,11 @@ def _with_query(uri: str, params: dict) -> str:
     return f"{uri}{'&' if '?' in uri else '?'}{urlencode(params)}"
 
 
-def _denied_page(email: str) -> str:
-    """Render the 'not authorized for this connector' page (allowlist denial)."""
-    return pages._page("Access denied", pages.fill_template(_DENIED_BODY, email=email))
+def _note_page(lang: str, title: str, body: str, **names: str) -> str:
+    """A page of one paragraph; *title* and *body* are keys of the texts."""
+    heading = pages.fill_template("<h1>{title}</h1>", title=t(lang, title))
+    said = pages.say_naming(lang, body, **names)
+    return pages._page(t(lang, title), f"{heading}<p>{said}</p>", lang=lang)
 
 
 def _consent_binding(auth: _Authorized, *, email: str, session_id: str) -> str:
@@ -1455,6 +1452,7 @@ def _consent_page(
     csrf: str,
     *,
     display_name: Optional[str] = None,
+    lang: str = "en",
 ) -> str:
     """Render the approve/deny consent form (shared page shell; *csrf* pre-signed).
 
@@ -1463,17 +1461,11 @@ def _consent_page(
     naming a specific connector here would show that name to everyone
     authorizing any *other* connector on the same platform.
     """
+    who = {"client": auth.client_id, "email": email}
     prompt = (
-        pages.fill_template(
-            _CONSENT_PROMPT_NAMED,
-            client=auth.client_id,
-            connector=display_name,
-            email=email,
-        )
+        pages.say_naming(lang, "consent_named", connector=display_name, **who)
         if display_name
-        else pages.fill_template(
-            _CONSENT_PROMPT_GENERIC, client=auth.client_id, email=email
-        )
+        else pages.say_naming(lang, "consent_generic", **who)
     )
     form = pages.fill_template(
         _CONSENT_FORM,
@@ -1484,7 +1476,16 @@ def _consent_page(
         scope=auth.scope,
         resource=auth.resource,
         csrf=csrf,
-        destination=_redirect_destination(auth.redirect_uri),
     )
-    body = f"<h1>Authorize access</h1>\n{prompt}\n{form}\n"
-    return pages._page("Authorize access", body)
+    sends = pages.say_naming(
+        lang,
+        "consent_sends",
+        destination=_redirect_destination(auth.redirect_uri, lang=lang),
+    )
+    buttons = pages.fill_template(
+        _CONSENT_BUTTONS, yes=t(lang, "consent_yes"), no=t(lang, "consent_no")
+    )
+    title = t(lang, "consent_title")
+    heading = pages.fill_template("<h1>{title}</h1>", title=title)
+    body = f"{heading}\n<p>{prompt}</p>\n{form}  <p>{sends}</p>\n{buttons}\n"
+    return pages._page(title, body, lang=lang)

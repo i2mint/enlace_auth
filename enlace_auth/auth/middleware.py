@@ -56,6 +56,7 @@ from urllib.parse import unquote
 
 from enlace.access import granted_users, is_user_allowed
 from enlace.identity import user_slug_from_state
+from starlette.datastructures import Headers
 
 from enlace_auth.auth.cookies import verify_cookie
 from enlace_auth.auth.revocation import shared_cookie_valid
@@ -675,6 +676,7 @@ class PlatformAuthMiddleware:
             # redirect ("you are signed in, this is not for you").
             if _wants_html(scope):
                 from enlace_auth.auth.pages import render_forbidden_page
+                from enlace_auth.signup.texts import pick_lang
 
                 email = (scope.get("state") or {}).get("user_email")
                 page = render_forbidden_page(
@@ -682,6 +684,7 @@ class PlatformAuthMiddleware:
                     switch_url=_redirect_target(
                         scope, self._login_redirect, cookie_domain=self._cookie_domain
                     ),
+                    lang=pick_lang(Headers(scope=scope).get("accept-language")),
                 )
                 head = scope.get("method", "GET").upper() == "HEAD"
                 await _send_html_response(send, 403, page, head=head)
