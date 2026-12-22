@@ -157,7 +157,7 @@ Render the sign-in form.
 * **Return type:**
   [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)
 
-### enlace_auth.auth.pages.render_notice_page(`*`, title, heading, message, links, wide=False)
+### enlace_auth.auth.pages.render_notice_page(`*`, title, heading, message, links, wide=False, lang='en')
 
 Render a centered notice card.
 
@@ -168,6 +168,7 @@ Render a centered notice card.
   * **links** ([`list`](https://docs.python.org/3/builtins/stdtypes.html#list)[[`tuple`](https://docs.python.org/3/builtins/stdtypes.html#tuple)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`bool`](https://docs.python.org/3/builtins/functions.html#bool)]]) – `(label, href, is_primary)` tuples rendered as a row of
     actions; primary links get the filled-button style.
   * **wide** ([`bool`](https://docs.python.org/3/builtins/functions.html#bool)) – use the wider card (for longer content).
+  * **lang** ([`str`](https://docs.python.org/3/builtins/stdtypes.html#str)) – the language of these words.
 * **Return type:**
   [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)
 

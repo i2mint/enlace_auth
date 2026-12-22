@@ -41,7 +41,7 @@
   <link rel="preload" as="script" href="../../../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../../../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../../../_static/documentation_options.js?v=6aa50845"></script>
+    <script src="../../../_static/documentation_options.js?v=a12c9888"></script>
     <script src="../../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -411,7 +411,7 @@ window.runMermaid = runMermaid;</script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.1.103" />
+  <meta name="docsearch:version" content="0.1.104" />
   
     
     <script src="../../../_static/searchtools.js"></script>
@@ -1612,6 +1612,7 @@ window.runMermaid = runMermaid;</script>
     <span class="n">message</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
     <span class="n">links</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">tuple</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">str</span><span class="p">,</span> <span class="nb">bool</span><span class="p">]],</span>
     <span class="n">wide</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span>
+    <span class="n">lang</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">"en"</span><span class="p">,</span>
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Render a centered notice card.</span>
 
@@ -1622,6 +1623,7 @@ window.runMermaid = runMermaid;</script>
 <span class="sd">        links: ``(label, href, is_primary)`` tuples rendered as a row of</span>
 <span class="sd">            actions; primary links get the filled-button style.</span>
 <span class="sd">        wide: use the wider card (for longer content).</span>
+<span class="sd">        lang: the language of these words.</span>
 <span class="sd">    """</span>
     <span class="n">link_html</span> <span class="o">=</span> <span class="s2">" "</span><span class="o">.</span><span class="n">join</span><span class="p">(</span>
         <span class="p">(</span>
@@ -1637,7 +1639,7 @@ window.runMermaid = runMermaid;</script>
 <span class="s2">&lt;p style="text-align:center"&gt;</span><span class="si">{</span><span class="n">escape</span><span class="p">(</span><span class="n">message</span><span class="p">)</span><span class="si">}</span><span class="s2">&lt;/p&gt;</span>
 <span class="s2">&lt;div class="actions"&gt;</span><span class="si">{</span><span class="n">link_html</span><span class="si">}</span><span class="s2">&lt;/div&gt;</span>
 <span class="s2">&lt;/div&gt;"""</span>
-    <span class="k">return</span> <span class="n">_page</span><span class="p">(</span><span class="n">title</span><span class="p">,</span> <span class="n">body</span><span class="p">)</span></div>
+    <span class="k">return</span> <span class="n">_page</span><span class="p">(</span><span class="n">title</span><span class="p">,</span> <span class="n">body</span><span class="p">,</span> <span class="n">lang</span><span class="o">=</span><span class="n">lang</span><span class="p">)</span></div>
 
 </pre></div>
 

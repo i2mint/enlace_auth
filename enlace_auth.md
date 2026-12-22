@@ -1,4 +1,4 @@
-> built 2026-12-22 13:21 UTC from d0e41fe (main) · enlace_auth 0.1.103. Details: build_info.json
+> built 2026-12-22 14:25 UTC from 96e8bcf (main) · enlace_auth 0.1.104. Details: build_info.json
 
 # index.html.md
 
@@ -216,7 +216,7 @@ It needs the `enlace_conditions` package, which is not on PyPI yet, and a key of
 - **Rules add up.** A deeper prefix adds to those above it, under every prefix the app is served at (`/notes/`, `/api/notes/`, its store). `offer` is shown apart, unticked, and never needed: a consent to a use of data that the page can do without belongs there.
 - **`/auth/conditions`** shows an account what it accepted, and lets it withdraw what can be withdrawn. `GET /auth/conditions/mine` is the same as JSON.
 - **When something is wrong** (no package, no key, a file or a rule that cannot be read), the apps with rules answer 503 and the others go on. The log says why. A rule for a name that is no app is only logged.
-- **Deleting an account** removes what it accepted, also while `[auth.conditions]` is off. If that cannot be done (no key, no package), the answer names `conditions` under `failed`: put it right, then run `enlace-auth forget-conditions EMAIL`. A record made with another key cannot be found. Set `keep_facts = true` to keep it, without a name, when your retention rule asks for proof: an account made again with that address has then accepted it.
+- **Deleting an account** removes what it accepted, also while `[auth.conditions]` is off. If that cannot be done (no key, no package), the answer names `conditions` under `failed`: put it right, then run `enlace-auth forget-conditions EMAIL` (it exits with 1 when nothing is recorded, which is also so of an account that never accepted anything). A record made with another key cannot be found. Set `keep_facts = true` to keep it, without a name, when your retention rule asks for proof: an account made again with that address has then accepted it.
 - **An `offer` is only shown beside something to accept.** Alone, it stops nobody and is not shown.
 - **A feature for who accepted.** `[features] ai_tips = "accepted:notes.ai"` in the app’s `app.toml` turns the feature on for the accounts whose acceptance of `notes.ai` counts now, and off from the next request once they take it back. The app’s own rules must ask for `notes.ai`, or offer it beside one they ask for; any other name admits nobody, and the log and `enlace-auth features` say why. **Ask for it on a path of its own**, `"/ai/" = ["notes.ai"]`: whoever goes there can accept it, now or later. Declare it with `kind = "purpose"` (or `revocable = true`), or it cannot be taken back. An `offer` is no place for it: it is made once, beside something still to accept, so whoever said no, or accepted older words, may never see it again.
 - **Connectors** (the authorization server below) are not covered: a token is given to an account that accepted nothing, and a connector on a public app that has a rule gets 401, since nobody is signed in to accept it. Write such an app’s rules on the paths its pages use, not on `/`.
@@ -2637,7 +2637,7 @@ Render the sign-in form.
 * **Return type:**
   [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)
 
-### enlace_auth.auth.pages.render_notice_page(`*`, title, heading, message, links, wide=False)
+### enlace_auth.auth.pages.render_notice_page(`*`, title, heading, message, links, wide=False, lang='en')
 
 Render a centered notice card.
 
@@ -2648,6 +2648,7 @@ Render a centered notice card.
   * **links** ([`list`](https://docs.python.org/3/builtins/stdtypes.html#list)[[`tuple`](https://docs.python.org/3/builtins/stdtypes.html#tuple)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`bool`](https://docs.python.org/3/builtins/functions.html#bool)]]) – `(label, href, is_primary)` tuples rendered as a row of
     actions; primary links get the filled-button style.
   * **wide** ([`bool`](https://docs.python.org/3/builtins/functions.html#bool)) – use the wider card (for longer content).
+  * **lang** ([`str`](https://docs.python.org/3/builtins/stdtypes.html#str)) – the language of these words.
 * **Return type:**
   [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)
 
@@ -5255,7 +5256,7 @@ True
 * **Return type:**
   [`HandlePolicy`](_autosummary/enlace_auth.handles.core.html.md#enlace_auth.handles.core.HandlePolicy)
 
-### *class* enlace_auth.handles.HandleRegistry(handles, owners, \*, policy=HandlePolicy(min_length=3, max_length=30, reserved=frozenset({'search', 'anonymous', 'null', 'favicon', 'autoconfig', 'about', 'test', 'you', 'callback', 'false', 'guest', 'app', 'deleted', 'undefined', 'administrator', 'users', 'none', 'no-reply', 'new', 'hostmaster', 'unknown', 'user', 'privacy', 'system', 'info', 'here', 'store', 'www', 'wpad', 'localhost', 'api', 'static', 'contact', 'staff', 'owner', 'xrpc', 'support', 'signup', 'robots', 'superuser', 'true', 'admin', 'auth', 'signin', 'register', 'login', 'check', 'oauth', 'docs', 'admins', 'dashboard', 'team', 'apps', 'root', 'settings', 'account', 'removed', 'mods', 'moderator', 'abuse', 'logout', 'security', 'sysadmin', 'everyone', 'me', 'mod', 'help', 'operator', 'noc', 'status', 'accounts', 'autodiscover', 'signout', 'mailer-daemon', 'csrf', 'choose', 'nobody', 'blog', 'home', 'terms', 'official', 'all', 'postmaster', 'mail', 'noreply', 'well-known', 'webmaster'}), fallback_base='user', max_sequential=99, random_suffix_digits=6, random_tries=1000), lock=None, account_exists=<function HandleRegistry.<lambda>>, quarantine_seconds=7776000.0, rename_cooldown_seconds=2592000.0, stale_grace_seconds=86400.0, screen=None, clock=<built-in function time>)
+### *class* enlace_auth.handles.HandleRegistry(handles, owners, \*, policy=HandlePolicy(min_length=3, max_length=30, reserved=frozenset({'store', 'you', 'webmaster', 'signin', 'guest', 'wpad', 'logout', 'postmaster', 'help', 'docs', 'localhost', 'operator', 'account', 'oauth', 'app', 'register', 'mods', 'removed', 'csrf', 'autodiscover', 'noc', 'null', 'test', 'security', 'team', 'autoconfig', 'new', 'support', 'sysadmin', 'false', 'about', 'anonymous', 'settings', 'signout', 'check', 'auth', 'administrator', 'unknown', 'staff', 'owner', 'root', 'static', 'users', 'nobody', 'status', 'blog', 'admins', 'true', 'official', 'well-known', 'mod', 'signup', 'info', 'moderator', 'me', 'api', 'privacy', 'favicon', 'xrpc', 'here', 'noreply', 'search', 'www', 'home', 'system', 'superuser', 'user', 'dashboard', 'abuse', 'callback', 'mailer-daemon', 'terms', 'undefined', 'deleted', 'admin', 'robots', 'everyone', 'hostmaster', 'contact', 'none', 'no-reply', 'choose', 'accounts', 'login', 'apps', 'mail', 'all'}), fallback_base='user', max_sequential=99, random_suffix_digits=6, random_tries=1000), lock=None, account_exists=<function HandleRegistry.<lambda>>, quarantine_seconds=7776000.0, rename_cooldown_seconds=2592000.0, stale_grace_seconds=86400.0, screen=None, clock=<built-in function time>)
 
 Bases: [`object`](https://docs.python.org/3/builtins/functions.html#object)
 
@@ -5558,7 +5559,7 @@ A callable that says why a handle should be reviewed, or `None`.
     name without separators (`officialthor`; `badminton` passes)
   * **allow** ([`frozenset`](https://docs.python.org/3/builtins/stdtypes.html#frozenset)) – never flagged, as a list entry or as the whole name (folded)
 
-### enlace_auth.handles.base_from_email(email, `*`, policy=HandlePolicy(min_length=3, max_length=30, reserved=frozenset({'search', 'anonymous', 'null', 'favicon', 'autoconfig', 'about', 'test', 'you', 'callback', 'false', 'guest', 'app', 'deleted', 'undefined', 'administrator', 'users', 'none', 'no-reply', 'new', 'hostmaster', 'unknown', 'user', 'privacy', 'system', 'info', 'here', 'store', 'www', 'wpad', 'localhost', 'api', 'static', 'contact', 'staff', 'owner', 'xrpc', 'support', 'signup', 'robots', 'superuser', 'true', 'admin', 'auth', 'signin', 'register', 'login', 'check', 'oauth', 'docs', 'admins', 'dashboard', 'team', 'apps', 'root', 'settings', 'account', 'removed', 'mods', 'moderator', 'abuse', 'logout', 'security', 'sysadmin', 'everyone', 'me', 'mod', 'help', 'operator', 'noc', 'status', 'accounts', 'autodiscover', 'signout', 'mailer-daemon', 'csrf', 'choose', 'nobody', 'blog', 'home', 'terms', 'official', 'all', 'postmaster', 'mail', 'noreply', 'well-known', 'webmaster'}), fallback_base='user', max_sequential=99, random_suffix_digits=6, random_tries=1000), transliterate=None)
+### enlace_auth.handles.base_from_email(email, `*`, policy=HandlePolicy(min_length=3, max_length=30, reserved=frozenset({'store', 'you', 'webmaster', 'signin', 'guest', 'wpad', 'logout', 'postmaster', 'help', 'docs', 'localhost', 'operator', 'account', 'oauth', 'app', 'register', 'mods', 'removed', 'csrf', 'autodiscover', 'noc', 'null', 'test', 'security', 'team', 'autoconfig', 'new', 'support', 'sysadmin', 'false', 'about', 'anonymous', 'settings', 'signout', 'check', 'auth', 'administrator', 'unknown', 'staff', 'owner', 'root', 'static', 'users', 'nobody', 'status', 'blog', 'admins', 'true', 'official', 'well-known', 'mod', 'signup', 'info', 'moderator', 'me', 'api', 'privacy', 'favicon', 'xrpc', 'here', 'noreply', 'search', 'www', 'home', 'system', 'superuser', 'user', 'dashboard', 'abuse', 'callback', 'mailer-daemon', 'terms', 'undefined', 'deleted', 'admin', 'robots', 'everyone', 'hostmaster', 'contact', 'none', 'no-reply', 'choose', 'accounts', 'login', 'apps', 'mail', 'all'}), fallback_base='user', max_sequential=99, random_suffix_digits=6, random_tries=1000), transliterate=None)
 
 The base of a default handle: the email’s local part, made into a handle.
 
@@ -5589,7 +5590,7 @@ other scripts into Latin before the fold:
 * **Return type:**
   [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)
 
-### enlace_auth.handles.candidates(base, `*`, policy=HandlePolicy(min_length=3, max_length=30, reserved=frozenset({'search', 'anonymous', 'null', 'favicon', 'autoconfig', 'about', 'test', 'you', 'callback', 'false', 'guest', 'app', 'deleted', 'undefined', 'administrator', 'users', 'none', 'no-reply', 'new', 'hostmaster', 'unknown', 'user', 'privacy', 'system', 'info', 'here', 'store', 'www', 'wpad', 'localhost', 'api', 'static', 'contact', 'staff', 'owner', 'xrpc', 'support', 'signup', 'robots', 'superuser', 'true', 'admin', 'auth', 'signin', 'register', 'login', 'check', 'oauth', 'docs', 'admins', 'dashboard', 'team', 'apps', 'root', 'settings', 'account', 'removed', 'mods', 'moderator', 'abuse', 'logout', 'security', 'sysadmin', 'everyone', 'me', 'mod', 'help', 'operator', 'noc', 'status', 'accounts', 'autodiscover', 'signout', 'mailer-daemon', 'csrf', 'choose', 'nobody', 'blog', 'home', 'terms', 'official', 'all', 'postmaster', 'mail', 'noreply', 'well-known', 'webmaster'}), fallback_base='user', max_sequential=99, random_suffix_digits=6, random_tries=1000), limit=None, rng=None, tries=None)
+### enlace_auth.handles.candidates(base, `*`, policy=HandlePolicy(min_length=3, max_length=30, reserved=frozenset({'store', 'you', 'webmaster', 'signin', 'guest', 'wpad', 'logout', 'postmaster', 'help', 'docs', 'localhost', 'operator', 'account', 'oauth', 'app', 'register', 'mods', 'removed', 'csrf', 'autodiscover', 'noc', 'null', 'test', 'security', 'team', 'autoconfig', 'new', 'support', 'sysadmin', 'false', 'about', 'anonymous', 'settings', 'signout', 'check', 'auth', 'administrator', 'unknown', 'staff', 'owner', 'root', 'static', 'users', 'nobody', 'status', 'blog', 'admins', 'true', 'official', 'well-known', 'mod', 'signup', 'info', 'moderator', 'me', 'api', 'privacy', 'favicon', 'xrpc', 'here', 'noreply', 'search', 'www', 'home', 'system', 'superuser', 'user', 'dashboard', 'abuse', 'callback', 'mailer-daemon', 'terms', 'undefined', 'deleted', 'admin', 'robots', 'everyone', 'hostmaster', 'contact', 'none', 'no-reply', 'choose', 'accounts', 'login', 'apps', 'mail', 'all'}), fallback_base='user', max_sequential=99, random_suffix_digits=6, random_tries=1000), limit=None, rng=None, tries=None)
 
 Valid handles to try, in order: *base*, `base1` .. `base<max_sequential>`,
 then `base` plus a random number of *policy.random_suffix_digits* digits.
@@ -5662,7 +5663,7 @@ back to a process-local lock. Not reentrant.
 * **Return type:**
   [`Callable`](https://docs.python.org/3/library/collections.abc.html#collections.abc.Callable)[[], [`ContextManager`](https://docs.python.org/3/library/typing.html#typing.ContextManager)]
 
-### enlace_auth.handles.handle_problem(handle, `*`, policy=HandlePolicy(min_length=3, max_length=30, reserved=frozenset({'search', 'anonymous', 'null', 'favicon', 'autoconfig', 'about', 'test', 'you', 'callback', 'false', 'guest', 'app', 'deleted', 'undefined', 'administrator', 'users', 'none', 'no-reply', 'new', 'hostmaster', 'unknown', 'user', 'privacy', 'system', 'info', 'here', 'store', 'www', 'wpad', 'localhost', 'api', 'static', 'contact', 'staff', 'owner', 'xrpc', 'support', 'signup', 'robots', 'superuser', 'true', 'admin', 'auth', 'signin', 'register', 'login', 'check', 'oauth', 'docs', 'admins', 'dashboard', 'team', 'apps', 'root', 'settings', 'account', 'removed', 'mods', 'moderator', 'abuse', 'logout', 'security', 'sysadmin', 'everyone', 'me', 'mod', 'help', 'operator', 'noc', 'status', 'accounts', 'autodiscover', 'signout', 'mailer-daemon', 'csrf', 'choose', 'nobody', 'blog', 'home', 'terms', 'official', 'all', 'postmaster', 'mail', 'noreply', 'well-known', 'webmaster'}), fallback_base='user', max_sequential=99, random_suffix_digits=6, random_tries=1000))
+### enlace_auth.handles.handle_problem(handle, `*`, policy=HandlePolicy(min_length=3, max_length=30, reserved=frozenset({'store', 'you', 'webmaster', 'signin', 'guest', 'wpad', 'logout', 'postmaster', 'help', 'docs', 'localhost', 'operator', 'account', 'oauth', 'app', 'register', 'mods', 'removed', 'csrf', 'autodiscover', 'noc', 'null', 'test', 'security', 'team', 'autoconfig', 'new', 'support', 'sysadmin', 'false', 'about', 'anonymous', 'settings', 'signout', 'check', 'auth', 'administrator', 'unknown', 'staff', 'owner', 'root', 'static', 'users', 'nobody', 'status', 'blog', 'admins', 'true', 'official', 'well-known', 'mod', 'signup', 'info', 'moderator', 'me', 'api', 'privacy', 'favicon', 'xrpc', 'here', 'noreply', 'search', 'www', 'home', 'system', 'superuser', 'user', 'dashboard', 'abuse', 'callback', 'mailer-daemon', 'terms', 'undefined', 'deleted', 'admin', 'robots', 'everyone', 'hostmaster', 'contact', 'none', 'no-reply', 'choose', 'accounts', 'login', 'apps', 'mail', 'all'}), fallback_base='user', max_sequential=99, random_suffix_digits=6, random_tries=1000))
 
 Why *handle* (already normalised) cannot be a handle, or `None` if it can.
 
@@ -5730,7 +5731,7 @@ True
 * **Return type:**
   [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)
 
-### enlace_auth.handles.suggestions(wanted, is_free, `*`, policy=HandlePolicy(min_length=3, max_length=30, reserved=frozenset({'search', 'anonymous', 'null', 'favicon', 'autoconfig', 'about', 'test', 'you', 'callback', 'false', 'guest', 'app', 'deleted', 'undefined', 'administrator', 'users', 'none', 'no-reply', 'new', 'hostmaster', 'unknown', 'user', 'privacy', 'system', 'info', 'here', 'store', 'www', 'wpad', 'localhost', 'api', 'static', 'contact', 'staff', 'owner', 'xrpc', 'support', 'signup', 'robots', 'superuser', 'true', 'admin', 'auth', 'signin', 'register', 'login', 'check', 'oauth', 'docs', 'admins', 'dashboard', 'team', 'apps', 'root', 'settings', 'account', 'removed', 'mods', 'moderator', 'abuse', 'logout', 'security', 'sysadmin', 'everyone', 'me', 'mod', 'help', 'operator', 'noc', 'status', 'accounts', 'autodiscover', 'signout', 'mailer-daemon', 'csrf', 'choose', 'nobody', 'blog', 'home', 'terms', 'official', 'all', 'postmaster', 'mail', 'noreply', 'well-known', 'webmaster'}), fallback_base='user', max_sequential=99, random_suffix_digits=6, random_tries=1000), n=3, max_tries=200)
+### enlace_auth.handles.suggestions(wanted, is_free, `*`, policy=HandlePolicy(min_length=3, max_length=30, reserved=frozenset({'store', 'you', 'webmaster', 'signin', 'guest', 'wpad', 'logout', 'postmaster', 'help', 'docs', 'localhost', 'operator', 'account', 'oauth', 'app', 'register', 'mods', 'removed', 'csrf', 'autodiscover', 'noc', 'null', 'test', 'security', 'team', 'autoconfig', 'new', 'support', 'sysadmin', 'false', 'about', 'anonymous', 'settings', 'signout', 'check', 'auth', 'administrator', 'unknown', 'staff', 'owner', 'root', 'static', 'users', 'nobody', 'status', 'blog', 'admins', 'true', 'official', 'well-known', 'mod', 'signup', 'info', 'moderator', 'me', 'api', 'privacy', 'favicon', 'xrpc', 'here', 'noreply', 'search', 'www', 'home', 'system', 'superuser', 'user', 'dashboard', 'abuse', 'callback', 'mailer-daemon', 'terms', 'undefined', 'deleted', 'admin', 'robots', 'everyone', 'hostmaster', 'contact', 'none', 'no-reply', 'choose', 'accounts', 'login', 'apps', 'mail', 'all'}), fallback_base='user', max_sequential=99, random_suffix_digits=6, random_tries=1000), n=3, max_tries=200)
 
 Up to *n* free handles close to *wanted*, for a name that is taken or invalid.
 
@@ -5876,7 +5877,7 @@ True
 * **Return type:**
   [`HandlePolicy`](_autosummary/enlace_auth.handles.core.html.md#enlace_auth.handles.core.HandlePolicy)
 
-### enlace_auth.handles.core.base_from_email(email, `*`, policy=HandlePolicy(min_length=3, max_length=30, reserved=frozenset({'search', 'anonymous', 'null', 'favicon', 'autoconfig', 'about', 'test', 'you', 'callback', 'false', 'guest', 'app', 'deleted', 'undefined', 'administrator', 'users', 'none', 'no-reply', 'new', 'hostmaster', 'unknown', 'user', 'privacy', 'system', 'info', 'here', 'store', 'www', 'wpad', 'localhost', 'api', 'static', 'contact', 'staff', 'owner', 'xrpc', 'support', 'signup', 'robots', 'superuser', 'true', 'admin', 'auth', 'signin', 'register', 'login', 'check', 'oauth', 'docs', 'admins', 'dashboard', 'team', 'apps', 'root', 'settings', 'account', 'removed', 'mods', 'moderator', 'abuse', 'logout', 'security', 'sysadmin', 'everyone', 'me', 'mod', 'help', 'operator', 'noc', 'status', 'accounts', 'autodiscover', 'signout', 'mailer-daemon', 'csrf', 'choose', 'nobody', 'blog', 'home', 'terms', 'official', 'all', 'postmaster', 'mail', 'noreply', 'well-known', 'webmaster'}), fallback_base='user', max_sequential=99, random_suffix_digits=6, random_tries=1000), transliterate=None)
+### enlace_auth.handles.core.base_from_email(email, `*`, policy=HandlePolicy(min_length=3, max_length=30, reserved=frozenset({'store', 'you', 'webmaster', 'signin', 'guest', 'wpad', 'logout', 'postmaster', 'help', 'docs', 'localhost', 'operator', 'account', 'oauth', 'app', 'register', 'mods', 'removed', 'csrf', 'autodiscover', 'noc', 'null', 'test', 'security', 'team', 'autoconfig', 'new', 'support', 'sysadmin', 'false', 'about', 'anonymous', 'settings', 'signout', 'check', 'auth', 'administrator', 'unknown', 'staff', 'owner', 'root', 'static', 'users', 'nobody', 'status', 'blog', 'admins', 'true', 'official', 'well-known', 'mod', 'signup', 'info', 'moderator', 'me', 'api', 'privacy', 'favicon', 'xrpc', 'here', 'noreply', 'search', 'www', 'home', 'system', 'superuser', 'user', 'dashboard', 'abuse', 'callback', 'mailer-daemon', 'terms', 'undefined', 'deleted', 'admin', 'robots', 'everyone', 'hostmaster', 'contact', 'none', 'no-reply', 'choose', 'accounts', 'login', 'apps', 'mail', 'all'}), fallback_base='user', max_sequential=99, random_suffix_digits=6, random_tries=1000), transliterate=None)
 
 The base of a default handle: the email’s local part, made into a handle.
 
@@ -5907,7 +5908,7 @@ other scripts into Latin before the fold:
 * **Return type:**
   [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)
 
-### enlace_auth.handles.core.candidates(base, `*`, policy=HandlePolicy(min_length=3, max_length=30, reserved=frozenset({'search', 'anonymous', 'null', 'favicon', 'autoconfig', 'about', 'test', 'you', 'callback', 'false', 'guest', 'app', 'deleted', 'undefined', 'administrator', 'users', 'none', 'no-reply', 'new', 'hostmaster', 'unknown', 'user', 'privacy', 'system', 'info', 'here', 'store', 'www', 'wpad', 'localhost', 'api', 'static', 'contact', 'staff', 'owner', 'xrpc', 'support', 'signup', 'robots', 'superuser', 'true', 'admin', 'auth', 'signin', 'register', 'login', 'check', 'oauth', 'docs', 'admins', 'dashboard', 'team', 'apps', 'root', 'settings', 'account', 'removed', 'mods', 'moderator', 'abuse', 'logout', 'security', 'sysadmin', 'everyone', 'me', 'mod', 'help', 'operator', 'noc', 'status', 'accounts', 'autodiscover', 'signout', 'mailer-daemon', 'csrf', 'choose', 'nobody', 'blog', 'home', 'terms', 'official', 'all', 'postmaster', 'mail', 'noreply', 'well-known', 'webmaster'}), fallback_base='user', max_sequential=99, random_suffix_digits=6, random_tries=1000), limit=None, rng=None, tries=None)
+### enlace_auth.handles.core.candidates(base, `*`, policy=HandlePolicy(min_length=3, max_length=30, reserved=frozenset({'store', 'you', 'webmaster', 'signin', 'guest', 'wpad', 'logout', 'postmaster', 'help', 'docs', 'localhost', 'operator', 'account', 'oauth', 'app', 'register', 'mods', 'removed', 'csrf', 'autodiscover', 'noc', 'null', 'test', 'security', 'team', 'autoconfig', 'new', 'support', 'sysadmin', 'false', 'about', 'anonymous', 'settings', 'signout', 'check', 'auth', 'administrator', 'unknown', 'staff', 'owner', 'root', 'static', 'users', 'nobody', 'status', 'blog', 'admins', 'true', 'official', 'well-known', 'mod', 'signup', 'info', 'moderator', 'me', 'api', 'privacy', 'favicon', 'xrpc', 'here', 'noreply', 'search', 'www', 'home', 'system', 'superuser', 'user', 'dashboard', 'abuse', 'callback', 'mailer-daemon', 'terms', 'undefined', 'deleted', 'admin', 'robots', 'everyone', 'hostmaster', 'contact', 'none', 'no-reply', 'choose', 'accounts', 'login', 'apps', 'mail', 'all'}), fallback_base='user', max_sequential=99, random_suffix_digits=6, random_tries=1000), limit=None, rng=None, tries=None)
 
 Valid handles to try, in order: *base*, `base1` .. `base<max_sequential>`,
 then `base` plus a random number of *policy.random_suffix_digits* digits.
@@ -5932,7 +5933,7 @@ base from costing a hundred lookups.
 * **Return type:**
   [`Iterator`](https://docs.python.org/3/library/collections.abc.html#collections.abc.Iterator)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str)]
 
-### enlace_auth.handles.core.handle_problem(handle, `*`, policy=HandlePolicy(min_length=3, max_length=30, reserved=frozenset({'search', 'anonymous', 'null', 'favicon', 'autoconfig', 'about', 'test', 'you', 'callback', 'false', 'guest', 'app', 'deleted', 'undefined', 'administrator', 'users', 'none', 'no-reply', 'new', 'hostmaster', 'unknown', 'user', 'privacy', 'system', 'info', 'here', 'store', 'www', 'wpad', 'localhost', 'api', 'static', 'contact', 'staff', 'owner', 'xrpc', 'support', 'signup', 'robots', 'superuser', 'true', 'admin', 'auth', 'signin', 'register', 'login', 'check', 'oauth', 'docs', 'admins', 'dashboard', 'team', 'apps', 'root', 'settings', 'account', 'removed', 'mods', 'moderator', 'abuse', 'logout', 'security', 'sysadmin', 'everyone', 'me', 'mod', 'help', 'operator', 'noc', 'status', 'accounts', 'autodiscover', 'signout', 'mailer-daemon', 'csrf', 'choose', 'nobody', 'blog', 'home', 'terms', 'official', 'all', 'postmaster', 'mail', 'noreply', 'well-known', 'webmaster'}), fallback_base='user', max_sequential=99, random_suffix_digits=6, random_tries=1000))
+### enlace_auth.handles.core.handle_problem(handle, `*`, policy=HandlePolicy(min_length=3, max_length=30, reserved=frozenset({'store', 'you', 'webmaster', 'signin', 'guest', 'wpad', 'logout', 'postmaster', 'help', 'docs', 'localhost', 'operator', 'account', 'oauth', 'app', 'register', 'mods', 'removed', 'csrf', 'autodiscover', 'noc', 'null', 'test', 'security', 'team', 'autoconfig', 'new', 'support', 'sysadmin', 'false', 'about', 'anonymous', 'settings', 'signout', 'check', 'auth', 'administrator', 'unknown', 'staff', 'owner', 'root', 'static', 'users', 'nobody', 'status', 'blog', 'admins', 'true', 'official', 'well-known', 'mod', 'signup', 'info', 'moderator', 'me', 'api', 'privacy', 'favicon', 'xrpc', 'here', 'noreply', 'search', 'www', 'home', 'system', 'superuser', 'user', 'dashboard', 'abuse', 'callback', 'mailer-daemon', 'terms', 'undefined', 'deleted', 'admin', 'robots', 'everyone', 'hostmaster', 'contact', 'none', 'no-reply', 'choose', 'accounts', 'login', 'apps', 'mail', 'all'}), fallback_base='user', max_sequential=99, random_suffix_digits=6, random_tries=1000))
 
 Why *handle* (already normalised) cannot be a handle, or `None` if it can.
 
@@ -5968,7 +5969,7 @@ It does not validate: [`handle_problem()`](_autosummary/enlace_auth.handles.core
 * **Return type:**
   [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)
 
-### enlace_auth.handles.core.suggestions(wanted, is_free, `*`, policy=HandlePolicy(min_length=3, max_length=30, reserved=frozenset({'search', 'anonymous', 'null', 'favicon', 'autoconfig', 'about', 'test', 'you', 'callback', 'false', 'guest', 'app', 'deleted', 'undefined', 'administrator', 'users', 'none', 'no-reply', 'new', 'hostmaster', 'unknown', 'user', 'privacy', 'system', 'info', 'here', 'store', 'www', 'wpad', 'localhost', 'api', 'static', 'contact', 'staff', 'owner', 'xrpc', 'support', 'signup', 'robots', 'superuser', 'true', 'admin', 'auth', 'signin', 'register', 'login', 'check', 'oauth', 'docs', 'admins', 'dashboard', 'team', 'apps', 'root', 'settings', 'account', 'removed', 'mods', 'moderator', 'abuse', 'logout', 'security', 'sysadmin', 'everyone', 'me', 'mod', 'help', 'operator', 'noc', 'status', 'accounts', 'autodiscover', 'signout', 'mailer-daemon', 'csrf', 'choose', 'nobody', 'blog', 'home', 'terms', 'official', 'all', 'postmaster', 'mail', 'noreply', 'well-known', 'webmaster'}), fallback_base='user', max_sequential=99, random_suffix_digits=6, random_tries=1000), n=3, max_tries=200)
+### enlace_auth.handles.core.suggestions(wanted, is_free, `*`, policy=HandlePolicy(min_length=3, max_length=30, reserved=frozenset({'store', 'you', 'webmaster', 'signin', 'guest', 'wpad', 'logout', 'postmaster', 'help', 'docs', 'localhost', 'operator', 'account', 'oauth', 'app', 'register', 'mods', 'removed', 'csrf', 'autodiscover', 'noc', 'null', 'test', 'security', 'team', 'autoconfig', 'new', 'support', 'sysadmin', 'false', 'about', 'anonymous', 'settings', 'signout', 'check', 'auth', 'administrator', 'unknown', 'staff', 'owner', 'root', 'static', 'users', 'nobody', 'status', 'blog', 'admins', 'true', 'official', 'well-known', 'mod', 'signup', 'info', 'moderator', 'me', 'api', 'privacy', 'favicon', 'xrpc', 'here', 'noreply', 'search', 'www', 'home', 'system', 'superuser', 'user', 'dashboard', 'abuse', 'callback', 'mailer-daemon', 'terms', 'undefined', 'deleted', 'admin', 'robots', 'everyone', 'hostmaster', 'contact', 'none', 'no-reply', 'choose', 'accounts', 'login', 'apps', 'mail', 'all'}), fallback_base='user', max_sequential=99, random_suffix_digits=6, random_tries=1000), n=3, max_tries=200)
 
 Up to *n* free handles close to *wanted*, for a name that is taken or invalid.
 
@@ -6422,7 +6423,7 @@ A handle could not be set. *code* says why, *message* says it to a person.
 Codes: `invalid`, `reserved`, `taken`, `cooldown`, `no-account`,
 `exhausted`.
 
-### *class* enlace_auth.handles.registry.HandleRegistry(handles, owners, \*, policy=HandlePolicy(min_length=3, max_length=30, reserved=frozenset({'search', 'anonymous', 'null', 'favicon', 'autoconfig', 'about', 'test', 'you', 'callback', 'false', 'guest', 'app', 'deleted', 'undefined', 'administrator', 'users', 'none', 'no-reply', 'new', 'hostmaster', 'unknown', 'user', 'privacy', 'system', 'info', 'here', 'store', 'www', 'wpad', 'localhost', 'api', 'static', 'contact', 'staff', 'owner', 'xrpc', 'support', 'signup', 'robots', 'superuser', 'true', 'admin', 'auth', 'signin', 'register', 'login', 'check', 'oauth', 'docs', 'admins', 'dashboard', 'team', 'apps', 'root', 'settings', 'account', 'removed', 'mods', 'moderator', 'abuse', 'logout', 'security', 'sysadmin', 'everyone', 'me', 'mod', 'help', 'operator', 'noc', 'status', 'accounts', 'autodiscover', 'signout', 'mailer-daemon', 'csrf', 'choose', 'nobody', 'blog', 'home', 'terms', 'official', 'all', 'postmaster', 'mail', 'noreply', 'well-known', 'webmaster'}), fallback_base='user', max_sequential=99, random_suffix_digits=6, random_tries=1000), lock=None, account_exists=<function HandleRegistry.<lambda>>, quarantine_seconds=7776000.0, rename_cooldown_seconds=2592000.0, stale_grace_seconds=86400.0, screen=None, clock=<built-in function time>)
+### *class* enlace_auth.handles.registry.HandleRegistry(handles, owners, \*, policy=HandlePolicy(min_length=3, max_length=30, reserved=frozenset({'store', 'you', 'webmaster', 'signin', 'guest', 'wpad', 'logout', 'postmaster', 'help', 'docs', 'localhost', 'operator', 'account', 'oauth', 'app', 'register', 'mods', 'removed', 'csrf', 'autodiscover', 'noc', 'null', 'test', 'security', 'team', 'autoconfig', 'new', 'support', 'sysadmin', 'false', 'about', 'anonymous', 'settings', 'signout', 'check', 'auth', 'administrator', 'unknown', 'staff', 'owner', 'root', 'static', 'users', 'nobody', 'status', 'blog', 'admins', 'true', 'official', 'well-known', 'mod', 'signup', 'info', 'moderator', 'me', 'api', 'privacy', 'favicon', 'xrpc', 'here', 'noreply', 'search', 'www', 'home', 'system', 'superuser', 'user', 'dashboard', 'abuse', 'callback', 'mailer-daemon', 'terms', 'undefined', 'deleted', 'admin', 'robots', 'everyone', 'hostmaster', 'contact', 'none', 'no-reply', 'choose', 'accounts', 'login', 'apps', 'mail', 'all'}), fallback_base='user', max_sequential=99, random_suffix_digits=6, random_tries=1000), lock=None, account_exists=<function HandleRegistry.<lambda>>, quarantine_seconds=7776000.0, rename_cooldown_seconds=2592000.0, stale_grace_seconds=86400.0, screen=None, clock=<built-in function time>)
 
 Bases: [`object`](https://docs.python.org/3/builtins/functions.html#object)
 
@@ -9965,18 +9966,18 @@ This site publishes the same documentation in forms that fit an agent’s contex
 
 # About this build
 
-This documentation was built on **2026-12-22 13:21 UTC** from commit d0e41fe on branch main, for **enlace_auth 0.1.103** (from pyproject.toml).
+This documentation was built on **2026-12-22 14:25 UTC** from commit 96e8bcf on branch main, for **enlace_auth 0.1.104** (from pyproject.toml).
 
 #### WARNING
 The documentation and the package may be misaligned:
 
-- The documented version (0.1.103) is behind the latest release on PyPI (0.1.104): `pip install enlace_auth` gives newer code than these docs describe.
+- The documented version (0.1.104) is behind the latest release on PyPI (0.1.105): `pip install enlace_auth` gives newer code than these docs describe.
 
 ## Source
 
 |                     |                                          |
 |---------------------|------------------------------------------|
-| Commit              | d0e41fe0f076189f85275c2a309f378dbf8337e6 |
+| Commit              | 96e8bcf4932c6a768e5bfa920284f10ad953ec73 |
 | Branch              | main                                     |
 | Tags at this commit | none                                     |
 | Working tree        | clean                                    |
@@ -9987,9 +9988,9 @@ The documentation and the package may be misaligned:
 |              |                                                                               |
 |--------------|-------------------------------------------------------------------------------|
 | Repository   | i2mint/enlace_auth                                                            |
-| Run          | 51066926819                                                                   |
+| Run          | 51080439692                                                                   |
 | Ref          | refs/heads/main                                                               |
-| Event commit | d0e41fe0f076189f85275c2a309f378dbf8337e6 (in the history of the built commit) |
+| Event commit | 96e8bcf4932c6a768e5bfa920284f10ad953ec73 (in the history of the built commit) |
 
 ## Tools
 
@@ -10014,13 +10015,13 @@ The documentation and the package may be misaligned:
 
 ## Package on PyPI
 
-Latest release: 0.1.104, newer than the documented version (0.1.103).
+Latest release: 0.1.105, newer than the documented version (0.1.104).
 
 ## Reproduce
 
 ```bash
 git clone https://github.com/i2mint/enlace_auth && cd enlace_auth
-git checkout d0e41fe0f076189f85275c2a309f378dbf8337e6
+git checkout 96e8bcf4932c6a768e5bfa920284f10ad953ec73
 pip install "epythet==0.2.26"
 epythet quickstart . --ignore tests/ scrap/ examples/
 ```
