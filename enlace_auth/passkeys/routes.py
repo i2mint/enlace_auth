@@ -70,6 +70,7 @@ from enlace_auth.passkeys.core import (
     PasskeyService,
     RelyingParty,
     clean_purpose,
+    made_at,
 )
 from enlace_auth.passkeys.texts import t
 
@@ -329,6 +330,7 @@ def make_passkey_router(
                 _rp(request),
                 name=body.name,
                 purpose=body.purpose,
+                not_before=made_at(user_store.get(email)),
             )
         except PasskeyError as e:
             raise _refused(e) from None
@@ -421,9 +423,7 @@ def make_passkey_router(
         def still_theirs(now: dict) -> bool:
             """Not removed meanwhile, nor left by an account this address had before."""
             passkey = service.credentials.get(used)
-            return isinstance(passkey, dict) and (
-                (passkey.get("created_at") or 0) >= (now.get("created_at") or 0)
-            )
+            return isinstance(passkey, dict) and made_at(passkey) >= made_at(now)
 
         session_id = open_session(
             session_store, user_store, email, method="passkey", still=still_theirs

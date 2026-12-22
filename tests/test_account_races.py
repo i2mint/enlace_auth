@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import textwrap
 import threading
+import time
 from types import SimpleNamespace
 from urllib.parse import unquote
 
@@ -510,6 +511,16 @@ def test_a_passkey_left_behind_does_not_open_the_next_account(passkeys, monkeypa
     late = passkeys()
     assert pk._passkey_sign_in(late, device).status_code == 401
     assert late.get("/api/desk/ping").status_code == 401
+
+
+@pytest.mark.parametrize("at", [time.time() + 3600, "2026-01-01", None])
+def test_a_clock_set_back_or_an_odd_record_locks_nobody_out(passkeys, at):
+    users = make_file_store_factory(str(passkeys.root))("users")
+    users[pk.ALICE] = {**users[pk.ALICE], "created_at": at}
+    alice, late, device = passkeys(), passkeys(), SoftAuthenticator()
+    assert pk._sign_in(alice, pk.ALICE).status_code == 200
+    assert pk._enrol(alice, device).status_code == 200
+    assert pk._passkey_sign_in(late, device).status_code == 200
 
 
 def test_a_passkey_is_not_kept_when_nobody_can_say_whose_it_is(passkeys, monkeypatch):
