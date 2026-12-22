@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import logging
 import uuid
+from contextlib import contextmanager
 from typing import Any, Callable, Iterable, Optional
 from urllib.parse import quote
 
@@ -55,12 +56,17 @@ class _WithdrawBody(BaseModel):
 def make_conditions_router(
     conditions: AppConditions,
     *,
+    account_active: Callable[[str], bool],
     cookie_domain: Optional[str] = None,
     rate_limiter: Optional[Callable[..., bool]] = None,
     change_limit: int = 60,
     change_window_seconds: int = 3600,
 ) -> APIRouter:
     """The router over a platform's conditions (:func:`~.service.load_conditions`).
+
+    *account_active* (``email -> bool``) is asked again right before an answer is
+    recorded: its turn can take a while, and what a deleted account accepted would be
+    the next one's with that address.
 
     *rate_limiter* (``allow(key, *, limit, window)``) bounds how often one account may
     answer: each answer is kept for good. The default counts in memory, per process.
@@ -81,6 +87,14 @@ def make_conditions_router(
         if not isinstance(email, str) or not email:
             raise HTTPException(status_code=401, detail="Not authenticated")
         return conditions.subject(email)
+
+    @contextmanager
+    def _recording(request: Request):
+        """Its turn to change what this account answered, if it is still there."""
+        with conditions.lock():
+            if not account_active(request.state.user_email):
+                raise HTTPException(status_code=401, detail="Not authenticated")
+            yield
 
     def _next(raw: Optional[str]) -> str:
         return safe_next(raw, cookie_domain=cookie_domain)
@@ -235,7 +249,9 @@ def make_conditions_router(
         try:
             for shown in body.accepted:
                 _check(shown)
-            with conditions.lock():  # a yes and a no at once: the later sees the first
+            with _recording(
+                request
+            ):  # a yes and a no at once: the later sees the first
                 _record(subject, asked.app, body)
             return {"ok": True, "left": _left(asked.require, subject)}
         except NotAcceptable:
@@ -290,7 +306,7 @@ def make_conditions_router(
         subject = _me(request)
         _limit(subject)
         try:
-            with conditions.lock():
+            with _recording(request):
                 fact = answers.withdraw(subject, body.condition)
         except NotAcceptable:
             fact = None

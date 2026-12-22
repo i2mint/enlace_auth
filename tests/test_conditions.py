@@ -6,11 +6,17 @@ import html
 import json
 import os
 import re
+import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import TimeoutError as FutureTimeout
 
 import pytest
+from fastapi.testclient import TestClient
 
 from enlace_auth.conditions.service import AppConditions, Ask
+from enlace_auth.ratelimit import SlidingWindowLimiter
+from enlace_auth.stores.backends import make_file_store_factory
 from tests.conditions_helpers import (  # noqa: F401
     ANN,
     BOB,
@@ -22,6 +28,7 @@ from tests.conditions_helpers import (  # noqa: F401
     sign_in,
     token,
 )
+from tests.test_admin import _seed_account
 
 ec = pytest.importorskip("enlace_conditions")
 
@@ -939,6 +946,81 @@ def test_an_account_s_key_is_taken_exactly_as_it_is_stored(make_platform):  # no
     assert not accepted("notes.family", Principal("Ann@example.com"), key)
     assert not accepted("notes.family", Principal("ann@example.com"), ("open", "x"))
     assert not accepted("notes.family", Principal("ann@example.com"))
+
+
+@pytest.mark.parametrize("answer", ["accept", "withdraw"])
+def test_an_answer_that_waited_while_its_account_was_deleted_is_not_kept(
+    make_platform,  # noqa: F811
+    monkeypatch,
+    answer,
+):
+    """Or the next account with that address would have it."""
+    from enlace_auth.conditions.service import ledger_folder
+    from enlace_auth.locks import file_lock
+
+    make = _with_features(make_platform, album="accepted:notes.family")
+    client = sign_in(make(_FAMILY_ONLY))
+    boss = TestClient(client.app, follow_redirects=False)
+    _seed_account(make.root / "platform", "boss@example.com", PASSWORD)
+    sign_in(boss, "boss@example.com")
+    if answer == "withdraw":
+        _accept_all(client, "/api/notes/family/1")
+        path, body = "withdraw", {"condition": "notes.family"}
+    else:
+        _, ask, shown = _asked(client, "/api/notes/family/1")
+        box = shown["notes.family"][0]
+        path, body = "accept", {"ask": ask, "accepted": [box], "declined": []}
+    head, by = token(client), token(boss)
+    waits = threading.Event()
+    limit = SlidingWindowLimiter.__call__
+
+    def seen(self, key, **kw):  # the last thing an answer does before it waits
+        if key.startswith("conditions:"):
+            waits.set()
+        return limit(self, key, **kw)
+
+    monkeypatch.setattr(SlidingWindowLimiter, "__call__", seen)
+    with ThreadPoolExecutor() as pool:
+        url = f"/auth/conditions/{path}"
+        with file_lock(ledger_folder(make.root / "platform"), folder=True)():
+            told = pool.submit(client.post, url, headers=head, json=body)
+            assert waits.wait(10)
+            gone = pool.submit(boss.delete, f"/_admin/api/users/{ANN}", headers=by)
+            users = make_file_store_factory(str(make.root / "platform"))("users")
+            deadline = time.monotonic() + 10
+            while ANN in users and time.monotonic() < deadline:
+                time.sleep(0.01)
+            assert ANN not in users
+            with pytest.raises(FutureTimeout):  # one being recorded is waited for
+                gone.result(0.5)
+        assert told.result(10).status_code == 401
+        assert gone.result(10).json()["failed"] == []
+    assert not _facts(make)
+    _seed_account(make.root / "platform", ANN, PASSWORD)
+    again = sign_in(TestClient(client.app, follow_redirects=False))
+    assert _on(again) == []
+    assert again.get("/api/notes/family/1").status_code != 200
+
+
+def test_a_feature_behind_a_shared_password_admits_nobody_and_says_so(
+    make_platform,  # noqa: F811
+    caplog,
+    capsys,
+):
+    from enlace_auth.__main__ import features
+
+    app = make_platform.apps / "shr" / "app.toml"
+    app.write_text(app.read_text() + '[features]\ntips = "everyone"\n')
+    make_platform()
+    [said] = [m for m in caplog.messages if "names no person" in m]
+    assert "'shr'" in said
+    toml = _toml(make_platform)
+    toml.write_text(
+        f'[platform]\napps_dir = "{make_platform.apps}"\n{toml.read_text()}'
+    )
+    features("shr", email=ANN, toml=str(toml))
+    told = capsys.readouterr().out
+    assert "names no person" in told and "gets: nothing" in told
 
 
 def test_a_new_account_with_the_address_of_a_deleted_one_accepted_nothing(

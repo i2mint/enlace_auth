@@ -538,6 +538,9 @@ def features_resolver(
         )
         for problem in problems:
             _logger.warning("enlace_auth: %s; that feature admits nobody", problem)
+        if table and (problem := no_person_problem(app)):
+            _logger.warning("enlace_auth: %s", problem)
+            table = {}
         tables[app.name] = table
     gates = {r.app_id: r for r in rules}
 
@@ -562,6 +565,22 @@ def features_resolver(
 
     features_of.declared = frozenset(tables)
     return features_of
+
+
+def no_person_problem(app) -> Optional[str]:
+    """Why no ``[features]`` of *app* can be on for anybody, or ``None``.
+
+    >>> class App:
+    ...     name, access = "cam", "protected:shared"
+    >>> no_person_problem(App())
+    "app 'cam' [features]: a shared password names no person, so they admit nobody"
+    """
+    if getattr(app, "access", None) != "protected:shared":
+        return None
+    return (
+        f"app {app.name!r} [features]: a shared password names no person, "
+        "so they admit nobody"
+    )
 
 
 #: The audience resolvers every platform has (``kind -> Resolver``, see
@@ -1505,6 +1524,7 @@ def wire(parent: "FastAPI", config) -> None:
         parent.include_router(
             make_conditions_router(
                 conditions,
+                account_active=_make_is_active(user_backend),
                 cookie_domain=auth_cfg.cookie_domain,
                 rate_limiter=SlidingWindowLimiter(platform_factory("rate_limits")),
             )

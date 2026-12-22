@@ -1064,6 +1064,7 @@ def features(
     from enlace_auth.features import Principal, parse_features
     from enlace_auth.plugin import (
         feature_resolvers,
+        no_person_problem,
         platform_admin_emails,
         platform_conditions,
         platform_features_of,
@@ -1086,6 +1087,8 @@ def features(
         kinds=feature_resolvers(conditions),
         app=app,
     )
+    if table and (problem := no_person_problem(by_name[app])):
+        problems.append(problem)
     out = {
         "rings": {name: list(audience) for name, audience in rings.items()},
         "default_ring": auth.resolved_default_ring,
