@@ -35,6 +35,8 @@ _EN = {
     "slow": "Too many tries. Wait an hour, then open the page again.",
     "old_title": "This page is out of date",
     "old_body": "Open the page you wanted again: it asks what is still to accept.",
+    "other_title": "This was asked of another account",
+    "other_body": "Continue with the account signed in here, or go to it to sign out.",
     "home": "Home",
     "mine_title": "What you accepted",
     "mine_none": "You have not been asked to accept anything.",
@@ -59,6 +61,10 @@ _FR = {
     "slow": "Trop d'essais. Attendez une heure, puis rouvrez la page.",
     "old_title": "Cette page n'est plus à jour",
     "old_body": "Rouvrez la page voulue : elle demande ce qui reste à accepter.",
+    "other_title": "Ceci a été demandé à un autre compte",
+    "other_body": (
+        "Continuez avec le compte connecté ici, ou ouvrez-le pour vous déconnecter."
+    ),
     "home": "Accueil",
     "mine_title": "Ce que vous avez accepté",
     "mine_none": "On ne vous a rien demandé d'accepter.",

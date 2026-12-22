@@ -31,6 +31,7 @@ from enlace_auth.signup.texts import pick_lang
 
 _logger = logging.getLogger("enlace_auth")
 _MOST = 100
+_CHANGED = "These words have changed: open the page again"
 
 
 class _Shown(BaseModel):
@@ -87,7 +88,7 @@ def make_conditions_router(
     def _standing(subject: str) -> dict:
         try:
             return conditions.ledger.standing(subject)
-        except UnreadableLedger:
+        except (UnreadableLedger, OSError):  # a file of another system user, say
             _logger.exception("enlace_auth: what an account accepted cannot be read")
             raise HTTPException(
                 status_code=503, detail="What you accepted cannot be read now"
@@ -116,12 +117,19 @@ def make_conditions_router(
         asked = conditions.unseal(ask)
         say = texts(lang)
         if asked is None:
-            return _old(say, link=(say["home"], "/", True), status=400)
+            return _old(lang, link=(say["home"], "/", True), status=400)
         going = _next(asked.next or next)
         if not conditions.was_asked(asked, subject):
-            # Of another account. A link, not a redirect: where two hosts hold two
-            # sessions, the gate and this page would send each other round for ever.
-            return _old(say, link=(say["continue"], going, True), status=409)
+            # Links, not a redirect: where two hosts hold two sessions, the gate and
+            # this page would send each other round for ever.
+            links = [
+                (say["continue"], going, True),
+                (say["account"], "/auth/account", False),
+            ]
+            how = dict(status=409, lang=lang)
+            return _notice(say["other_title"], say["other_body"], links, **how)
+        if not _can_be_asked(asked):
+            return _old(lang, link=(say["continue"], going, True), status=409)
         standing = _standing(subject)
         left = _left(asked.require, subject)
         if not left:
@@ -134,14 +142,24 @@ def make_conditions_router(
             )
         )
 
-    def _old(say: dict[str, str], *, link, status: int) -> HTMLResponse:
-        title = say["old_title"]
-        return _html(
-            render_notice_page(
-                title=title, heading=title, message=say["old_body"], links=[link]
-            ),
-            status,
+    def _old(lang: str, *, link, status: int) -> HTMLResponse:
+        say, how = texts(lang), dict(status=status, lang=lang)
+        return _notice(say["old_title"], say["old_body"], [link], **how)
+
+    def _notice(
+        title: str, message: str, links, *, status: int, lang: str
+    ) -> HTMLResponse:
+        page = render_notice_page(
+            title=title, heading=title, message=message, links=links, lang=lang
         )
+        return _html(page, status)
+
+    def _can_be_asked(asked: Ask) -> bool:
+        """Whether all of it still is declared, in force and accepted once for all: a
+        question outlives a restart with other files."""
+        known = [registry.get(c) for c in (*asked.require, *asked.offer)]
+        now = answers.now()
+        return all(c and c.mode == "once" and c.current(now) for c in known)
 
     def _show(condition: str, version: int, languages: Iterable[str]) -> dict[str, Any]:
         """A version in the first of *languages* it has words in, else in its own."""
@@ -212,18 +230,21 @@ def make_conditions_router(
             raise HTTPException(status_code=403, detail="This was not asked of you")
         if len(set(given + body.declined)) < len(given + body.declined):
             raise HTTPException(status_code=422, detail="One answer to each, please")
+        if not _can_be_asked(asked):
+            raise HTTPException(status_code=409, detail=_CHANGED)
         try:
             for shown in body.accepted:
                 _check(shown)
             with conditions.lock():  # a yes and a no at once: the later sees the first
                 _record(subject, asked.app, body)
+            return {"ok": True, "left": _left(asked.require, subject)}
         except NotAcceptable:
-            raise HTTPException(
-                status_code=409, detail="These words have changed: open the page again"
-            ) from None
-        return {"ok": True, "left": _left(asked.require, subject)}
+            raise HTTPException(status_code=409, detail=_CHANGED) from None
+        except OSError:
+            raise _not_recorded() from None
 
     def _record(subject: str, app: str, body: _AcceptBody) -> None:
+        _standing(subject)  # what cannot be read is not added to: it would not count
         to_decline = [c for c in body.declined if not _said_no(subject, c)]
         batch = uuid.uuid4().hex
         for shown in body.accepted:
@@ -273,12 +294,20 @@ def make_conditions_router(
                 fact = answers.withdraw(subject, body.condition)
         except NotAcceptable:
             fact = None
+        except OSError:
+            raise _not_recorded() from None
         if fact is None:
             # The same for one that does not exist, was not accepted, or stays.
             raise HTTPException(status_code=409, detail="There is nothing to withdraw")
         return {"ok": True}
 
     return router
+
+
+def _not_recorded() -> HTTPException:
+    """For an error being handled: the ledger could not be written, or read."""
+    _logger.exception("enlace_auth: an answer cannot be recorded")
+    return HTTPException(status_code=503, detail="This cannot be recorded now")
 
 
 def _main(language: str) -> str:

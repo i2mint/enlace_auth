@@ -272,6 +272,8 @@ interface Flight<T> {
   /** How its last write was sent, or was about to be; `null`: it never got that far. */
   sent: Sent | null;
   saved: boolean;
+  /** The page asked again whose document this is meanwhile: what it reads may be older. */
+  overtaken: boolean;
   /** Why its last write failed. */
   why: unknown;
   done: Promise<void>;
@@ -319,6 +321,8 @@ export function createKeeper<T, S>(options: KeeperOptions<T, S>): Keeper<T> {
   };
   /** The last writes of the document as `doc` holds it. */
   let saves: Saves | undefined;
+  /** When the last read was sent, which may be long after its refresh began. */
+  let readAt = 0;
 
   let flight: Flight<T> | null = null;
   /** Why the last write that was not a save (a hand-over) failed. */
@@ -329,6 +333,7 @@ export function createKeeper<T, S>(options: KeeperOptions<T, S>): Keeper<T> {
     ...client,
     app: client.app,
     async read<V>(k: string) {
+      readAt = Date.now();
       const answer = await client.read<V>(k);
       saves = answer.saves;
       return answer;
@@ -342,7 +347,7 @@ export function createKeeper<T, S>(options: KeeperOptions<T, S>): Keeper<T> {
         if (maxBytes > 0 && size > maxBytes) {
           throw new StoreError(`This is ${size} bytes, and the account holds at most ${maxBytes}`, 413);
         }
-        if (mine) mine.sent = { saveId, after };
+        if (mine) [mine.sent, mine.why] = [{ saveId, after }, null]; // why the last try failed says nothing of this one
         const etag = await client.put(k, value, conditions);
         if (known && saves === known && saveId !== undefined) saves = [...known, saveId].slice(-MOST_SAVES);
         if (mine) mine.saved = true;
@@ -376,6 +381,8 @@ export function createKeeper<T, S>(options: KeeperOptions<T, S>): Keeper<T> {
   let at: string | null = null;
   /** Saves nobody knows the end of, oldest first. */
   let doubts: Doubt<T>[] = [];
+  /** A save that is stored, while a read is under way that may not show it: what to go by then. */
+  let ahead: { base: T; doubts: Doubt<T>[] } | null = null;
   /** The store as it was before anybody did anything; `null` once a document has arrived. */
   let untouched: T | null = now();
   /** The sign-in ended under unsaved edits: they stay on screen, waiting for the same person. */
@@ -488,7 +495,7 @@ export function createKeeper<T, S>(options: KeeperOptions<T, S>): Keeper<T> {
   /** Another document takes the place of the one on screen: nothing of the last one stays. */
   function leave() {
     visit += 1;
-    flight = base = at = stuck = trouble = untouched = since = null; // a save under way is the last person's
+    flight = base = at = stuck = trouble = untouched = since = ahead = null; // a save under way is the last person's
     doubts = [];
     rest = shutting = 0;
     held = false;
@@ -531,6 +538,7 @@ export function createKeeper<T, S>(options: KeeperOptions<T, S>): Keeper<T> {
       return publish();
     }
     if (flight !== null) return publish(); // the document shows it as saved: `land` says whether it was
+    catchUp();
     // What was done before the first read is added to it: only that, not what the app starts with.
     const next = base !== null
       ? rebase(value, start(value, base), now())
@@ -539,6 +547,13 @@ export function createKeeper<T, S>(options: KeeperOptions<T, S>): Keeper<T> {
     levelled(value);
     show(next);
     schedule();
+  }
+
+  /** The read that `ahead` waited for is here: whether it shows the save is for `start` to say. */
+  function catchUp() {
+    if (ahead === null) return;
+    ({ base, doubts } = ahead);
+    ahead = null;
   }
 
   // --- Saving ---
@@ -574,7 +589,9 @@ export function createKeeper<T, S>(options: KeeperOptions<T, S>): Keeper<T> {
       publish();
       return Promise.resolve();
     }
-    const mine: Flight<T> = { from, counted: from, to, made: null, sent: null, saved: false, why: null, done: Promise.resolve() };
+    const mine: Flight<T> = {
+      from, counted: from, to, made: null, sent: null, saved: false, overtaken: false, why: null, done: Promise.resolve(),
+    };
     flight = mine;
     const sent = doc.change((d) => (mine.made = rebase(d, (mine.counted = start(d, from)), to)));
     // A device has it by now, or refused: no need to wait to say which.
@@ -588,18 +605,29 @@ export function createKeeper<T, S>(options: KeeperOptions<T, S>): Keeper<T> {
   function land(mine: Flight<T>, saved: boolean) {
     if (flight !== mine) return; // somebody else is here now, or it was given up
     flight = null;
+    const { value, error, readOnly } = doc.get();
+    const { counted, to, made, sent } = mine;
+    if (saved && mine.overtaken && made !== null && sent !== null) {
+      const known = { from: counted, to, made, sent, settled: false, until: Date.now() + timeoutMs };
+      ahead = { base: mine.from, doubts: [...doubts, known] };
+    }
     if (saved) doubts = [];
     else wonder(mine);
     // Saved is saved, though a read is under way and may find that nobody is signed in.
     if (saved) base = mine.to;
-    const { value, error, readOnly } = doc.get();
+    if (saved && value === null) {
+      trouble = stuck = null;
+      return publish();
+    }
     if (value === null) {
       if (isOwnerChanged(mine.why)) blank(); // nobody could say whose document this is now
       return failed("failed", messageOf(mine.why));
     }
     if (readOnly) return publish(); // a newer page's document is there now: this one stays as it is
     const more = !sameJson(mine.to, now()); // edited while it ran: that was not tried
-    const next = rebase(value, saved ? mine.to : start(value, mine.from), now());
+    const older = ahead !== null; // read before it was stored, perhaps
+    catchUp();
+    const next = rebase(value, saved && !older ? mine.to : start(value, mine.from), now());
     levelled(value);
     if (saved) {
       trouble = stuck = null;
@@ -607,6 +635,7 @@ export function createKeeper<T, S>(options: KeeperOptions<T, S>): Keeper<T> {
     }
     show(next);
     if (saved && closed) return void (publish(), save()); // what was edited while it ran
+    if (older) askAgain(); // a server without ids has not told whether that read shows it
     if (saved) return schedule();
     if (sameJson(mine.from, mine.to)) return notShut(mine.why);
     if (isStoreError(mine.why) && mine.why.status === 413) failed("too-large", mine.why.message);
@@ -669,6 +698,7 @@ export function createKeeper<T, S>(options: KeeperOptions<T, S>): Keeper<T> {
 
   async function ask(): Promise<void> {
     asked = Date.now();
+    ahead = null; // a read asked from here on is not older than that save
     if (at === "device") await save(); // it is a visitor's, whoever is there next
     let reset = false;
     if (flight !== null) {
@@ -677,16 +707,21 @@ export function createKeeper<T, S>(options: KeeperOptions<T, S>): Keeper<T> {
       const who = await whoIsThere();
       reset = flight !== null && who !== undefined && `account:${who}` !== at;
       if (reset && who !== null) blank();
+      else if (reset) flight!.overtaken = true;
     }
     try {
       await doc.load({ reset });
     } catch (e) {
+      // No document came. The next read may be older than the save too, but only the ids can
+      // tell: without them, what another device removes since would come back.
+      if (flight !== null && !saves) flight.overtaken = false;
       return failed("failed", messageOf(e));
     }
     dropping = false;
     if (trouble?.problem === "failed") trouble = stuck = null;
     if (flight === null && !held) {
-      for (const doubt of doubts) doubt.settled = true;
+      // Sent before the save was answered, it may not show it.
+      for (const doubt of doubts) doubt.settled ||= readAt >= doubt.until - timeoutMs;
       // This copy was read when the request could no longer arrive: it was the last to ask.
       // (One that a server with ids could still store waits for the save that shuts it out.)
       doubts = doubts.filter((doubt) => asked <= doubt.until || mayCome(doubt.sent));

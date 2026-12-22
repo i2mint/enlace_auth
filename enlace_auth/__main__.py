@@ -459,13 +459,15 @@ def forget_conditions(email: str, *, toml: str = "platform.toml"):
 
     For an account that is already deleted, when its deletion said that
     ``conditions`` failed: put the key or the package back, then run this. An
-    account that still exists is asked to accept everything again.
+    account that still exists is asked to accept everything again. Exits with 1 when
+    nothing is recorded: it never accepted anything or was forgotten already, or this is
+    another folder, spelling or key than the server's.
 
     Args:
         email: The account, spelled exactly as the deletion printed it.
         toml: Path to platform.toml (default: ./platform.toml).
     """
-    from enlace_auth.conditions.service import make_forgetter
+    from enlace_auth.conditions.service import ledger_folder, make_forgetter
 
     auth = coerce_auth_config(PlatformConfig.from_toml(Path(toml)).auth)
     forget = make_forgetter(auth.conditions, store_root=auth.stores.path)
@@ -475,7 +477,14 @@ def forget_conditions(email: str, *, toml: str = "platform.toml"):
         print(f"Could not remove what {email} accepted: {error}", file=sys.stderr)
         sys.exit(1)
     if not answered:
-        print(f"Nothing is recorded for {email}, spelled so and with this key.")
+        folder = ledger_folder(auth.stores.path)
+        print(
+            f"Nothing is recorded in {folder} for {email}, spelled so and with this "
+            "key. That is right if this account never accepted anything, or was "
+            "forgotten already; if not, check the folder, the spelling and the key.",
+            file=sys.stderr,
+        )
+        sys.exit(1)
     elif auth.conditions.keep_facts:
         print(f"{email}: {answered} condition(s), kept without a name (keep_facts).")
     else:

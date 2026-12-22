@@ -869,6 +869,7 @@ def render_notice_page(
     message: str,
     links: list[tuple[str, str, bool]],
     wide: bool = False,
+    lang: str = "en",
 ) -> str:
     """Render a centered notice card.
 
@@ -879,6 +880,7 @@ def render_notice_page(
         links: ``(label, href, is_primary)`` tuples rendered as a row of
             actions; primary links get the filled-button style.
         wide: use the wider card (for longer content).
+        lang: the language of these words.
     """
     link_html = " ".join(
         (
@@ -894,4 +896,4 @@ def render_notice_page(
 <p style="text-align:center">{escape(message)}</p>
 <div class="actions">{link_html}</div>
 </div>"""
-    return _page(title, body)
+    return _page(title, body, lang=lang)
