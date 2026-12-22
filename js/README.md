@@ -16,6 +16,8 @@ prefs.subscribe(() => render(prefs.get().value));
 
 ## What it takes care of
 
+A change returns a new document and never modifies the one it is given (`(d) => ({ ...d, theme: "dark" })`, not `d.theme = "dark"`): that one may be on screen, or hold changes still being saved.
+
 `createUserDoc` keeps one document in sync with the server, and gets the subtle parts right:
 
 - **No lost updates.** Changes are functions (`doc => doc`). When another tab or device saved first, the server answers 412 with its newer copy, and the same function is re-applied to that copy and saved again. No merge UI is needed.

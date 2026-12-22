@@ -94,6 +94,13 @@ export interface UserDocOptions<T> {
   readOnlyMessage?: string;
 }
 
+/**
+ * The document after the change. It must return a new document and leave the one it is
+ * given as it is (`(d) => ({ ...d, title })`): that one may be on screen, and may hold
+ * changes still being saved. It runs when the change is made, and again whenever the
+ * document under it is another one (after a conflict or a refresh), so a value that must
+ * not move with time belongs in a variable of its own, not read from the page inside.
+ */
 export type Change<T> = (doc: T) => T;
 
 export interface UserDocState<T> {
@@ -221,6 +228,18 @@ export function createUserDoc<T>(options: UserDocOptions<T>): UserDoc<T> {
     return p.done.to;
   }
 
+  /**
+   * Whether `p`'s result was modified in place since it was checked: by a page (a sort
+   * for display, say), or by a later change that edited what it was given and then
+   * failed. That is nobody's change, so what every waiting change gave is forgotten,
+   * and they run again from the copy the server confirmed.
+   */
+  function spoiled(p: Pending | undefined): boolean {
+    if (!p?.done || p.done.to === p.done.from || textOf(p.done.to) === p.done.text) return false;
+    for (const q of pending) q.done = undefined;
+    return true;
+  }
+
   // What `error` says: up to three sentences, each with its own lifetime.
   /**
    * What the last identity change dropped, said in every state published until
@@ -232,17 +251,20 @@ export function createUserDoc<T>(options: UserDocOptions<T>): UserDoc<T> {
   /** What the last load found wrong, until a save or a load works. */
   let trouble: string | null = null;
 
-  function publish(loaded = state.loaded) {
+  function publish(loaded = state.loaded): void {
     let value: T | null = null;
     if (confirmed) {
       value = confirmed.value;
+      let last: Pending | undefined;
       for (const p of pending) {
         try {
           value = apply(p, value);
+          last = p;
         } catch (e) {
           // Never leave a throwing change pending: it would throw on every render.
           pending = pending.filter((q) => q !== p);
           lost = (e as Error).message;
+          if (spoiled(last)) return publish(loaded); // it edited the one before, then failed
         }
       }
     }
@@ -278,9 +300,7 @@ export function createUserDoc<T>(options: UserDocOptions<T>): UserDoc<T> {
       // Checked before every write: a change queued behind the one that found an
       // unreadable copy must not write over it either.
       if (readOnly) throw new Error(readOnlyMessage);
-      // A page may have modified in place what it was shown (a sort for display, say).
-      // That is not a change: what is sent is what the function gives.
-      if (change.done && textOf(change.done.to) !== change.done.text) change.done = undefined;
+      spoiled(change); // what is sent is what the function gives
       const next = apply(change, base.value);
       try {
         const etag = await client.put(key, next, {
@@ -288,7 +308,11 @@ export function createUserDoc<T>(options: UserDocOptions<T>): UserDoc<T> {
           ...(owner !== null ? { owner } : {}),
         });
         if (gen !== generation) return false;
-        confirmed = { value: next, etag };
+        // Modified in place while on the wire: the server holds what was sent.
+        const { from, text } = change.done!;
+        const kept = next === from || textOf(next) === text;
+        const sent = kept ? next : parse((JSON.parse(text) as { value?: unknown }).value);
+        confirmed = { value: sent ?? next, etag };
         return true;
       } catch (e) {
         if (!isPreconditionFailed(e) || attempt >= maxRebases) throw e;
@@ -403,6 +427,7 @@ export function createUserDoc<T>(options: UserDocOptions<T>): UserDoc<T> {
       }
       const gen = generation;
       const entry: Pending = { fn: change, gen };
+      spoiled(pending.at(-1)); // so this one starts from what will be saved
       pending = [...pending, entry];
       publish();
       if (!pending.includes(entry)) return Promise.resolve(); // it threw; publish reported it

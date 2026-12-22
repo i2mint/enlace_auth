@@ -243,6 +243,39 @@ describe("createUserDoc", () => {
       expect(doc.get()).toMatchObject({ value: server.value("prefs"), error: null });
     });
 
+    it.each<[string, (d: Doc) => Doc]>([
+      ["throws", () => { throw new Error("no"); }],
+      ["gives an unreadable document", (d) => ({ ...d, n: "one" as unknown as number })],
+    ])("a change that edits what it was given and then %s spoils nothing", async (_, end) => {
+      const { server, doc, add } = counting({ n: 5, tags: ["keep"] });
+      await doc.load();
+      const saved = [add("a")];
+      saved.push(
+        doc.change((d) => {
+          d.n = 666;
+          d.tags.length = 0;
+          return end(d);
+        }),
+      );
+      expect(doc.get().value).toEqual({ n: 5, tags: ["keep", "a"] });
+      expect(doc.get().error).not.toBeNull();
+      saved.push(add("c"));
+      await Promise.all(saved);
+      expect(server.value("prefs")).toEqual({ n: 5, tags: ["keep", "a", "c"] });
+      expect(doc.get().value).toEqual(server.value("prefs"));
+    });
+
+    it("the screen returns to what was sent when it is modified while on the wire", async () => {
+      const { server, doc } = setup({ n: 0, tags: [] });
+      await doc.load();
+      server.holdWith(({ method }) => {
+        if (method === "PUT") doc.get().value!.n = 9;
+      });
+      await doc.change((d) => ({ ...d, tags: ["a"] }));
+      expect(server.value("prefs")).toEqual({ n: 0, tags: ["a"] });
+      expect(doc.get().value).toEqual({ n: 0, tags: ["a"] });
+    });
+
     it("what a page does in place to the shown document is not saved, and loses no change", async () => {
       const { server, doc, add } = counting({ n: 0, tags: ["c", "a"] });
       await doc.load();
