@@ -54,6 +54,11 @@ def _put(client, value, save_id=None, *, after=None, etag=None, url=K, **more):
     )
 
 
+def _is_empty(base, tmp_path) -> bool:
+    """No key, and no folder either: its name would say whose it was."""
+    return not list(base) and not list((tmp_path / "user_data").glob("*"))
+
+
 def _saves(response) -> list[str]:
     return response.headers["x-saves"].split()
 
@@ -203,13 +208,39 @@ def test_the_ids_go_with_the_account(base):
     assert not list(base)
 
 
-def test_a_write_under_a_deleted_account_leaves_no_ids_either(base):
+def test_a_write_under_a_deleted_account_leaves_no_ids_either(base, tmp_path):
     there = [True, True, False]  # gone by the time the value is written
     client = _client(base, account_exists=lambda owner: there.pop(0))
     there.pop(0)
     put = _put(client, 1, ONE)
     assert put.status_code == 401 and "x-saves" not in put.headers
-    assert not list(base)
+    assert _is_empty(base, tmp_path)
+
+
+@pytest.mark.parametrize("stored", [True, False])
+def test_nor_does_one_that_failed(base, tmp_path, stored):
+    """A store that raises, before or after it took the value, as the account goes."""
+    users = {ANN: {}}
+    client = _client(base, account_exists=lambda owner: owner in users)
+    write = type(base).__setitem__
+
+    class Failing(type(base)):
+        def __setitem__(self, key, value):
+            if key.endswith("chord/k"):
+                users.clear()
+                if stored:
+                    write(self, key, value)
+                raise OSError("no answer")
+            write(self, key, value)
+
+    if isinstance(base, dict):
+        failing = Failing()
+    else:
+        failing = Failing(tmp_path / "user_data", any_key=True)
+    client = _client(failing, account_exists=lambda owner: owner in users)
+    put = _put(client, "diary", ONE)
+    assert put.status_code == 401 and "x-saves" not in put.headers
+    assert _is_empty(failing, tmp_path)
 
 
 def test_each_person_and_each_app_has_its_own(base):
@@ -232,8 +263,8 @@ def test_a_shared_value_has_its_owner_s(base):
     )
     ben, url = {"X-Test-User": BEN}, f"{K}?owner={ANN}"
     _put(client, 1, ONE)
-    assert _saves(client.get(url, headers=ben)) == ["0", ONE]
-    assert _saves(_put(client, 2, TWO, after=ONE, url=url, **ben)) == ["0", ONE, TWO]
+    assert _saves(client.get(url, headers=ben)) == [ONE]
+    assert _saves(_put(client, 2, TWO, after=ONE, url=url, **ben)) == [ONE, TWO]
     assert _saves(client.get(K)) == ["0", ONE, TWO]
     assert not [key for key in base if key.startswith(BEN)]
 
@@ -252,7 +283,7 @@ def test_nothing_is_said_of_a_key_one_may_not_open(base, by):
     opened = client.get(f"/api/chord/store/open/k?owner={ANN}", headers=who)
     assert opened.json()["value"] == 1
     if by == "share":
-        assert _saves(opened) == ["0", ONE]
+        assert _saves(opened) == [ONE]
     else:
         assert "x-saves" not in opened.headers  # it writes nothing, so needs none
     for method in ("GET", "PUT", "DELETE"):
@@ -261,6 +292,28 @@ def test_nothing_is_said_of_a_key_one_may_not_open(base, by):
         assert refused.status_code == 404
         assert refused.json()["detail"] == "no_access"
         assert "x-saves" not in refused.headers
+
+
+def test_nor_by_the_first_id_of_a_key_that_its_owner_wrote(base):
+    ben, part = {"X-Test-User": BEN}, "/api/chord/store/open/{}"
+    client = _client(
+        base,
+        share_access=lambda app, owner, caller: "rw",
+        share_scope=lambda app, owner, caller: ["open"],
+    )
+    said = []
+    for n in range(2):
+        mine = _saves(_put(client, 1, ONE, url=part.format(n)))
+        assert len(mine) == 2 and mine[0].startswith("0")
+        said.append(_saves(client.get(part.format(n) + f"?owner={ANN}", headers=ben)))
+        _put(client, "private", TWO)
+        client.delete(K)
+    assert said == [[ONE], [ONE]]
+    # What they save next is refused or taken as anybody's, and the owner loses nothing.
+    url = part.format(1) + f"?owner={ANN}"
+    assert _put(client, 2, TWO, after=TWO, url=url, **ben).status_code == 412
+    assert _saves(_put(client, 2, TWO, after=ONE, url=url, **ben)) == [ONE, TWO]
+    assert _saves(client.get(part.format(1))) == [*mine, TWO]
 
 
 def test_who_may_open_a_part_is_not_told_of_deletions_elsewhere(base):
@@ -287,7 +340,7 @@ def test_who_may_open_a_part_is_not_told_of_deletions_elsewhere(base):
 
 
 @pytest.mark.parametrize("written_with", [ONE, None])
-def test_deleting_under_a_deleted_account_leaves_nothing(base, written_with):
+def test_deleting_under_a_deleted_account_leaves_nothing(base, written_with, tmp_path):
     users = {ANN: {}}
     erase = make_account_deleter(
         user_store=users, credentials_changed=lambda email: None, user_data=base
@@ -303,7 +356,7 @@ def test_deleting_under_a_deleted_account_leaves_nothing(base, written_with):
     with pytest.MonkeyPatch.context() as patch:
         patch.setattr("enlace_auth.stores.middleware.SaveLog", Erased)
         assert client.delete(K).status_code in (200, 404)
-    assert not list(base)
+    assert _is_empty(base, tmp_path)
 
 
 def test_a_deletion_that_waited_until_the_account_was_gone_is_refused(base):
@@ -321,7 +374,7 @@ def test_a_deletion_that_waited_until_the_account_was_gone_is_refused(base):
     assert list(base) == [f"{ANN}/chord/k"]
 
 
-def test_nor_does_writing_when_other_records_are_dropped(base):
+def test_nor_does_writing_when_other_records_are_dropped(base, tmp_path):
     users = {ANN: {}}
     client = _client(base, max_keys=1, account_exists=lambda owner: owner in users)
     for n in range(3):
@@ -339,7 +392,7 @@ def test_nor_does_writing_when_other_records_are_dropped(base):
     with pytest.MonkeyPatch.context() as patch:
         patch.setattr("enlace_auth.stores.middleware.SaveLog", Erased)
         assert _put(client, 1, TWO).status_code == 401
-    assert not list(base)
+    assert _is_empty(base, tmp_path)
 
 
 @pytest.mark.parametrize("first", ["put", "delete"])

@@ -26,7 +26,7 @@ import hashlib
 import hmac
 import json
 from collections.abc import Iterable, MutableMapping, Sequence
-from contextlib import nullcontext
+from contextlib import nullcontext, suppress
 from typing import Any, Callable, ContextManager, Optional, Union
 
 from fastapi import APIRouter, HTTPException, Request
@@ -471,6 +471,17 @@ def make_store_router(
         if not in_scope(key, getattr(request.state, "store_scope", None)):
             raise HTTPException(status_code=404, detail=NO_ACCESS)
 
+    def _leave_nothing(request: Request, store: PrefixedStore, key: str) -> None:
+        """Take back what this request wrote for an account that is gone, and the
+        folders it made: their names say whose they were."""
+        request.state.store_saves = None  # said of a value that is gone
+        with suppress(KeyError):
+            del store[key]
+        request.state.store_log.erase(key)
+        prune = getattr(base_store_getter(), "prune_under", None)
+        if prune is not None:
+            prune(f"{request.state.store_owner}/")
+
     def _recheck(request: Request, app_id: str, key: str) -> None:
         """Ask again right before a write: its body or its turn can take a while, and
         the share or the account it was let in for may be gone by then."""
@@ -709,13 +720,12 @@ def make_store_router(
             except (KeyError, ValueError) as e:
                 # "a/b" beside a value "a", or the reverse; or too long in all.
                 raise HTTPException(status_code=400, detail=str(e)) from e
-            if _gone_meanwhile(request, app_id, there):
-                request.state.store_saves = None  # said of a value that is gone
-                store.pop(key, None)
-                log.erase(key)
-                if owner != str(request.state.user_id).lower():
-                    raise HTTPException(status_code=404, detail=NO_ACCESS)
-                raise HTTPException(status_code=401, detail="Not authenticated")
+            finally:  # also when it failed: a store may fail once it has the value
+                if _gone_meanwhile(request, app_id, there):
+                    _leave_nothing(request, store, key)
+                    if owner != str(request.state.user_id).lower():
+                        raise HTTPException(status_code=404, detail=NO_ACCESS)
+                    raise HTTPException(status_code=401, detail="Not authenticated")
 
         # No other write to this store can land between the checks and the write.
         await _alone(store, check_then_write)
@@ -743,7 +753,7 @@ def make_store_router(
                 raise HTTPException(status_code=404, detail=NO_KEY)
             finally:
                 if _gone_meanwhile(request, app_id, there):
-                    log.erase(key)
+                    _leave_nothing(request, store, key)
 
         await _alone(store, check_then_delete)
         return {"ok": True}

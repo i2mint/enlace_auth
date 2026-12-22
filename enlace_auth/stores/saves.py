@@ -18,8 +18,8 @@ taken for a no.
 A key that has no record has seen nothing since the store's *start*: ``"0"``, or a new
 mark once a key was deleted. So what was read before a deletion is "not known" after it,
 and a write made on it is refused, for every key of that store (it is then read again).
-Whoever may open only a part of the store is not told the start: it changes with what
-they may not open.
+Whoever may open only a part of the store is not told the start, nor that a key's list
+begins with one: it changes with what they may not open.
 
 What this cannot see are writes without an id on a key that has no record (its deletion
 too, on a disk too full to keep a new start), and a backend that changes a value and
@@ -48,6 +48,8 @@ _START_NAME = "start"
 MOST_SAVES = 32
 
 _SAVE_ID = re.compile(r"[A-Za-z0-9_-]{8,40}")
+#: :data:`START`, or the start after a deletion: a dot, which no id has, tells it apart.
+_A_START = re.compile(r"0(\.[A-Za-z0-9_-]{8,40})?")
 
 
 def is_save_id(text: str) -> bool:
@@ -116,7 +118,8 @@ class SaveLog:
             record = None
         saves = record.get("saves") if isinstance(record, dict) else None
         ok = isinstance(saves, list) and all(
-            isinstance(x, str) and (x == START or is_save_id(x)) for x in saves
+            isinstance(x, str) and (_A_START.fullmatch(x) or is_save_id(x))
+            for x in saves
         )
         return record if ok else {"etag": None, "saves": []}
 
@@ -133,7 +136,13 @@ class SaveLog:
 
     def ids(self, key: str, etag: Optional[str]) -> tuple[str, ...]:
         """The last writes of *key*, whose value has *etag* now (``None``: no value)."""
-        return self._ids(self._record(key), etag)
+        return self._told(self._ids(self._record(key), etag))
+
+    def _told(self, saves: tuple[str, ...]) -> tuple[str, ...]:
+        """*saves* as this caller may see them: a start is of the whole store."""
+        if self._whole:
+            return saves
+        return tuple(x for x in saves if not _A_START.fullmatch(x))
 
     @contextmanager
     def saving(
@@ -162,7 +171,7 @@ class SaveLog:
             self._drop_orphans()
         self._records[name] = {"etag": etag, "saves": list(saves)}
         try:
-            yield saves
+            yield self._told(saves)
         except BaseException:
             # A store may fail once it has the value (an answer that never came). Left
             # as it is, the record says so if that is the value, else "not known".
@@ -190,7 +199,7 @@ class SaveLog:
     def _restart(self) -> None:
         """What was read of a key without a record says nothing of it from now on.
         Called before a record goes, so that no page takes its absence for a no."""
-        self._records[_START_NAME] = {"saves": [_new_id()]}
+        self._records[_START_NAME] = {"saves": [f"{START}.{_new_id()}"]}
 
     @contextmanager
     def deleting(self, key: str) -> Iterator[None]:
