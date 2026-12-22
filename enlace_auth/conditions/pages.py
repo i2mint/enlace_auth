@@ -62,7 +62,9 @@ _FR = {
     "old_title": "Cette page n'est plus à jour",
     "old_body": "Rouvrez la page voulue : elle demande ce qui reste à accepter.",
     "other_title": "Ceci a été demandé à un autre compte",
-    "other_body": "Continuez avec le compte ouvert ici, ou allez-y pour le quitter.",
+    "other_body": (
+        "Continuez avec le compte connecté ici, ou ouvrez-le pour vous déconnecter."
+    ),
     "home": "Accueil",
     "mine_title": "Ce que vous avez accepté",
     "mine_none": "On ne vous a rien demandé d'accepter.",

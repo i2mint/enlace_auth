@@ -117,7 +117,7 @@ def make_conditions_router(
         asked = conditions.unseal(ask)
         say = texts(lang)
         if asked is None:
-            return _old(say, link=(say["home"], "/", True), status=400)
+            return _old(lang, link=(say["home"], "/", True), status=400)
         going = _next(asked.next or next)
         if not conditions.was_asked(asked, subject):
             # Links, not a redirect: where two hosts hold two sessions, the gate and
@@ -126,9 +126,10 @@ def make_conditions_router(
                 (say["continue"], going, True),
                 (say["account"], "/auth/account", False),
             ]
-            return _notice(say["other_title"], say["other_body"], links, status=409)
+            how = dict(status=409, lang=lang)
+            return _notice(say["other_title"], say["other_body"], links, **how)
         if not _can_be_asked(asked):
-            return _old(say, link=(say["continue"], going, True), status=409)
+            return _old(lang, link=(say["continue"], going, True), status=409)
         standing = _standing(subject)
         left = _left(asked.require, subject)
         if not left:
@@ -141,20 +142,24 @@ def make_conditions_router(
             )
         )
 
-    def _old(say: dict[str, str], *, link, status: int) -> HTMLResponse:
-        return _notice(say["old_title"], say["old_body"], [link], status=status)
+    def _old(lang: str, *, link, status: int) -> HTMLResponse:
+        say, how = texts(lang), dict(status=status, lang=lang)
+        return _notice(say["old_title"], say["old_body"], [link], **how)
 
-    def _notice(title: str, message: str, links, *, status: int) -> HTMLResponse:
+    def _notice(
+        title: str, message: str, links, *, status: int, lang: str
+    ) -> HTMLResponse:
         page = render_notice_page(
-            title=title, heading=title, message=message, links=links
+            title=title, heading=title, message=message, links=links, lang=lang
         )
         return _html(page, status)
 
     def _can_be_asked(asked: Ask) -> bool:
-        """Whether all of it still is declared, and in force: a question outlives a
-        restart with other files."""
+        """Whether all of it still is declared, in force and accepted once for all: a
+        question outlives a restart with other files."""
         known = [registry.get(c) for c in (*asked.require, *asked.offer)]
-        return all(c is not None and c.current(answers.now()) for c in known)
+        now = answers.now()
+        return all(c and c.mode == "once" and c.current(now) for c in known)
 
     def _show(condition: str, version: int, languages: Iterable[str]) -> dict[str, Any]:
         """A version in the first of *languages* it has words in, else in its own."""
@@ -232,11 +237,11 @@ def make_conditions_router(
                 _check(shown)
             with conditions.lock():  # a yes and a no at once: the later sees the first
                 _record(subject, asked.app, body)
+            return {"ok": True, "left": _left(asked.require, subject)}
         except NotAcceptable:
             raise HTTPException(status_code=409, detail=_CHANGED) from None
         except OSError:
             raise _not_recorded() from None
-        return {"ok": True, "left": _left(asked.require, subject)}
 
     def _record(subject: str, app: str, body: _AcceptBody) -> None:
         _standing(subject)  # what cannot be read is not added to: it would not count

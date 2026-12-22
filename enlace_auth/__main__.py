@@ -460,7 +460,8 @@ def forget_conditions(email: str, *, toml: str = "platform.toml"):
     For an account that is already deleted, when its deletion said that
     ``conditions`` failed: put the key or the package back, then run this. An
     account that still exists is asked to accept everything again. Exits with 1 when
-    nothing is recorded: another folder, spelling or key than the server's, perhaps.
+    nothing is recorded: it never accepted anything or was forgotten already, or this is
+    another folder, spelling or key than the server's.
 
     Args:
         email: The account, spelled exactly as the deletion printed it.
@@ -479,7 +480,8 @@ def forget_conditions(email: str, *, toml: str = "platform.toml"):
         folder = ledger_folder(auth.stores.path)
         print(
             f"Nothing is recorded in {folder} for {email}, spelled so and with this "
-            "key. Are they the server's?",
+            "key. That is right if this account never accepted anything, or was "
+            "forgotten already; if not, check the folder, the spelling and the key.",
             file=sys.stderr,
         )
         sys.exit(1)

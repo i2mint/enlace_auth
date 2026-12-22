@@ -150,6 +150,8 @@ def test_only_what_was_asked_of_this_account_can_be_answered(
     assert r.status_code == 409 and 'href="/api/notes/x"' in r.text
     assert "another account" in r.text and 'href="/auth/account"' in r.text
     assert ANN not in r.text and "out of date" not in r.text
+    r = bob.get(f"/auth/conditions?ask={ask}", headers={"Accept-Language": "fr"})
+    assert '<html lang="fr">' in r.text and "un autre compte" in r.text
     assert bob.get("/api/open/x").status_code == 403
 
 
@@ -348,7 +350,7 @@ def test_a_no_is_not_an_older_yes(make_platform):  # noqa: F811
     assert "changed since" not in _asked(client)[0]
 
 
-@pytest.mark.parametrize("gone", ["removed", "not in force"])
+@pytest.mark.parametrize("gone", ["removed", "not in force", "asked each time"])
 def test_an_ask_that_outlives_its_condition(make_platform, gone):  # noqa: F811
     client = sign_in(make_platform())
     _, ask, shown = _asked(client, "/api/notes/family/1")
@@ -357,6 +359,12 @@ def test_an_ask_that_outlives_its_condition(make_platform, gone):  # noqa: F811
         kept = (make_platform.words / f"{name}.toml").read_text()
         if gone == "removed":
             (make_platform.words / f"{name}.toml").unlink()
+        elif gone == "asked each time":
+            if not rule:  # a purpose is always given once
+                continue
+            each = kept.replace("[[versions]]", 'mode = "per_use"\n[[versions]]')
+            assert each != kept
+            (make_platform.words / f"{name}.toml").write_text(each)
         else:
             later = kept.replace(
                 "version = 1", 'version = 1\neffective_from = "2999-01-01T00:00:00Z"'
@@ -511,6 +519,19 @@ def test_a_ledger_the_process_may_not_read_or_write(
         read_only.setattr(Ledger, "write", refused)
         assert _accept(client, ask, box).status_code == 503
     assert client.get("/api/notes/x").status_code == 403
+    with monkeypatch.context() as half:
+        write = Ledger.write
+
+        def written_then_closed(self, fact):
+            done = write(self, fact)
+            half.setattr(Ledger, "standing", refused)
+            return done
+
+        half.setattr(Ledger, "write", written_then_closed)
+        assert _accept(client, ask, box).status_code == 503
+        assert len(_facts(make_platform)) == 1
+    assert _accept(client, ask, box).json() == {"ok": True, "left": []}
+    assert len(_facts(make_platform)) == 1  # it stands: not recorded again
 
 
 def _withdraw(client, condition):
