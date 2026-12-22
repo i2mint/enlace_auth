@@ -114,7 +114,7 @@ def test_behind_a_shared_password_the_account_is_asked(make_platform):  # noqa: 
     client = make_platform({"rules": {"shr": {"/family/": ["notes.family"]}}})
     r = client.post(
         "/auth/shared-login",
-        json={"app_id": "shr", "password": SHARED},
+        json={"app": "shr", "password": SHARED},
         headers=token(client),
     )
     assert r.status_code == 200, r.text

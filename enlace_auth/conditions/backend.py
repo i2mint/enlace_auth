@@ -16,7 +16,7 @@ so an app never handles the signed question.
 
 An app without FastAPI calls ``request.state.conditions.require("notes.ai")``, and
 answers with the ``status_code`` of the
-:class:`~starlette.exceptions.HTTPException` it raises.
+:class:`~fastapi.HTTPException` it raises (Starlette's too, which that one extends).
 """
 
 from __future__ import annotations
@@ -24,7 +24,7 @@ from __future__ import annotations
 import logging
 from typing import TYPE_CHECKING, Callable, Optional
 
-from starlette.exceptions import HTTPException
+from fastapi import HTTPException
 from starlette.requests import HTTPConnection
 
 if TYPE_CHECKING:
