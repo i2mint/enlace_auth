@@ -19,6 +19,7 @@ from fastapi.testclient import TestClient
 from enlace_auth.auth.sessions import SessionStore
 from enlace_auth.conditions.service import AppConditions, Ask
 from enlace_auth.ratelimit import SlidingWindowLimiter
+from enlace_auth.stores.backends import make_file_store_factory
 from tests.conditions_helpers import (  # noqa: F401
     ANN,
     BOB,
@@ -950,15 +951,13 @@ def test_an_account_s_key_is_taken_exactly_as_it_is_stored(make_platform):  # no
     assert not accepted("notes.family", Principal("ann@example.com"))
 
 
-@pytest.mark.parametrize("made_again", [False, True])
 @pytest.mark.parametrize("answer", ["accept", "withdraw"])
 def test_an_answer_that_waited_while_its_account_was_deleted_is_not_kept(
     make_platform,  # noqa: F811
     monkeypatch,
     answer,
-    made_again,
 ):
-    """Or the next account with that address would have it, there by then or not."""
+    """Or the next account with that address would have it."""
     from enlace_auth.conditions.service import ledger_folder
     from enlace_auth.locks import file_lock
 
@@ -999,18 +998,109 @@ def test_an_answer_that_waited_while_its_account_was_deleted_is_not_kept(
             assert waits.wait(10)
             gone = pool.submit(boss.delete, f"/_admin/api/users/{ANN}", headers=by)
             assert ended.wait(10)
-            if made_again:
-                _seed_account(make.root / "platform", ANN, PASSWORD)
             with pytest.raises(FutureTimeout):  # one being recorded is waited for
                 gone.result(0.5)
+            # and until everything is gone, nobody can take the address
+            users = make_file_store_factory(str(make.root / "platform"))("users")
+            assert ANN in users
         assert told.result(10).status_code == 401
         assert gone.result(10).json()["failed"] == []
     assert not _facts(make)
-    if not made_again:
-        _seed_account(make.root / "platform", ANN, PASSWORD)
+    _seed_account(make.root / "platform", ANN, PASSWORD)
     again = sign_in(TestClient(client.app, follow_redirects=False))
     assert _on(again) == []
     assert again.get("/api/notes/family/1").status_code != 200
+
+
+def _with_an_admin(make):
+    """ann's browser and an admin's, on a platform with the feature ``album``."""
+    client = sign_in(make(_FAMILY_ONLY))
+    boss = TestClient(client.app, follow_redirects=False)
+    _seed_account(make.root / "platform", "boss@example.com", PASSWORD)
+    return client, sign_in(boss, "boss@example.com")
+
+
+def test_an_answer_that_comes_after_the_account_was_made_again_is_refused(
+    make_platform,  # noqa: F811
+    monkeypatch,
+):
+    """Its body took its time, and the address is somebody else's by now."""
+    make = _with_features(make_platform, album="accepted:notes.family")
+    client, boss = _with_an_admin(make)
+    _, ask, shown = _asked(client, "/api/notes/family/1")
+    head, by = token(client), token(boss)
+    here, go = threading.Event(), threading.Event()
+    limit = SlidingWindowLimiter.__call__
+
+    def held(self, key, **kw):
+        if key.startswith("conditions:"):
+            here.set()
+            assert go.wait(10)
+        return limit(self, key, **kw)
+
+    monkeypatch.setattr(SlidingWindowLimiter, "__call__", held)
+    body = {"ask": ask, "accepted": [shown["notes.family"][0]], "declined": []}
+    with ThreadPoolExecutor() as pool:
+        url = "/auth/conditions/accept"
+        told = pool.submit(client.post, url, headers=head, json=body)
+        assert here.wait(10)
+        gone = boss.delete(f"/_admin/api/users/{ANN}", headers=by)
+        assert gone.json()["failed"] == []
+        _seed_account(make.root / "platform", ANN, PASSWORD)
+        go.set()
+        assert told.result(10).status_code == 401
+    assert not _facts(make)
+    assert _on(sign_in(TestClient(client.app, follow_redirects=False))) == []
+
+
+def test_a_deletion_that_cannot_end_the_sessions_keeps_the_address(
+    make_platform,  # noqa: F811
+    monkeypatch,
+):
+    """It can be asked again; else what was accepted stayed for the next account."""
+    make = _with_features(make_platform, album="accepted:notes.family")
+    client, _ = _with_an_admin(make)
+    _accept_all(client, "/api/notes/family/1")
+    boss = TestClient(client.app, raise_server_exceptions=False)
+    sign_in(boss, "boss@example.com")
+    users = make_file_store_factory(str(make.root / "platform"))("users")
+
+    def broken(self, *args, **kw):
+        raise PermissionError("one session file")
+
+    with monkeypatch.context() as m:
+        m.setattr(SessionStore, "revoke_user", broken)
+        r = boss.delete(f"/_admin/api/users/{ANN}", headers=token(boss))
+        assert r.status_code == 500 and ANN in users and _facts(make)
+    late = TestClient(client.app, follow_redirects=False)
+    body = {"email": ANN, "password": PASSWORD}
+    r = late.post("/auth/login", json=body, headers=token(late))
+    assert r.status_code == 403  # disabled meanwhile
+    r = boss.delete(f"/_admin/api/users/{ANN}", headers=token(boss))
+    assert r.json()["failed"] == []
+    assert ANN not in users and not _facts(make)
+
+
+def test_an_answer_with_two_session_cookies_counts_as_the_gate_reads_them(
+    make_platform,  # noqa: F811
+):
+    """An older cookie, or one a neighbour planted, beside the good one."""
+    client = sign_in(make_platform())
+    _, ask, shown = _asked(client)
+    head = token(client)
+    good = client.cookies["enlace_session"]
+    rest = "; ".join(f"{k}={v}" for k, v in client.cookies.items() if v != good)
+    body = {"ask": ask, "accepted": [shown["notes.terms"][0]], "declined": []}
+    bare = TestClient(client.app, follow_redirects=False)
+    for cookies, status in (
+        (f"{good}; enlace_session=old", 200),
+        (f"old; {good}", 401),
+    ):
+        cookie = {"cookie": f"enlace_session={cookies}; {rest}"}
+        url = "/auth/conditions/accept"
+        assert (
+            bare.post(url, headers={**head, **cookie}, json=body).status_code == status
+        )
 
 
 def test_an_answer_is_refused_when_nobody_can_tell_who_gives_it(

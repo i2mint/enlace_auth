@@ -418,9 +418,12 @@ def make_account_deleter(
 ) -> Callable[[str], dict]:
     """Return ``delete(email)``: remove an account and what hangs off it.
 
-    The record goes first, then its sessions and connector refresh families
-    (``credentials_changed``), so a failure later cannot leave a deleted account
-    signed in. Then, each optional and each failing alone: the shares naming it,
+    The account is disabled first and its record goes last: until everything is
+    removed nobody can make an account with that address, which would find what was
+    this one's. Its sessions and connector refresh families end next
+    (``credentials_changed``). If that fails it raises, and nothing is removed: the
+    account stays, disabled, to be deleted again. Then, each optional and each failing
+    alone: the shares naming it,
     its runtime grants (stored under exactly its key: the other spelling of the
     address may be another account), its per-user data (every key under
     ``{email}/`` in the base store), its last-sign-in time, its passkeys, and its
@@ -430,7 +433,7 @@ def make_account_deleter(
     logged and skipped.
 
     It returns what it removed: ``{what: count}`` for each store it was given,
-    and ``None`` for a step that failed (logged; the account is gone anyway), so
+    and ``None`` for a step that failed (logged; the account goes anyway), so
     an operator can tell a partial erasure from a complete one.
 
     >>> users, ended = {"a@x.io": {}, "b@x.io": {}}, []
@@ -484,11 +487,22 @@ def make_account_deleter(
         return 1
 
     def delete(email: str) -> dict:
-        del user_store[email]
-        credentials_changed(email)
+        try:
+            set_disabled(user_store, email, True)
+        except KeyError:
+            if email not in user_store:
+                raise
+            # A record that cannot be read: nobody signs in with one.
+        try:
+            credentials_changed(email)
+        except Exception:
+            _logger.error(
+                "enlace_auth: deleting %r: its sessions could not be ended; the "
+                "account is disabled and nothing was removed: delete it again",
+                email,
+            )
+            raise
         steps = [
-            # first: until then, an account made again with the address has its answers
-            ("conditions", forget_conditions),
             ("shares", share_store is not None and share_store.remove_account),
             ("grants", grant_store is not None and _remove_grants),
             ("user data", user_data is not None and _remove_user_data),
@@ -499,6 +513,7 @@ def make_account_deleter(
                 "display name",
                 display_names is not None and display_names.release_account,
             ),
+            ("conditions", forget_conditions),
         ]
         removed: dict = {}
         for what, step in steps:
@@ -506,11 +521,12 @@ def make_account_deleter(
                 continue
             try:
                 removed[what] = int(step(email) or 0)
-            except Exception:  # noqa: BLE001 - the account is gone; report the rest
+            except Exception:  # noqa: BLE001 - the account goes; report the rest
                 removed[what] = None
                 _logger.exception(
                     "enlace_auth: deleting %r: could not remove its %s", email, what
                 )
+        del user_store[email]
         return removed
 
     return delete

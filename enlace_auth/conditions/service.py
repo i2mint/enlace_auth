@@ -291,10 +291,9 @@ def make_forgetter(
     does it later. A record made with another key cannot be found.
 
     It waits for an answer that is being recorded, and one that comes later finds its
-    session gone (:func:`~.routes.make_conditions_router`): end the sessions first. It
-    goes by the address: somebody who makes the account again before this ran is asked
-    everything once more. *lock* is that of the :class:`AppConditions` in this process,
-    if there is one.
+    session gone (:func:`~.routes.make_conditions_router`): end the sessions first, and
+    free the address last, since it goes by the address. *lock* is that of the
+    :class:`AppConditions` in this process, if there is one.
     """
     folder = ledger_folder(store_root)
     lock = lock or file_lock(folder, folder=True)
