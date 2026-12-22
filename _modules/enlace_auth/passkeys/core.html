@@ -41,7 +41,7 @@
   <link rel="preload" as="script" href="../../../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../../../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../../../_static/documentation_options.js?v=96d412e2"></script>
+    <script src="../../../_static/documentation_options.js?v=7eceb120"></script>
     <script src="../../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -411,7 +411,7 @@ window.runMermaid = runMermaid;</script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.1.107" />
+  <meta name="docsearch:version" content="0.1.108" />
   
     
     <script src="../../../_static/searchtools.js"></script>
@@ -887,13 +887,20 @@ window.runMermaid = runMermaid;</script>
 <span class="sd">    several worker processes injects a cross-process claim instead (the plugin</span>
 <span class="sd">    uses the same ``O_EXCL`` file claim as the OAuth server). Claims older than</span>
 <span class="sd">    *keep_seconds* are forgotten, which is safe because every claimed thing</span>
-<span class="sd">    (a challenge, a proof) expires well before.</span>
+<span class="sd">    (a challenge, a proof) expires well before. ``claim.taken(key)`` says whether a key</span>
+<span class="sd">    is claimed, and does not claim it.</span>
 
 <span class="sd">    &gt;&gt;&gt; claim = memory_claim()</span>
 <span class="sd">    &gt;&gt;&gt; claim("a"), claim("a"), claim("b")</span>
 <span class="sd">    (True, False, True)</span>
+<span class="sd">    &gt;&gt;&gt; claim.taken("a"), claim.taken("c"), claim("c")</span>
+<span class="sd">    (True, False, True)</span>
 <span class="sd">    """</span>
     <span class="n">held</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">float</span><span class="p">]</span> <span class="o">=</span> <span class="p">{}</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">taken</span><span class="p">(</span><span class="n">key</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+        <span class="n">at</span> <span class="o">=</span> <span class="n">held</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">key</span><span class="p">)</span>
+        <span class="k">return</span> <span class="n">at</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">time</span><span class="o">.</span><span class="n">monotonic</span><span class="p">()</span> <span class="o">-</span> <span class="n">at</span> <span class="o">&lt;=</span> <span class="n">keep_seconds</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">claim</span><span class="p">(</span><span class="n">key</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
         <span class="n">now</span> <span class="o">=</span> <span class="n">time</span><span class="o">.</span><span class="n">monotonic</span><span class="p">()</span>
@@ -904,6 +911,7 @@ window.runMermaid = runMermaid;</script>
         <span class="n">held</span><span class="p">[</span><span class="n">key</span><span class="p">]</span> <span class="o">=</span> <span class="n">now</span>
         <span class="k">return</span> <span class="kc">True</span>
 
+    <span class="n">claim</span><span class="o">.</span><span class="n">taken</span> <span class="o">=</span> <span class="n">taken</span>  <span class="c1"># type: ignore[attr-defined]</span>
     <span class="k">return</span> <span class="n">claim</span></div>
 
 
@@ -1018,7 +1026,7 @@ window.runMermaid = runMermaid;</script>
         <span class="bp">self</span><span class="o">.</span><span class="n">usage</span> <span class="o">=</span> <span class="p">{}</span> <span class="k">if</span> <span class="n">usage</span> <span class="ow">is</span> <span class="kc">None</span> <span class="k">else</span> <span class="n">usage</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">_key</span> <span class="o">=</span> <span class="n">signing_key</span><span class="o">.</span><span class="n">encode</span><span class="p">(</span><span class="s2">"utf-8"</span><span class="p">)</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">_claim</span> <span class="o">=</span> <span class="n">claim_once</span> <span class="ow">or</span> <span class="n">memory_claim</span><span class="p">(</span>
-            <span class="n">keep_seconds</span><span class="o">=</span><span class="nb">max</span><span class="p">(</span><span class="n">challenge_ttl</span><span class="p">,</span> <span class="n">proof_ttl</span><span class="p">)</span> <span class="o">*</span> <span class="mi">2</span>
+            <span class="n">keep_seconds</span><span class="o">=</span><span class="nb">max</span><span class="p">(</span><span class="n">challenge_ttl</span><span class="p">,</span> <span class="n">proof_ttl</span><span class="p">,</span> <span class="n">request_ttl</span><span class="p">)</span> <span class="o">*</span> <span class="mi">2</span>
         <span class="p">)</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">challenge_ttl</span> <span class="o">=</span> <span class="n">challenge_ttl</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">proof_ttl</span> <span class="o">=</span> <span class="n">proof_ttl</span>

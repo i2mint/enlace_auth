@@ -41,7 +41,7 @@
   <link rel="preload" as="script" href="../../../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../../../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../../../_static/documentation_options.js?v=96d412e2"></script>
+    <script src="../../../_static/documentation_options.js?v=7eceb120"></script>
     <script src="../../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -411,7 +411,7 @@ window.runMermaid = runMermaid;</script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.1.107" />
+  <meta name="docsearch:version" content="0.1.108" />
   
     
     <script src="../../../_static/searchtools.js"></script>
@@ -919,7 +919,8 @@ window.runMermaid = runMermaid;</script>
 <span class="sd">    Args:</span>
 <span class="sd">        signing_key: the platform's HMAC key.</span>
 <span class="sd">        claim_once: ``claim(key) -&gt; bool``, True the first time; spends proofs</span>
-<span class="sd">            (default: in-process, right for one worker and tests).</span>
+<span class="sd">            and requests (default: in-process, right for one worker and tests). With</span>
+<span class="sd">            ``claim.taken(key)``, a used request is refused before the passkey is asked.</span>
 <span class="sd">        ttl: how long a proof is valid, in seconds.</span>
 <span class="sd">        request_ttl: how long a step-up request is valid, in seconds.</span>
 <span class="sd">        clock: ``() -&gt; epoch seconds``.</span>
@@ -1117,11 +1118,28 @@ window.runMermaid = runMermaid;</script>
 <span class="sd">        One request, one proof: a backend that acts once per redeemed proof must</span>
 <span class="sd">        not be handed two for one request.</span>
 <span class="sd">        """</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_if_free</span><span class="p">(</span><span class="n">request_id</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">_claim</span><span class="p">)</span></div>
+
+
+<div class="viewcode-block" id="StepUpProofs.check_unspent">
+<a class="viewcode-back" href="../../../_autosummary/enlace_auth.auth.step_up.html#enlace_auth.auth.step_up.StepUpProofs.check_unspent">[docs]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">check_unspent</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">request_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Refuse a request that was confirmed already; any other is left as it is.</span>
+
+<span class="sd">        Only to say so early: :meth:`spend_request` is what decides.</span>
+<span class="sd">        """</span>
+        <span class="k">if</span> <span class="n">taken</span> <span class="o">:=</span> <span class="nb">getattr</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_claim</span><span class="p">,</span> <span class="s2">"taken"</span><span class="p">,</span> <span class="kc">None</span><span class="p">):</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">_if_free</span><span class="p">(</span><span class="n">request_id</span><span class="p">,</span> <span class="k">lambda</span> <span class="n">key</span><span class="p">:</span> <span class="ow">not</span> <span class="n">taken</span><span class="p">(</span><span class="n">key</span><span class="p">))</span></div>
+
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">_if_free</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">request_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">is_free</span><span class="p">:</span> <span class="n">Callable</span><span class="p">[[</span><span class="nb">str</span><span class="p">],</span> <span class="nb">bool</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
         <span class="n">payload</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_load</span><span class="p">(</span><span class="n">request_id</span><span class="p">,</span> <span class="n">_REQUEST_SALT</span><span class="p">,</span> <span class="s2">"request"</span><span class="p">)</span>
         <span class="n">nonce</span> <span class="o">=</span> <span class="nb">str</span><span class="p">(</span><span class="n">payload</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"n"</span><span class="p">,</span> <span class="s2">""</span><span class="p">))</span>
-        <span class="k">if</span> <span class="ow">not</span> <span class="bp">self</span><span class="o">.</span><span class="n">_claim</span><span class="p">(</span><span class="n">hashlib</span><span class="o">.</span><span class="n">sha256</span><span class="p">(</span><span class="sa">b</span><span class="s2">"request|"</span> <span class="o">+</span> <span class="n">nonce</span><span class="o">.</span><span class="n">encode</span><span class="p">())</span><span class="o">.</span><span class="n">hexdigest</span><span class="p">()):</span>
-            <span class="k">raise</span> <span class="n">StepUpError</span><span class="p">(</span><span class="s2">"This confirmation request was already used."</span><span class="p">)</span></div>
-
+        <span class="k">if</span> <span class="ow">not</span> <span class="n">is_free</span><span class="p">(</span><span class="n">hashlib</span><span class="o">.</span><span class="n">sha256</span><span class="p">(</span><span class="sa">b</span><span class="s2">"request|"</span> <span class="o">+</span> <span class="n">nonce</span><span class="o">.</span><span class="n">encode</span><span class="p">())</span><span class="o">.</span><span class="n">hexdigest</span><span class="p">()):</span>
+            <span class="k">raise</span> <span class="n">StepUpError</span><span class="p">(</span>
+                <span class="s2">"This confirmation request was already used. If nothing came of it, go "</span>
+                <span class="s2">"back to where you were asked and start again."</span>
+            <span class="p">)</span>
 
 <div class="viewcode-block" id="StepUpProofs.read_request">
 <a class="viewcode-back" href="../../../_autosummary/enlace_auth.auth.step_up.html#enlace_auth.auth.step_up.StepUpProofs.read_request">[docs]</a>

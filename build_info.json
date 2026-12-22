@@ -1,32 +1,32 @@
 {
   "schema_version": 1,
-  "built_at": "2026-12-22T19:12:58Z",
+  "built_at": "2026-12-22T22:58:16Z",
   "package": {
     "name": "enlace_auth",
-    "version": "0.1.107",
+    "version": "0.1.108",
     "display_name": "enlace_auth",
     "source": "pyproject.toml"
   },
   "git": {
     "available": true,
-    "commit": "a1dbb7ee799547baebd60980ee3febf551252682",
-    "short_commit": "a1dbb7e",
+    "commit": "9d30093c12d77abffe2f345559a078ce281db661",
+    "short_commit": "9d30093",
     "branch": "main",
     "tags": [],
     "dirty": false,
     "remote_url": "https://github.com/i2mint/enlace_auth",
-    "commit_url": "https://github.com/i2mint/enlace_auth/commit/a1dbb7ee799547baebd60980ee3febf551252682",
+    "commit_url": "https://github.com/i2mint/enlace_auth/commit/9d30093c12d77abffe2f345559a078ce281db661",
     "error": null
   },
   "ci": {
     "provider": "github",
     "repository": "i2mint/enlace_auth",
-    "sha": "a1dbb7ee799547baebd60980ee3febf551252682",
+    "sha": "9d30093c12d77abffe2f345559a078ce281db661",
     "sha_in_history": true,
     "ref": "refs/heads/main",
     "ref_name": "main",
-    "run_id": "51144558309",
-    "run_url": "https://github.com/i2mint/enlace_auth/actions/runs/51144558309",
+    "run_id": "51190798736",
+    "run_url": "https://github.com/i2mint/enlace_auth/actions/runs/51190798736",
     "server_url": "https://github.com"
   },
   "tools": {
@@ -56,20 +56,18 @@
   },
   "site": {
     "modules_documented": 66,
-    "objects_documented": 612
+    "objects_documented": 613
   },
   "pypi": {
     "checked": true,
     "latest": "0.1.108",
-    "relation": "behind",
+    "relation": "same",
     "error": null
   },
-  "reproduce": "git clone https://github.com/i2mint/enlace_auth && cd enlace_auth\ngit checkout a1dbb7ee799547baebd60980ee3febf551252682\npip install \"epythet==0.2.26\"\nepythet quickstart . --ignore tests/ scrap/ examples/",
+  "reproduce": "git clone https://github.com/i2mint/enlace_auth && cd enlace_auth\ngit checkout 9d30093c12d77abffe2f345559a078ce281db661\npip install \"epythet==0.2.26\"\nepythet quickstart . --ignore tests/ scrap/ examples/",
   "warnings": [],
   "alignment": {
-    "aligned": false,
-    "notes": [
-      "The documented version (0.1.107) is behind the latest release on PyPI (0.1.108): `pip install enlace_auth` gives newer code than these docs describe."
-    ]
+    "aligned": true,
+    "notes": []
   }
 }

@@ -347,11 +347,14 @@ In-process only: right for one worker and for tests. A platform running
 several worker processes injects a cross-process claim instead (the plugin
 uses the same `O_EXCL` file claim as the OAuth server). Claims older than
 *keep_seconds* are forgotten, which is safe because every claimed thing
-(a challenge, a proof) expires well before.
+(a challenge, a proof) expires well before. `claim.taken(key)` says whether a key
+is claimed, and does not claim it.
 
 ```pycon
 >>> claim = memory_claim()
 >>> claim("a"), claim("a"), claim("b")
+(True, False, True)
+>>> claim.taken("a"), claim.taken("c"), claim("c")
 (True, False, True)
 ```
 

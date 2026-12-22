@@ -41,7 +41,7 @@
   <link rel="preload" as="script" href="../../../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../../../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../../../_static/documentation_options.js?v=96d412e2"></script>
+    <script src="../../../_static/documentation_options.js?v=7eceb120"></script>
     <script src="../../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -411,7 +411,7 @@ window.runMermaid = runMermaid;</script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.1.107" />
+  <meta name="docsearch:version" content="0.1.108" />
   
     
     <script src="../../../_static/searchtools.js"></script>
@@ -1169,6 +1169,10 @@ window.runMermaid = runMermaid;</script>
             <span class="k">raise</span> <span class="n">HTTPException</span><span class="p">(</span>
                 <span class="n">status_code</span><span class="o">=</span><span class="mi">403</span><span class="p">,</span> <span class="n">detail</span><span class="o">=</span><span class="s2">"This confirmation is for another account."</span>
             <span class="p">)</span>
+        <span class="k">try</span><span class="p">:</span>  <span class="c1"># before a passkey is asked for in vain</span>
+            <span class="n">service</span><span class="o">.</span><span class="n">proofs</span><span class="o">.</span><span class="n">check_unspent</span><span class="p">(</span><span class="n">body</span><span class="o">.</span><span class="n">request</span><span class="p">)</span>
+        <span class="k">except</span> <span class="n">StepUpError</span> <span class="k">as</span> <span class="n">e</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="n">HTTPException</span><span class="p">(</span><span class="n">status_code</span><span class="o">=</span><span class="mi">400</span><span class="p">,</span> <span class="n">detail</span><span class="o">=</span><span class="nb">str</span><span class="p">(</span><span class="n">e</span><span class="p">))</span> <span class="kn">from</span><span class="w"> </span><span class="kc">None</span>
         <span class="k">return</span> <span class="n">wanted</span><span class="p">[</span><span class="s2">"action"</span><span class="p">],</span> <span class="n">wanted</span><span class="p">[</span><span class="s2">"audience"</span><span class="p">],</span> <span class="n">wanted</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"purpose"</span><span class="p">)</span>
 
     <span class="nd">@router</span><span class="o">.</span><span class="n">post</span><span class="p">(</span><span class="s2">"/step-up/request"</span><span class="p">)</span>
@@ -1252,6 +1256,17 @@ window.runMermaid = runMermaid;</script>
                 <span class="n">lang</span><span class="o">=</span><span class="n">lang</span><span class="p">,</span>
             <span class="p">)</span>
             <span class="k">return</span> <span class="n">HTMLResponse</span><span class="p">(</span><span class="n">page</span><span class="p">,</span> <span class="n">status_code</span><span class="o">=</span><span class="mi">403</span><span class="p">,</span> <span class="n">headers</span><span class="o">=</span><span class="n">PRIVATE_PAGE_HEADERS</span><span class="p">)</span>
+        <span class="k">try</span><span class="p">:</span>
+            <span class="n">service</span><span class="o">.</span><span class="n">proofs</span><span class="o">.</span><span class="n">check_unspent</span><span class="p">(</span><span class="n">request_id</span><span class="p">)</span>
+        <span class="k">except</span> <span class="n">StepUpError</span><span class="p">:</span>
+            <span class="n">page</span> <span class="o">=</span> <span class="n">render_notice_page</span><span class="p">(</span>
+                <span class="n">title</span><span class="o">=</span><span class="n">t</span><span class="p">(</span><span class="n">lang</span><span class="p">,</span> <span class="s2">"confirm_title"</span><span class="p">),</span>
+                <span class="n">heading</span><span class="o">=</span><span class="n">t</span><span class="p">(</span><span class="n">lang</span><span class="p">,</span> <span class="s2">"confirm_title"</span><span class="p">),</span>
+                <span class="n">message</span><span class="o">=</span><span class="n">t</span><span class="p">(</span><span class="n">lang</span><span class="p">,</span> <span class="s2">"confirm_used"</span><span class="p">),</span>
+                <span class="n">links</span><span class="o">=</span><span class="p">[],</span>
+                <span class="n">lang</span><span class="o">=</span><span class="n">lang</span><span class="p">,</span>
+            <span class="p">)</span>
+            <span class="k">return</span> <span class="n">HTMLResponse</span><span class="p">(</span><span class="n">page</span><span class="p">,</span> <span class="n">status_code</span><span class="o">=</span><span class="mi">400</span><span class="p">,</span> <span class="n">headers</span><span class="o">=</span><span class="n">PRIVATE_PAGE_HEADERS</span><span class="p">)</span>
         <span class="n">body</span> <span class="o">=</span> <span class="n">render_confirm_section</span><span class="p">(</span>
             <span class="n">lang</span><span class="o">=</span><span class="n">lang</span><span class="p">,</span>
             <span class="n">request_id</span><span class="o">=</span><span class="n">request_id</span><span class="p">,</span>

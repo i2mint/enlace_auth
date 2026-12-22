@@ -91,10 +91,20 @@ Mint and redeem step-up proofs; sign and read step-up requests.
 * **Parameters:**
   * **signing_key** ([`str`](https://docs.python.org/3/builtins/stdtypes.html#str)) – the platform’s HMAC key.
   * **claim_once** ([`Optional`](https://docs.python.org/3/library/typing.html#typing.Optional)[[`Callable`](https://docs.python.org/3/library/collections.abc.html#collections.abc.Callable)[[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str)], [`bool`](https://docs.python.org/3/builtins/functions.html#bool)]]) – `claim(key) -> bool`, True the first time; spends proofs
-    (default: in-process, right for one worker and tests).
+    and requests (default: in-process, right for one worker and tests). With
+    `claim.taken(key)`, a used request is refused before the passkey is asked.
   * **ttl** ([`int`](https://docs.python.org/3/builtins/functions.html#int)) – how long a proof is valid, in seconds.
   * **request_ttl** ([`int`](https://docs.python.org/3/builtins/functions.html#int)) – how long a step-up request is valid, in seconds.
   * **clock** ([`Callable`](https://docs.python.org/3/library/collections.abc.html#collections.abc.Callable)[[], [`float`](https://docs.python.org/3/builtins/functions.html#float)]) – `() -> epoch seconds`.
+
+#### check_unspent(request_id)
+
+Refuse a request that was confirmed already; any other is left as it is.
+
+Only to say so early: [`spend_request()`](#enlace_auth.auth.step_up.StepUpProofs.spend_request) is what decides.
+
+* **Return type:**
+  [`None`](https://docs.python.org/3/builtins/constants.html#None)
 
 #### create_request(`*`, email, action, audience, key, return_url=None, purpose=None)
 
