@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import functools
 from typing import Any, Callable, Optional
+from urllib.parse import quote
 
 from fastapi import APIRouter, BackgroundTasks, HTTPException, Request, Response
 from fastapi.responses import HTMLResponse, RedirectResponse
@@ -32,7 +33,12 @@ from pydantic import BaseModel, EmailStr
 
 from enlace_auth.auth import pages
 from enlace_auth.auth.accounts import DISABLED_DETAIL, is_disabled, open_session
-from enlace_auth.auth.cookie_policy import CookiePolicy, first_cookie, request_host
+from enlace_auth.auth.cookie_policy import (
+    CookiePolicy,
+    cookies_named,
+    first_cookie,
+    request_host,
+)
 from enlace_auth.auth.cookies import sign_cookie, verify_cookie
 from enlace_auth.auth.email import EmailSender, make_console_sender
 from enlace_auth.auth.passwords import (
@@ -206,8 +212,9 @@ def make_auth_router(
 
     @router.post("/logout")
     async def logout(request: Request, response: Response) -> dict[str, Any]:
-        token = first_cookie(request.headers, cookie_name)
-        if token:
+        # Every session this browser presents, not only the one the gate reads: a
+        # duplicate (host-only and Domain cookies) must not outlive the sign-out.
+        for token in cookies_named(request.headers, cookie_name):
             session_id = verify_cookie(token, signing_key, salt="session")
             if session_id:
                 session_store.delete(session_id)
@@ -347,20 +354,23 @@ def make_auth_router(
 
     @router.get("/account", response_class=HTMLResponse, include_in_schema=False)
     async def account_page(request: Request):
-        """Serve the signed-in user's 'change my password' form.
+        """Serve the signed-in user's account page: sign out, change my password.
 
-        The browser-facing counterpart to ``POST /auth/me/password``, which
-        until now had no UI — leaving a user who knew their password with no
-        way to change it, and an admin with no answer but to set one for them.
-        Unauthenticated visitors are bounced to sign-in and returned here.
+        The browser-facing counterpart to ``POST /auth/logout`` and ``POST
+        /auth/me/password``. ``?next=`` (same rules as the sign-in page) is where
+        "Sign out" goes. Unauthenticated visitors are bounced to sign-in and
+        returned here, with their ``next``.
         """
+        next_url = _safe_next(request)
         email = getattr(request.state, "user_email", None)
         if not email:
-            return RedirectResponse(
-                "/auth/login?next=%2Fauth%2Faccount", status_code=303
-            )
+            back = quote(pages.account_url(next_url), safe="")
+            return RedirectResponse(f"/auth/login?next={back}", status_code=303)
         extras = account_page_extras(request, email) if account_page_extras else {}
-        return HTMLResponse(pages.render_account_page(email=email, **extras))
+        return HTMLResponse(
+            pages.render_account_page(email=email, next_url=next_url, **extras),
+            headers=pages.PRIVATE_PAGE_HEADERS,
+        )
 
     @router.get(
         "/forgot-password", response_class=HTMLResponse, include_in_schema=False

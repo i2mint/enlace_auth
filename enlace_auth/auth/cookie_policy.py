@@ -87,20 +87,26 @@ def request_port(headers) -> Optional[str]:
     return port if port and _PORT.match(port) else None
 
 
+def cookies_named(headers, name: str) -> list[str]:
+    """Every *name* cookie a request carries, in the order the browser sent them.
+
+    >>> cookies_named({"cookie": "s=a; t=x; s=b"}, "s")
+    ['a', 'b']
+    """
+    raw = headers.get("cookie", "") if not isinstance(headers, (list, tuple)) else ""
+    pairs = (part.strip().partition("=") for part in (raw or "").split(";"))
+    return [value.strip() for key, sep, value in pairs if sep and key.strip() == name]
+
+
 def first_cookie(headers, name: str) -> Optional[str]:
     """The FIRST *name* cookie a request carries, as the auth middleware reads it.
 
     A browser sends the more specific (older, host-only) cookie first, and a
     sibling subdomain can plant a second one; Starlette's ``request.cookies``
-    keeps the last. Anything that re-issues or ends "the session" must act on
-    the one that was authenticated, which is the first.
+    keeps the last. Anything that re-issues "the session" must act on the one that
+    was authenticated, which is the first.
     """
-    raw = headers.get("cookie", "") if not isinstance(headers, (list, tuple)) else ""
-    for part in (raw or "").split(";"):
-        key, sep, value = part.strip().partition("=")
-        if sep and key.strip() == name:
-            return value.strip()
-    return None
+    return next(iter(cookies_named(headers, name)), None)
 
 
 def request_host(headers) -> Optional[str]:

@@ -89,7 +89,7 @@ print(client.get("/auth/whoami").json())
 
 - `/auth/login`, `/auth/logout`, `/auth/whoami`, `/auth/csrf`, `/auth/me/password`, `/auth/shared-login`
 - self-service sign-up and sign-in by emailed code (`/auth/email/*`, the verify-first `/auth/register`), with a per-app sign-up policy; see [Self-service sign-up](#self-service-sign-up)
-- `/auth/account`: the signed-in user changes their own password, adds or removes passkeys, or deletes their account
+- `/auth/account`: the signed-in user signs out, changes their own password, adds or removes passkeys, or deletes their account
 - passkeys (WebAuthn): sign-in with autofill, a step-up confirmation that hands an app a single-use proof, and a per-account "passkey required" policy; see [Passkeys and step-up](#passkeys-and-step-up)
 - `/auth/forgot-password`: self-service reset by emailed link
 - `/_admin/api/*`: list, create and delete users, mint a password-reset link, set a password directly, view app policy, and **grant or revoke per-app access at runtime** (optional expiry). Gated by an admin allowlist.

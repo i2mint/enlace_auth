@@ -1101,7 +1101,7 @@ def _with_username_link(account_page_extras, *, enabled: bool):
 
     def extras(request, email: str) -> dict:
         out = dict(account_page_extras(request, email) if account_page_extras else {})
-        out["username_url"] = "/auth/handles/choose?next=%2Fauth%2Faccount"
+        out["username_url"] = "/auth/handles/choose"
         return out
 
     return extras

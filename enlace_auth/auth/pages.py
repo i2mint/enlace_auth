@@ -1,7 +1,7 @@
 """HTML pages for the enlace_auth browser-facing flows.
 
 Single source of truth for the auth UI: the sign-in page, the account page
-(change your own password), the password-recovery pages, and a generic notice
+(sign out, change your own password), the password-recovery pages, and a generic notice
 page. Pages are returned as plain HTML strings — the
 same inline-HTML, no-build-step pattern used elsewhere in enlace
 (``enlace.frontend._NOT_FOUND_PAGE``). All pages share one dark, minimal
@@ -18,6 +18,7 @@ from __future__ import annotations
 import json
 from html import escape
 from typing import Optional
+from urllib.parse import quote
 
 from enlace_auth.auth.passwords import MIN_PASSWORD_LEN
 
@@ -45,6 +46,22 @@ def _js_string(value: str) -> str:
     )
 
 
+#: For a page that shows or acts on the signed-in account: never framed (a click on it
+#: could be borrowed), never kept by the browser (Back after a sign-out must ask again).
+PRIVATE_PAGE_HEADERS = {
+    "Content-Security-Policy": "frame-ancestors 'none'",
+    "X-Frame-Options": "DENY",
+    "Cache-Control": "no-store",
+    "Referrer-Policy": "no-referrer",
+}
+#: The same for a browser that restores such a page whatever its headers say.
+_RELOAD_RESTORED_JS = """
+window.addEventListener('pageshow', (e) => {
+  if (e.persisted) window.location.reload();
+});
+"""
+
+
 # --------------------------------------------------------------------------
 # Shared chrome
 # --------------------------------------------------------------------------
@@ -58,7 +75,10 @@ body{font:16px/1.5 system-ui,-apple-system,Segoe UI,sans-serif;
       border-radius:12px;padding:28px 32px}
 .card.wide{max-width:560px}
 h1{margin:0 0 6px;font-size:21px;font-weight:600;text-align:center}
-.sub{margin:0 0 20px;color:#8a90a0;font-size:14px;text-align:center}
+h2{margin:24px 0 6px;font-size:17px;font-weight:600;text-align:center}
+.card>h2:first-child{margin-top:0}
+.sub{margin:0 0 20px;color:#8a90a0;font-size:14px;text-align:center;
+  overflow-wrap:anywhere}
 p{color:#c4c8d0;margin:0 0 16px}
 label{display:block;font-size:13px;color:#8a90a0;margin:14px 0 4px}
 input{width:100%;background:#0f1115;border:1px solid #2a2e38;border-radius:8px;
@@ -101,6 +121,10 @@ a.alt{display:block;text-align:center;margin-top:12px;padding:10px;
 a.alt:hover{border-color:#7cc4ff;text-decoration:none}
 button.danger{background:#ff8a8a}
 button.danger:hover{background:#ffb0b0}
+button.quiet{width:auto;min-height:44px;margin:0;padding:8px 16px;font-size:14px;
+             font-weight:500;background:transparent;color:#e6e8eb;
+             border:1px solid #2a2e38}
+button.quiet:hover{background:transparent;border-color:#7cc4ff}
 """.strip()
 
 _SHELL = (
@@ -612,8 +636,19 @@ f.addEventListener('submit', async (e) => {{
 
 
 # --------------------------------------------------------------------------
-# Account — change your own password
+# Account — sign out, change your own password
 # --------------------------------------------------------------------------
+
+
+def account_url(next_url: str = "/") -> str:
+    """The account page's own URL, keeping *next_url* (already :func:`safe_next`).
+
+    >>> account_url(), account_url("/app/?a=1&b=2")
+    ('/auth/account', '/auth/account?next=%2Fapp%2F%3Fa%3D1%26b%3D2')
+    """
+    if next_url == "/":
+        return "/auth/account"
+    return "/auth/account?next=" + quote(next_url, safe="")
 
 
 def render_account_page(
@@ -622,12 +657,20 @@ def render_account_page(
     error: Optional[str] = None,
     extra_section: str = "",
     username_url: Optional[str] = None,
+    next_url: str = "/",
 ) -> str:
-    """Render the signed-in user's "change my password" form.
+    """Render the signed-in user's account page: "Sign out" and "change my password".
+
+    *next_url* is where "Sign out" leaves for, already sanitized by the caller
+    via :func:`safe_next`. The script replaces the page in the history; an earlier
+    visit further back is kept from showing the signed-out person's account by the
+    :data:`PRIVATE_PAGE_HEADERS`, and in a browser that restores the page anyway, by
+    the reload on ``pageshow``.
 
     *extra_section* is trusted markup appended as a second card (the account
     deletion step from :mod:`enlace_auth.signup.pages`). *username_url* adds a
-    "Your username" link (the platform's choose-your-username page).
+    "Your username" link (the platform's choose-your-username page, given without a
+    query: ``?next=`` is added to it) that comes back here.
 
     Posts to ``/auth/me/password``, which requires the *current* password —
     so this page is safe to leave reachable on a shared machine: possession of
@@ -635,9 +678,7 @@ def render_account_page(
     under the owner.
     """
     who = fill_template('<p class="sub">Signed in as {email}</p>', email=email)
-    old_field = _password_input(
-        id="old", autocomplete="current-password", extra=" autofocus"
-    )
+    old_field = _password_input(id="old", autocomplete="current-password")
     pw_field = _password_input(
         id="pw", autocomplete="new-password", extra=f' minlength="{MIN_PASSWORD_LEN}"'
     )
@@ -645,13 +686,22 @@ def render_account_page(
         id="pw2", autocomplete="new-password", extra=f' minlength="{MIN_PASSWORD_LEN}"'
     )
     username_link = (
-        fill_template('\n  <a href="{url}">Your username</a>', url=username_url)
+        fill_template(
+            '\n  <a href="{url}?next={back}">Your username</a>',
+            url=username_url,
+            back=quote(account_url(next_url), safe=""),
+        )
         if username_url
         else ""
     )
     body = f"""<div class="card">
-<h1>Change your password</h1>
+<h1>Your account</h1>
 {who}
+<div class="actions">
+  <button id="signout" class="quiet" type="button">Sign out</button>
+</div>
+<div id="signout-msg" class="msg" role="alert"></div>
+<h2>Change your password</h2>
 <form id="f">
   <label for="old">Current password</label>
   {old_field}
@@ -670,6 +720,22 @@ def render_account_page(
 <script>
 {_CSRF_JS}
 {_PW_TOGGLE_JS}
+{_RELOAD_RESTORED_JS}
+const NEXT = {_js_string(next_url)};
+const signout = document.getElementById('signout');
+const signoutMsg = document.getElementById('signout-msg');
+signout.addEventListener('click', async () => {{
+  signoutMsg.className = 'msg'; signout.disabled = true;
+  try {{
+    const res = await postJSON('/auth/logout', {{}});
+    if (res.ok) {{ window.location.replace(NEXT); return; }}
+    signoutMsg.textContent = res.detail || ('Sign out failed (' + res.status + ').');
+  }} catch (err) {{
+    signoutMsg.textContent = 'Sign out did not go through. ' +
+      'You may still be signed in: please try again.';
+  }}
+  signoutMsg.className = 'msg err'; signout.disabled = false; signout.focus();
+}});
 const f = document.getElementById('f');
 const msg = document.getElementById('msg');
 const submit = document.getElementById('submit');
@@ -708,7 +774,7 @@ f.addEventListener('submit', async (e) => {{
   }}
 }});
 </script>"""
-    return _page("Change your password", body)
+    return _page("Your account", body)
 
 
 # --------------------------------------------------------------------------
