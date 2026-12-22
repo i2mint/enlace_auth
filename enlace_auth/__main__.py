@@ -371,7 +371,7 @@ def _say_passkeys_left(key: str, toml: Path) -> None:
         print(
             f"It still has {n} passkey(s): see `enlace-auth "
             f"list-passkeys {key}`, and remove what is not theirs with `enlace-auth "
-            f"remove-passkey {key}`."
+            f"remove-passkey {key} --passkey-id ID`."
         )
 
 
