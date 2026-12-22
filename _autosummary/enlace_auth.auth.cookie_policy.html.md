@@ -32,6 +32,7 @@ the platform serves: an outside service on a sibling subdomain would see it.
 | [`absolute_next_problem`](#enlace_auth.auth.cookie_policy.absolute_next_problem)(raw, domain)   | None when *raw* is an `https://` URL on *domain* or a host under it.        |
 |---------------------------------------------------------------------------------------|-----------------------------------------------------------------------------|
 | [`cookie_domain_problem`](#enlace_auth.auth.cookie_policy.cookie_domain_problem)(domain)        | Why *domain* cannot be a `cookie_domain`, or None when it can.              |
+| [`cookies_named`](#enlace_auth.auth.cookie_policy.cookies_named)(headers, name)         | Every *name* cookie a request carries, in the order the browser sent them.  |
 | [`first_cookie`](#enlace_auth.auth.cookie_policy.first_cookie)(headers, name)          | The FIRST *name* cookie a request carries, as the auth middleware reads it. |
 | [`host_within`](#enlace_auth.auth.cookie_policy.host_within)(host, domain)            | Whether *host* (a bare host name, no port) is *domain* or under it.         |
 | [`request_host`](#enlace_auth.auth.cookie_policy.request_host)(headers)                | The lower-case host name a request was sent to (`Host` without its port).   |
@@ -131,14 +132,26 @@ True
 * **Return type:**
   [`Optional`](https://docs.python.org/3/library/typing.html#typing.Optional)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str)]
 
+### enlace_auth.auth.cookie_policy.cookies_named(headers, name)
+
+Every *name* cookie a request carries, in the order the browser sent them.
+
+```pycon
+>>> cookies_named({"cookie": "s=a; t=x; s=b"}, "s")
+['a', 'b']
+```
+
+* **Return type:**
+  [`list`](https://docs.python.org/3/builtins/stdtypes.html#list)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str)]
+
 ### enlace_auth.auth.cookie_policy.first_cookie(headers, name)
 
 The FIRST *name* cookie a request carries, as the auth middleware reads it.
 
 A browser sends the more specific (older, host-only) cookie first, and a
 sibling subdomain can plant a second one; Starlette’s `request.cookies`
-keeps the last. Anything that re-issues or ends “the session” must act on
-the one that was authenticated, which is the first.
+keeps the last. Anything that re-issues “the session” must act on the one that
+was authenticated, which is the first.
 
 * **Return type:**
   [`Optional`](https://docs.python.org/3/library/typing.html#typing.Optional)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str)]

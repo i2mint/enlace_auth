@@ -41,7 +41,7 @@
   <link rel="preload" as="script" href="../../../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../../../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../../../_static/documentation_options.js?v=1d9edaf8"></script>
+    <script src="../../../_static/documentation_options.js?v=726fce2c"></script>
     <script src="../../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -411,7 +411,7 @@ window.runMermaid = runMermaid;</script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.1.93" />
+  <meta name="docsearch:version" content="0.1.95" />
   
     
     <script src="../../../_static/searchtools.js"></script>
@@ -810,6 +810,20 @@ window.runMermaid = runMermaid;</script>
 
 
 
+<div class="viewcode-block" id="cookies_named">
+<a class="viewcode-back" href="../../../_autosummary/enlace_auth.auth.cookie_policy.html#enlace_auth.auth.cookie_policy.cookies_named">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">cookies_named</span><span class="p">(</span><span class="n">headers</span><span class="p">,</span> <span class="n">name</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">]:</span>
+<span class="w">    </span><span class="sd">"""Every *name* cookie a request carries, in the order the browser sent them.</span>
+
+<span class="sd">    &gt;&gt;&gt; cookies_named({"cookie": "s=a; t=x; s=b"}, "s")</span>
+<span class="sd">    ['a', 'b']</span>
+<span class="sd">    """</span>
+    <span class="n">raw</span> <span class="o">=</span> <span class="n">headers</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"cookie"</span><span class="p">,</span> <span class="s2">""</span><span class="p">)</span> <span class="k">if</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">headers</span><span class="p">,</span> <span class="p">(</span><span class="nb">list</span><span class="p">,</span> <span class="nb">tuple</span><span class="p">))</span> <span class="k">else</span> <span class="s2">""</span>
+    <span class="n">pairs</span> <span class="o">=</span> <span class="p">(</span><span class="n">part</span><span class="o">.</span><span class="n">strip</span><span class="p">()</span><span class="o">.</span><span class="n">partition</span><span class="p">(</span><span class="s2">"="</span><span class="p">)</span> <span class="k">for</span> <span class="n">part</span> <span class="ow">in</span> <span class="p">(</span><span class="n">raw</span> <span class="ow">or</span> <span class="s2">""</span><span class="p">)</span><span class="o">.</span><span class="n">split</span><span class="p">(</span><span class="s2">";"</span><span class="p">))</span>
+    <span class="k">return</span> <span class="p">[</span><span class="n">value</span><span class="o">.</span><span class="n">strip</span><span class="p">()</span> <span class="k">for</span> <span class="n">key</span><span class="p">,</span> <span class="n">sep</span><span class="p">,</span> <span class="n">value</span> <span class="ow">in</span> <span class="n">pairs</span> <span class="k">if</span> <span class="n">sep</span> <span class="ow">and</span> <span class="n">key</span><span class="o">.</span><span class="n">strip</span><span class="p">()</span> <span class="o">==</span> <span class="n">name</span><span class="p">]</span></div>
+
+
+
 <div class="viewcode-block" id="first_cookie">
 <a class="viewcode-back" href="../../../_autosummary/enlace_auth.auth.cookie_policy.html#enlace_auth.auth.cookie_policy.first_cookie">[docs]</a>
 <span class="k">def</span><span class="w"> </span><span class="nf">first_cookie</span><span class="p">(</span><span class="n">headers</span><span class="p">,</span> <span class="n">name</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]:</span>
@@ -817,15 +831,10 @@ window.runMermaid = runMermaid;</script>
 
 <span class="sd">    A browser sends the more specific (older, host-only) cookie first, and a</span>
 <span class="sd">    sibling subdomain can plant a second one; Starlette's ``request.cookies``</span>
-<span class="sd">    keeps the last. Anything that re-issues or ends "the session" must act on</span>
-<span class="sd">    the one that was authenticated, which is the first.</span>
+<span class="sd">    keeps the last. Anything that re-issues "the session" must act on the one that</span>
+<span class="sd">    was authenticated, which is the first.</span>
 <span class="sd">    """</span>
-    <span class="n">raw</span> <span class="o">=</span> <span class="n">headers</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"cookie"</span><span class="p">,</span> <span class="s2">""</span><span class="p">)</span> <span class="k">if</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">headers</span><span class="p">,</span> <span class="p">(</span><span class="nb">list</span><span class="p">,</span> <span class="nb">tuple</span><span class="p">))</span> <span class="k">else</span> <span class="s2">""</span>
-    <span class="k">for</span> <span class="n">part</span> <span class="ow">in</span> <span class="p">(</span><span class="n">raw</span> <span class="ow">or</span> <span class="s2">""</span><span class="p">)</span><span class="o">.</span><span class="n">split</span><span class="p">(</span><span class="s2">";"</span><span class="p">):</span>
-        <span class="n">key</span><span class="p">,</span> <span class="n">sep</span><span class="p">,</span> <span class="n">value</span> <span class="o">=</span> <span class="n">part</span><span class="o">.</span><span class="n">strip</span><span class="p">()</span><span class="o">.</span><span class="n">partition</span><span class="p">(</span><span class="s2">"="</span><span class="p">)</span>
-        <span class="k">if</span> <span class="n">sep</span> <span class="ow">and</span> <span class="n">key</span><span class="o">.</span><span class="n">strip</span><span class="p">()</span> <span class="o">==</span> <span class="n">name</span><span class="p">:</span>
-            <span class="k">return</span> <span class="n">value</span><span class="o">.</span><span class="n">strip</span><span class="p">()</span>
-    <span class="k">return</span> <span class="kc">None</span></div>
+    <span class="k">return</span> <span class="nb">next</span><span class="p">(</span><span class="nb">iter</span><span class="p">(</span><span class="n">cookies_named</span><span class="p">(</span><span class="n">headers</span><span class="p">,</span> <span class="n">name</span><span class="p">)),</span> <span class="kc">None</span><span class="p">)</span></div>
 
 
 

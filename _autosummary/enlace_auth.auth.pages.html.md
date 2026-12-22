@@ -3,7 +3,7 @@
 HTML pages for the enlace_auth browser-facing flows.
 
 Single source of truth for the auth UI: the sign-in page, the account page
-(change your own password), the password-recovery pages, and a generic notice
+(sign out, change your own password), the password-recovery pages, and a generic notice
 page. Pages are returned as plain HTML strings — the
 same inline-HTML, no-build-step pattern used elsewhere in enlace
 (`enlace.frontend._NOT_FOUND_PAGE`). All pages share one dark, minimal
@@ -14,18 +14,44 @@ screen.
 `/auth/login?login_required=1&next=<path>`; [`render_login_page()`](#enlace_auth.auth.pages.render_login_page) is the
 page that redirect lands on, and it threads `next` back through after sign-in.
 
+### Module Attributes
+
+| [`PRIVATE_PAGE_HEADERS`](#enlace_auth.auth.pages.PRIVATE_PAGE_HEADERS)   | never framed (a click on it could be borrowed), never kept by the browser (Back after a sign-out must ask again).   |
+|-------------------------------------------------------------------------|---------------------------------------------------------------------------------------------------------------------|
+
 ### Functions
 
-| [`fill_template`](#enlace_auth.auth.pages.fill_template)(template, /, \*\*values)             | Fill `{name}` placeholders in *template* with HTML-escaped *values*.   |
-|-----------------------------------------------------------------------------------------------------|------------------------------------------------------------------------|
-| [`render_account_page`](#enlace_auth.auth.pages.render_account_page)(\*, email[, error, ...])       | Render the signed-in user's "change my password" form.                 |
-| [`render_forbidden_page`](#enlace_auth.auth.pages.render_forbidden_page)(\*, email, switch_url)       | The 403 a signed-in user sees for a page their account may not open.   |
-| [`render_forgot_page`](#enlace_auth.auth.pages.render_forgot_page)(\*[, error, ...])               | Render the "request a password-reset link" form.                       |
-| [`render_login_page`](#enlace_auth.auth.pages.render_login_page)(\*[, next_url, error, ...])      | Render the sign-in form.                                               |
-| [`render_notice_page`](#enlace_auth.auth.pages.render_notice_page)(\*, title, heading, ...[, ...]) | Render a centered notice card.                                         |
-| [`render_reset_page`](#enlace_auth.auth.pages.render_reset_page)(\*, token[, error])              | Render the "set a new password" form for a reset `token`.              |
-| [`render_shared_login_page`](#enlace_auth.auth.pages.render_shared_login_page)(\*, app[, next_url, ...]) | Render the shared-password form for a `protected:shared` app.          |
-| [`safe_next`](#enlace_auth.auth.pages.safe_next)(raw, \*[, default, cookie_domain])       | Return a same-origin path safe to redirect to, or `default`.           |
+| [`account_url`](#enlace_auth.auth.pages.account_url)([next_url])                            | The account page's own URL, keeping *next_url* (already [`safe_next()`](#enlace_auth.auth.pages.safe_next)).   |
+|-----------------------------------------------------------------------------------------------------|--------------------------------------------------------------------------------------------------------------------------|
+| [`fill_template`](#enlace_auth.auth.pages.fill_template)(template, /, \*\*values)             | Fill `{name}` placeholders in *template* with HTML-escaped *values*.                                                     |
+| [`render_account_page`](#enlace_auth.auth.pages.render_account_page)(\*, email[, error, ...])       | Render the signed-in user's account page: "Sign out" and "change my password".                                           |
+| [`render_forbidden_page`](#enlace_auth.auth.pages.render_forbidden_page)(\*, email, switch_url)       | The 403 a signed-in user sees for a page their account may not open.                                                     |
+| [`render_forgot_page`](#enlace_auth.auth.pages.render_forgot_page)(\*[, error, ...])               | Render the "request a password-reset link" form.                                                                         |
+| [`render_login_page`](#enlace_auth.auth.pages.render_login_page)(\*[, next_url, error, ...])      | Render the sign-in form.                                                                                                 |
+| [`render_notice_page`](#enlace_auth.auth.pages.render_notice_page)(\*, title, heading, ...[, ...]) | Render a centered notice card.                                                                                           |
+| [`render_reset_page`](#enlace_auth.auth.pages.render_reset_page)(\*, token[, error])              | Render the "set a new password" form for a reset `token`.                                                                |
+| [`render_shared_login_page`](#enlace_auth.auth.pages.render_shared_login_page)(\*, app[, next_url, ...]) | Render the shared-password form for a `protected:shared` app.                                                            |
+| [`safe_next`](#enlace_auth.auth.pages.safe_next)(raw, \*[, default, cookie_domain])       | Return a same-origin path safe to redirect to, or `default`.                                                             |
+
+### enlace_auth.auth.pages.PRIVATE_PAGE_HEADERS *= {'Cache-Control': 'no-store', 'Content-Security-Policy': "frame-ancestors 'none'", 'Referrer-Policy': 'no-referrer', 'X-Frame-Options': 'DENY'}*
+
+never framed (a click on it
+could be borrowed), never kept by the browser (Back after a sign-out must ask again).
+
+* **Type:**
+  For a page that shows or acts on the signed-in account
+
+### enlace_auth.auth.pages.account_url(next_url='/')
+
+The account page’s own URL, keeping *next_url* (already [`safe_next()`](#enlace_auth.auth.pages.safe_next)).
+
+```pycon
+>>> account_url(), account_url("/app/?a=1&b=2")
+('/auth/account', '/auth/account?next=%2Fapp%2F%3Fa%3D1%26b%3D2')
+```
+
+* **Return type:**
+  [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)
 
 ### enlace_auth.auth.pages.fill_template(template, `/`, \*\*values)
 
@@ -62,13 +88,20 @@ Only *values* are escaped; the template’s own markup passes through as-is:
 * **Return type:**
   [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)
 
-### enlace_auth.auth.pages.render_account_page(`*`, email, error=None, extra_section='', username_url=None)
+### enlace_auth.auth.pages.render_account_page(`*`, email, error=None, extra_section='', username_url=None, next_url='/')
 
-Render the signed-in user’s “change my password” form.
+Render the signed-in user’s account page: “Sign out” and “change my password”.
+
+*next_url* is where “Sign out” leaves for, already sanitized by the caller
+via [`safe_next()`](#enlace_auth.auth.pages.safe_next). The script replaces the page in the history; an earlier
+visit further back is kept from showing the signed-out person’s account by the
+[`PRIVATE_PAGE_HEADERS`](#enlace_auth.auth.pages.PRIVATE_PAGE_HEADERS), and in a browser that restores the page anyway, by
+the reload on `pageshow`.
 
 *extra_section* is trusted markup appended as a second card (the account
 deletion step from [`enlace_auth.signup.pages`](enlace_auth.signup.pages.html.md#module-enlace_auth.signup.pages)). *username_url* adds a
-“Your username” link (the platform’s choose-your-username page).
+“Your username” link (the platform’s choose-your-username page, given without a
+query: `?next=` is added to it) that comes back here.
 
 Posts to `/auth/me/password`, which requires the *current* password —
 so this page is safe to leave reachable on a shared machine: possession of

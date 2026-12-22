@@ -41,7 +41,7 @@
   <link rel="preload" as="script" href="../../../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../../../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../../../_static/documentation_options.js?v=1d9edaf8"></script>
+    <script src="../../../_static/documentation_options.js?v=726fce2c"></script>
     <script src="../../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -411,7 +411,7 @@ window.runMermaid = runMermaid;</script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.1.93" />
+  <meta name="docsearch:version" content="0.1.95" />
   
     
     <script src="../../../_static/searchtools.js"></script>
@@ -762,7 +762,7 @@ window.runMermaid = runMermaid;</script>
 <span class="kn">from</span><span class="w"> </span><span class="nn">fastapi.responses</span><span class="w"> </span><span class="kn">import</span> <span class="n">HTMLResponse</span><span class="p">,</span> <span class="n">RedirectResponse</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">pydantic</span><span class="w"> </span><span class="kn">import</span> <span class="n">BaseModel</span><span class="p">,</span> <span class="n">Field</span>
 
-<span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.auth.pages</span><span class="w"> </span><span class="kn">import</span> <span class="n">safe_next</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.auth.pages</span><span class="w"> </span><span class="kn">import</span> <span class="n">PRIVATE_PAGE_HEADERS</span><span class="p">,</span> <span class="n">safe_next</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.handles.display</span><span class="w"> </span><span class="kn">import</span> <span class="n">DisplayNameError</span><span class="p">,</span> <span class="n">DisplayNames</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.handles.page</span><span class="w"> </span><span class="kn">import</span> <span class="n">render_choose_page</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.handles.registry</span><span class="w"> </span><span class="kn">import</span> <span class="n">HandleError</span><span class="p">,</span> <span class="n">HandleRegistry</span>
@@ -912,7 +912,10 @@ window.runMermaid = runMermaid;</script>
                 <span class="s2">"/auth/login?"</span> <span class="o">+</span> <span class="n">urlencode</span><span class="p">({</span><span class="s2">"next"</span><span class="p">:</span> <span class="n">here</span><span class="p">}),</span> <span class="n">status_code</span><span class="o">=</span><span class="mi">303</span>
             <span class="p">)</span>
         <span class="n">days</span> <span class="o">=</span> <span class="n">registry</span><span class="o">.</span><span class="n">rename_cooldown_seconds</span> <span class="o">/</span> <span class="mi">86400</span>
-        <span class="k">return</span> <span class="n">HTMLResponse</span><span class="p">(</span><span class="n">render_choose_page</span><span class="p">(</span><span class="n">next_url</span><span class="o">=</span><span class="n">safe</span><span class="p">,</span> <span class="n">cooldown_days</span><span class="o">=</span><span class="n">days</span><span class="p">))</span>
+        <span class="k">return</span> <span class="n">HTMLResponse</span><span class="p">(</span>
+            <span class="n">render_choose_page</span><span class="p">(</span><span class="n">next_url</span><span class="o">=</span><span class="n">safe</span><span class="p">,</span> <span class="n">cooldown_days</span><span class="o">=</span><span class="n">days</span><span class="p">),</span>
+            <span class="n">headers</span><span class="o">=</span><span class="n">PRIVATE_PAGE_HEADERS</span><span class="p">,</span>
+        <span class="p">)</span>
 
     <span class="nd">@router</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"/</span><span class="si">{handle}</span><span class="s2">"</span><span class="p">)</span>
     <span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">lookup</span><span class="p">(</span><span class="n">handle</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">request</span><span class="p">:</span> <span class="n">Request</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">:</span>

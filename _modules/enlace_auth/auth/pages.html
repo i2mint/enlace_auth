@@ -41,7 +41,7 @@
   <link rel="preload" as="script" href="../../../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../../../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../../../_static/documentation_options.js?v=1d9edaf8"></script>
+    <script src="../../../_static/documentation_options.js?v=726fce2c"></script>
     <script src="../../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -411,7 +411,7 @@ window.runMermaid = runMermaid;</script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.1.93" />
+  <meta name="docsearch:version" content="0.1.95" />
   
     
     <script src="../../../_static/searchtools.js"></script>
@@ -715,7 +715,7 @@ window.runMermaid = runMermaid;</script>
 <span></span><span class="sd">"""HTML pages for the enlace_auth browser-facing flows.</span>
 
 <span class="sd">Single source of truth for the auth UI: the sign-in page, the account page</span>
-<span class="sd">(change your own password), the password-recovery pages, and a generic notice</span>
+<span class="sd">(sign out, change your own password), the password-recovery pages, and a generic notice</span>
 <span class="sd">page. Pages are returned as plain HTML strings — the</span>
 <span class="sd">same inline-HTML, no-build-step pattern used elsewhere in enlace</span>
 <span class="sd">(``enlace.frontend._NOT_FOUND_PAGE``). All pages share one dark, minimal</span>
@@ -732,6 +732,7 @@ window.runMermaid = runMermaid;</script>
 <span class="kn">import</span><span class="w"> </span><span class="nn">json</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">html</span><span class="w"> </span><span class="kn">import</span> <span class="n">escape</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Optional</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">urllib.parse</span><span class="w"> </span><span class="kn">import</span> <span class="n">quote</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.auth.passwords</span><span class="w"> </span><span class="kn">import</span> <span class="n">MIN_PASSWORD_LEN</span>
 
@@ -759,6 +760,22 @@ window.runMermaid = runMermaid;</script>
     <span class="p">)</span>
 
 
+<span class="c1">#: For a page that shows or acts on the signed-in account: never framed (a click on it</span>
+<span class="c1">#: could be borrowed), never kept by the browser (Back after a sign-out must ask again).</span>
+<span class="n">PRIVATE_PAGE_HEADERS</span> <span class="o">=</span> <span class="p">{</span>
+    <span class="s2">"Content-Security-Policy"</span><span class="p">:</span> <span class="s2">"frame-ancestors 'none'"</span><span class="p">,</span>
+    <span class="s2">"X-Frame-Options"</span><span class="p">:</span> <span class="s2">"DENY"</span><span class="p">,</span>
+    <span class="s2">"Cache-Control"</span><span class="p">:</span> <span class="s2">"no-store"</span><span class="p">,</span>
+    <span class="s2">"Referrer-Policy"</span><span class="p">:</span> <span class="s2">"no-referrer"</span><span class="p">,</span>
+<span class="p">}</span>
+<span class="c1">#: The same for a browser that restores such a page whatever its headers say.</span>
+<span class="n">_RELOAD_RESTORED_JS</span> <span class="o">=</span> <span class="s2">"""</span>
+<span class="s2">window.addEventListener('pageshow', (e) =&gt; {</span>
+<span class="s2">  if (e.persisted) window.location.reload();</span>
+<span class="s2">});</span>
+<span class="s2">"""</span>
+
+
 <span class="c1"># --------------------------------------------------------------------------</span>
 <span class="c1"># Shared chrome</span>
 <span class="c1"># --------------------------------------------------------------------------</span>
@@ -772,7 +789,10 @@ window.runMermaid = runMermaid;</script>
 <span class="s2">      border-radius:12px;padding:28px 32px}</span>
 <span class="s2">.card.wide{max-width:560px}</span>
 <span class="s2">h1{margin:0 0 6px;font-size:21px;font-weight:600;text-align:center}</span>
-<span class="s2">.sub{margin:0 0 20px;color:#8a90a0;font-size:14px;text-align:center}</span>
+<span class="s2">h2{margin:24px 0 6px;font-size:17px;font-weight:600;text-align:center}</span>
+<span class="s2">.card&gt;h2:first-child{margin-top:0}</span>
+<span class="s2">.sub{margin:0 0 20px;color:#8a90a0;font-size:14px;text-align:center;</span>
+<span class="s2">  overflow-wrap:anywhere}</span>
 <span class="s2">p{color:#c4c8d0;margin:0 0 16px}</span>
 <span class="s2">label{display:block;font-size:13px;color:#8a90a0;margin:14px 0 4px}</span>
 <span class="s2">input{width:100%;background:#0f1115;border:1px solid #2a2e38;border-radius:8px;</span>
@@ -815,6 +835,10 @@ window.runMermaid = runMermaid;</script>
 <span class="s2">a.alt:hover{border-color:#7cc4ff;text-decoration:none}</span>
 <span class="s2">button.danger{background:#ff8a8a}</span>
 <span class="s2">button.danger:hover{background:#ffb0b0}</span>
+<span class="s2">button.quiet{width:auto;min-height:44px;margin:0;padding:8px 16px;font-size:14px;</span>
+<span class="s2">             font-weight:500;background:transparent;color:#e6e8eb;</span>
+<span class="s2">             border:1px solid #2a2e38}</span>
+<span class="s2">button.quiet:hover{background:transparent;border-color:#7cc4ff}</span>
 <span class="s2">"""</span><span class="o">.</span><span class="n">strip</span><span class="p">()</span>
 
 <span class="n">_SHELL</span> <span class="o">=</span> <span class="p">(</span>
@@ -1347,8 +1371,22 @@ window.runMermaid = runMermaid;</script>
 
 
 <span class="c1"># --------------------------------------------------------------------------</span>
-<span class="c1"># Account — change your own password</span>
+<span class="c1"># Account — sign out, change your own password</span>
 <span class="c1"># --------------------------------------------------------------------------</span>
+
+
+<div class="viewcode-block" id="account_url">
+<a class="viewcode-back" href="../../../_autosummary/enlace_auth.auth.pages.html#enlace_auth.auth.pages.account_url">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">account_url</span><span class="p">(</span><span class="n">next_url</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">"/"</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""The account page's own URL, keeping *next_url* (already :func:`safe_next`).</span>
+
+<span class="sd">    &gt;&gt;&gt; account_url(), account_url("/app/?a=1&amp;b=2")</span>
+<span class="sd">    ('/auth/account', '/auth/account?next=%2Fapp%2F%3Fa%3D1%26b%3D2')</span>
+<span class="sd">    """</span>
+    <span class="k">if</span> <span class="n">next_url</span> <span class="o">==</span> <span class="s2">"/"</span><span class="p">:</span>
+        <span class="k">return</span> <span class="s2">"/auth/account"</span>
+    <span class="k">return</span> <span class="s2">"/auth/account?next="</span> <span class="o">+</span> <span class="n">quote</span><span class="p">(</span><span class="n">next_url</span><span class="p">,</span> <span class="n">safe</span><span class="o">=</span><span class="s2">""</span><span class="p">)</span></div>
+
 
 
 <div class="viewcode-block" id="render_account_page">
@@ -1359,12 +1397,20 @@ window.runMermaid = runMermaid;</script>
     <span class="n">error</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="n">extra_section</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">""</span><span class="p">,</span>
     <span class="n">username_url</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="n">next_url</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">"/"</span><span class="p">,</span>
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
-<span class="w">    </span><span class="sd">"""Render the signed-in user's "change my password" form.</span>
+<span class="w">    </span><span class="sd">"""Render the signed-in user's account page: "Sign out" and "change my password".</span>
+
+<span class="sd">    *next_url* is where "Sign out" leaves for, already sanitized by the caller</span>
+<span class="sd">    via :func:`safe_next`. The script replaces the page in the history; an earlier</span>
+<span class="sd">    visit further back is kept from showing the signed-out person's account by the</span>
+<span class="sd">    :data:`PRIVATE_PAGE_HEADERS`, and in a browser that restores the page anyway, by</span>
+<span class="sd">    the reload on ``pageshow``.</span>
 
 <span class="sd">    *extra_section* is trusted markup appended as a second card (the account</span>
 <span class="sd">    deletion step from :mod:`enlace_auth.signup.pages`). *username_url* adds a</span>
-<span class="sd">    "Your username" link (the platform's choose-your-username page).</span>
+<span class="sd">    "Your username" link (the platform's choose-your-username page, given without a</span>
+<span class="sd">    query: ``?next=`` is added to it) that comes back here.</span>
 
 <span class="sd">    Posts to ``/auth/me/password``, which requires the *current* password —</span>
 <span class="sd">    so this page is safe to leave reachable on a shared machine: possession of</span>
@@ -1372,9 +1418,7 @@ window.runMermaid = runMermaid;</script>
 <span class="sd">    under the owner.</span>
 <span class="sd">    """</span>
     <span class="n">who</span> <span class="o">=</span> <span class="n">fill_template</span><span class="p">(</span><span class="s1">'&lt;p class="sub"&gt;Signed in as </span><span class="si">{email}</span><span class="s1">&lt;/p&gt;'</span><span class="p">,</span> <span class="n">email</span><span class="o">=</span><span class="n">email</span><span class="p">)</span>
-    <span class="n">old_field</span> <span class="o">=</span> <span class="n">_password_input</span><span class="p">(</span>
-        <span class="nb">id</span><span class="o">=</span><span class="s2">"old"</span><span class="p">,</span> <span class="n">autocomplete</span><span class="o">=</span><span class="s2">"current-password"</span><span class="p">,</span> <span class="n">extra</span><span class="o">=</span><span class="s2">" autofocus"</span>
-    <span class="p">)</span>
+    <span class="n">old_field</span> <span class="o">=</span> <span class="n">_password_input</span><span class="p">(</span><span class="nb">id</span><span class="o">=</span><span class="s2">"old"</span><span class="p">,</span> <span class="n">autocomplete</span><span class="o">=</span><span class="s2">"current-password"</span><span class="p">)</span>
     <span class="n">pw_field</span> <span class="o">=</span> <span class="n">_password_input</span><span class="p">(</span>
         <span class="nb">id</span><span class="o">=</span><span class="s2">"pw"</span><span class="p">,</span> <span class="n">autocomplete</span><span class="o">=</span><span class="s2">"new-password"</span><span class="p">,</span> <span class="n">extra</span><span class="o">=</span><span class="sa">f</span><span class="s1">' minlength="</span><span class="si">{</span><span class="n">MIN_PASSWORD_LEN</span><span class="si">}</span><span class="s1">"'</span>
     <span class="p">)</span>
@@ -1382,13 +1426,22 @@ window.runMermaid = runMermaid;</script>
         <span class="nb">id</span><span class="o">=</span><span class="s2">"pw2"</span><span class="p">,</span> <span class="n">autocomplete</span><span class="o">=</span><span class="s2">"new-password"</span><span class="p">,</span> <span class="n">extra</span><span class="o">=</span><span class="sa">f</span><span class="s1">' minlength="</span><span class="si">{</span><span class="n">MIN_PASSWORD_LEN</span><span class="si">}</span><span class="s1">"'</span>
     <span class="p">)</span>
     <span class="n">username_link</span> <span class="o">=</span> <span class="p">(</span>
-        <span class="n">fill_template</span><span class="p">(</span><span class="s1">'</span><span class="se">\n</span><span class="s1">  &lt;a href="</span><span class="si">{url}</span><span class="s1">"&gt;Your username&lt;/a&gt;'</span><span class="p">,</span> <span class="n">url</span><span class="o">=</span><span class="n">username_url</span><span class="p">)</span>
+        <span class="n">fill_template</span><span class="p">(</span>
+            <span class="s1">'</span><span class="se">\n</span><span class="s1">  &lt;a href="</span><span class="si">{url}</span><span class="s1">?next=</span><span class="si">{back}</span><span class="s1">"&gt;Your username&lt;/a&gt;'</span><span class="p">,</span>
+            <span class="n">url</span><span class="o">=</span><span class="n">username_url</span><span class="p">,</span>
+            <span class="n">back</span><span class="o">=</span><span class="n">quote</span><span class="p">(</span><span class="n">account_url</span><span class="p">(</span><span class="n">next_url</span><span class="p">),</span> <span class="n">safe</span><span class="o">=</span><span class="s2">""</span><span class="p">),</span>
+        <span class="p">)</span>
         <span class="k">if</span> <span class="n">username_url</span>
         <span class="k">else</span> <span class="s2">""</span>
     <span class="p">)</span>
     <span class="n">body</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"""&lt;div class="card"&gt;</span>
-<span class="s2">&lt;h1&gt;Change your password&lt;/h1&gt;</span>
+<span class="s2">&lt;h1&gt;Your account&lt;/h1&gt;</span>
 <span class="si">{</span><span class="n">who</span><span class="si">}</span>
+<span class="s2">&lt;div class="actions"&gt;</span>
+<span class="s2">  &lt;button id="signout" class="quiet" type="button"&gt;Sign out&lt;/button&gt;</span>
+<span class="s2">&lt;/div&gt;</span>
+<span class="s2">&lt;div id="signout-msg" class="msg" role="alert"&gt;&lt;/div&gt;</span>
+<span class="s2">&lt;h2&gt;Change your password&lt;/h2&gt;</span>
 <span class="s2">&lt;form id="f"&gt;</span>
 <span class="s2">  &lt;label for="old"&gt;Current password&lt;/label&gt;</span>
 <span class="s2">  </span><span class="si">{</span><span class="n">old_field</span><span class="si">}</span>
@@ -1407,6 +1460,22 @@ window.runMermaid = runMermaid;</script>
 <span class="s2">&lt;script&gt;</span>
 <span class="si">{</span><span class="n">_CSRF_JS</span><span class="si">}</span>
 <span class="si">{</span><span class="n">_PW_TOGGLE_JS</span><span class="si">}</span>
+<span class="si">{</span><span class="n">_RELOAD_RESTORED_JS</span><span class="si">}</span>
+<span class="s2">const NEXT = </span><span class="si">{</span><span class="n">_js_string</span><span class="p">(</span><span class="n">next_url</span><span class="p">)</span><span class="si">}</span><span class="s2">;</span>
+<span class="s2">const signout = document.getElementById('signout');</span>
+<span class="s2">const signoutMsg = document.getElementById('signout-msg');</span>
+<span class="s2">signout.addEventListener('click', async () =&gt; </span><span class="se">{{</span>
+<span class="s2">  signoutMsg.className = 'msg'; signout.disabled = true;</span>
+<span class="s2">  try </span><span class="se">{{</span>
+<span class="s2">    const res = await postJSON('/auth/logout', </span><span class="se">{{}}</span><span class="s2">);</span>
+<span class="s2">    if (res.ok) </span><span class="se">{{</span><span class="s2"> window.location.replace(NEXT); return; </span><span class="se">}}</span>
+<span class="s2">    signoutMsg.textContent = res.detail || ('Sign out failed (' + res.status + ').');</span>
+<span class="s2">  </span><span class="se">}}</span><span class="s2"> catch (err) </span><span class="se">{{</span>
+<span class="s2">    signoutMsg.textContent = 'Sign out did not go through. ' +</span>
+<span class="s2">      'You may still be signed in: please try again.';</span>
+<span class="s2">  </span><span class="se">}}</span>
+<span class="s2">  signoutMsg.className = 'msg err'; signout.disabled = false; signout.focus();</span>
+<span class="se">}}</span><span class="s2">);</span>
 <span class="s2">const f = document.getElementById('f');</span>
 <span class="s2">const msg = document.getElementById('msg');</span>
 <span class="s2">const submit = document.getElementById('submit');</span>
@@ -1445,7 +1514,7 @@ window.runMermaid = runMermaid;</script>
 <span class="s2">  </span><span class="se">}}</span>
 <span class="se">}}</span><span class="s2">);</span>
 <span class="s2">&lt;/script&gt;"""</span>
-    <span class="k">return</span> <span class="n">_page</span><span class="p">(</span><span class="s2">"Change your password"</span><span class="p">,</span> <span class="n">body</span><span class="p">)</span></div>
+    <span class="k">return</span> <span class="n">_page</span><span class="p">(</span><span class="s2">"Your account"</span><span class="p">,</span> <span class="n">body</span><span class="p">)</span></div>
 
 
 

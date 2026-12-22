@@ -44,7 +44,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../_static/documentation_options.js?v=1d9edaf8"></script>
+    <script src="../_static/documentation_options.js?v=726fce2c"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -58,7 +58,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.1.93" />
+  <meta name="docsearch:version" content="0.1.95" />
   
     
     <script src="../_static/searchtools.js"></script>
@@ -490,16 +490,19 @@ the platform serves: an outside service on a sibling subdomain would see it.</p>
 <tr class="row-even"><td><p><a class="reference internal" href="#enlace_auth.auth.cookie_policy.cookie_domain_problem" title="enlace_auth.auth.cookie_policy.cookie_domain_problem"><code class="xref py py-obj docutils literal notranslate"><span class="pre">cookie_domain_problem</span></code></a>(domain)</p></td>
 <td><p>Why <em>domain</em> cannot be a <code class="docutils literal notranslate"><span class="pre">cookie_domain</span></code>, or None when it can.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#enlace_auth.auth.cookie_policy.first_cookie" title="enlace_auth.auth.cookie_policy.first_cookie"><code class="xref py py-obj docutils literal notranslate"><span class="pre">first_cookie</span></code></a>(headers, name)</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#enlace_auth.auth.cookie_policy.cookies_named" title="enlace_auth.auth.cookie_policy.cookies_named"><code class="xref py py-obj docutils literal notranslate"><span class="pre">cookies_named</span></code></a>(headers, name)</p></td>
+<td><p>Every <em>name</em> cookie a request carries, in the order the browser sent them.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#enlace_auth.auth.cookie_policy.first_cookie" title="enlace_auth.auth.cookie_policy.first_cookie"><code class="xref py py-obj docutils literal notranslate"><span class="pre">first_cookie</span></code></a>(headers, name)</p></td>
 <td><p>The FIRST <em>name</em> cookie a request carries, as the auth middleware reads it.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#enlace_auth.auth.cookie_policy.host_within" title="enlace_auth.auth.cookie_policy.host_within"><code class="xref py py-obj docutils literal notranslate"><span class="pre">host_within</span></code></a>(host, domain)</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#enlace_auth.auth.cookie_policy.host_within" title="enlace_auth.auth.cookie_policy.host_within"><code class="xref py py-obj docutils literal notranslate"><span class="pre">host_within</span></code></a>(host, domain)</p></td>
 <td><p>Whether <em>host</em> (a bare host name, no port) is <em>domain</em> or under it.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#enlace_auth.auth.cookie_policy.request_host" title="enlace_auth.auth.cookie_policy.request_host"><code class="xref py py-obj docutils literal notranslate"><span class="pre">request_host</span></code></a>(headers)</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#enlace_auth.auth.cookie_policy.request_host" title="enlace_auth.auth.cookie_policy.request_host"><code class="xref py py-obj docutils literal notranslate"><span class="pre">request_host</span></code></a>(headers)</p></td>
 <td><p>The lower-case host name a request was sent to (<code class="docutils literal notranslate"><span class="pre">Host</span></code> without its port).</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#enlace_auth.auth.cookie_policy.request_port" title="enlace_auth.auth.cookie_policy.request_port"><code class="xref py py-obj docutils literal notranslate"><span class="pre">request_port</span></code></a>(headers)</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#enlace_auth.auth.cookie_policy.request_port" title="enlace_auth.auth.cookie_policy.request_port"><code class="xref py py-obj docutils literal notranslate"><span class="pre">request_port</span></code></a>(headers)</p></td>
 <td><p>The port in a request's <code class="docutils literal notranslate"><span class="pre">Host</span></code> header, when it names one (digits only).</p></td>
 </tr>
 </tbody>
@@ -633,13 +636,28 @@ Python is refused, not parsed.</p>
 </dd></dl>
 
 <dl class="py function">
+<dt class="sig sig-object py" id="enlace_auth.auth.cookie_policy.cookies_named">
+<span class="sig-prename descclassname"><span class="pre">enlace_auth.auth.cookie_policy.</span></span><span class="sig-name descname"><span class="pre">cookies_named</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">headers</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">name</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/enlace_auth/auth/cookie_policy.html#cookies_named"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#enlace_auth.auth.cookie_policy.cookies_named" title="Link to this definition">#</a></dt>
+<dd><p>Every <em>name</em> cookie a request carries, in the order the browser sent them.</p>
+<div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="n">cookies_named</span><span class="p">({</span><span class="s2">"cookie"</span><span class="p">:</span> <span class="s2">"s=a; t=x; s=b"</span><span class="p">},</span> <span class="s2">"s"</span><span class="p">)</span>
+<span class="go">['a', 'b']</span>
+</pre></div>
+</div>
+<dl class="field-list simple">
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">list</span></code></a>[<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">str</span></code></a>]</span></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
 <dt class="sig sig-object py" id="enlace_auth.auth.cookie_policy.first_cookie">
 <span class="sig-prename descclassname"><span class="pre">enlace_auth.auth.cookie_policy.</span></span><span class="sig-name descname"><span class="pre">first_cookie</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">headers</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">name</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/enlace_auth/auth/cookie_policy.html#first_cookie"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#enlace_auth.auth.cookie_policy.first_cookie" title="Link to this definition">#</a></dt>
 <dd><p>The FIRST <em>name</em> cookie a request carries, as the auth middleware reads it.</p>
 <p>A browser sends the more specific (older, host-only) cookie first, and a
 sibling subdomain can plant a second one; Starlette’s <code class="docutils literal notranslate"><span class="pre">request.cookies</span></code>
-keeps the last. Anything that re-issues or ends “the session” must act on
-the one that was authenticated, which is the first.</p>
+keeps the last. Anything that re-issues “the session” must act on the one that
+was authenticated, which is the first.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Return type<span class="colon">:</span></dt>
 <dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Optional" title="(in Python v3.15)"><code class="xref py py-data docutils literal notranslate"><span class="pre">Optional</span></code></a>[<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">str</span></code></a>]</span></p>
@@ -750,6 +768,7 @@ is not a plain host name.</p>
 </li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.auth.cookie_policy.absolute_next_problem"><code class="docutils literal notranslate"><span class="pre">absolute_next_problem()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.auth.cookie_policy.cookie_domain_problem"><code class="docutils literal notranslate"><span class="pre">cookie_domain_problem()</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.auth.cookie_policy.cookies_named"><code class="docutils literal notranslate"><span class="pre">cookies_named()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.auth.cookie_policy.first_cookie"><code class="docutils literal notranslate"><span class="pre">first_cookie()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.auth.cookie_policy.host_within"><code class="docutils literal notranslate"><span class="pre">host_within()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.auth.cookie_policy.request_host"><code class="docutils literal notranslate"><span class="pre">request_host()</span></code></a></li>

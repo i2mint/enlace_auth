@@ -6,7 +6,7 @@ Humans who still type their code by hand: [For the free-range, hand-coded develo
 
 ## For coding agents
 
-Read [`CLAUDE.md`]() first: it has the architecture map, the test command and the invariants a change must keep. This package is the security boundary of the platform, so a behavior change here is a security change.
+Read [`CLAUDE.md`](CLAUDE.md) first: it has the architecture map, the test command and the invariants a change must keep. This package is the security boundary of the platform, so a behavior change here is a security change.
 
 Two skills live in this repo:
 
@@ -88,7 +88,7 @@ print(client.get("/auth/whoami").json())
 
 - `/auth/login`, `/auth/logout`, `/auth/whoami`, `/auth/csrf`, `/auth/me/password`, `/auth/shared-login`
 - self-service sign-up and sign-in by emailed code (`/auth/email/*`, the verify-first `/auth/register`), with a per-app sign-up policy; see [Self-service sign-up]()
-- `/auth/account`: the signed-in user changes their own password, adds or removes passkeys, or deletes their account
+- `/auth/account`: the signed-in user signs out, changes their own password, adds or removes passkeys, or deletes their account
 - passkeys (WebAuthn): sign-in with autofill, a step-up confirmation that hands an app a single-use proof, and a per-account “passkey required” policy; see [Passkeys and step-up]()
 - `/auth/forgot-password`: self-service reset by emailed link
 - `/_admin/api/*`: list, create and delete users, mint a password-reset link, set a password directly, view app policy, and **grant or revoke per-app access at runtime** (optional expiry). Gated by an admin allowlist.
@@ -401,7 +401,7 @@ A signed-in owner manages their own shares at `/auth/shares/{app}` (`GET`, `PUT 
 
 Upgrading: store writes (`PUT`/`DELETE /api/{app}/store/...`) now require the `X-CSRF-Token` header (from `GET /auth/csrf`), and `/api/{app}/store` is reserved for the platform. A share does not bypass an app’s `allowed_users`.
 
-An app gets a per-user store when its `access` is `protected:user`, or when its `app.toml` sets `user_store = true` — which lets a **public** app keep data for the visitors who sign in while staying open to everyone else. The design and its review are in [`misc/docs/decisions/0001-owner-granted-data-shares.md`]().
+An app gets a per-user store when its `access` is `protected:user`, or when its `app.toml` sets `user_store = true` — which lets a **public** app keep data for the visitors who sign in while staying open to everyone else. The design and its review are in [`misc/docs/decisions/0001-owner-granted-data-shares.md`](misc/docs/decisions/0001-owner-granted-data-shares.md).
 
 The browser store is the user’s to change, and so is everything in it. A value the app’s backend must trust (a quota, an id it minted, a consent record it witnessed) goes in `request.state.server_store` instead: the same user and app, kept under `{user}/_server/{app}/`, a prefix no route builds, so neither the user nor a grantee can read or overwrite it. It is deleted with the account, like the rest of the user’s data. On a `protected:shared` app every visitor is the one user `shared`, so both stores are shared by all of them.
 
@@ -430,7 +430,7 @@ uv pip install -q -e ".[dev,oauth]" pip
 python -m pytest -q --doctest-modules enlace_auth tests
 ```
 
-- **Design.** Pure ASGI middleware, deny by default, storage behind `MutableMapping`s so tests use dicts or a temp directory. The reasoning for owner-granted shares is in [`misc/docs/decisions/0001-owner-granted-data-shares.md`]().
+- **Design.** Pure ASGI middleware, deny by default, storage behind `MutableMapping`s so tests use dicts or a temp directory. The reasoning for owner-granted shares is in [`misc/docs/decisions/0001-owner-granted-data-shares.md`](misc/docs/decisions/0001-owner-granted-data-shares.md).
 - **Status.** Extracted from `enlace` 0.0.11. The Python API is stable; an admin frontend ships separately as a normal enlaced app.
 - **Contributing.** Open an issue first for anything larger than a focused fix. A fix comes with a test that fails without it. CI formats the code and bumps the version, so leave `version` alone.
 - **Questions and bugs.** [GitHub issues](https://github.com/i2mint/enlace_auth/issues).

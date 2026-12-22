@@ -44,7 +44,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../_static/documentation_options.js?v=1d9edaf8"></script>
+    <script src="../_static/documentation_options.js?v=726fce2c"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -58,7 +58,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.1.93" />
+  <meta name="docsearch:version" content="0.1.95" />
   
     
     <script src="../_static/searchtools.js"></script>
@@ -461,7 +461,7 @@
 <span id="enlace-auth-auth-pages"></span><h1>enlace_auth.auth.pages<a class="headerlink" href="#module-enlace_auth.auth.pages" title="Link to this heading">#</a></h1>
 <p>HTML pages for the enlace_auth browser-facing flows.</p>
 <p>Single source of truth for the auth UI: the sign-in page, the account page
-(change your own password), the password-recovery pages, and a generic notice
+(sign out, change your own password), the password-recovery pages, and a generic notice
 page. Pages are returned as plain HTML strings — the
 same inline-HTML, no-build-step pattern used elsewhere in enlace
 (<code class="docutils literal notranslate"><span class="pre">enlace.frontend._NOT_FOUND_PAGE</span></code>). All pages share one dark, minimal
@@ -470,39 +470,78 @@ screen.</p>
 <p><code class="docutils literal notranslate"><span class="pre">PlatformAuthMiddleware</span></code> 303-redirects a blocked browser navigation to
 <code class="docutils literal notranslate"><span class="pre">/auth/login?login_required=1&amp;next=&lt;path&gt;</span></code>; <a class="reference internal" href="#enlace_auth.auth.pages.render_login_page" title="enlace_auth.auth.pages.render_login_page"><code class="xref py py-func docutils literal notranslate"><span class="pre">render_login_page()</span></code></a> is the
 page that redirect lands on, and it threads <code class="docutils literal notranslate"><span class="pre">next</span></code> back through after sign-in.</p>
+<p class="rubric">Module Attributes</p>
+<div class="pst-scrollable-table-container"><table class="autosummary longtable table">
+<tbody>
+<tr class="row-odd"><td><p><a class="reference internal" href="#enlace_auth.auth.pages.PRIVATE_PAGE_HEADERS" title="enlace_auth.auth.pages.PRIVATE_PAGE_HEADERS"><code class="xref py py-obj docutils literal notranslate"><span class="pre">PRIVATE_PAGE_HEADERS</span></code></a></p></td>
+<td><p>never framed (a click on it could be borrowed), never kept by the browser (Back after a sign-out must ask again).</p></td>
+</tr>
+</tbody>
+</table>
+</div>
 <p class="rubric">Functions</p>
 <div class="pst-scrollable-table-container"><table class="autosummary longtable table">
 <tbody>
-<tr class="row-odd"><td><p><a class="reference internal" href="#enlace_auth.auth.pages.fill_template" title="enlace_auth.auth.pages.fill_template"><code class="xref py py-obj docutils literal notranslate"><span class="pre">fill_template</span></code></a>(template, /, **values)</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#enlace_auth.auth.pages.account_url" title="enlace_auth.auth.pages.account_url"><code class="xref py py-obj docutils literal notranslate"><span class="pre">account_url</span></code></a>([next_url])</p></td>
+<td><p>The account page's own URL, keeping <em>next_url</em> (already <a class="reference internal" href="#enlace_auth.auth.pages.safe_next" title="enlace_auth.auth.pages.safe_next"><code class="xref py py-func docutils literal notranslate"><span class="pre">safe_next()</span></code></a>).</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#enlace_auth.auth.pages.fill_template" title="enlace_auth.auth.pages.fill_template"><code class="xref py py-obj docutils literal notranslate"><span class="pre">fill_template</span></code></a>(template, /, **values)</p></td>
 <td><p>Fill <code class="docutils literal notranslate"><span class="pre">{name}</span></code> placeholders in <em>template</em> with HTML-escaped <em>values</em>.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#enlace_auth.auth.pages.render_account_page" title="enlace_auth.auth.pages.render_account_page"><code class="xref py py-obj docutils literal notranslate"><span class="pre">render_account_page</span></code></a>(*, email[, error, ...])</p></td>
-<td><p>Render the signed-in user's &quot;change my password&quot; form.</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#enlace_auth.auth.pages.render_account_page" title="enlace_auth.auth.pages.render_account_page"><code class="xref py py-obj docutils literal notranslate"><span class="pre">render_account_page</span></code></a>(*, email[, error, ...])</p></td>
+<td><p>Render the signed-in user's account page: &quot;Sign out&quot; and &quot;change my password&quot;.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#enlace_auth.auth.pages.render_forbidden_page" title="enlace_auth.auth.pages.render_forbidden_page"><code class="xref py py-obj docutils literal notranslate"><span class="pre">render_forbidden_page</span></code></a>(*, email, switch_url)</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#enlace_auth.auth.pages.render_forbidden_page" title="enlace_auth.auth.pages.render_forbidden_page"><code class="xref py py-obj docutils literal notranslate"><span class="pre">render_forbidden_page</span></code></a>(*, email, switch_url)</p></td>
 <td><p>The 403 a signed-in user sees for a page their account may not open.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#enlace_auth.auth.pages.render_forgot_page" title="enlace_auth.auth.pages.render_forgot_page"><code class="xref py py-obj docutils literal notranslate"><span class="pre">render_forgot_page</span></code></a>(*[, error, ...])</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#enlace_auth.auth.pages.render_forgot_page" title="enlace_auth.auth.pages.render_forgot_page"><code class="xref py py-obj docutils literal notranslate"><span class="pre">render_forgot_page</span></code></a>(*[, error, ...])</p></td>
 <td><p>Render the &quot;request a password-reset link&quot; form.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#enlace_auth.auth.pages.render_login_page" title="enlace_auth.auth.pages.render_login_page"><code class="xref py py-obj docutils literal notranslate"><span class="pre">render_login_page</span></code></a>(*[, next_url, error, ...])</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#enlace_auth.auth.pages.render_login_page" title="enlace_auth.auth.pages.render_login_page"><code class="xref py py-obj docutils literal notranslate"><span class="pre">render_login_page</span></code></a>(*[, next_url, error, ...])</p></td>
 <td><p>Render the sign-in form.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#enlace_auth.auth.pages.render_notice_page" title="enlace_auth.auth.pages.render_notice_page"><code class="xref py py-obj docutils literal notranslate"><span class="pre">render_notice_page</span></code></a>(*, title, heading, ...[, ...])</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#enlace_auth.auth.pages.render_notice_page" title="enlace_auth.auth.pages.render_notice_page"><code class="xref py py-obj docutils literal notranslate"><span class="pre">render_notice_page</span></code></a>(*, title, heading, ...[, ...])</p></td>
 <td><p>Render a centered notice card.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#enlace_auth.auth.pages.render_reset_page" title="enlace_auth.auth.pages.render_reset_page"><code class="xref py py-obj docutils literal notranslate"><span class="pre">render_reset_page</span></code></a>(*, token[, error])</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#enlace_auth.auth.pages.render_reset_page" title="enlace_auth.auth.pages.render_reset_page"><code class="xref py py-obj docutils literal notranslate"><span class="pre">render_reset_page</span></code></a>(*, token[, error])</p></td>
 <td><p>Render the &quot;set a new password&quot; form for a reset <code class="docutils literal notranslate"><span class="pre">token</span></code>.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#enlace_auth.auth.pages.render_shared_login_page" title="enlace_auth.auth.pages.render_shared_login_page"><code class="xref py py-obj docutils literal notranslate"><span class="pre">render_shared_login_page</span></code></a>(*, app[, next_url, ...])</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#enlace_auth.auth.pages.render_shared_login_page" title="enlace_auth.auth.pages.render_shared_login_page"><code class="xref py py-obj docutils literal notranslate"><span class="pre">render_shared_login_page</span></code></a>(*, app[, next_url, ...])</p></td>
 <td><p>Render the shared-password form for a <code class="docutils literal notranslate"><span class="pre">protected:shared</span></code> app.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#enlace_auth.auth.pages.safe_next" title="enlace_auth.auth.pages.safe_next"><code class="xref py py-obj docutils literal notranslate"><span class="pre">safe_next</span></code></a>(raw, *[, default, cookie_domain])</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#enlace_auth.auth.pages.safe_next" title="enlace_auth.auth.pages.safe_next"><code class="xref py py-obj docutils literal notranslate"><span class="pre">safe_next</span></code></a>(raw, *[, default, cookie_domain])</p></td>
 <td><p>Return a same-origin path safe to redirect to, or <code class="docutils literal notranslate"><span class="pre">default</span></code>.</p></td>
 </tr>
 </tbody>
 </table>
 </div>
+<dl class="py data">
+<dt class="sig sig-object py" id="enlace_auth.auth.pages.PRIVATE_PAGE_HEADERS">
+<span class="sig-prename descclassname"><span class="pre">enlace_auth.auth.pages.</span></span><span class="sig-name descname"><span class="pre">PRIVATE_PAGE_HEADERS</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">{'Cache-Control':</span> <span class="pre">'no-store',</span> <span class="pre">'Content-Security-Policy':</span> <span class="pre">&quot;frame-ancestors</span> <span class="pre">'none'&quot;,</span> <span class="pre">'Referrer-Policy':</span> <span class="pre">'no-referrer',</span> <span class="pre">'X-Frame-Options':</span> <span class="pre">'DENY'}</span></span><a class="headerlink" href="#enlace_auth.auth.pages.PRIVATE_PAGE_HEADERS" title="Link to this definition">#</a></dt>
+<dd><p>never framed (a click on it
+could be borrowed), never kept by the browser (Back after a sign-out must ask again).</p>
+<dl class="field-list simple">
+<dt class="field-odd">Type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>For a page that shows or acts on the signed-in account</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="enlace_auth.auth.pages.account_url">
+<span class="sig-prename descclassname"><span class="pre">enlace_auth.auth.pages.</span></span><span class="sig-name descname"><span class="pre">account_url</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">next_url</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'/'</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/enlace_auth/auth/pages.html#account_url"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#enlace_auth.auth.pages.account_url" title="Link to this definition">#</a></dt>
+<dd><p>The account page’s own URL, keeping <em>next_url</em> (already <a class="reference internal" href="#enlace_auth.auth.pages.safe_next" title="enlace_auth.auth.pages.safe_next"><code class="xref py py-func docutils literal notranslate"><span class="pre">safe_next()</span></code></a>).</p>
+<div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="n">account_url</span><span class="p">(),</span> <span class="n">account_url</span><span class="p">(</span><span class="s2">"/app/?a=1&amp;b=2"</span><span class="p">)</span>
+<span class="go">('/auth/account', '/auth/account?next=%2Fapp%2F%3Fa%3D1%26b%3D2')</span>
+</pre></div>
+</div>
+<dl class="field-list simple">
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">str</span></code></a></span></p>
+</dd>
+</dl>
+</dd></dl>
+
 <dl class="py function">
 <dt class="sig sig-object py" id="enlace_auth.auth.pages.fill_template">
 <span class="sig-prename descclassname"><span class="pre">enlace_auth.auth.pages.</span></span><span class="sig-name descname"><span class="pre">fill_template</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">template</span></span></em>, <em class="sig-param"><span class="positional-only-separator o"><abbr title="Positional-only parameter separator (PEP 570)"><span class="pre">/</span></abbr></span></em>, <em class="sig-param"><span class="o"><span class="pre">**</span></span><span class="n"><span class="pre">values</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/enlace_auth/auth/pages.html#fill_template"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#enlace_auth.auth.pages.fill_template" title="Link to this definition">#</a></dt>
@@ -538,11 +577,17 @@ un-escaped hole in one big template.</p>
 
 <dl class="py function">
 <dt class="sig sig-object py" id="enlace_auth.auth.pages.render_account_page">
-<span class="sig-prename descclassname"><span class="pre">enlace_auth.auth.pages.</span></span><span class="sig-name descname"><span class="pre">render_account_page</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">email</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">error</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">extra_section</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">''</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">username_url</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/enlace_auth/auth/pages.html#render_account_page"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#enlace_auth.auth.pages.render_account_page" title="Link to this definition">#</a></dt>
-<dd><p>Render the signed-in user’s “change my password” form.</p>
+<span class="sig-prename descclassname"><span class="pre">enlace_auth.auth.pages.</span></span><span class="sig-name descname"><span class="pre">render_account_page</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">email</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">error</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">extra_section</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">''</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">username_url</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">next_url</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'/'</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/enlace_auth/auth/pages.html#render_account_page"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#enlace_auth.auth.pages.render_account_page" title="Link to this definition">#</a></dt>
+<dd><p>Render the signed-in user’s account page: “Sign out” and “change my password”.</p>
+<p><em>next_url</em> is where “Sign out” leaves for, already sanitized by the caller
+via <a class="reference internal" href="#enlace_auth.auth.pages.safe_next" title="enlace_auth.auth.pages.safe_next"><code class="xref py py-func docutils literal notranslate"><span class="pre">safe_next()</span></code></a>. The script replaces the page in the history; an earlier
+visit further back is kept from showing the signed-out person’s account by the
+<a class="reference internal" href="#enlace_auth.auth.pages.PRIVATE_PAGE_HEADERS" title="enlace_auth.auth.pages.PRIVATE_PAGE_HEADERS"><code class="xref py py-data docutils literal notranslate"><span class="pre">PRIVATE_PAGE_HEADERS</span></code></a>, and in a browser that restores the page anyway, by
+the reload on <code class="docutils literal notranslate"><span class="pre">pageshow</span></code>.</p>
 <p><em>extra_section</em> is trusted markup appended as a second card (the account
 deletion step from <a class="reference internal" href="enlace_auth.signup.pages.html#module-enlace_auth.signup.pages" title="enlace_auth.signup.pages"><code class="xref py py-mod docutils literal notranslate"><span class="pre">enlace_auth.signup.pages</span></code></a>). <em>username_url</em> adds a
-“Your username” link (the platform’s choose-your-username page).</p>
+“Your username” link (the platform’s choose-your-username page, given without a
+query: <code class="docutils literal notranslate"><span class="pre">?next=</span></code> is added to it) that comes back here.</p>
 <p>Posts to <code class="docutils literal notranslate"><span class="pre">/auth/me/password</span></code>, which requires the <em>current</em> password —
 so this page is safe to leave reachable on a shared machine: possession of
 a live session alone doesn’t let someone change the password out from
@@ -745,6 +790,8 @@ return to an app on a sibling subdomain. Nothing else absolute is.</p>
   </div>
   <nav id="pst-page-toc-nav" class="page-toc" aria-labelledby="pst-page-navigation-heading-2">
     <ul class="pst-show_toc_level nav section-nav flex-column">
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.auth.pages.PRIVATE_PAGE_HEADERS"><code class="docutils literal notranslate"><span class="pre">PRIVATE_PAGE_HEADERS</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.auth.pages.account_url"><code class="docutils literal notranslate"><span class="pre">account_url()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.auth.pages.fill_template"><code class="docutils literal notranslate"><span class="pre">fill_template()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.auth.pages.render_account_page"><code class="docutils literal notranslate"><span class="pre">render_account_page()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.auth.pages.render_forbidden_page"><code class="docutils literal notranslate"><span class="pre">render_forbidden_page()</span></code></a></li>

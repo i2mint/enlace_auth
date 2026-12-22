@@ -41,7 +41,7 @@
   <link rel="preload" as="script" href="../../../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../../../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../../../_static/documentation_options.js?v=1d9edaf8"></script>
+    <script src="../../../_static/documentation_options.js?v=726fce2c"></script>
     <script src="../../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -411,7 +411,7 @@ window.runMermaid = runMermaid;</script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.1.93" />
+  <meta name="docsearch:version" content="0.1.95" />
   
     
     <script src="../../../_static/searchtools.js"></script>
@@ -820,7 +820,7 @@ window.runMermaid = runMermaid;</script>
     <span class="p">)</span>
     <span class="n">texts</span> <span class="o">=</span> <span class="n">_js_string</span><span class="p">(</span><span class="n">json</span><span class="o">.</span><span class="n">dumps</span><span class="p">(</span><span class="n">texts_for</span><span class="p">(</span><span class="n">lang</span><span class="p">,</span> <span class="n">keys</span><span class="p">)))</span>
     <span class="k">return</span> <span class="sa">f</span><span class="s2">"""</span><span class="si">{</span><span class="n">_CSS</span><span class="si">}</span><span class="s2">&lt;div class="card" id="pk-card"&gt;</span>
-<span class="s2">&lt;h1&gt;</span><span class="si">{</span><span class="n">t</span><span class="p">(</span><span class="n">lang</span><span class="p">,</span><span class="w"> </span><span class="s2">"card_title"</span><span class="p">)</span><span class="si">}</span><span class="s2">&lt;/h1&gt;</span>
+<span class="s2">&lt;h2&gt;</span><span class="si">{</span><span class="n">t</span><span class="p">(</span><span class="n">lang</span><span class="p">,</span><span class="w"> </span><span class="s2">"card_title"</span><span class="p">)</span><span class="si">}</span><span class="s2">&lt;/h2&gt;</span>
 <span class="s2">&lt;p&gt;</span><span class="si">{</span><span class="n">t</span><span class="p">(</span><span class="n">lang</span><span class="p">,</span><span class="w"> </span><span class="s2">"card_body"</span><span class="p">)</span><span class="si">}</span><span class="s2">&lt;/p&gt;</span>
 <span class="s2">&lt;p id="pk-policy" class="muted" hidden&gt;&lt;/p&gt;</span>
 <span class="s2">&lt;ul id="pk-list" class="pk-list"&gt;&lt;/ul&gt;</span>
@@ -901,7 +901,8 @@ window.runMermaid = runMermaid;</script>
 <span class="s2">else arm();</span>
 <span class="s2">reauth.addEventListener('click', async () =&gt; </span><span class="se">{{</span>
 <span class="s2">  try </span><span class="se">{{</span><span class="s2"> await P.signOut(); </span><span class="se">}}</span><span class="s2"> catch (e) </span><span class="se">{{</span><span class="s2"> /* signed out already */ </span><span class="se">}}</span>
-<span class="s2">  window.location.assign('/auth/login?next=%2Fauth%2Faccount');</span>
+<span class="s2">  window.location.assign('/auth/login?next=' +</span>
+<span class="s2">    encodeURIComponent(window.location.pathname + window.location.search));</span>
 <span class="se">}}</span><span class="s2">);</span>
 <span class="s2">refresh().catch((e) =&gt; say(e.message, 'err'));</span>
 <span class="se">}}</span><span class="s2">)();</span>

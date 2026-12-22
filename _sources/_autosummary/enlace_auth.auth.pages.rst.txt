@@ -4,10 +4,17 @@ enlace\_auth.auth.pages
 .. automodule:: enlace_auth.auth.pages
 
    
+   .. rubric:: Module Attributes
+
+   .. autosummary::
+   
+      PRIVATE_PAGE_HEADERS
+   
    .. rubric:: Functions
 
    .. autosummary::
    
+      account_url
       fill_template
       render_account_page
       render_forbidden_page

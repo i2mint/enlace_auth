@@ -41,7 +41,7 @@
   <link rel="preload" as="script" href="../../../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../../../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../../../_static/documentation_options.js?v=1d9edaf8"></script>
+    <script src="../../../_static/documentation_options.js?v=726fce2c"></script>
     <script src="../../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -411,7 +411,7 @@ window.runMermaid = runMermaid;</script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.1.93" />
+  <meta name="docsearch:version" content="0.1.95" />
   
     
     <script src="../../../_static/searchtools.js"></script>
@@ -739,6 +739,7 @@ window.runMermaid = runMermaid;</script>
 
 <span class="kn">import</span><span class="w"> </span><span class="nn">functools</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Any</span><span class="p">,</span> <span class="n">Callable</span><span class="p">,</span> <span class="n">Optional</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">urllib.parse</span><span class="w"> </span><span class="kn">import</span> <span class="n">quote</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">fastapi</span><span class="w"> </span><span class="kn">import</span> <span class="n">APIRouter</span><span class="p">,</span> <span class="n">BackgroundTasks</span><span class="p">,</span> <span class="n">HTTPException</span><span class="p">,</span> <span class="n">Request</span><span class="p">,</span> <span class="n">Response</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">fastapi.responses</span><span class="w"> </span><span class="kn">import</span> <span class="n">HTMLResponse</span><span class="p">,</span> <span class="n">RedirectResponse</span>
@@ -746,7 +747,12 @@ window.runMermaid = runMermaid;</script>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.auth</span><span class="w"> </span><span class="kn">import</span> <span class="n">pages</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.auth.accounts</span><span class="w"> </span><span class="kn">import</span> <span class="n">DISABLED_DETAIL</span><span class="p">,</span> <span class="n">is_disabled</span><span class="p">,</span> <span class="n">open_session</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.auth.cookie_policy</span><span class="w"> </span><span class="kn">import</span> <span class="n">CookiePolicy</span><span class="p">,</span> <span class="n">first_cookie</span><span class="p">,</span> <span class="n">request_host</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.auth.cookie_policy</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
+    <span class="n">CookiePolicy</span><span class="p">,</span>
+    <span class="n">cookies_named</span><span class="p">,</span>
+    <span class="n">first_cookie</span><span class="p">,</span>
+    <span class="n">request_host</span><span class="p">,</span>
+<span class="p">)</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.auth.cookies</span><span class="w"> </span><span class="kn">import</span> <span class="n">sign_cookie</span><span class="p">,</span> <span class="n">verify_cookie</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.auth.email</span><span class="w"> </span><span class="kn">import</span> <span class="n">EmailSender</span><span class="p">,</span> <span class="n">make_console_sender</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.auth.passwords</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
@@ -922,8 +928,9 @@ window.runMermaid = runMermaid;</script>
 
     <span class="nd">@router</span><span class="o">.</span><span class="n">post</span><span class="p">(</span><span class="s2">"/logout"</span><span class="p">)</span>
     <span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">logout</span><span class="p">(</span><span class="n">request</span><span class="p">:</span> <span class="n">Request</span><span class="p">,</span> <span class="n">response</span><span class="p">:</span> <span class="n">Response</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]:</span>
-        <span class="n">token</span> <span class="o">=</span> <span class="n">first_cookie</span><span class="p">(</span><span class="n">request</span><span class="o">.</span><span class="n">headers</span><span class="p">,</span> <span class="n">cookie_name</span><span class="p">)</span>
-        <span class="k">if</span> <span class="n">token</span><span class="p">:</span>
+        <span class="c1"># Every session this browser presents, not only the one the gate reads: a</span>
+        <span class="c1"># duplicate (host-only and Domain cookies) must not outlive the sign-out.</span>
+        <span class="k">for</span> <span class="n">token</span> <span class="ow">in</span> <span class="n">cookies_named</span><span class="p">(</span><span class="n">request</span><span class="o">.</span><span class="n">headers</span><span class="p">,</span> <span class="n">cookie_name</span><span class="p">):</span>
             <span class="n">session_id</span> <span class="o">=</span> <span class="n">verify_cookie</span><span class="p">(</span><span class="n">token</span><span class="p">,</span> <span class="n">signing_key</span><span class="p">,</span> <span class="n">salt</span><span class="o">=</span><span class="s2">"session"</span><span class="p">)</span>
             <span class="k">if</span> <span class="n">session_id</span><span class="p">:</span>
                 <span class="n">session_store</span><span class="o">.</span><span class="n">delete</span><span class="p">(</span><span class="n">session_id</span><span class="p">)</span>
@@ -1063,20 +1070,23 @@ window.runMermaid = runMermaid;</script>
 
     <span class="nd">@router</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"/account"</span><span class="p">,</span> <span class="n">response_class</span><span class="o">=</span><span class="n">HTMLResponse</span><span class="p">,</span> <span class="n">include_in_schema</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span>
     <span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">account_page</span><span class="p">(</span><span class="n">request</span><span class="p">:</span> <span class="n">Request</span><span class="p">):</span>
-<span class="w">        </span><span class="sd">"""Serve the signed-in user's 'change my password' form.</span>
+<span class="w">        </span><span class="sd">"""Serve the signed-in user's account page: sign out, change my password.</span>
 
-<span class="sd">        The browser-facing counterpart to ``POST /auth/me/password``, which</span>
-<span class="sd">        until now had no UI — leaving a user who knew their password with no</span>
-<span class="sd">        way to change it, and an admin with no answer but to set one for them.</span>
-<span class="sd">        Unauthenticated visitors are bounced to sign-in and returned here.</span>
+<span class="sd">        The browser-facing counterpart to ``POST /auth/logout`` and ``POST</span>
+<span class="sd">        /auth/me/password``. ``?next=`` (same rules as the sign-in page) is where</span>
+<span class="sd">        "Sign out" goes. Unauthenticated visitors are bounced to sign-in and</span>
+<span class="sd">        returned here, with their ``next``.</span>
 <span class="sd">        """</span>
+        <span class="n">next_url</span> <span class="o">=</span> <span class="n">_safe_next</span><span class="p">(</span><span class="n">request</span><span class="p">)</span>
         <span class="n">email</span> <span class="o">=</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">request</span><span class="o">.</span><span class="n">state</span><span class="p">,</span> <span class="s2">"user_email"</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span>
         <span class="k">if</span> <span class="ow">not</span> <span class="n">email</span><span class="p">:</span>
-            <span class="k">return</span> <span class="n">RedirectResponse</span><span class="p">(</span>
-                <span class="s2">"/auth/login?next=</span><span class="si">%2F</span><span class="s2">auth</span><span class="si">%2F</span><span class="s2">account"</span><span class="p">,</span> <span class="n">status_code</span><span class="o">=</span><span class="mi">303</span>
-            <span class="p">)</span>
+            <span class="n">back</span> <span class="o">=</span> <span class="n">quote</span><span class="p">(</span><span class="n">pages</span><span class="o">.</span><span class="n">account_url</span><span class="p">(</span><span class="n">next_url</span><span class="p">),</span> <span class="n">safe</span><span class="o">=</span><span class="s2">""</span><span class="p">)</span>
+            <span class="k">return</span> <span class="n">RedirectResponse</span><span class="p">(</span><span class="sa">f</span><span class="s2">"/auth/login?next=</span><span class="si">{</span><span class="n">back</span><span class="si">}</span><span class="s2">"</span><span class="p">,</span> <span class="n">status_code</span><span class="o">=</span><span class="mi">303</span><span class="p">)</span>
         <span class="n">extras</span> <span class="o">=</span> <span class="n">account_page_extras</span><span class="p">(</span><span class="n">request</span><span class="p">,</span> <span class="n">email</span><span class="p">)</span> <span class="k">if</span> <span class="n">account_page_extras</span> <span class="k">else</span> <span class="p">{}</span>
-        <span class="k">return</span> <span class="n">HTMLResponse</span><span class="p">(</span><span class="n">pages</span><span class="o">.</span><span class="n">render_account_page</span><span class="p">(</span><span class="n">email</span><span class="o">=</span><span class="n">email</span><span class="p">,</span> <span class="o">**</span><span class="n">extras</span><span class="p">))</span>
+        <span class="k">return</span> <span class="n">HTMLResponse</span><span class="p">(</span>
+            <span class="n">pages</span><span class="o">.</span><span class="n">render_account_page</span><span class="p">(</span><span class="n">email</span><span class="o">=</span><span class="n">email</span><span class="p">,</span> <span class="n">next_url</span><span class="o">=</span><span class="n">next_url</span><span class="p">,</span> <span class="o">**</span><span class="n">extras</span><span class="p">),</span>
+            <span class="n">headers</span><span class="o">=</span><span class="n">pages</span><span class="o">.</span><span class="n">PRIVATE_PAGE_HEADERS</span><span class="p">,</span>
+        <span class="p">)</span>
 
     <span class="nd">@router</span><span class="o">.</span><span class="n">get</span><span class="p">(</span>
         <span class="s2">"/forgot-password"</span><span class="p">,</span> <span class="n">response_class</span><span class="o">=</span><span class="n">HTMLResponse</span><span class="p">,</span> <span class="n">include_in_schema</span><span class="o">=</span><span class="kc">False</span>
