@@ -261,24 +261,30 @@ class _FileDict(MutableMapping):
         """Remove every key under ``prefix``, which ends in ``/``; return how many.
 
         What an interrupted write left there goes too, and so do the folders: their
-        names say as much about a person as the keys did. Raises ``OSError`` when it
-        could not look everywhere, or remove what it found.
+        names say as much about a person as the keys did. Raises the first ``OSError``
+        it met, once it has removed all it could: part of the store may still be there.
         """
         if not prefix.endswith("/"):
             raise ValueError("clear_under takes a directory prefix ending in '/'")
 
+        failed: list[OSError] = []
+
         def unreadable(exc: OSError) -> None:
             if not isinstance(exc, (FileNotFoundError, NotADirectoryError)):
-                raise exc
+                failed.append(exc)
 
         start = self._path(prefix.rstrip("/"))
         gone = 0
         for here, _, names in os.walk(start, onerror=unreadable):
             for name in names:
-                with suppress(FileNotFoundError):
+                try:
                     os.unlink(os.path.join(here, name))
                     gone += not self._hidden(name)
+                except OSError as exc:
+                    unreadable(exc)
         _remove_empty(start)
+        if failed:
+            raise failed[0]
         return gone
 
     def __contains__(self, key: object) -> bool:

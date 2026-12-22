@@ -25,6 +25,7 @@ import asyncio
 import hashlib
 import hmac
 import json
+import re
 from collections.abc import Iterable, MutableMapping, Sequence
 from typing import Any, Callable, Optional, Union
 
@@ -32,6 +33,7 @@ from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import JSONResponse
 from fastapi.routing import APIRoute
 from starlette.concurrency import run_in_threadpool
+from starlette.routing import BaseRoute, Match
 
 from enlace_auth.stores.prefixed import PrefixedStore, json_size
 from enlace_auth.stores.scope import in_scope
@@ -225,6 +227,29 @@ def etag_of(value: Any) -> str:
     return '"' + hashlib.sha256(canonical.encode("utf-8")).hexdigest()[:32] + '"'
 
 
+class StoreAndNothingElse(BaseRoute):
+    """Refuses what the store's own routes, which come first, left under its path.
+
+    For an app that is mounted elsewhere: ``/api/{app}/store`` is let in by that app's
+    rule, and ``POST`` there would go on to whichever app has ``/api`` or ``/``, past the
+    rule of that one.
+    """
+
+    def __init__(self, app_ids: Iterable[str]):
+        self._prefixes = tuple(f"/api/{app_id}/store/" for app_id in app_ids)
+
+    def matches(self, scope) -> tuple[Match, dict]:
+        path = re.sub("/+", "/", scope.get("path", "") + "/")
+        return (Match.FULL if path.startswith(self._prefixes) else Match.NONE), {}
+
+    async def handle(self, scope, receive, send) -> None:
+        if scope["type"] == "websocket":
+            await send({"type": "websocket.close", "code": 1008})
+            return
+        refusal = JSONResponse({"detail": "Method Not Allowed"}, status_code=405)
+        await refusal(scope, receive, send)
+
+
 def make_store_router(
     *,
     base_store_getter: Callable[[], Optional[MutableMapping]],
@@ -284,8 +309,9 @@ def make_store_router(
 
     A write asks for the share again once its body has arrived, and
     ``account_active(user_id)`` whether that account may still be used (401 if not).
-    ``account_exists(owner)`` is asked right after it: a value written while its owner's
-    account was being deleted is taken out again.
+    ``account_exists(owner)`` (the owner in lower case) is asked right before and right
+    after it: a value written while its owner's account was being deleted is taken out
+    again.
 
     The router assumes ``PlatformAuthMiddleware`` has set ``request.state.user_id``
     (public apps get it too, when the visitor is signed in). CSRF on writes is the
@@ -559,14 +585,17 @@ def make_store_router(
             _recheck(request, app_id, key)
             _precondition(request, store, key)
             _check_limits(store, key, value)
+            owner = request.state.store_owner
+            there = account_exists is not None and account_exists(owner)
             try:
                 store[key] = value
             except (KeyError, ValueError) as e:
                 # "a/b" beside a value "a", or the reverse; or too long in all.
                 raise HTTPException(status_code=400, detail=str(e)) from e
-            owner = request.state.store_owner
-            if account_exists is not None and not account_exists(owner):
+            if there and not account_exists(owner):
                 store.pop(key, None)  # deleted meanwhile, perhaps cleared already
+                if owner != str(request.state.user_id).lower():
+                    raise HTTPException(status_code=404, detail=NO_ACCESS)
                 raise HTTPException(status_code=401, detail="Not authenticated")
 
         # One unit under the store's lock: no other write to this store can land

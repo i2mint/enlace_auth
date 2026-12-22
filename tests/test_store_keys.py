@@ -18,12 +18,15 @@ import pytest
 from enlace.base import PlatformConfig
 from enlace.compose import build_backend
 from enlace.discover import discover_apps
+from fastapi import FastAPI
 from starlette.testclient import TestClient
+from starlette.websockets import WebSocketDisconnect
 
 from enlace_auth import plugin as auth_plugin
 from enlace_auth.auth.passwords import hash_password
 from enlace_auth.stores import make_file_store_factory
 from enlace_auth.stores.backends import _FileDict
+from enlace_auth.stores.middleware import make_store_router
 from enlace_auth.stores.validation import sanitize_key
 from tests.test_admin import _seed_account
 
@@ -36,6 +39,20 @@ APP = textwrap.dedent(
     @app.get("/ping")
     def ping():
         return {"ok": True}
+    """
+)
+
+HUB = textwrap.dedent(
+    """
+    from fastapi import FastAPI, Response
+    app = FastAPI()
+    METHODS = ["GET", "POST", "PATCH", "HEAD", "OPTIONS", "BREW"]
+    @app.api_route("/{path:path}", methods=METHODS)
+    def anything(path: str):
+        return Response(path, headers={"x-hub": path})
+    @app.websocket("/{path:path}")
+    async def socket(ws, path: str):
+        await ws.accept()
     """
 )
 
@@ -53,6 +70,8 @@ def platform(tmp_path, monkeypatch):
         "open": 'route = "/custom/open"\n',
         "wide": only_boss + 'route = "/"\n',
         "api": 'access = "public"\n',
+        "notes": 'access = "public"\nuser_store = true\nroute = "/custom/notes"\n',
+        "plain": 'access = "public"\nroute = "/custom/plain"\n',
         "pass": 'access = "protected:shared"\nuser_store = true\n'
         'shared_password_env = "PASS_HASH"\n'
         'route = "/custom/pass"\n',
@@ -159,6 +178,9 @@ def test_an_erasure_that_could_not_look_everywhere_says_so(platform, monkeypatch
     assert ann.put("/api/desk/store/d/x", json={"value": 1}).status_code == 200
     look = os.scandir
 
+    for key in ("a/x", "e/x"):  # on either side of it
+        assert ann.put(f"/api/desk/store/{key}", json={"value": 1}).status_code == 200
+
     def scandir(path):
         if str(path).endswith("/d"):
             raise OSError(errno.EMFILE, "Too many open files")
@@ -167,6 +189,9 @@ def test_an_erasure_that_could_not_look_everywhere_says_so(platform, monkeypatch
     monkeypatch.setattr(os, "scandir", scandir)
     r = boss.delete(f"/_admin/api/users/{ANN}")
     assert r.json()["removed"]["user data"] is None  # this step failed
+    monkeypatch.undo()
+    left = [p for p in platform.data.rglob("*") if p.is_file()]
+    assert [p.parent.name for p in left] == ["d"]  # and the rest went all the same
 
 
 def test_a_write_makes_its_folder_again_when_it_was_removed_meanwhile(
@@ -374,11 +399,68 @@ def test_a_value_written_while_its_owner_is_deleted_does_not_stay(
 
     monkeypatch.setattr(_FileDict, "__setitem__", written)
     r = bob.put(doc, params={"owner": ANN}, json={"value": "late"})
-    assert once and r.status_code == 401
+    assert once and r.status_code == 404  # Bob is signed in; what he wrote to is gone
     assert not list(platform.data.rglob("doc"))
 
 
 # ----- an app mounted somewhere else --------------------------------------------
+
+
+@pytest.mark.parametrize("hub", ["/", "/api"])
+def test_beside_the_store_nothing_passes_the_rule_of_whose_path_it_is(
+    platform, tmp_path, hub
+):
+    """``far`` and ``notes`` keep a store under a path that belongs to ``wide``."""
+    toml = tmp_path / "apps" / "wide" / "app.toml"
+    toml.write_text(toml.read_text().replace('route = "/"', f'route = "{hub}"'))
+    (tmp_path / "apps" / "wide" / "server.py").write_text(HUB)
+    # An app named "api" has "/api" for its page: here it is not the public one.
+    (tmp_path / "apps" / "api" / "app.toml").write_text(
+        f'access = "protected:user"\nallowed_users = ["{BOSS}"]\n'
+    )
+    app = platform()
+    ann, nobody = _login(app, ANN), TestClient(app, base_url="https://testserver")
+    nobody.headers["X-CSRF-Token"] = nobody.get("/auth/csrf").json()["csrf"]
+    for client in (ann, nobody):
+        for url in ("/api/notes/store", "/api/notes/store/x", "//api/notes//store/x"):
+            for method in ("POST", "PATCH", "HEAD", "OPTIONS", "BREW"):
+                r = client.request(method, f"https://testserver{url}")
+                assert r.status_code in (403, 405), (method, url, r.text)
+                assert "x-hub" not in r.headers
+        r = client.get("https://testserver//api/notes//store/x")
+        assert r.status_code == 405
+        # An app with no store of its own changes nothing about whose path it is.
+        assert client.post("/api/plain/store/x").status_code in (401, 403)
+    with (
+        pytest.raises(WebSocketDisconnect),
+        ann.websocket_connect("/api/notes/store/ws"),
+    ):
+        pass
+    assert ann.put("/api/notes/store/x", json={"value": 1}).status_code == 200
+    assert ann.get("/api/notes/store/x").json()["value"] == 1
+
+
+def test_a_host_whose_accounts_are_spelled_otherwise_loses_nothing():
+    kept: dict = {}
+    app = FastAPI()
+    app.include_router(
+        make_store_router(
+            base_store_getter=lambda: kept,
+            protected_apps={"desk"},
+            account_exists=lambda account: account == "Ann@example.com",
+        )
+    )
+
+    @app.middleware("http")
+    async def signed_in(request, call_next):
+        request.state.user_id = "Ann@example.com"
+        return await call_next(request)
+
+    client = TestClient(app)
+    for value in ("good", "better"):
+        r = client.put("/api/desk/store/doc", json={"value": value})
+        assert r.status_code == 200
+    assert client.get("/api/desk/store/doc").json()["value"] == "better"
 
 
 def test_the_store_of_an_app_is_for_who_may_open_the_app(platform):

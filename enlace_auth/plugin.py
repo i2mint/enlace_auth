@@ -1153,7 +1153,7 @@ def wire(parent: "FastAPI", config) -> None:
         StoreInjectionMiddleware,
         make_file_store_factory,
     )
-    from enlace_auth.stores.middleware import make_store_router
+    from enlace_auth.stores.middleware import StoreAndNothingElse, make_store_router
 
     platform_factory = make_file_store_factory(auth_cfg.stores.path)
     session_backend = platform_factory("sessions")
@@ -1229,6 +1229,7 @@ def wire(parent: "FastAPI", config) -> None:
     access_rules: list[AccessRule] = []
     protected_user_apps: set[str] = set()
     store_apps: set[str] = set()
+    stores_apart: list[str] = []
     for app in getattr(config, "apps", []):
         _require_user_gate_for_admins_alias(app)
         h: Optional[str] = None
@@ -1288,17 +1289,22 @@ def wire(parent: "FastAPI", config) -> None:
                 )
             )
 
-        # Its per-user store is served there wherever the app itself is, and whichever
-        # app has ``/api``. The same rule twice, for an app at its usual place, is one.
-        access_rules.append(
-            AccessRule(
-                prefix=f"/api/{app.name}/store",
-                level=app.access,
-                app_id=app.name,
-                shared_password_hash=h,
-                allowed_users=allowed,
+        if (
+            app.name in store_apps
+            and app.route_prefix.rstrip("/") != f"/api/{app.name}"
+        ):
+            # Its per-user store is served there wherever the app itself is, and
+            # whichever app has ``/api``; nothing else is (StoreAndNothingElse).
+            stores_apart.append(app.name)
+            access_rules.append(
+                AccessRule(
+                    prefix=f"/api/{app.name}/store",
+                    level=app.access,
+                    app_id=app.name,
+                    shared_password_hash=h,
+                    allowed_users=allowed,
+                )
             )
-        )
 
     # /_admin/* is admin-only when admin_emails is non-empty.
     if admin_emails:
@@ -1586,6 +1592,8 @@ def wire(parent: "FastAPI", config) -> None:
         **auth_cfg.user_store_limits.as_router_kwargs(),
     )
     parent.include_router(store_router)
+    if stores_apart:
+        parent.router.routes.append(StoreAndNothingElse(stores_apart))
     parent.include_router(
         make_share_router(share_store=share_store, store_apps=store_apps)
     )
