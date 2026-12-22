@@ -222,8 +222,10 @@ It needs the `enlace_conditions` package, which is not on PyPI yet, and a key of
   from fastapi import Depends
   from enlace_auth.conditions import require_conditions, require_purposes
 
+
   @app.get("/albums/{id}", dependencies=[Depends(require_conditions("notes.family"))])
   def album(id: str): ...
+
 
   @app.post("/summary", dependencies=[Depends(require_purposes("notes.ai"))])  # a fetch
   def summarize(): ...
