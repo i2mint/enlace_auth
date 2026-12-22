@@ -74,6 +74,10 @@ export interface StoreClientOptions {
  */
 export type Saves = readonly string[];
 
+/** Whether a refused write was stored after all: it came twice, and this is the second. */
+export const wasStored = (refused: PreconditionFailed, saveId: string | undefined) =>
+  saveId !== undefined && (refused.current.saves?.includes(saveId) ?? false);
+
 export interface WriteConditions {
   /** Write only if the stored value still has this ETag. */
   ifMatch?: string;

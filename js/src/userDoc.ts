@@ -56,6 +56,7 @@ import {
   NO_ACCESS,
   type Saves,
   type StoreClient,
+  wasStored,
 } from "./client.js";
 
 /**
@@ -304,10 +305,12 @@ export function createUserDoc<T>(options: UserDocOptions<T>): UserDoc<T> {
         confirmed = { value: next, etag, ...(base.saves ? { saves: [saveId] } : {}) };
         return true;
       } catch (e) {
-        if (!isPreconditionFailed(e) || attempt >= maxRebases) throw e;
+        if (!isPreconditionFailed(e) || (attempt >= maxRebases && !wasStored(e, saveId))) throw e;
         if (gen !== generation) return false;
         // Someone (another tab, the phone) saved first: adopt their copy and
         // re-apply this change to it, rather than overwrite what they did.
+        // (It is in theirs already when the request came twice, and they saved in between:
+        // made again, it would undo what they did to it.)
         const theirs = e.current.etag === null ? schema.parse({}) : parse(e.current.value);
         if (theirs === null) {
           // Their copy is from a newer page this one cannot read: never overwrite it.
@@ -319,6 +322,7 @@ export function createUserDoc<T>(options: UserDocOptions<T>): UserDoc<T> {
         base = { value: theirs, etag: e.current.etag, saves: e.current.saves };
         confirmed = base;
         moved = true;
+        if (wasStored(e, saveId)) return true;
       }
     }
   }

@@ -46,7 +46,7 @@
  */
 import {
   createStoreClient, csrfFromEndpoint, type FetchLike, isOwnerChanged, isPreconditionFailed, isStoreError,
-  lastOf, type Saves, type StoreClient, StoreError,
+  lastOf, type Saves, type StoreClient, StoreError, wasStored,
 } from "./client.js";
 import { rebaseJson, sameJson, storedSize } from "./json.js";
 import { createPersonalDoc, deviceDocKey, type PersonalDoc, type PersonalDocOptions, type PersonalDocState } from "./personalDoc.js";
@@ -269,8 +269,8 @@ interface Flight<T> {
   to: T;
   /** The document it last made: the write that sends this very object is its write. */
   made: T | null;
-  /** How its last write was sent. */
-  sent: Sent;
+  /** How its last write was sent; `null`: it never was. */
+  sent: Sent | null;
   saved: boolean;
   /** Why its last write failed. */
   why: unknown;
@@ -296,6 +296,10 @@ function isAmong({ saveId, after }: Sent, saves: Saves | undefined): boolean | u
 }
 /** How many of them are remembered; the oldest is the likeliest to have been stored. */
 const MOST_DOUBTS = 20;
+/** How many ids of saves are remembered: as many as the server does. */
+const MOST_SAVES = 32;
+/** How often a save is tried that is only to shut out another; each wait is twice the last. */
+const MOST_SHUTTING = 5;
 
 export function createKeeper<T, S>(options: KeeperOptions<T, S>): Keeper<T> {
   const {
@@ -332,18 +336,22 @@ export function createKeeper<T, S>(options: KeeperOptions<T, S>): Keeper<T> {
     async put(k, value, conditions) {
       const mine = flight !== null && flight.made === value ? flight : null;
       const { saveId, after } = conditions ?? {};
-      if (mine) mine.sent = { saveId, after };
+      const known = saves; // another person's, or a newer read, may be here by the time of the answer
       try {
         const size = storedSize(value);
         if (maxBytes > 0 && size > maxBytes) {
           throw new StoreError(`This is ${size} bytes, and the account holds at most ${maxBytes}`, 413);
         }
+        if (mine) mine.sent = { saveId, after };
         const etag = await client.put(k, value, conditions);
-        if (saves && saveId !== undefined) saves = [...saves, saveId].slice(-MOST_DOUBTS);
+        if (known && saves === known && saveId !== undefined) saves = [...known, saveId].slice(-MOST_SAVES);
         if (mine) mine.saved = true;
         return etag;
       } catch (e) {
-        if (isPreconditionFailed(e)) saves = e.current.saves;
+        if (isPreconditionFailed(e)) {
+          if (saves === known) saves = e.current.saves;
+          if (mine && wasStored(e, saveId)) mine.saved = true;
+        }
         if (mine) mine.why = e;
         else otherWhy = e;
         throw e;
@@ -383,6 +391,9 @@ export function createKeeper<T, S>(options: KeeperOptions<T, S>): Keeper<T> {
   let adding = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let retry: ReturnType<typeof setTimeout> | undefined;
+  /** Until when no save is made only to shut out another, after `shutting` of them failed. */
+  let rest = 0;
+  let shutting = 0;
   /** When the oldest edit still waiting was made. */
   let since: number | null = null;
 
@@ -429,10 +440,13 @@ export function createKeeper<T, S>(options: KeeperOptions<T, S>): Keeper<T> {
     isAmong(sent, saves) === false && sent.after === lastOf(saves!);
   /** The next save shuts out one that could still come, whatever it saves. */
   const ajar = () => at !== "device" && doubts.some(({ sent }) => mayCome(sent));
+  const due = () => unsaved() || (ajar() && Date.now() >= rest);
 
   /** Remember a save that may have been stored, though nobody said so. */
   function wonder({ counted: from, to, made, sent, why }: Flight<T>) {
-    if (made === null || (isStoreError(why) && why.status < 500)) return;
+    if (made === null || sent === null || (isStoreError(why) && why.status < 500)) return;
+    if (sameJson(from, to)) return; // it changes nothing, whether it was stored or not
+    rest = shutting = 0;
     doubts.push({ from, to, made, sent, settled: false, until: Date.now() + timeoutMs });
     if (doubts.length > MOST_DOUBTS) doubts.splice(1, 1);
   }
@@ -473,6 +487,7 @@ export function createKeeper<T, S>(options: KeeperOptions<T, S>): Keeper<T> {
     visit += 1;
     flight = base = at = stuck = trouble = untouched = since = null; // a save under way is the last person's
     doubts = [];
+    rest = shutting = 0;
     held = false;
     clearTimeout(timer);
     clearTimeout(retry);
@@ -532,8 +547,7 @@ export function createKeeper<T, S>(options: KeeperOptions<T, S>): Keeper<T> {
       since = null;
       if (trouble?.problem !== "failed") trouble = stuck = null; // what was refused is gone
     }
-    const due = (unsaved() || ajar()) && !(stuck && sameJson(stuck, now()));
-    if (due && !closed && !held && flight === null && !doc.get().readOnly) {
+    if (due() && !(stuck && sameJson(stuck, now())) && !closed && !held && flight === null && !doc.get().readOnly) {
       since ??= Date.now();
       const delay = at === "device" ? deviceDelayMs : saveDelayMs;
       const left = Math.max(0, Math.min(delay, since + MOST_DELAYS * delay - Date.now()));
@@ -549,7 +563,7 @@ export function createKeeper<T, S>(options: KeeperOptions<T, S>): Keeper<T> {
     clearTimeout(timer);
     if (flight) return flight.done;
     const { value, readOnly } = doc.get();
-    if (base === null || value === null || held || readOnly || !(unsaved() || ajar())) return Promise.resolve();
+    if (base === null || value === null || held || readOnly || !due()) return Promise.resolve();
     const [from, to] = [base, now()];
     since = null;
     if (!ajar() && sameJson(rebase(value, from, to), value)) {
@@ -557,7 +571,7 @@ export function createKeeper<T, S>(options: KeeperOptions<T, S>): Keeper<T> {
       publish();
       return Promise.resolve();
     }
-    const mine: Flight<T> = { from, counted: from, to, made: null, sent: {}, saved: false, why: null, done: Promise.resolve() };
+    const mine: Flight<T> = { from, counted: from, to, made: null, sent: null, saved: false, why: null, done: Promise.resolve() };
     flight = mine;
     const sent = doc.change((d) => (mine.made = rebase(d, (mine.counted = start(d, from)), to)));
     // A device has it by now, or refused: no need to wait to say which.
@@ -588,9 +602,21 @@ export function createKeeper<T, S>(options: KeeperOptions<T, S>): Keeper<T> {
     show(next);
     if (saved && closed) return void save(); // what was edited while it ran
     if (saved) return schedule();
+    if (sameJson(mine.from, mine.to)) return notShut();
     if (isStoreError(mine.why) && mine.why.status === 413) failed("too-large", mine.why.message);
     else if (mine.why === null) failed("refused", error);
     else failed("failed", messageOf(mine.why));
+  }
+
+  /** A save that held no edit failed: nothing is unsaved, so there is nothing to say. */
+  function notShut() {
+    trouble = stuck = null;
+    shutting += 1;
+    // A request that late no longer comes: after so many, an edit's save shuts it out or none.
+    rest = shutting < MOST_SHUTTING ? Date.now() + retryMs * 2 ** (shutting - 1) : Infinity;
+    clearTimeout(retry);
+    if (!closed) askAgain();
+    schedule();
   }
 
   function failed(problem: KeeperProblem, reason: string | null) {
@@ -602,12 +628,13 @@ export function createKeeper<T, S>(options: KeeperOptions<T, S>): Keeper<T> {
     publish();
   }
 
-  /** Read again once no save in doubt can still be on its way. */
+  /** Read again once no save in doubt can still be on its way, and to shut out one that is. */
   function askAgain() {
     const open = doubts.map((doubt) => doubt.until).filter((until) => asked <= until);
-    if (open.length === 0 || held) return;
-    const last = Math.max(...open);
-    retry = setTimeout(() => void refresh(), Math.max(0, last - Date.now()) + 1);
+    const times = open.length > 0 ? [Math.max(...open) + 1] : [];
+    if (ajar() && Date.now() < rest && rest < Infinity) times.push(rest);
+    if (times.length === 0 || held) return;
+    retry = setTimeout(() => void refresh(), Math.max(0, Math.min(...times) - Date.now()));
   }
 
   // --- Reading again ---
