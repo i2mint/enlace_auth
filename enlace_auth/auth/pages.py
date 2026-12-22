@@ -46,14 +46,20 @@ def _js_string(value: str) -> str:
     )
 
 
-#: For a page that acts on the signed-in account: never framed (a click on it could be
-#: borrowed), never kept by the browser (Back after signing out must ask again).
+#: For a page that shows or acts on the signed-in account: never framed (a click on it
+#: could be borrowed), never kept by the browser (Back after a sign-out must ask again).
 PRIVATE_PAGE_HEADERS = {
     "Content-Security-Policy": "frame-ancestors 'none'",
     "X-Frame-Options": "DENY",
     "Cache-Control": "no-store",
     "Referrer-Policy": "no-referrer",
 }
+#: The same for a browser that restores such a page whatever its headers say.
+_RELOAD_RESTORED_JS = """
+window.addEventListener('pageshow', (e) => {
+  if (e.persisted) window.location.reload();
+});
+"""
 
 
 # --------------------------------------------------------------------------
@@ -714,6 +720,7 @@ def render_account_page(
 <script>
 {_CSRF_JS}
 {_PW_TOGGLE_JS}
+{_RELOAD_RESTORED_JS}
 const NEXT = {_js_string(next_url)};
 const signout = document.getElementById('signout');
 const signoutMsg = document.getElementById('signout-msg');
@@ -728,9 +735,6 @@ signout.addEventListener('click', async () => {{
       'You may still be signed in: please try again.';
   }}
   signoutMsg.className = 'msg err'; signout.disabled = false; signout.focus();
-}});
-window.addEventListener('pageshow', (e) => {{
-  if (e.persisted) window.location.reload();
 }});
 const f = document.getElementById('f');
 const msg = document.getElementById('msg');

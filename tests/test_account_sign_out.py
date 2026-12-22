@@ -135,8 +135,10 @@ def test_a_signed_out_visitor_comes_back_with_their_next(make_client):
     assert r.headers["location"] == "/auth/login?next=%2Fauth%2Faccount"
 
 
-def test_the_account_page_is_neither_kept_nor_framed(make_client):
-    r = _signed_in(make_client()).get("/auth/account")
+@pytest.mark.parametrize("page", ["/auth/account", "/auth/handles/choose"])
+def test_a_page_about_the_account_is_neither_kept_nor_framed(make_client, page):
+    r = _signed_in(make_client()).get(page)
+    assert r.status_code == 200 and "'pageshow'" in r.text
     assert r.headers["cache-control"] == "no-store"
     assert r.headers["content-security-policy"] == "frame-ancestors 'none'"
 

@@ -48,7 +48,7 @@ from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 from pydantic import BaseModel, Field
 
-from enlace_auth.auth.pages import safe_next
+from enlace_auth.auth.pages import PRIVATE_PAGE_HEADERS, safe_next
 from enlace_auth.handles.display import DisplayNameError, DisplayNames
 from enlace_auth.handles.page import render_choose_page
 from enlace_auth.handles.registry import HandleError, HandleRegistry
@@ -196,7 +196,10 @@ def make_handle_router(
                 "/auth/login?" + urlencode({"next": here}), status_code=303
             )
         days = registry.rename_cooldown_seconds / 86400
-        return HTMLResponse(render_choose_page(next_url=safe, cooldown_days=days))
+        return HTMLResponse(
+            render_choose_page(next_url=safe, cooldown_days=days),
+            headers=PRIVATE_PAGE_HEADERS,
+        )
 
     @router.get("/{handle}")
     async def lookup(handle: str, request: Request) -> dict:

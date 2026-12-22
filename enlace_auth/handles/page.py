@@ -17,7 +17,13 @@ from __future__ import annotations
 
 from importlib.resources import files
 
-from enlace_auth.auth.pages import _CSRF_JS, _NEXT_JS, _js_string, _page
+from enlace_auth.auth.pages import (
+    _CSRF_JS,
+    _NEXT_JS,
+    _RELOAD_RESTORED_JS,
+    _js_string,
+    _page,
+)
 
 __all__ = ["CHECK_DEBOUNCE_MS", "render_choose_page"]
 
@@ -73,6 +79,7 @@ def render_choose_page(*, next_url: str = "/", cooldown_days: float = 30) -> str
     )
     script = (
         "<script>\n"
+        + _RELOAD_RESTORED_JS
         + (
             template.replace("__CSRF__", _CSRF_JS)
             .replace("__NEXT__", _NEXT_JS)

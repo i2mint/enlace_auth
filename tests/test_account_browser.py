@@ -7,6 +7,8 @@ the page. The username step comes back with the same ``next``.
 
 from __future__ import annotations
 
+from urllib.parse import urlsplit
+
 import pytest
 
 sync_api = pytest.importorskip("playwright.sync_api")
@@ -46,6 +48,7 @@ def test_sign_out_in_the_browser(gateway):  # noqa: F811
         for _ in range(3):  # past the username step, to the first visit
             page.go_back()
             assert _EMAIL not in page.content()
+            assert urlsplit(page.url).path == "/auth/login"
 
         # Ended on the server, not only forgotten by this browser.
         page.context.add_cookies(session)
