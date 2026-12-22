@@ -854,7 +854,7 @@ def _wire_signup(
     from enlace_auth.signup.pages import render_delete_section, render_email_section
     from enlace_auth.signup.policy import app_from_next
     from enlace_auth.signup.routes import make_limit_gates, make_signup_router
-    from enlace_auth.signup.texts import pick_lang, t
+    from enlace_auth.signup.texts import pick_lang
 
     cfg = auth_cfg.signup
     limits = cfg.limits.model_dump()
@@ -937,7 +937,6 @@ def _wire_signup(
         app = app_from_next(next_url, known_apps)
         return {
             "lang": lang,
-            "password_summary": t(lang, "or_password"),
             "email_section": render_email_section(
                 lang=lang,
                 next_url=next_url,
@@ -1489,6 +1488,7 @@ def wire(parent: "FastAPI", config) -> None:
                 ),
                 check_limit=auth_cfg.handles.check_per_minute,
                 cookie_domain=auth_cfg.cookie_domain,
+                signing_key=signing_key,
             )
         )
     signup = _wire_signup(

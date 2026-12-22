@@ -69,6 +69,7 @@ from enlace_auth.auth.revocation import (
 )
 from enlace_auth.auth.sessions import SessionStore
 from enlace_auth.features import Principal
+from enlace_auth.signup.texts import pick_lang
 
 
 @functools.lru_cache(maxsize=1)
@@ -190,6 +191,9 @@ def make_auth_router(
         return pages.safe_next(
             request.query_params.get("next"), cookie_domain=cookie_domain
         )
+
+    def _lang(request: Request) -> str:
+        return pick_lang(request.headers.get("accept-language"))
 
     def _current_session_id(request: Request) -> Optional[str]:
         """The session id carried by this request's cookie, if it verifies."""
@@ -378,7 +382,11 @@ def make_auth_router(
                 )
             return response
         extras = login_page_extras(request, next_url) if login_page_extras else {}
-        return HTMLResponse(pages.render_login_page(next_url=next_url, **extras))
+        extras = {"lang": _lang(request), **extras}
+        return HTMLResponse(
+            pages.render_login_page(next_url=next_url, **extras),
+            headers={"Vary": "Accept-Language"},
+        )
 
     @router.get("/account", response_class=HTMLResponse, include_in_schema=False)
     async def account_page(request: Request):
@@ -395,6 +403,7 @@ def make_auth_router(
             back = quote(pages.account_url(next_url), safe="")
             return RedirectResponse(f"/auth/login?next={back}", status_code=303)
         extras = account_page_extras(request, email) if account_page_extras else {}
+        extras = {"lang": _lang(request), **extras}
         return HTMLResponse(
             pages.render_account_page(email=email, next_url=next_url, **extras),
             headers=pages.PRIVATE_PAGE_HEADERS,

@@ -65,10 +65,14 @@ _BODY = """<div class="card">
 </div>"""
 
 
-def render_choose_page(*, next_url: str = "/", cooldown_days: float = 30) -> str:
+def render_choose_page(
+    *, next_url: str = "/", cooldown_days: float = 30, whose: str = ""
+) -> str:
     """The "choose your username" page; *next_url* (already made safe with
     :func:`~enlace_auth.auth.pages.safe_next`) is where it returns to;
-    *cooldown_days* is said on the rename view.
+    *cooldown_days* is said on the rename view; *whose* tells the account from any
+    other of the platform without naming it, so a name left unsaved is shown again to
+    the account that typed it only.
 
     >>> html = render_choose_page(next_url="/app/?a=1&b=2")
     >>> '"/app/?a=1\\\\u0026b=2"' in html and 'role="status"' in html
@@ -85,6 +89,7 @@ def render_choose_page(*, next_url: str = "/", cooldown_days: float = 30) -> str
             .replace("__NEXT__", _NEXT_JS)
             .replace("__DEBOUNCE__", str(CHECK_DEBOUNCE_MS))
             .replace("__COOLDOWN_DAYS__", str(max(0, round(cooldown_days))))
+            .replace("__WHOSE__", _js_string(whose))
             # last, so text inside next_url is never taken for a placeholder
             .replace("__NEXT_URL__", _js_string(next_url))
         )
