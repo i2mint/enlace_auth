@@ -20,6 +20,7 @@ import enlace_auth.__main__ as cli
 from enlace_auth import plugin as auth_plugin
 from enlace_auth.auth.accounts import make_account_records
 from enlace_auth.auth.reset_tokens import mint_reset_token
+from enlace_auth.auth.shares import ShareError, ShareStore
 from enlace_auth.plugin import _make_file_claim
 from enlace_auth.signup.codes import PendingCodes
 from enlace_auth.signup.invite_tokens import InviteTokenStore
@@ -112,6 +113,15 @@ def test_the_commands_password_says_that_passkeys_are_left(
     _enrol(owner, SoftAuthenticator(ORIGIN))
     cli.set_password(ALICE, toml=str(toml))
     assert f"remove-passkey {ALICE}" in capsys.readouterr().out
+
+
+def test_both_pages_show_how_many_are_left(platform):  # noqa: F811
+    from enlace_auth.auth.pages import render_reset_page
+
+    assert "passkeys_kept" in render_reset_page(token="t")
+    client = platform()
+    assert _sign_in(client).status_code == 200
+    assert "passkeys_kept" in client.get("/_admin/").text
 
 
 def test_passkeys_go_with_their_account_while_the_feature_is_off(platform):  # noqa: F811
@@ -297,6 +307,29 @@ def test_a_share_is_not_made_wider_by_leaving_something_out(
     assert (r.json()["share"]["prefixes"], r.json()["share"]["access"]) == (scope, "ro")
     share = client.put(url, json={"label": "Mine"}, headers=csrf).json()["share"]
     assert (share["prefixes"], share["access"]) == (scope, "ro")
+
+
+def test_the_command_does_not_either(platform, tmp_path, capsys):  # noqa: F811
+    platform()
+    toml = tmp_path / "platform.toml"
+    toml.write_text(
+        f'[auth]\nenabled = true\n[auth.stores]\npath = "{platform.root}"\n'
+    )
+    for said in ({"access": "ro"}, {"label": "Alice"}):
+        cli.share("desk", ALICE, OWNER, toml=str(toml), **said)
+        assert "(ro)" in capsys.readouterr().out
+
+
+def test_a_damaged_share_is_not_guessed_at():
+    for damaged in ({}, {"access": None}, {"access": "admin"}):
+        store = ShareStore({})
+        store.share("desk", ALICE, OWNER, access="ro")
+        ((key, record),) = store._store.items()
+        del record["access"]
+        store._store[key] = {**record, **damaged}
+        with pytest.raises(ShareError):
+            store.share("desk", ALICE, OWNER, label="Alice")
+        assert store.share("desk", ALICE, OWNER, access="ro")["access"] == "ro"
 
 
 def test_an_admin_does_not_make_a_share_wider_either(platform):  # noqa: F811

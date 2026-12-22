@@ -153,7 +153,7 @@ def make_auth_router(
             ``enlace_auth.auth.revocation``).
         count_passkeys: ``count(email) -> int``. A reset keeps the account's
             passkeys (whoever reads its mail must not swap them for their own),
-            so its answer says how many still sign in, as ``passkeys_kept``.
+            so its answer says how many are still registered, as ``passkeys_kept``.
         reset_allowed: ``allowed(email, request)``, the rate limit on
             password-reset mail; False answers 429.
         login_page_extras / account_page_extras: ``(request, next_url or
