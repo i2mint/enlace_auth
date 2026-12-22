@@ -48,6 +48,7 @@ from enlace_auth.auth.cookie_policy import (
 )
 from enlace_auth.auth.cookies import sign_cookie, verify_cookie
 from enlace_auth.auth.email import EmailSender, make_console_sender
+from enlace_auth.auth.link_previews import LinkPreviews, head_tags
 from enlace_auth.auth.passwords import (
     hash_password,
     password_length_problem,
@@ -122,6 +123,7 @@ def make_auth_router(
     count_passkeys: Callable[[str], int] = lambda _email: 0,
     reset_allowed: Callable[[str, Request], bool] = lambda _email, _request: True,
     login_page_extras: Optional[Callable[[Request, str], dict]] = None,
+    link_previews: Optional[LinkPreviews] = None,
     account_page_extras: Optional[Callable[[Request, str], dict]] = None,
     features_of: Optional[Callable[..., frozenset]] = None,
 ) -> APIRouter:
@@ -163,6 +165,8 @@ def make_auth_router(
         login_page_extras / account_page_extras: ``(request, next_url or
             email) -> kwargs`` added to the sign-in and account pages (the
             sign-up router's "continue with email" step and deletion card).
+        link_previews: the gated pages whose title, line and picture the sign-in
+            page may carry (:mod:`enlace_auth.auth.link_previews`). None: no page.
         features_of: ``(app_id, principal, *, gate) -> frozenset``
             (:func:`enlace_auth.plugin.features_resolver`); ``/auth/whoami?app=``
             returns its answer as ``features``, for an app in its ``declared``
@@ -178,6 +182,7 @@ def make_auth_router(
     email_sender: EmailSender = send_email or make_console_sender()
 
     cookies = CookiePolicy(secure=secure_cookies, domain=cookie_domain)
+    previews = link_previews or LinkPreviews()
 
     def _set_session_cookie(
         request: Request, response: Response, session_id: str
@@ -389,8 +394,29 @@ def make_auth_router(
         extras = login_page_extras(request, next_url) if login_page_extras else {}
         extras = {"lang": _lang(request), **extras}
         return HTMLResponse(
-            pages.render_login_page(next_url=next_url, **extras),
+            pages.render_login_page(
+                next_url=next_url,
+                head=head_tags(previews.for_next(next_url), base_url=public_base_url),
+                **extras,
+            ),
             headers=_BY_LANGUAGE,
+        )
+
+    @router.api_route(
+        "/link-previews/{name}", methods=["GET", "HEAD"], include_in_schema=False
+    )
+    async def link_preview_image(name: str) -> Response:
+        """A picture an app listed for its link previews: a lookup, never a path."""
+        image = previews.images.get(name)
+        if image is None:
+            return Response(status_code=404)
+        return Response(
+            image.body,
+            media_type=image.media_type,
+            headers={
+                "Cache-Control": "public, max-age=86400",
+                "X-Content-Type-Options": "nosniff",
+            },
         )
 
     @router.get("/account", response_class=HTMLResponse, include_in_schema=False)

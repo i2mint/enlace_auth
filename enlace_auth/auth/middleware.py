@@ -243,6 +243,25 @@ def _wants_html(scope) -> bool:
     return False
 
 
+def _fetches_a_page(scope) -> bool:
+    """True if a request that names no type may be after a page: a crawler's.
+
+    Many link-preview crawlers send ``Accept: */*`` or none. A script's request is
+    told apart by what browsers add to it, by a cookie (a crawler has none) or by asking
+    for JSON, and keeps its JSON 401. Asked only of the pages an app lists for link
+    previews.
+    """
+    if scope.get("method", "GET").upper() not in ("GET", "HEAD"):
+        return False
+    headers = {k.lower(): v.lower() for k, v in scope.get("headers", [])}
+    if b"x-requested-with" in headers or b"cookie" in headers:
+        return False
+    if headers.get(b"sec-fetch-mode", b"navigate") != b"navigate":
+        return False
+    accept = headers.get(b"accept", b"*/*")
+    return b"*/*" in accept and b"json" not in accept
+
+
 def _original_target(scope) -> str:
     """The path (and query string) the denied request asked for."""
     raw_path = scope.get("path", "/") or "/"
@@ -359,6 +378,7 @@ class PlatformAuthMiddleware:
         groups_of: Optional[Callable[[Optional[str]], frozenset[str]]] = None,
         features_of: Optional[Callable[..., frozenset]] = None,
         conditions: Any = None,
+        has_link_preview: Optional[Callable[[str], bool]] = None,
     ):
         self.app = app
         self._rules = list(access_rules)
@@ -390,6 +410,9 @@ class PlatformAuthMiddleware:
         # What else must hold once an app's gate said yes: a condition to accept
         # (enlace_auth.conditions.service.AppConditions). None means nothing.
         self._conditions = conditions
+        # ``path -> bool``: a page the sign-in page has a link preview for, so a
+        # signed-out crawler is sent there too (enlace_auth.auth.link_previews).
+        self._has_link_preview = has_link_preview or (lambda path: False)
         # Every prefix each app may be served at: an app at "/" also has a rule for
         # "/{app}", and what is under that may be a path of its own.
         self._mounts: dict[str, set[str]] = {}
@@ -667,7 +690,11 @@ class PlatformAuthMiddleware:
                 send, 403, {"detail": "Not allowed for this account", "auth": kind}
             )
             return
-        if _wants_html(scope):
+        if _wants_html(scope) or (
+            kind == "user"
+            and self._has_link_preview(scope.get("path", "/"))
+            and _fetches_a_page(scope)
+        ):
             if kind == "shared" and app_id:
                 target = _shared_redirect_target(
                     scope,
@@ -813,6 +840,7 @@ class CSRFMiddleware:
         ),
         enforce_prefixes: Iterable[str] = (),
         mint_prefixes: Optional[Iterable[str]] = None,
+        mint_never: Iterable[str] = (),
         secure: bool = False,
     ):
         """``enforce_prefixes`` are checked even under an exempt prefix: the per-user
@@ -825,7 +853,8 @@ class CSRFMiddleware:
 
         ``mint_prefixes``: path prefixes (whole segments: ``/auth`` matches
         ``/auth`` and ``/auth/x``, not ``/authors``) where the cookie may be
-        set. ``None`` means everywhere.
+        set. ``None`` means everywhere. ``mint_never``: prefixes inside those
+        where it is not, for answers a shared cache may keep.
 
         ``secure`` marks the cookie ``Secure`` (the plugin passes ``[auth]
         secure_cookies``); it is marked so on any HTTPS request regardless (#78).
@@ -843,6 +872,7 @@ class CSRFMiddleware:
             )
         self._header = header_name.lower().encode("latin-1")
         self._exempt = tuple(exempt_prefixes)
+        self._mint_never = tuple(p.rstrip("/") for p in mint_never)
         self._mint = (
             None
             if mint_prefixes is None
@@ -850,6 +880,8 @@ class CSRFMiddleware:
         )
 
     def _may_mint(self, path: str) -> bool:
+        if any(path == p or path.startswith(p + "/") for p in self._mint_never):
+            return False
         if self._mint is None:
             return True
         return any(path == p or path.startswith(p + "/") for p in self._mint)
