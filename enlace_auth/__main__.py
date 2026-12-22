@@ -599,7 +599,7 @@ def share(
     owner: str,
     grantee: str,
     *,
-    access: str = "rw",
+    access: str = None,
     label: str = None,
     expires: str = None,
     toml: str = "platform.toml",
@@ -612,7 +612,8 @@ def share(
         app_id: The app name.
         owner: Email of the account whose data is shared.
         grantee: Email of the account given access.
-        access: "rw" (read-write, default) or "ro" (read-only).
+        access: "rw" (read-write) or "ro" (read-only). Default: what the share has
+            already, "rw" for a new one.
         label: How the grantee sees this space (e.g. a first name).
         expires: Optional expiry — a date (YYYY-MM-DD, end of day UTC) or full
             ISO-8601 timestamp. Omit for a non-expiring share.
@@ -627,7 +628,7 @@ def share(
             app_id,
             owner,
             grantee,
-            access=access,
+            **({} if access is None else {"access": access}),
             label=label,
             expires_at=parse_expires_at(expires),
             granted_by="cli",

@@ -997,14 +997,16 @@ def make_oauth_server_router(
             return JSONResponse({"error": "invalid_grant"}, status_code=400)
         data = code_store.get(code)
         # One-time use, whatever the outcome. The claim says who used it: two requests
-        # at once may both read the code before either has removed it.
+        # at once may both read the code before either has removed it. Whoever holds the
+        # claim removes it; not there any more, it was used under an older claim.
         if data is not None:
-            if not _spend("code", code):
-                data = None
             try:
-                del code_store[code]
+                if _spend("code", code):
+                    del code_store[code]
+                else:
+                    data = None
             except KeyError:
-                pass
+                data = None
         if (
             data is None
             or data["exp"] < now

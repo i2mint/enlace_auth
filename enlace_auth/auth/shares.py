@@ -143,7 +143,7 @@ class ShareStore:
         owner: str,
         grantee: str,
         *,
-        access: str = "rw",
+        access: str = KEEP,
         label: Optional[str] = None,
         expires_at: Optional[float] = None,
         granted_by: Optional[str] = None,
@@ -151,6 +151,10 @@ class ShareStore:
         now: Optional[float] = None,
     ) -> dict:
         """Create or replace the share ``owner`` → ``grantee`` in ``app_id``.
+
+        ``access`` and ``prefixes`` left out are those of the share that is there: it
+        is never widened by leaving something out. A new share is ``"rw"``, on the
+        whole store.
 
         ``expires_at`` is epoch seconds UTC or ``None``; turn a date string into it
         with :func:`enlace_auth.auth.grants.parse_expires_at` first.
@@ -165,7 +169,7 @@ class ShareStore:
             grantee = resolve_account(grantee, self._account_exists) or grantee
         if owner == grantee:
             raise ShareError("An owner cannot share with themselves.")
-        if access not in ACCESS_LEVELS:
+        if access is not KEEP and access not in ACCESS_LEVELS:
             raise ShareError(f"access must be one of {ACCESS_LEVELS}, not {access!r}")
         if self._account_exists is not None:
             missing = [e for e in (owner, grantee) if not self._account_exists(e)]
@@ -178,10 +182,11 @@ class ShareStore:
         label = (label or "").strip() or None
         if label is not None and len(label) > MAX_LABEL:
             raise ShareError(f"label is longer than {MAX_LABEL} characters")
+        previous = self.get(app_id, owner, grantee) or {}
+        if access is KEEP:
+            access = previous.get("access", "rw")
         if prefixes is KEEP:
-            # Re-sharing without saying keeps the scope: never widen by omission.
-            previous = self.get(app_id, owner, grantee)
-            scope = previous.get("prefixes") if previous else None
+            scope = previous.get("prefixes")
         else:
             try:
                 scope = clean_prefixes(prefixes)

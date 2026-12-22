@@ -129,12 +129,18 @@ class InviteTokenStore:
         """:meth:`redeem` for a token's hash."""
         if self.resolve_key(app, key, now=now) is None:
             return False
-        if not self._claim(hash_token(f"invite:{key}")):
+        claim = hash_token(f"invite:{key}")
+        if not self._claim(claim):
             return False
         try:
             del self._store[key]
         except KeyError:
             return False  # another request spent it first
+        except Exception:
+            # Still there, so not used: the next request may try again.
+            if release := getattr(self._claim, "release", None):
+                release(claim)
+            raise
         return True
 
     def live(self, *, now: Optional[float] = None) -> list[dict]:

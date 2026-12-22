@@ -232,6 +232,20 @@ def test_an_invitation_is_used_once(tmp_path, at_removal):
     assert once and used == [False, True]
 
 
+def test_an_invitation_that_could_not_be_removed_is_not_used(tmp_path):
+    claim, _ = _claims(tmp_path)
+
+    class Full(dict):
+        def __delitem__(self, key):
+            raise OSError("disk full")
+
+    kept = Full()
+    token, _ = InviteTokenStore(kept, claim_once=claim).create(["game"], ttl=100)
+    with pytest.raises(OSError):
+        InviteTokenStore(kept, claim_once=claim).redeem("game", token)
+    assert InviteTokenStore(dict(kept), claim_once=claim).redeem("game", token)
+
+
 def test_a_code_is_used_once_and_the_next_one_too(tmp_path, at_removal):
     backend = make_file_store_factory(str(tmp_path))("signin_codes")
     one, other = (
@@ -281,3 +295,16 @@ def test_a_share_is_not_made_wider_by_leaving_something_out(
     r = client.put(url, json={"access": "ro", **said}, headers=csrf)
     assert r.status_code == 200
     assert (r.json()["share"]["prefixes"], r.json()["share"]["access"]) == (scope, "ro")
+    share = client.put(url, json={"label": "Mine"}, headers=csrf).json()["share"]
+    assert (share["prefixes"], share["access"]) == (scope, "ro")
+
+
+def test_an_admin_does_not_make_a_share_wider_either(platform):  # noqa: F811
+    client = platform()
+    assert _sign_in(client).status_code == 200
+    csrf = _csrf(client)
+    pair = {"app_id": "desk", "owner": ALICE, "grantee": OWNER}
+    for said in ({"access": "ro"}, {"label": "Alice"}):
+        r = client.post("/_admin/api/shares", json={**pair, **said}, headers=csrf)
+        assert r.status_code == 200, r.text
+        assert r.json()["share"]["access"] == "ro"

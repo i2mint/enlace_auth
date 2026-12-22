@@ -592,7 +592,8 @@ def make_admin_router(
                 app_id,
                 body.owner,
                 body.grantee,
-                access=body.access,
+                # Left out, a share keeps the access it has.
+                **body.model_dump(include={"access"} & body.model_fields_set),
                 label=body.label,
                 expires_at=parse_expires_at(body.expires_at),
                 granted_by=actor,
