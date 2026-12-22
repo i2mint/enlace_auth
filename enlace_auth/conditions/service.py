@@ -175,6 +175,32 @@ class AppConditions:
         return hmac.compare_digest(ask.who, self._mark(subject, nonce))
 
 
+class Accepted:
+    """The audience ``accepted:<condition>`` of an app's ``[features]``.
+
+    It admits an account while what it accepted counts: asked at each request, so
+    taking it back turns the feature off from the next one on. Whatever cannot be read
+    admits nobody.
+    """
+
+    def __init__(self, conditions: AppConditions):
+        self._conditions = conditions
+
+    def __call__(self, condition: str, principal, key: tuple = ()) -> bool:
+        conditions = self._conditions
+        subject = conditions.subject(principal.email)
+        return conditions.answers.has_accepted(subject, condition)
+
+    def problem(self, condition: str) -> Optional[str]:
+        """Why *condition* could never admit anybody; ``None`` when it could."""
+        declared = self._conditions.registry.get(condition)
+        if declared is None:
+            return f"no condition is declared as {condition}"
+        if declared.mode != "once":
+            return f"{condition} is asked each time, which a feature cannot do"
+        return None
+
+
 def _ledger_folder(store_root) -> Path:
     return Path(store_root).expanduser() / "conditions"
 

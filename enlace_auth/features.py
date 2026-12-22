@@ -38,12 +38,17 @@ Semantics, chosen to fail closed:
 grant): an entry ``kind:value`` (``pct:10``, ``tier:pro``) is decided by
 ``resolvers[kind](value, principal, key)``, where ``key`` is ``(app, feature)`` so a
 canary can hash per feature (each experiment gets its own slice, not the same users
-every time). No resolver ships in v1; an entry with no resolver matches nobody, and
-:func:`parse_features` reports it. The platform's resolvers are assembled in one place,
-:func:`enlace_auth.plugin.platform_features_of`, which the gate and the CLI share; when
-the first one ships (a paid tier needs the host's billing), it is named there from
-config (``[auth.feature_resolvers] tier = "module:callable"``), not by editing the
-plugin.
+every time). An entry with no resolver matches nobody, and :func:`parse_features`
+reports it, as it does a value the resolver's own ``problem(value)`` (if it has one)
+finds wrong. The platform's resolvers are assembled in one place,
+:func:`enlace_auth.plugin.platform_features_of`, which the gate and the CLI share. One
+ships: ``accepted:<condition>``, for who accepted it and has not taken it back
+(:class:`enlace_auth.conditions.service.Accepted`, with ``[auth.conditions]`` on). When
+a paid tier comes (it needs the host's billing), it is named there from config
+(``[auth.feature_resolvers] tier = "module:callable"``), not by editing the plugin.
+
+The entries of an audience are alternatives: ``["family", "accepted:notes.ai"]`` is on
+for the family, and for whoever accepted ``notes.ai``.
 
 Pure functions and one dataclass, no web imports, so the config model, the
 middleware, the CLI and the tests read features the same way.
@@ -176,7 +181,8 @@ def parse_features(
 
     A value is a ring name, a list of entries (ring names, ``@group``, emails,
     ``"*"``, ``kind:value``), ``true`` (the default ring) or ``false`` (nobody).
-    A ``kind:value`` whose kind is not in *kinds* (the resolvers wired) is reported.
+    A ``kind:value`` whose kind is not in *kinds* is reported. Given as the resolvers
+    wired (``{kind: resolver}``), so is a value its resolver has a ``problem`` with.
     Never raises on an app's own table: a bad value admits nobody and is reported,
     so one app's typo cannot stop the platform (the ``allowed_users`` rule).
 
@@ -211,7 +217,7 @@ def parse_features(
         audience: list[str] = []
         for entry in value:
             expanded = _feature_entry(
-                entry, rings, at=at, problems=problems, kinds=frozenset(kinds)
+                entry, rings, at=at, problems=problems, kinds=kinds
             )
             audience.extend(e for e in expanded if e not in audience)
         out[str(feature)] = tuple(audience)
@@ -225,11 +231,14 @@ def _feature_entry(entry, rings, *, at: str, problems: list, kinds) -> list[str]
         return []
     entry = entry.strip()
     if m := _KIND_RE.match(entry):
-        if m.group(1) not in kinds:
-            problems.append(
-                f"{at}: {entry!r}: no resolver for {m.group(1)!r} is wired; "
-                "it admits nobody"
-            )
+        kind, value = m.groups()
+        if kind not in kinds:
+            wrong = f"no resolver for {kind!r} is wired"
+        else:
+            resolver = kinds[kind] if isinstance(kinds, Mapping) else None
+            wrong = getattr(resolver, "problem", lambda _value: None)(value)
+        if wrong:
+            problems.append(f"{at}: {entry!r}: {wrong}; it admits nobody")
         return [entry]
     if entry == ANY_ACCOUNT or is_group_ref(entry):
         return [entry]

@@ -204,7 +204,9 @@ def has_feature(request, name):
 
 **Check before deploying**: `enlace-auth features APP [--email E] [--json]` prints the resolved rings, the app's features with their audiences, any problems, and what one account gets.
 
-**Later, with no core change**: an audience entry `kind:value` (`pct:10` for a canary, `tier:pro` for a paid tier) is decided by a resolver registered for `kind` (`enlace_auth.features.admits(..., resolvers=...)`, wired in `enlace_auth.plugin.features_resolver`). A resolver gets `(value, principal, (app, feature))`, so a canary can hash per feature. None ships yet, and an entry with no resolver admits nobody.
+**For who accepted something** (with `[auth.conditions]` on): `ai_tips = "accepted:notes.ai"` is on for the accounts whose acceptance of the condition `notes.ai` counts now. It is read at each request, so taking it back turns the feature off at once. The entries of a list are alternatives: `["family", "accepted:notes.ai"]` is on for the family too, whatever they accepted. So for a consent to a use of data, name the condition alone.
+
+**Later, with no core change**: an audience entry `kind:value` (`pct:10` for a canary, `tier:pro` for a paid tier) is decided by a resolver registered for `kind` (`enlace_auth.features.admits(..., resolvers=...)`, wired in `enlace_auth.plugin.features_resolver`). A resolver gets `(value, principal, (app, feature))`, so a canary can hash per feature. Of those two, none ships yet, and an entry with no resolver admits nobody.
 
 ## 6. Usernames (handles): show "by @name", never an email
 

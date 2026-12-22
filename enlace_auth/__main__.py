@@ -1048,8 +1048,9 @@ def features(
 
     from enlace_auth.features import Principal, parse_features
     from enlace_auth.plugin import (
-        FEATURE_RESOLVERS,
+        feature_resolvers,
         platform_admin_emails,
+        platform_conditions,
         platform_features_of,
         user_groups_resolver,
     )
@@ -1060,12 +1061,14 @@ def features(
     by_name = {a.name: a for a in config.apps}
     if app not in by_name:
         raise SystemExit(f"no app named {app!r} (apps: {', '.join(sorted(by_name))})")
+    # Read as the gate reads them; nothing is signed here.
+    conditions = platform_conditions(config, auth, signing_key="")
     table, problems = parse_features(
         getattr(by_name[app], "features", None),
         rings=rings,
         default_ring=auth.resolved_default_ring,
         where=f"app {app!r} [features]",
-        kinds=FEATURE_RESOLVERS,
+        kinds=feature_resolvers(conditions),
     )
     out = {
         "rings": {name: list(audience) for name, audience in rings.items()},
@@ -1078,7 +1081,8 @@ def features(
         principal = Principal(email, frozenset(groups_of(email)))
         out["email"] = email
         out["groups"] = sorted(principal.groups)
-        features_of = platform_features_of(config, auth)  # the gate's own resolver
+        # the gate's own resolver
+        features_of = platform_features_of(config, auth, conditions=conditions)
         out["enabled"] = sorted(features_of(app, principal))
     if json:
         print(json_module.dumps(out, indent=2))
