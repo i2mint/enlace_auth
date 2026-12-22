@@ -41,7 +41,7 @@
   <link rel="preload" as="script" href="../../../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../../../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../../../_static/documentation_options.js?v=7eceb120"></script>
+    <script src="../../../_static/documentation_options.js?v=dab63539"></script>
     <script src="../../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -411,7 +411,7 @@ window.runMermaid = runMermaid;</script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.1.108" />
+  <meta name="docsearch:version" content="0.1.109" />
   
     
     <script src="../../../_static/searchtools.js"></script>
@@ -797,6 +797,7 @@ window.runMermaid = runMermaid;</script>
     <span class="n">parse_resource_allowlist</span><span class="p">,</span>
     <span class="n">parse_resource_display_names</span><span class="p">,</span>
 <span class="p">)</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.signup.texts</span><span class="w"> </span><span class="kn">import</span> <span class="n">pick_lang</span><span class="p">,</span> <span class="n">t</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.stores.validation</span><span class="w"> </span><span class="kn">import</span> <span class="n">sanitize_key</span>
 
 <span class="n">_logger</span> <span class="o">=</span> <span class="n">logging</span><span class="o">.</span><span class="n">getLogger</span><span class="p">(</span><span class="s2">"enlace_auth"</span><span class="p">)</span>
@@ -808,11 +809,18 @@ window.runMermaid = runMermaid;</script>
 <span class="n">_CONSENT_TTL</span> <span class="o">=</span> <span class="mi">600</span>  <span class="c1"># seconds a rendered consent form stays submittable (#49)</span>
 <span class="c1">#: Sent with the consent page: a page that may not be framed cannot be clickjacked</span>
 <span class="c1">#: into a one-click approval by a page that overlays it (#46).</span>
+<span class="c1">#: Of every page here: no other site may frame it, and nobody keeps a copy (it is in one</span>
+<span class="c1">#: person's language, and may name them).</span>
 <span class="n">_NO_FRAMING</span> <span class="o">=</span> <span class="p">{</span>
     <span class="s2">"Content-Security-Policy"</span><span class="p">:</span> <span class="s2">"frame-ancestors 'none'"</span><span class="p">,</span>
     <span class="s2">"X-Frame-Options"</span><span class="p">:</span> <span class="s2">"DENY"</span><span class="p">,</span>
+    <span class="s2">"Cache-Control"</span><span class="p">:</span> <span class="s2">"no-store"</span><span class="p">,</span>
 <span class="p">}</span>
 <span class="n">_SESSION_SALT</span> <span class="o">=</span> <span class="s2">"session"</span>  <span class="c1"># must match make_auth_router's session-cookie salt</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_lang</span><span class="p">(</span><span class="n">request</span><span class="p">:</span> <span class="n">Request</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+    <span class="k">return</span> <span class="n">pick_lang</span><span class="p">(</span><span class="n">request</span><span class="o">.</span><span class="n">headers</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"accept-language"</span><span class="p">))</span>
 
 
 <span class="k">def</span><span class="w"> </span><span class="nf">_now</span><span class="p">()</span> <span class="o">-&gt;</span> <span class="nb">int</span><span class="p">:</span>
@@ -1450,7 +1458,7 @@ window.runMermaid = runMermaid;</script>
     <span class="c1"># Authorization endpoint</span>
     <span class="c1"># ------------------------------------------------------------------ #</span>
     <span class="k">def</span><span class="w"> </span><span class="nf">_validate_authorize</span><span class="p">(</span>
-        <span class="n">params</span><span class="p">,</span>
+        <span class="n">params</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">lang</span><span class="p">:</span> <span class="nb">str</span>
     <span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">tuple</span><span class="p">[</span><span class="n">Optional</span><span class="p">[</span><span class="n">_Authorized</span><span class="p">],</span> <span class="n">Optional</span><span class="p">[</span><span class="n">HTMLResponse</span><span class="p">]]:</span>
 <span class="w">        </span><span class="sd">"""Parse + validate /authorize params. Returns (ok, error_page)."""</span>
         <span class="n">client_id</span> <span class="o">=</span> <span class="n">params</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"client_id"</span><span class="p">,</span> <span class="s2">""</span><span class="p">)</span>
@@ -1469,10 +1477,9 @@ window.runMermaid = runMermaid;</script>
         <span class="p">):</span>
             <span class="c1"># Cannot safely redirect to an unverified URI — show an error page.</span>
             <span class="k">return</span> <span class="kc">None</span><span class="p">,</span> <span class="n">HTMLResponse</span><span class="p">(</span>
-                <span class="n">pages</span><span class="o">.</span><span class="n">_page</span><span class="p">(</span>
-                    <span class="s2">"Authorization error"</span><span class="p">,</span> <span class="s2">"&lt;p&gt;Unknown client or redirect URI.&lt;/p&gt;"</span>
-                <span class="p">),</span>
+                <span class="n">_note_page</span><span class="p">(</span><span class="n">lang</span><span class="p">,</span> <span class="s2">"consent_error_title"</span><span class="p">,</span> <span class="s2">"consent_error"</span><span class="p">),</span>
                 <span class="n">status_code</span><span class="o">=</span><span class="mi">400</span><span class="p">,</span>
+                <span class="n">headers</span><span class="o">=</span><span class="n">_NO_FRAMING</span><span class="p">,</span>
             <span class="p">)</span>
         <span class="n">auth</span> <span class="o">=</span> <span class="n">_Authorized</span><span class="p">(</span>
             <span class="n">client_id</span><span class="o">=</span><span class="n">client_id</span><span class="p">,</span>
@@ -1512,8 +1519,8 @@ window.runMermaid = runMermaid;</script>
 
     <span class="nd">@router</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"/auth/oauth/authorize"</span><span class="p">,</span> <span class="n">include_in_schema</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span>
     <span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">authorize</span><span class="p">(</span><span class="n">request</span><span class="p">:</span> <span class="n">Request</span><span class="p">):</span>
-        <span class="n">params</span> <span class="o">=</span> <span class="nb">dict</span><span class="p">(</span><span class="n">request</span><span class="o">.</span><span class="n">query_params</span><span class="p">)</span>
-        <span class="n">auth</span><span class="p">,</span> <span class="n">err</span> <span class="o">=</span> <span class="n">_validate_authorize</span><span class="p">(</span><span class="n">params</span><span class="p">)</span>
+        <span class="n">params</span><span class="p">,</span> <span class="n">lang</span> <span class="o">=</span> <span class="nb">dict</span><span class="p">(</span><span class="n">request</span><span class="o">.</span><span class="n">query_params</span><span class="p">),</span> <span class="n">_lang</span><span class="p">(</span><span class="n">request</span><span class="p">)</span>
+        <span class="n">auth</span><span class="p">,</span> <span class="n">err</span> <span class="o">=</span> <span class="n">_validate_authorize</span><span class="p">(</span><span class="n">params</span><span class="p">,</span> <span class="n">lang</span><span class="o">=</span><span class="n">lang</span><span class="p">)</span>
         <span class="k">if</span> <span class="n">err</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
             <span class="k">return</span> <span class="n">err</span>
         <span class="k">if</span> <span class="n">params</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"response_type"</span><span class="p">)</span> <span class="o">!=</span> <span class="s2">"code"</span><span class="p">:</span>
@@ -1534,7 +1541,11 @@ window.runMermaid = runMermaid;</script>
 
         <span class="k">if</span> <span class="n">_consent_refusal</span><span class="p">(</span><span class="n">email</span><span class="p">,</span> <span class="n">auth</span><span class="o">.</span><span class="n">resource</span><span class="p">,</span> <span class="n">sid</span><span class="p">):</span>
             <span class="k">return</span> <span class="n">HTMLResponse</span><span class="p">(</span>
-                <span class="n">_denied_page</span><span class="p">(</span><span class="n">email</span><span class="p">),</span> <span class="n">status_code</span><span class="o">=</span><span class="mi">403</span><span class="p">,</span> <span class="n">headers</span><span class="o">=</span><span class="n">_NO_FRAMING</span>
+                <span class="n">_note_page</span><span class="p">(</span>
+                    <span class="n">lang</span><span class="p">,</span> <span class="s2">"consent_refused_title"</span><span class="p">,</span> <span class="s2">"consent_refused"</span><span class="p">,</span> <span class="n">email</span><span class="o">=</span><span class="n">email</span>
+                <span class="p">),</span>
+                <span class="n">status_code</span><span class="o">=</span><span class="mi">403</span><span class="p">,</span>
+                <span class="n">headers</span><span class="o">=</span><span class="n">_NO_FRAMING</span><span class="p">,</span>
             <span class="p">)</span>
 
         <span class="c1"># Always a consent page, never a code: this GET is reachable by a</span>
@@ -1545,7 +1556,13 @@ window.runMermaid = runMermaid;</script>
             <span class="n">salt</span><span class="o">=</span><span class="n">_CONSENT_SALT</span><span class="p">,</span>
         <span class="p">)</span>
         <span class="k">return</span> <span class="n">HTMLResponse</span><span class="p">(</span>
-            <span class="n">_consent_page</span><span class="p">(</span><span class="n">auth</span><span class="p">,</span> <span class="n">email</span><span class="p">,</span> <span class="n">csrf</span><span class="p">,</span> <span class="n">display_name</span><span class="o">=</span><span class="n">_display_name</span><span class="p">(</span><span class="n">auth</span><span class="o">.</span><span class="n">resource</span><span class="p">)),</span>
+            <span class="n">_consent_page</span><span class="p">(</span>
+                <span class="n">auth</span><span class="p">,</span>
+                <span class="n">email</span><span class="p">,</span>
+                <span class="n">csrf</span><span class="p">,</span>
+                <span class="n">display_name</span><span class="o">=</span><span class="n">_display_name</span><span class="p">(</span><span class="n">auth</span><span class="o">.</span><span class="n">resource</span><span class="p">),</span>
+                <span class="n">lang</span><span class="o">=</span><span class="n">lang</span><span class="p">,</span>
+            <span class="p">),</span>
             <span class="n">headers</span><span class="o">=</span><span class="n">_NO_FRAMING</span><span class="p">,</span>
         <span class="p">)</span>
 
@@ -1574,8 +1591,9 @@ window.runMermaid = runMermaid;</script>
             <span class="n">_narrow_scope</span><span class="p">(</span><span class="n">scope</span><span class="p">),</span>
             <span class="n">resource</span><span class="p">,</span>
         <span class="p">)</span>
+        <span class="n">lang</span> <span class="o">=</span> <span class="n">_lang</span><span class="p">(</span><span class="n">request</span><span class="p">)</span>
         <span class="n">stale</span> <span class="o">=</span> <span class="n">HTMLResponse</span><span class="p">(</span>
-            <span class="n">pages</span><span class="o">.</span><span class="n">_page</span><span class="p">(</span><span class="s2">"Authorization expired"</span><span class="p">,</span> <span class="n">_CONSENT_STALE_BODY</span><span class="p">),</span>
+            <span class="n">_note_page</span><span class="p">(</span><span class="n">lang</span><span class="p">,</span> <span class="s2">"consent_stale_title"</span><span class="p">,</span> <span class="s2">"consent_stale"</span><span class="p">),</span>
             <span class="n">status_code</span><span class="o">=</span><span class="mi">403</span><span class="p">,</span>
             <span class="n">headers</span><span class="o">=</span><span class="n">_NO_FRAMING</span><span class="p">,</span>
         <span class="p">)</span>
@@ -1598,7 +1616,7 @@ window.runMermaid = runMermaid;</script>
         <span class="k">if</span> <span class="ow">not</span> <span class="n">_spend</span><span class="p">(</span><span class="s2">"consent"</span><span class="p">,</span> <span class="n">expected</span><span class="p">):</span>
             <span class="k">return</span> <span class="n">stale</span>
         <span class="n">_</span><span class="p">,</span> <span class="n">err</span> <span class="o">=</span> <span class="n">_validate_authorize</span><span class="p">(</span>
-            <span class="p">{</span><span class="s2">"client_id"</span><span class="p">:</span> <span class="n">client_id</span><span class="p">,</span> <span class="s2">"redirect_uri"</span><span class="p">:</span> <span class="n">redirect_uri</span><span class="p">}</span>
+            <span class="p">{</span><span class="s2">"client_id"</span><span class="p">:</span> <span class="n">client_id</span><span class="p">,</span> <span class="s2">"redirect_uri"</span><span class="p">:</span> <span class="n">redirect_uri</span><span class="p">},</span> <span class="n">lang</span><span class="o">=</span><span class="n">lang</span>
         <span class="p">)</span>
         <span class="k">if</span> <span class="n">err</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
             <span class="k">return</span> <span class="n">err</span>
@@ -2069,29 +2087,6 @@ window.runMermaid = runMermaid;</script>
 <span class="c1"># filled fragments — never leave an un-escaped hole in a template.</span>
 <span class="c1"># ---------------------------------------------------------------------- #</span>
 
-<span class="n">_DENIED_BODY</span> <span class="o">=</span> <span class="p">(</span>
-    <span class="s2">"&lt;h1&gt;Access denied&lt;/h1&gt;&lt;p&gt;&lt;strong&gt;</span><span class="si">{email}</span><span class="s2">&lt;/strong&gt; is not authorized to "</span>
-    <span class="s2">"use this connector. Contact the connector owner if you believe this is "</span>
-    <span class="s2">"a mistake.&lt;/p&gt;"</span>
-<span class="p">)</span>
-
-<span class="c1"># Named vs generic consent copy. The generic form is what a resource with no</span>
-<span class="c1"># configured display name gets: it names no product, because this one server</span>
-<span class="c1"># renders the consent screen for every connector on the platform.</span>
-<span class="n">_CONSENT_PROMPT_NAMED</span> <span class="o">=</span> <span class="p">(</span>
-    <span class="s2">"&lt;p&gt;&lt;strong&gt;</span><span class="si">{client}</span><span class="s2">&lt;/strong&gt; is requesting access to your "</span>
-    <span class="s2">"&lt;strong&gt;</span><span class="si">{connector}</span><span class="s2">&lt;/strong&gt; data as &lt;strong&gt;</span><span class="si">{email}</span><span class="s2">&lt;/strong&gt;.&lt;/p&gt;"</span>
-<span class="p">)</span>
-<span class="n">_CONSENT_PROMPT_GENERIC</span> <span class="o">=</span> <span class="p">(</span>
-    <span class="s2">"&lt;p&gt;&lt;strong&gt;</span><span class="si">{client}</span><span class="s2">&lt;/strong&gt; is requesting access to your data on this "</span>
-    <span class="s2">"platform as &lt;strong&gt;</span><span class="si">{email}</span><span class="s2">&lt;/strong&gt;.&lt;/p&gt;"</span>
-<span class="p">)</span>
-
-<span class="n">_CONSENT_STALE_BODY</span> <span class="o">=</span> <span class="s2">"""&lt;h1&gt;Authorization expired&lt;/h1&gt;</span>
-<span class="s2">&lt;p&gt;This approval form has expired, was already submitted, or was opened in</span>
-<span class="s2">another sign-in. Nothing was approved by this submission. Go back to the</span>
-<span class="s2">application and connect again.&lt;/p&gt;"""</span>
-
 <span class="n">_CONSENT_FORM</span> <span class="o">=</span> <span class="s2">"""&lt;form method="post" action="/auth/oauth/authorize"&gt;</span>
 <span class="s2">  &lt;input type="hidden" name="client_id" value="</span><span class="si">{client_id}</span><span class="s2">"&gt;</span>
 <span class="s2">  &lt;input type="hidden" name="redirect_uri" value="</span><span class="si">{redirect_uri}</span><span class="s2">"&gt;</span>
@@ -2100,14 +2095,14 @@ window.runMermaid = runMermaid;</script>
 <span class="s2">  &lt;input type="hidden" name="scope" value="</span><span class="si">{scope}</span><span class="s2">"&gt;</span>
 <span class="s2">  &lt;input type="hidden" name="resource" value="</span><span class="si">{resource}</span><span class="s2">"&gt;</span>
 <span class="s2">  &lt;input type="hidden" name="csrf" value="</span><span class="si">{csrf}</span><span class="s2">"&gt;</span>
-<span class="s2">  &lt;p&gt;Approving sends you, with an access code, to &lt;strong&gt;</span><span class="si">{destination}</span><span class="s2">&lt;/strong&gt;.</span>
-<span class="s2">  Only approve if you started this from that application.&lt;/p&gt;</span>
-<span class="s2">  &lt;button type="submit" name="decision" value="approve"&gt;Approve&lt;/button&gt;</span>
-<span class="s2">  &lt;button type="submit" name="decision" value="deny"&gt;Deny&lt;/button&gt;</span>
+<span class="s2">"""</span>
+<span class="n">_CONSENT_BUTTONS</span> <span class="o">=</span> <span class="s2">"""  &lt;button type="submit" name="decision" value="approve"&gt;</span>
+<span class="s2">    </span><span class="si">{yes}</span><span class="s2">&lt;/button&gt;</span>
+<span class="s2">  &lt;button type="submit" name="decision" value="deny"&gt;</span><span class="si">{no}</span><span class="s2">&lt;/button&gt;</span>
 <span class="s2">&lt;/form&gt;"""</span>
 
 
-<span class="k">def</span><span class="w"> </span><span class="nf">_redirect_destination</span><span class="p">(</span><span class="n">uri</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">_redirect_destination</span><span class="p">(</span><span class="n">uri</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">lang</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">"en"</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""The part of a redirect URI a person can judge: its origin, or scheme."""</span>
     <span class="kn">from</span><span class="w"> </span><span class="nn">urllib.parse</span><span class="w"> </span><span class="kn">import</span> <span class="n">urlsplit</span>
 
@@ -2115,7 +2110,7 @@ window.runMermaid = runMermaid;</script>
         <span class="n">parts</span> <span class="o">=</span> <span class="n">urlsplit</span><span class="p">(</span><span class="n">uri</span><span class="p">)</span>
         <span class="n">host</span><span class="p">,</span> <span class="n">port</span> <span class="o">=</span> <span class="n">parts</span><span class="o">.</span><span class="n">hostname</span><span class="p">,</span> <span class="n">parts</span><span class="o">.</span><span class="n">port</span>
     <span class="k">except</span> <span class="ne">ValueError</span><span class="p">:</span>
-        <span class="k">return</span> <span class="s2">"an unrecognised address"</span>
+        <span class="k">return</span> <span class="n">t</span><span class="p">(</span><span class="n">lang</span><span class="p">,</span> <span class="s2">"unknown_address"</span><span class="p">)</span>
     <span class="k">if</span> <span class="n">parts</span><span class="o">.</span><span class="n">scheme</span><span class="o">.</span><span class="n">lower</span><span class="p">()</span> <span class="ow">in</span> <span class="p">(</span><span class="s2">"http"</span><span class="p">,</span> <span class="s2">"https"</span><span class="p">)</span> <span class="ow">and</span> <span class="n">host</span><span class="p">:</span>
         <span class="k">try</span><span class="p">:</span>
             <span class="c1"># Punycode, so a look-alike Unicode host cannot pass for another.</span>
@@ -2133,9 +2128,11 @@ window.runMermaid = runMermaid;</script>
     <span class="k">return</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">uri</span><span class="si">}{</span><span class="s1">'&amp;'</span><span class="w"> </span><span class="k">if</span><span class="w"> </span><span class="s1">'?'</span><span class="w"> </span><span class="ow">in</span><span class="w"> </span><span class="n">uri</span><span class="w"> </span><span class="k">else</span><span class="w"> </span><span class="s1">'?'</span><span class="si">}{</span><span class="n">urlencode</span><span class="p">(</span><span class="n">params</span><span class="p">)</span><span class="si">}</span><span class="s2">"</span>
 
 
-<span class="k">def</span><span class="w"> </span><span class="nf">_denied_page</span><span class="p">(</span><span class="n">email</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
-<span class="w">    </span><span class="sd">"""Render the 'not authorized for this connector' page (allowlist denial)."""</span>
-    <span class="k">return</span> <span class="n">pages</span><span class="o">.</span><span class="n">_page</span><span class="p">(</span><span class="s2">"Access denied"</span><span class="p">,</span> <span class="n">pages</span><span class="o">.</span><span class="n">fill_template</span><span class="p">(</span><span class="n">_DENIED_BODY</span><span class="p">,</span> <span class="n">email</span><span class="o">=</span><span class="n">email</span><span class="p">))</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">_note_page</span><span class="p">(</span><span class="n">lang</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">title</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">body</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="o">**</span><span class="n">names</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""A page of one paragraph; *title* and *body* are keys of the texts."""</span>
+    <span class="n">heading</span> <span class="o">=</span> <span class="n">pages</span><span class="o">.</span><span class="n">fill_template</span><span class="p">(</span><span class="s2">"&lt;h1&gt;</span><span class="si">{title}</span><span class="s2">&lt;/h1&gt;"</span><span class="p">,</span> <span class="n">title</span><span class="o">=</span><span class="n">t</span><span class="p">(</span><span class="n">lang</span><span class="p">,</span> <span class="n">title</span><span class="p">))</span>
+    <span class="n">said</span> <span class="o">=</span> <span class="n">pages</span><span class="o">.</span><span class="n">say_naming</span><span class="p">(</span><span class="n">lang</span><span class="p">,</span> <span class="n">body</span><span class="p">,</span> <span class="o">**</span><span class="n">names</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">pages</span><span class="o">.</span><span class="n">_page</span><span class="p">(</span><span class="n">t</span><span class="p">(</span><span class="n">lang</span><span class="p">,</span> <span class="n">title</span><span class="p">),</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">heading</span><span class="si">}</span><span class="s2">&lt;p&gt;</span><span class="si">{</span><span class="n">said</span><span class="si">}</span><span class="s2">&lt;/p&gt;"</span><span class="p">,</span> <span class="n">lang</span><span class="o">=</span><span class="n">lang</span><span class="p">)</span>
 
 
 <span class="k">def</span><span class="w"> </span><span class="nf">_consent_binding</span><span class="p">(</span><span class="n">auth</span><span class="p">:</span> <span class="n">_Authorized</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">email</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">session_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
@@ -2175,6 +2172,7 @@ window.runMermaid = runMermaid;</script>
     <span class="n">csrf</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
     <span class="o">*</span><span class="p">,</span>
     <span class="n">display_name</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="n">lang</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">"en"</span><span class="p">,</span>
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Render the approve/deny consent form (shared page shell; *csrf* pre-signed).</span>
 
@@ -2183,17 +2181,11 @@ window.runMermaid = runMermaid;</script>
 <span class="sd">    naming a specific connector here would show that name to everyone</span>
 <span class="sd">    authorizing any *other* connector on the same platform.</span>
 <span class="sd">    """</span>
+    <span class="n">who</span> <span class="o">=</span> <span class="p">{</span><span class="s2">"client"</span><span class="p">:</span> <span class="n">auth</span><span class="o">.</span><span class="n">client_id</span><span class="p">,</span> <span class="s2">"email"</span><span class="p">:</span> <span class="n">email</span><span class="p">}</span>
     <span class="n">prompt</span> <span class="o">=</span> <span class="p">(</span>
-        <span class="n">pages</span><span class="o">.</span><span class="n">fill_template</span><span class="p">(</span>
-            <span class="n">_CONSENT_PROMPT_NAMED</span><span class="p">,</span>
-            <span class="n">client</span><span class="o">=</span><span class="n">auth</span><span class="o">.</span><span class="n">client_id</span><span class="p">,</span>
-            <span class="n">connector</span><span class="o">=</span><span class="n">display_name</span><span class="p">,</span>
-            <span class="n">email</span><span class="o">=</span><span class="n">email</span><span class="p">,</span>
-        <span class="p">)</span>
+        <span class="n">pages</span><span class="o">.</span><span class="n">say_naming</span><span class="p">(</span><span class="n">lang</span><span class="p">,</span> <span class="s2">"consent_named"</span><span class="p">,</span> <span class="n">connector</span><span class="o">=</span><span class="n">display_name</span><span class="p">,</span> <span class="o">**</span><span class="n">who</span><span class="p">)</span>
         <span class="k">if</span> <span class="n">display_name</span>
-        <span class="k">else</span> <span class="n">pages</span><span class="o">.</span><span class="n">fill_template</span><span class="p">(</span>
-            <span class="n">_CONSENT_PROMPT_GENERIC</span><span class="p">,</span> <span class="n">client</span><span class="o">=</span><span class="n">auth</span><span class="o">.</span><span class="n">client_id</span><span class="p">,</span> <span class="n">email</span><span class="o">=</span><span class="n">email</span>
-        <span class="p">)</span>
+        <span class="k">else</span> <span class="n">pages</span><span class="o">.</span><span class="n">say_naming</span><span class="p">(</span><span class="n">lang</span><span class="p">,</span> <span class="s2">"consent_generic"</span><span class="p">,</span> <span class="o">**</span><span class="n">who</span><span class="p">)</span>
     <span class="p">)</span>
     <span class="n">form</span> <span class="o">=</span> <span class="n">pages</span><span class="o">.</span><span class="n">fill_template</span><span class="p">(</span>
         <span class="n">_CONSENT_FORM</span><span class="p">,</span>
@@ -2204,10 +2196,19 @@ window.runMermaid = runMermaid;</script>
         <span class="n">scope</span><span class="o">=</span><span class="n">auth</span><span class="o">.</span><span class="n">scope</span><span class="p">,</span>
         <span class="n">resource</span><span class="o">=</span><span class="n">auth</span><span class="o">.</span><span class="n">resource</span><span class="p">,</span>
         <span class="n">csrf</span><span class="o">=</span><span class="n">csrf</span><span class="p">,</span>
-        <span class="n">destination</span><span class="o">=</span><span class="n">_redirect_destination</span><span class="p">(</span><span class="n">auth</span><span class="o">.</span><span class="n">redirect_uri</span><span class="p">),</span>
     <span class="p">)</span>
-    <span class="n">body</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"&lt;h1&gt;Authorize access&lt;/h1&gt;</span><span class="se">\n</span><span class="si">{</span><span class="n">prompt</span><span class="si">}</span><span class="se">\n</span><span class="si">{</span><span class="n">form</span><span class="si">}</span><span class="se">\n</span><span class="s2">"</span>
-    <span class="k">return</span> <span class="n">pages</span><span class="o">.</span><span class="n">_page</span><span class="p">(</span><span class="s2">"Authorize access"</span><span class="p">,</span> <span class="n">body</span><span class="p">)</span>
+    <span class="n">sends</span> <span class="o">=</span> <span class="n">pages</span><span class="o">.</span><span class="n">say_naming</span><span class="p">(</span>
+        <span class="n">lang</span><span class="p">,</span>
+        <span class="s2">"consent_sends"</span><span class="p">,</span>
+        <span class="n">destination</span><span class="o">=</span><span class="n">_redirect_destination</span><span class="p">(</span><span class="n">auth</span><span class="o">.</span><span class="n">redirect_uri</span><span class="p">,</span> <span class="n">lang</span><span class="o">=</span><span class="n">lang</span><span class="p">),</span>
+    <span class="p">)</span>
+    <span class="n">buttons</span> <span class="o">=</span> <span class="n">pages</span><span class="o">.</span><span class="n">fill_template</span><span class="p">(</span>
+        <span class="n">_CONSENT_BUTTONS</span><span class="p">,</span> <span class="n">yes</span><span class="o">=</span><span class="n">t</span><span class="p">(</span><span class="n">lang</span><span class="p">,</span> <span class="s2">"consent_yes"</span><span class="p">),</span> <span class="n">no</span><span class="o">=</span><span class="n">t</span><span class="p">(</span><span class="n">lang</span><span class="p">,</span> <span class="s2">"consent_no"</span><span class="p">)</span>
+    <span class="p">)</span>
+    <span class="n">title</span> <span class="o">=</span> <span class="n">t</span><span class="p">(</span><span class="n">lang</span><span class="p">,</span> <span class="s2">"consent_title"</span><span class="p">)</span>
+    <span class="n">heading</span> <span class="o">=</span> <span class="n">pages</span><span class="o">.</span><span class="n">fill_template</span><span class="p">(</span><span class="s2">"&lt;h1&gt;</span><span class="si">{title}</span><span class="s2">&lt;/h1&gt;"</span><span class="p">,</span> <span class="n">title</span><span class="o">=</span><span class="n">title</span><span class="p">)</span>
+    <span class="n">body</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">heading</span><span class="si">}</span><span class="se">\n</span><span class="s2">&lt;p&gt;</span><span class="si">{</span><span class="n">prompt</span><span class="si">}</span><span class="s2">&lt;/p&gt;</span><span class="se">\n</span><span class="si">{</span><span class="n">form</span><span class="si">}</span><span class="s2">  &lt;p&gt;</span><span class="si">{</span><span class="n">sends</span><span class="si">}</span><span class="s2">&lt;/p&gt;</span><span class="se">\n</span><span class="si">{</span><span class="n">buttons</span><span class="si">}</span><span class="se">\n</span><span class="s2">"</span>
+    <span class="k">return</span> <span class="n">pages</span><span class="o">.</span><span class="n">_page</span><span class="p">(</span><span class="n">title</span><span class="p">,</span> <span class="n">body</span><span class="p">,</span> <span class="n">lang</span><span class="o">=</span><span class="n">lang</span><span class="p">)</span>
 </pre></div>
 
                 </article>

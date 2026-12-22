@@ -41,7 +41,7 @@
   <link rel="preload" as="script" href="../../../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../../../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../../../_static/documentation_options.js?v=7eceb120"></script>
+    <script src="../../../_static/documentation_options.js?v=dab63539"></script>
     <script src="../../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -411,7 +411,7 @@ window.runMermaid = runMermaid;</script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.1.108" />
+  <meta name="docsearch:version" content="0.1.109" />
   
     
     <script src="../../../_static/searchtools.js"></script>
@@ -770,6 +770,7 @@ window.runMermaid = runMermaid;</script>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">enlace.access</span><span class="w"> </span><span class="kn">import</span> <span class="n">granted_users</span><span class="p">,</span> <span class="n">is_user_allowed</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">enlace.identity</span><span class="w"> </span><span class="kn">import</span> <span class="n">user_slug_from_state</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">starlette.datastructures</span><span class="w"> </span><span class="kn">import</span> <span class="n">Headers</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.auth.cookies</span><span class="w"> </span><span class="kn">import</span> <span class="n">verify_cookie</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.auth.revocation</span><span class="w"> </span><span class="kn">import</span> <span class="n">shared_cookie_valid</span>
@@ -1400,6 +1401,7 @@ window.runMermaid = runMermaid;</script>
             <span class="c1"># redirect ("you are signed in, this is not for you").</span>
             <span class="k">if</span> <span class="n">_wants_html</span><span class="p">(</span><span class="n">scope</span><span class="p">):</span>
                 <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.auth.pages</span><span class="w"> </span><span class="kn">import</span> <span class="n">render_forbidden_page</span>
+                <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.signup.texts</span><span class="w"> </span><span class="kn">import</span> <span class="n">pick_lang</span>
 
                 <span class="n">email</span> <span class="o">=</span> <span class="p">(</span><span class="n">scope</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"state"</span><span class="p">)</span> <span class="ow">or</span> <span class="p">{})</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"user_email"</span><span class="p">)</span>
                 <span class="n">page</span> <span class="o">=</span> <span class="n">render_forbidden_page</span><span class="p">(</span>
@@ -1407,6 +1409,7 @@ window.runMermaid = runMermaid;</script>
                     <span class="n">switch_url</span><span class="o">=</span><span class="n">_redirect_target</span><span class="p">(</span>
                         <span class="n">scope</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">_login_redirect</span><span class="p">,</span> <span class="n">cookie_domain</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">_cookie_domain</span>
                     <span class="p">),</span>
+                    <span class="n">lang</span><span class="o">=</span><span class="n">pick_lang</span><span class="p">(</span><span class="n">Headers</span><span class="p">(</span><span class="n">scope</span><span class="o">=</span><span class="n">scope</span><span class="p">)</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"accept-language"</span><span class="p">)),</span>
                 <span class="p">)</span>
                 <span class="n">head</span> <span class="o">=</span> <span class="n">scope</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"method"</span><span class="p">,</span> <span class="s2">"GET"</span><span class="p">)</span><span class="o">.</span><span class="n">upper</span><span class="p">()</span> <span class="o">==</span> <span class="s2">"HEAD"</span>
                 <span class="k">await</span> <span class="n">_send_html_response</span><span class="p">(</span><span class="n">send</span><span class="p">,</span> <span class="mi">403</span><span class="p">,</span> <span class="n">page</span><span class="p">,</span> <span class="n">head</span><span class="o">=</span><span class="n">head</span><span class="p">)</span>

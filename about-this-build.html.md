@@ -1,15 +1,17 @@
 # About this build
 
-This documentation was built on **2026-12-22 22:58 UTC** from commit 9d30093 on branch main, for **enlace_auth 0.1.108** (from pyproject.toml).
+This documentation was built on **2026-12-22 23:27 UTC** from commit 932c855 on branch main, for **enlace_auth 0.1.109** (from pyproject.toml).
 
-#### NOTE
-Nothing suggests a mismatch: the tree was clean at the commit above, and the documented version is the one on PyPI.
+#### WARNING
+The documentation and the package may be misaligned:
+
+- The documented version (0.1.109) is behind the latest release on PyPI (0.1.110): `pip install enlace_auth` gives newer code than these docs describe.
 
 ## Source
 
 |                     |                                          |
 |---------------------|------------------------------------------|
-| Commit              | 9d30093c12d77abffe2f345559a078ce281db661 |
+| Commit              | 932c8550f701e73af117750a8e0db9aca856f89e |
 | Branch              | main                                     |
 | Tags at this commit | none                                     |
 | Working tree        | clean                                    |
@@ -20,9 +22,9 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 |              |                                                                               |
 |--------------|-------------------------------------------------------------------------------|
 | Repository   | i2mint/enlace_auth                                                            |
-| Run          | 51190798736                                                                   |
+| Run          | 51196481688                                                                   |
 | Ref          | refs/heads/main                                                               |
-| Event commit | 9d30093c12d77abffe2f345559a078ce281db661 (in the history of the built commit) |
+| Event commit | 932c8550f701e73af117750a8e0db9aca856f89e (in the history of the built commit) |
 
 ## Tools
 
@@ -47,13 +49,13 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 
 ## Package on PyPI
 
-Latest release: 0.1.108, the same as the documented version.
+Latest release: 0.1.110, newer than the documented version (0.1.109).
 
 ## Reproduce
 
 ```bash
 git clone https://github.com/i2mint/enlace_auth && cd enlace_auth
-git checkout 9d30093c12d77abffe2f345559a078ce281db661
+git checkout 932c8550f701e73af117750a8e0db9aca856f89e
 pip install "epythet==0.2.26"
 epythet quickstart . --ignore tests/ scrap/ examples/
 ```

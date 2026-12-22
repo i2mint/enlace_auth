@@ -32,6 +32,7 @@ page that redirect lands on, and it threads `next` back through after sign-in.
 | [`render_reset_page`](#enlace_auth.auth.pages.render_reset_page)(\*, token[, error, lang])        | Render the "set a new password" form for a reset `token`, in *lang*.                                                     |
 | [`render_shared_login_page`](#enlace_auth.auth.pages.render_shared_login_page)(\*, app[, next_url, ...]) | Render the shared-password form for a `protected:shared` app.                                                            |
 | [`safe_next`](#enlace_auth.auth.pages.safe_next)(raw, \*[, default, cookie_domain])       | Return a same-origin path safe to redirect to, or `default`.                                                             |
+| [`say_naming`](#enlace_auth.auth.pages.say_naming)(lang, key, \*\*names)                   | The *key* sentence as markup, with what it names in bold.                                                                |
 
 ### enlace_auth.auth.pages.PRIVATE_PAGE_HEADERS *= {'Cache-Control': 'no-store', 'Content-Security-Policy': "frame-ancestors 'none'", 'Referrer-Policy': 'no-referrer', 'X-Frame-Options': 'DENY'}*
 
@@ -113,7 +114,7 @@ under the owner.
 * **Return type:**
   [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)
 
-### enlace_auth.auth.pages.render_forbidden_page(`*`, email, switch_url)
+### enlace_auth.auth.pages.render_forbidden_page(`*`, email, switch_url, lang='en')
 
 The 403 a signed-in user sees for a page their account may not open.
 
@@ -220,6 +221,18 @@ return to an app on a sibling subdomain. Nothing else absolute is.
 '/'
 >>> safe_next("https://evil.example.com/", cookie_domain="apps.example.com")
 '/'
+```
+
+* **Return type:**
+  [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)
+
+### enlace_auth.auth.pages.say_naming(lang, key, \*\*names)
+
+The *key* sentence as markup, with what it names in bold. Escapes both.
+
+```pycon
+>>> say_naming("en", "signed_in_as", email="a<b@example.com")
+'Signed in as <strong>a&lt;b@example.com</strong>'
 ```
 
 * **Return type:**

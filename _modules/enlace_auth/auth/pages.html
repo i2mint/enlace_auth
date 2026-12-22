@@ -41,7 +41,7 @@
   <link rel="preload" as="script" href="../../../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../../../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../../../_static/documentation_options.js?v=7eceb120"></script>
+    <script src="../../../_static/documentation_options.js?v=dab63539"></script>
     <script src="../../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -411,7 +411,7 @@ window.runMermaid = runMermaid;</script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.1.108" />
+  <meta name="docsearch:version" content="0.1.109" />
   
     
     <script src="../../../_static/searchtools.js"></script>
@@ -1032,6 +1032,21 @@ window.runMermaid = runMermaid;</script>
 
 
 
+<div class="viewcode-block" id="say_naming">
+<a class="viewcode-back" href="../../../_autosummary/enlace_auth.auth.pages.html#enlace_auth.auth.pages.say_naming">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">say_naming</span><span class="p">(</span><span class="n">lang</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">key</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="o">**</span><span class="n">names</span><span class="p">:</span> <span class="nb">object</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""The *key* sentence as markup, with what it names in bold. Escapes both.</span>
+
+<span class="sd">    &gt;&gt;&gt; say_naming("en", "signed_in_as", email="a&lt;b@example.com")</span>
+<span class="sd">    'Signed in as &lt;strong&gt;a&amp;lt;b@example.com&lt;/strong&gt;'</span>
+<span class="sd">    """</span>
+    <span class="n">bold</span> <span class="o">=</span> <span class="p">{</span>
+        <span class="n">k</span><span class="p">:</span> <span class="n">fill_template</span><span class="p">(</span><span class="s2">"&lt;strong&gt;</span><span class="si">{v}</span><span class="s2">&lt;/strong&gt;"</span><span class="p">,</span> <span class="n">v</span><span class="o">=</span><span class="n">value</span><span class="p">)</span> <span class="k">for</span> <span class="n">k</span><span class="p">,</span> <span class="n">value</span> <span class="ow">in</span> <span class="n">names</span><span class="o">.</span><span class="n">items</span><span class="p">()</span>
+    <span class="p">}</span>
+    <span class="k">return</span> <span class="n">escape</span><span class="p">(</span><span class="n">t</span><span class="p">(</span><span class="n">lang</span><span class="p">,</span> <span class="n">key</span><span class="p">))</span><span class="o">.</span><span class="n">format</span><span class="p">(</span><span class="o">**</span><span class="n">bold</span><span class="p">)</span></div>
+
+
+
 <span class="k">def</span><span class="w"> </span><span class="nf">_page</span><span class="p">(</span><span class="n">title</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">body</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">lang</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">"en"</span><span class="p">,</span> <span class="n">head</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">""</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Wrap ``body`` HTML in the shared shell with ``title``.</span>
 
@@ -1100,22 +1115,28 @@ window.runMermaid = runMermaid;</script>
 
 <div class="viewcode-block" id="render_forbidden_page">
 <a class="viewcode-back" href="../../../_autosummary/enlace_auth.auth.pages.html#enlace_auth.auth.pages.render_forbidden_page">[docs]</a>
-<span class="k">def</span><span class="w"> </span><span class="nf">render_forbidden_page</span><span class="p">(</span><span class="o">*</span><span class="p">,</span> <span class="n">email</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">],</span> <span class="n">switch_url</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">render_forbidden_page</span><span class="p">(</span>
+    <span class="o">*</span><span class="p">,</span> <span class="n">email</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">],</span> <span class="n">switch_url</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">lang</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">"en"</span>
+<span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""The 403 a signed-in user sees for a page their account may not open.</span>
 
 <span class="sd">    Says who they are signed in as (a redirect to sign-in would read as "you</span>
 <span class="sd">    are not signed in", which is false) and offers to switch account.</span>
 <span class="sd">    """</span>
-    <span class="n">body</span> <span class="o">=</span> <span class="n">fill_template</span><span class="p">(</span>
-        <span class="s2">"&lt;h1&gt;Not available to this account&lt;/h1&gt;"</span>
-        <span class="s2">"&lt;p&gt;You are signed in as &lt;strong&gt;</span><span class="si">{email}</span><span class="s2">&lt;/strong&gt;, and this page is not "</span>
-        <span class="s2">"open to that account.&lt;/p&gt;"</span>
-        <span class="s1">'&lt;p&gt;&lt;a href="</span><span class="si">{switch_url}</span><span class="s1">"&gt;Sign in with another account&lt;/a&gt; &amp;middot; '</span>
-        <span class="s1">'&lt;a href="/"&gt;Home&lt;/a&gt;&lt;/p&gt;'</span><span class="p">,</span>
-        <span class="n">email</span><span class="o">=</span><span class="n">email</span> <span class="ow">or</span> <span class="s2">"an account"</span><span class="p">,</span>
-        <span class="n">switch_url</span><span class="o">=</span><span class="n">switch_url</span><span class="p">,</span>
+    <span class="n">title</span> <span class="o">=</span> <span class="n">t</span><span class="p">(</span><span class="n">lang</span><span class="p">,</span> <span class="s2">"forbidden_title"</span><span class="p">)</span>
+    <span class="n">who</span> <span class="o">=</span> <span class="p">(</span>
+        <span class="n">say_naming</span><span class="p">(</span><span class="n">lang</span><span class="p">,</span> <span class="s2">"forbidden_body"</span><span class="p">,</span> <span class="n">email</span><span class="o">=</span><span class="n">email</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">email</span>
+        <span class="k">else</span> <span class="n">say_naming</span><span class="p">(</span><span class="n">lang</span><span class="p">,</span> <span class="s2">"forbidden_nameless"</span><span class="p">)</span>
     <span class="p">)</span>
-    <span class="k">return</span> <span class="n">_page</span><span class="p">(</span><span class="s2">"Not available"</span><span class="p">,</span> <span class="n">body</span><span class="p">)</span></div>
+    <span class="n">links</span> <span class="o">=</span> <span class="n">fill_template</span><span class="p">(</span>
+        <span class="s1">'&lt;a href="</span><span class="si">{switch_url}</span><span class="s1">"&gt;</span><span class="si">{other}</span><span class="s1">&lt;/a&gt; &amp;middot; &lt;a href="/"&gt;</span><span class="si">{home}</span><span class="s1">&lt;/a&gt;'</span><span class="p">,</span>
+        <span class="n">switch_url</span><span class="o">=</span><span class="n">switch_url</span><span class="p">,</span>
+        <span class="n">other</span><span class="o">=</span><span class="n">t</span><span class="p">(</span><span class="n">lang</span><span class="p">,</span> <span class="s2">"other_account"</span><span class="p">),</span>
+        <span class="n">home</span><span class="o">=</span><span class="n">t</span><span class="p">(</span><span class="n">lang</span><span class="p">,</span> <span class="s2">"home"</span><span class="p">),</span>
+    <span class="p">)</span>
+    <span class="n">body</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"&lt;h1&gt;</span><span class="si">{</span><span class="n">escape</span><span class="p">(</span><span class="n">title</span><span class="p">)</span><span class="si">}</span><span class="s2">&lt;/h1&gt;&lt;p&gt;</span><span class="si">{</span><span class="n">who</span><span class="si">}</span><span class="s2">&lt;/p&gt;&lt;p&gt;</span><span class="si">{</span><span class="n">links</span><span class="si">}</span><span class="s2">&lt;/p&gt;"</span>
+    <span class="k">return</span> <span class="n">_page</span><span class="p">(</span><span class="n">title</span><span class="p">,</span> <span class="n">body</span><span class="p">,</span> <span class="n">lang</span><span class="o">=</span><span class="n">lang</span><span class="p">)</span></div>
 
 
 

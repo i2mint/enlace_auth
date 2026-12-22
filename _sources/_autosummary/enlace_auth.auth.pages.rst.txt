@@ -24,4 +24,5 @@ enlace\_auth.auth.pages
       render_reset_page
       render_shared_login_page
       safe_next
+      say_naming
    

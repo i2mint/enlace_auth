@@ -44,7 +44,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../_static/documentation_options.js?v=7eceb120"></script>
+    <script src="../_static/documentation_options.js?v=dab63539"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -58,7 +58,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.1.108" />
+  <meta name="docsearch:version" content="0.1.109" />
   
     
     <script src="../_static/searchtools.js"></script>
@@ -522,6 +522,9 @@ page that redirect lands on, and it threads <code class="docutils literal notran
 <tr class="row-even"><td><p><a class="reference internal" href="#enlace_auth.auth.pages.safe_next" title="enlace_auth.auth.pages.safe_next"><code class="xref py py-obj docutils literal notranslate"><span class="pre">safe_next</span></code></a>(raw, *[, default, cookie_domain])</p></td>
 <td><p>Return a same-origin path safe to redirect to, or <code class="docutils literal notranslate"><span class="pre">default</span></code>.</p></td>
 </tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#enlace_auth.auth.pages.say_naming" title="enlace_auth.auth.pages.say_naming"><code class="xref py py-obj docutils literal notranslate"><span class="pre">say_naming</span></code></a>(lang, key, **names)</p></td>
+<td><p>The <em>key</em> sentence as markup, with what it names in bold.</p></td>
+</tr>
 </tbody>
 </table>
 </div>
@@ -612,7 +615,7 @@ under the owner.</p>
 
 <dl class="py function">
 <dt class="sig sig-object py" id="enlace_auth.auth.pages.render_forbidden_page">
-<span class="sig-prename descclassname"><span class="pre">enlace_auth.auth.pages.</span></span><span class="sig-name descname"><span class="pre">render_forbidden_page</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">email</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">switch_url</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/enlace_auth/auth/pages.html#render_forbidden_page"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#enlace_auth.auth.pages.render_forbidden_page" title="Link to this definition">#</a></dt>
+<span class="sig-prename descclassname"><span class="pre">enlace_auth.auth.pages.</span></span><span class="sig-name descname"><span class="pre">render_forbidden_page</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">email</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">switch_url</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">lang</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'en'</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/enlace_auth/auth/pages.html#render_forbidden_page"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#enlace_auth.auth.pages.render_forbidden_page" title="Link to this definition">#</a></dt>
 <dd><p>The 403 a signed-in user sees for a page their account may not open.</p>
 <p>Says who they are signed in as (a redirect to sign-in would read as “you
 are not signed in”, which is false) and offers to switch account.</p>
@@ -757,6 +760,21 @@ return to an app on a sibling subdomain. Nothing else absolute is.</p>
 </dl>
 </dd></dl>
 
+<dl class="py function">
+<dt class="sig sig-object py" id="enlace_auth.auth.pages.say_naming">
+<span class="sig-prename descclassname"><span class="pre">enlace_auth.auth.pages.</span></span><span class="sig-name descname"><span class="pre">say_naming</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">lang</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">key</span></span></em>, <em class="sig-param"><span class="o"><span class="pre">**</span></span><span class="n"><span class="pre">names</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/enlace_auth/auth/pages.html#say_naming"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#enlace_auth.auth.pages.say_naming" title="Link to this definition">#</a></dt>
+<dd><p>The <em>key</em> sentence as markup, with what it names in bold. Escapes both.</p>
+<div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="n">say_naming</span><span class="p">(</span><span class="s2">"en"</span><span class="p">,</span> <span class="s2">"signed_in_as"</span><span class="p">,</span> <span class="n">email</span><span class="o">=</span><span class="s2">"a&lt;b@example.com"</span><span class="p">)</span>
+<span class="go">'Signed in as &lt;strong&gt;a&amp;lt;b@example.com&lt;/strong&gt;'</span>
+</pre></div>
+</div>
+<dl class="field-list simple">
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">str</span></code></a></span></p>
+</dd>
+</dl>
+</dd></dl>
+
 </section>
 
 
@@ -817,6 +835,7 @@ return to an app on a sibling subdomain. Nothing else absolute is.</p>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.auth.pages.render_reset_page"><code class="docutils literal notranslate"><span class="pre">render_reset_page()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.auth.pages.render_shared_login_page"><code class="docutils literal notranslate"><span class="pre">render_shared_login_page()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.auth.pages.safe_next"><code class="docutils literal notranslate"><span class="pre">safe_next()</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.auth.pages.say_naming"><code class="docutils literal notranslate"><span class="pre">say_naming()</span></code></a></li>
 </ul>
   </nav></div>
 

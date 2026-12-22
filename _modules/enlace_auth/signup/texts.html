@@ -41,7 +41,7 @@
   <link rel="preload" as="script" href="../../../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../../../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../../../_static/documentation_options.js?v=7eceb120"></script>
+    <script src="../../../_static/documentation_options.js?v=dab63539"></script>
     <script src="../../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -411,7 +411,7 @@ window.runMermaid = runMermaid;</script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.1.108" />
+  <meta name="docsearch:version" content="0.1.109" />
   
     
     <script src="../../../_static/searchtools.js"></script>
@@ -822,6 +822,26 @@ window.runMermaid = runMermaid;</script>
     <span class="s2">"shared_none_title"</span><span class="p">:</span> <span class="s2">"App not found"</span><span class="p">,</span>
     <span class="s2">"shared_none"</span><span class="p">:</span> <span class="s2">"No such shared app"</span><span class="p">,</span>
     <span class="s2">"shared_none_body"</span><span class="p">:</span> <span class="s2">"This link points to an app that doesn't exist or isn't protected by a shared password."</span><span class="p">,</span>
+    <span class="c1"># signed in, and not let in</span>
+    <span class="s2">"forbidden_title"</span><span class="p">:</span> <span class="s2">"Not available to this account"</span><span class="p">,</span>
+    <span class="s2">"forbidden_body"</span><span class="p">:</span> <span class="s2">"You are signed in as </span><span class="si">{email}</span><span class="s2">, and this page is not open to that account."</span><span class="p">,</span>
+    <span class="s2">"forbidden_nameless"</span><span class="p">:</span> <span class="s2">"This page is not open to the account you are signed in with."</span><span class="p">,</span>
+    <span class="s2">"other_account"</span><span class="p">:</span> <span class="s2">"Sign in with another account"</span><span class="p">,</span>
+    <span class="s2">"home"</span><span class="p">:</span> <span class="s2">"Home"</span><span class="p">,</span>
+    <span class="c1"># a connector asks for access: what is approved is the same in every language</span>
+    <span class="s2">"consent_title"</span><span class="p">:</span> <span class="s2">"Authorize access"</span><span class="p">,</span>
+    <span class="s2">"consent_named"</span><span class="p">:</span> <span class="s2">"</span><span class="si">{client}</span><span class="s2"> is requesting access to your </span><span class="si">{connector}</span><span class="s2"> data as </span><span class="si">{email}</span><span class="s2">."</span><span class="p">,</span>
+    <span class="s2">"consent_generic"</span><span class="p">:</span> <span class="s2">"</span><span class="si">{client}</span><span class="s2"> is requesting access to your data on this platform as </span><span class="si">{email}</span><span class="s2">."</span><span class="p">,</span>
+    <span class="s2">"consent_sends"</span><span class="p">:</span> <span class="s2">"Approving sends you, with an access code, to </span><span class="si">{destination}</span><span class="s2">. Only approve if you started this from that application."</span><span class="p">,</span>
+    <span class="s2">"consent_yes"</span><span class="p">:</span> <span class="s2">"Approve"</span><span class="p">,</span>
+    <span class="s2">"consent_no"</span><span class="p">:</span> <span class="s2">"Deny"</span><span class="p">,</span>
+    <span class="s2">"consent_refused_title"</span><span class="p">:</span> <span class="s2">"Access denied"</span><span class="p">,</span>
+    <span class="s2">"consent_refused"</span><span class="p">:</span> <span class="s2">"</span><span class="si">{email}</span><span class="s2"> is not authorized to use this connector. Contact the connector owner if you believe this is a mistake."</span><span class="p">,</span>
+    <span class="s2">"consent_stale_title"</span><span class="p">:</span> <span class="s2">"Authorization expired"</span><span class="p">,</span>
+    <span class="s2">"consent_stale"</span><span class="p">:</span> <span class="s2">"This approval form has expired, was already submitted, or was opened in another sign-in. Nothing was approved by this submission. Go back to the application and connect again."</span><span class="p">,</span>
+    <span class="s2">"consent_error_title"</span><span class="p">:</span> <span class="s2">"Authorization error"</span><span class="p">,</span>
+    <span class="s2">"consent_error"</span><span class="p">:</span> <span class="s2">"Unknown client or redirect URI."</span><span class="p">,</span>
+    <span class="s2">"unknown_address"</span><span class="p">:</span> <span class="s2">"an unrecognised address"</span><span class="p">,</span>
     <span class="c1"># emails</span>
     <span class="s2">"mail_reset"</span><span class="p">:</span> <span class="p">(</span>
         <span class="s2">"Someone asked to reset the password for your account on </span><span class="si">{site}</span><span class="s2">.</span><span class="se">\n\n</span><span class="s2">"</span>
@@ -944,6 +964,26 @@ window.runMermaid = runMermaid;</script>
     <span class="s2">"shared_none_title"</span><span class="p">:</span> <span class="s2">"Application introuvable"</span><span class="p">,</span>
     <span class="s2">"shared_none"</span><span class="p">:</span> <span class="s2">"Cette application partagée n'existe pas"</span><span class="p">,</span>
     <span class="s2">"shared_none_body"</span><span class="p">:</span> <span class="s2">"Ce lien mène à une application qui n'existe pas ou qui n'est pas protégée par un mot de passe partagé."</span><span class="p">,</span>
+    <span class="c1"># signed in, and not let in</span>
+    <span class="s2">"forbidden_title"</span><span class="p">:</span> <span class="s2">"Page non ouverte à ce compte"</span><span class="p">,</span>
+    <span class="s2">"forbidden_body"</span><span class="p">:</span> <span class="s2">"Vous êtes connecté en tant que </span><span class="si">{email}</span><span class="s2">, et cette page n'est pas ouverte à ce compte."</span><span class="p">,</span>
+    <span class="s2">"forbidden_nameless"</span><span class="p">:</span> <span class="s2">"Cette page n'est pas ouverte au compte avec lequel vous êtes connecté."</span><span class="p">,</span>
+    <span class="s2">"other_account"</span><span class="p">:</span> <span class="s2">"Se connecter avec un autre compte"</span><span class="p">,</span>
+    <span class="s2">"home"</span><span class="p">:</span> <span class="s2">"Accueil"</span><span class="p">,</span>
+    <span class="c1"># a connector asks for access: what is approved is the same in every language</span>
+    <span class="s2">"consent_title"</span><span class="p">:</span> <span class="s2">"Autoriser l'accès"</span><span class="p">,</span>
+    <span class="s2">"consent_named"</span><span class="p">:</span> <span class="s2">"</span><span class="si">{client}</span><span class="s2"> demande l'accès à vos données </span><span class="si">{connector}</span><span class="s2"> en tant que </span><span class="si">{email}</span><span class="s2">."</span><span class="p">,</span>
+    <span class="s2">"consent_generic"</span><span class="p">:</span> <span class="s2">"</span><span class="si">{client}</span><span class="s2"> demande l'accès à vos données sur cette plateforme en tant que </span><span class="si">{email}</span><span class="s2">."</span><span class="p">,</span>
+    <span class="s2">"consent_sends"</span><span class="p">:</span> <span class="s2">"Si vous autorisez, vous serez envoyé, avec un code d'accès, vers </span><span class="si">{destination}</span><span class="s2">. N'autorisez que si vous êtes à l'origine de cette demande, depuis cette application."</span><span class="p">,</span>
+    <span class="s2">"consent_yes"</span><span class="p">:</span> <span class="s2">"Autoriser"</span><span class="p">,</span>
+    <span class="s2">"consent_no"</span><span class="p">:</span> <span class="s2">"Refuser"</span><span class="p">,</span>
+    <span class="s2">"consent_refused_title"</span><span class="p">:</span> <span class="s2">"Accès refusé"</span><span class="p">,</span>
+    <span class="s2">"consent_refused"</span><span class="p">:</span> <span class="s2">"</span><span class="si">{email}</span><span class="s2"> n'est pas autorisé à utiliser ce connecteur. Adressez-vous au responsable du connecteur si vous pensez que c'est une erreur."</span><span class="p">,</span>
+    <span class="s2">"consent_stale_title"</span><span class="p">:</span> <span class="s2">"Autorisation expirée"</span><span class="p">,</span>
+    <span class="s2">"consent_stale"</span><span class="p">:</span> <span class="s2">"Ce formulaire d'autorisation a expiré, a déjà été envoyé, ou a été ouvert sous une autre connexion. Cet envoi n'a rien autorisé. Retournez à l'application et recommencez depuis le début."</span><span class="p">,</span>
+    <span class="s2">"consent_error_title"</span><span class="p">:</span> <span class="s2">"Erreur d'autorisation"</span><span class="p">,</span>
+    <span class="s2">"consent_error"</span><span class="p">:</span> <span class="s2">"Application ou adresse de retour inconnue."</span><span class="p">,</span>
+    <span class="s2">"unknown_address"</span><span class="p">:</span> <span class="s2">"une adresse non reconnue"</span><span class="p">,</span>
     <span class="s2">"mail_reset"</span><span class="p">:</span> <span class="p">(</span>
         <span class="s2">"Une demande de nouveau mot de passe a été faite pour votre compte sur "</span>
         <span class="s2">"</span><span class="si">{site}</span><span class="s2">.</span><span class="se">\n\n</span><span class="s2">"</span>
