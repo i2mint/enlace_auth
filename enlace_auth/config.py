@@ -484,6 +484,53 @@ class HandlesConfig(_StrictModel):
         return self
 
 
+class ConditionsConfig(_StrictModel):
+    """``[auth.conditions]``: what must be accepted before an app opens.
+
+    Off unless ``enabled``. Needs the ``enlace_conditions`` package. See
+    :mod:`enlace_auth.conditions`.
+    """
+
+    enabled: StrictBool = False
+    sources: dict[str, str] = Field(
+        default_factory=dict,
+        description=(
+            "For each owner of conditions, the folder of its condition files: "
+            "{notes = '/srv/notes/conditions'} declares the 'notes.*' ones."
+        ),
+    )
+    rules: dict[str, dict[str, Any]] = Field(
+        default_factory=dict,
+        description=(
+            "For each app, which conditions its paths ask for: [auth.conditions.rules."
+            "notes] '/' = ['notes.terms'], '/family/' = {require = [...], offer = "
+            "[...]}. Paths start where the app is mounted, and a rule holds under "
+            "every prefix the app is served at. A deeper rule only adds."
+        ),
+    )
+    subject_key_env: str = Field(
+        default="ENLACE_CONDITIONS_KEY",
+        description=(
+            "Env var holding the key that turns an account into the name the ledger "
+            "knows it by (32 characters or more). Never change it: every acceptance "
+            "would be asked again."
+        ),
+    )
+    ask_ttl_seconds: int = Field(
+        default=3600,
+        gt=0,
+        le=86400,
+        description="How long the page that asks for the conditions stays usable.",
+    )
+    keep_facts: StrictBool = Field(
+        default=False,
+        description=(
+            "Keep who accepted what (under a name that is no address) when an account "
+            "is deleted. An account made again with that address has then accepted it."
+        ),
+    )
+
+
 class AuthConfig(_StrictModel):
     """Platform-wide authentication configuration."""
 
@@ -581,6 +628,7 @@ class AuthConfig(_StrictModel):
     signup: SignupConfig = Field(default_factory=SignupConfig)
     passkeys: PasskeysConfig = Field(default_factory=PasskeysConfig)
     handles: HandlesConfig = Field(default_factory=HandlesConfig)
+    conditions: ConditionsConfig = Field(default_factory=ConditionsConfig)
     groups: dict[str, list[str]] = Field(
         default_factory=dict,
         description=(

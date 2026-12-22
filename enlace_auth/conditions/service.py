@@ -1,0 +1,291 @@
+"""From ``[auth.conditions]`` to the check that the gate makes for each request.
+
+Conditions only ever narrow: :meth:`AppConditions.check` is asked once the gate has let
+the request through, so nobody learns that an app has conditions who may not open it.
+What cannot be read (the package missing, a broken file, no key) shuts the apps that
+have rules, and no other.
+
+There is no route that takes a path and says what it asks for. The gate signs what it
+asks of this person, here and now (an :class:`Ask`), and the page reads that.
+"""
+
+from __future__ import annotations
+
+import json
+import logging
+import os
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any, Callable, Mapping, Optional
+
+from enlace_auth.auth.cookies import sign_cookie, verify_cookie
+from enlace_auth.emails import normalize_email
+
+_logger = logging.getLogger("enlace_auth")
+
+CONDITIONS_PATH = "/auth/conditions"
+_SALT = "conditions-ask"
+
+
+@dataclass(frozen=True)
+class Refusal:
+    """Why conditions keep a request out.
+
+    ``kind`` is ``pending`` (there is something to accept: ``pending``, and ``ask`` to
+    do it with), ``sign_in`` (nobody is signed in to accept it), ``unclear`` (the path
+    can be read in two ways) or ``unavailable`` (what is asked cannot be worked out).
+    """
+
+    kind: str
+    pending: tuple[dict, ...] = ()
+    ask: Optional["Ask"] = None
+
+
+@dataclass(frozen=True)
+class Ask:
+    """What the gate asked of one person: signed, so the page asks that and no more."""
+
+    subject: str
+    app: str
+    require: tuple[str, ...]
+    offer: tuple[str, ...] = ()
+    #: Where they were going; ``None`` for a request that no person can be sent back to.
+    next: Optional[str] = None
+
+
+class AppConditions:
+    """The conditions of a platform's apps. Built by :func:`load_conditions`."""
+
+    def __init__(
+        self,
+        *,
+        tables: Mapping[str, Any],
+        make: Callable[[Callable], Any] = None,
+        registry: Any = None,
+        ledger: Any = None,
+        subject_of: Optional[Callable[[str], str]] = None,
+        signing_key: str,
+        ask_ttl: int = 3600,
+        keep_facts: bool = False,
+    ):
+        self.registry = registry
+        self.ledger = ledger
+        self._subject_of = subject_of
+        self._key = signing_key
+        self._ask_ttl = ask_ttl
+        self._keep_facts = keep_facts
+        #: For each app with rules, what decides for it; ``None`` when it is shut.
+        self._apps = {
+            app: None if table is None else make(_rules_of(table))
+            for app, table in tables.items()
+        }
+        #: To record and to ask about answers, whatever the app.
+        self.answers = None if make is None else make(_no_rules)
+
+    @property
+    def apps(self) -> frozenset[str]:
+        """The apps that have rules."""
+        return frozenset(self._apps)
+
+    def subject(self, email: str) -> str:
+        """The name the ledger knows an account by: a keyed hash, never the address."""
+        return self._subject_of(normalize_email(email))
+
+    # --- the gate
+
+    def check(
+        self, app: str, *, mount: str, path: str, normalized: str, email: Optional[str]
+    ) -> Optional[Refusal]:
+        """``None`` when the request may go on, else why not.
+
+        ``path`` is the request's, ``normalized`` the one the gate matched ``mount``
+        (the prefix the app is served under) against.
+        """
+        if app not in self._apps:
+            return None
+        conditions = self._apps[app]
+        if conditions is None:
+            return Refusal("unavailable")
+        subject = self.subject(email) if email else None
+        asked = "\n".join(_under(mount, path, normalized))
+        decision = conditions.decide(subject, asked, allowed=True)
+        if decision.outcome == "allow":
+            return None
+        if decision.outcome == "pending":
+            return Refusal(
+                "pending",
+                pending=tuple(decision.to_dict()["pending"]),
+                ask=Ask(
+                    subject=subject,
+                    app=app,
+                    require=tuple(p.condition for p in decision.pending),
+                    offer=tuple(p.condition for p in decision.offered),
+                ),
+            )
+        if decision.code == "sign_in":
+            return Refusal("sign_in")
+        if decision.code == "unclear_path":
+            return Refusal("unclear")
+        _logger.error("enlace_auth: conditions of %r: %s", app, decision.reasons)
+        return Refusal("unavailable")
+
+    # --- the question sent to the page
+
+    def seal(self, ask: Ask) -> str:
+        """The question as a signed text, for the page's address."""
+        return sign_cookie(json.dumps(vars(ask)), self._key, salt=_SALT)
+
+    def unseal(self, token: object) -> Optional[Ask]:
+        """The question that was sealed; ``None`` for anything else, or too old."""
+        if not isinstance(token, str) or not token:
+            return None
+        text = verify_cookie(token, self._key, max_age=self._ask_ttl, salt=_SALT)
+        if text is None:
+            return None
+        given = json.loads(text)
+        return Ask(
+            **{k: tuple(v) if isinstance(v, list) else v for k, v in given.items()}
+        )
+
+    # --- an account that is deleted
+
+    def forget(self, email: str) -> int:
+        """Forget a deleted account; how many conditions it had answered."""
+        subject = self.subject(email)
+        try:
+            answered = len(self.ledger.standing(subject))
+        except Exception:  # noqa: BLE001 - unreadable facts are removed all the same
+            answered = 1
+        self.ledger.forget(subject, facts=not self._keep_facts)
+        return answered
+
+
+def _under(mount: str, path: str, normalized: str) -> list[str]:
+    """The ways to read *path*, each from where the app is mounted.
+
+    A rule holds when any of them is under it: what an app behind makes of ``%2F``, a
+    double slash, a ``;`` or a capital is not known here, and each reading only adds.
+
+    >>> _under("/notes", "/notes/Packs;v=1/x", "/notes/Packs;v=1/x")
+    ['/packs/x', '/packs;v=1/x']
+    """
+    from enlace_auth.auth.middleware import _path_spellings
+
+    start = mount.rstrip("/").lower()
+    readings = _path_spellings(path) | {normalized.lower()}
+    return sorted(
+        {r[len(start) :] or "/" for r in readings if f"{r}/".startswith(f"{start}/")}
+    )
+
+
+def _no_rules(_path: str):
+    from enlace_conditions import PathRules
+
+    return PathRules()
+
+
+def _rules_of(table: Mapping[str, Any]) -> Callable[[str], Any]:
+    """The rules of one app, for all the readings of a path at once (one to a line)."""
+    from enlace_conditions import PathRules, RuleError, Rules
+
+    lowered = {prefix.lower(): ids for prefix, ids in table.items()}
+    if len(lowered) < len(table):
+        raise RuleError("two rules differ only by capitals")
+    rules = Rules.from_table(lowered)
+
+    def of(readings: str):
+        found = [rules(path) for path in readings.split("\n")]
+        require = tuple(dict.fromkeys(c for r in found for c in r.require))
+        return PathRules(
+            require=require,
+            offer=tuple(
+                dict.fromkeys(c for r in found for c in r.offer if c not in require)
+            ),
+            why=tuple(dict.fromkeys(w for r in found for w in r.why)),
+        )
+
+    of.ids = rules.ids()
+    return of
+
+
+def load_conditions(
+    cfg, *, app_names, store_root, signing_key: str
+) -> Optional[AppConditions]:
+    """What ``[auth.conditions]`` says, or ``None`` when it is off.
+
+    It never stops the platform. When something is wrong, the error is logged and every
+    app with rules is shut (503) until it is put right.
+    """
+    if not cfg.enabled:
+        return None
+    for app in sorted(set(cfg.rules) - set(app_names)):
+        _logger.error(
+            "enlace_auth: [auth.conditions.rules] names %r, which is no app here: "
+            "check the name, or the app it was meant for asks for nothing.",
+            app,
+        )
+    shut = AppConditions(
+        tables=dict.fromkeys(cfg.rules),
+        signing_key=signing_key,
+        ask_ttl=cfg.ask_ttl_seconds,
+    )
+    key = os.environ.get(cfg.subject_key_env, "")
+    if len(key) < 32:
+        _logger.error(
+            "enlace_auth: [auth.conditions] needs a key of at least 32 characters in "
+            "%s. The apps with rules are shut.",
+            cfg.subject_key_env,
+        )
+        return shut
+    try:
+        import enlace_conditions as ec
+    except ImportError:
+        _logger.error(
+            "enlace_auth: [auth.conditions] is on but enlace_conditions is not "
+            "installed. The apps with rules are shut."
+        )
+        return shut
+    try:
+        registry = ec.Registry.from_sources(
+            {owner: Path(folder).expanduser() for owner, folder in cfg.sources.items()}
+        )
+    except (ec.ConditionError, OSError) as error:
+        _logger.error(
+            "enlace_auth: [auth.conditions] %s. The apps with rules are shut.", error
+        )
+        return shut
+    ledger = ec.Ledger(ec.JsonFolder(Path(store_root).expanduser() / "conditions"))
+    return AppConditions(
+        tables={
+            app: table if _usable(app, table, registry) else None
+            for app, table in cfg.rules.items()
+        },
+        make=lambda rules: ec.Conditions(registry=registry, ledger=ledger, rules=rules),
+        registry=registry,
+        ledger=ledger,
+        subject_of=ec.subject_of(key.encode()),
+        signing_key=signing_key,
+        ask_ttl=cfg.ask_ttl_seconds,
+        keep_facts=cfg.keep_facts,
+    )
+
+
+def _usable(app: str, table: Mapping[str, Any], registry) -> bool:
+    """Whether an app's rules can be applied as written; if not, it is said."""
+    from enlace_conditions import RuleError
+
+    problem = None
+    try:
+        ids = _rules_of(table).ids
+    except RuleError as error:
+        problem = str(error)
+    else:
+        if unknown := sorted(ids - set(registry)):
+            problem = f"no condition is declared as {', '.join(unknown)}"
+        elif each := sorted(c for c in ids if registry[c].mode != "once"):
+            problem = f"{', '.join(each)}: asked each time, which a rule cannot do"
+    if problem:
+        _logger.error(
+            "enlace_auth: [auth.conditions.rules.%s] %s. The app is shut.", app, problem
+        )
+    return problem is None

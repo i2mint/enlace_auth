@@ -414,6 +414,7 @@ def make_account_deleter(
     passkeys: Any = None,
     handles: Any = None,
     display_names: Any = None,
+    conditions: Any = None,
 ) -> Callable[[str], dict]:
     """Return ``delete(email)``: remove an account and what hangs off it.
 
@@ -423,7 +424,8 @@ def make_account_deleter(
     its runtime grants (stored under exactly its key: the other spelling of the
     address may be another account), its per-user data (every key under
     ``{email}/`` in the base store), its last-sign-in time, its passkeys, and its
-    handle (released into quarantine with the email erased) and display name. Raises
+    handle (released into quarantine with the email erased) and display name, and what
+    it accepted (``conditions.forget``). Raises
     ``KeyError`` when there is no such account; a damaged grant or data key is
     logged and skipped.
 
@@ -495,6 +497,7 @@ def make_account_deleter(
                 "display name",
                 display_names is not None and display_names.release_account,
             ),
+            ("conditions", conditions is not None and conditions.forget),
         ]
         removed: dict = {}
         for what, step in steps:

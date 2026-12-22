@@ -1,0 +1,249 @@
+"""The two pages of conditions: what is asked before an app opens, and what was.
+
+Every box starts empty, and each condition has its own. What is only offered stands
+apart, and "Continue" works without it. A box carries the hashes of the words beside it,
+so what is recorded is what was on the screen.
+"""
+
+from __future__ import annotations
+
+import json
+from typing import Any, Iterable, Mapping
+
+from enlace_auth.auth.pages import (
+    _CSRF_JS,
+    _RELOAD_RESTORED_JS,
+    _js_string,
+    _page,
+    fill_template,
+)
+
+_EN = {
+    "ask_title": "Before you continue",
+    "ask_intro": "Read this, then tick each box to accept it.",
+    "again": "This has changed since you accepted it.",
+    "offer_title": "Your choice",
+    "offer_intro": "You can continue without these.",
+    "accept": "I accept",
+    "read": "I have read this",
+    "agree": "I agree",
+    "continue": "Continue",
+    "not_now": "Not now",
+    "changed": "This page is out of date. Loading it again…",
+    "failed": "That did not work. Please try again.",
+    "old_title": "This page is out of date",
+    "old_body": "Open the page you wanted again: it asks what is still to accept.",
+    "home": "Home",
+    "mine_title": "What you accepted",
+    "mine_none": "You have not been asked to accept anything.",
+    "accepted_on": "Accepted on {day}, version {version}.",
+    "lapsed": "Not accepted now.",
+    "withdraw": "Withdraw",
+    "account": "Your account",
+}
+_FR = {
+    "ask_title": "Avant de continuer",
+    "ask_intro": "Lisez ce qui suit, puis cochez chaque case pour l'accepter.",
+    "again": "Ce texte a changé depuis que vous l'avez accepté.",
+    "offer_title": "À vous de choisir",
+    "offer_intro": "Vous pouvez continuer sans accepter ce qui suit.",
+    "accept": "J'accepte",
+    "read": "J'ai lu ce texte",
+    "agree": "Je suis d'accord",
+    "continue": "Continuer",
+    "not_now": "Plus tard",
+    "changed": "Cette page n'est plus à jour. Elle se recharge…",
+    "failed": "Cela n'a pas fonctionné. Réessayez.",
+    "old_title": "Cette page n'est plus à jour",
+    "old_body": "Rouvrez la page voulue : elle demande ce qui reste à accepter.",
+    "home": "Accueil",
+    "mine_title": "Ce que vous avez accepté",
+    "mine_none": "On ne vous a rien demandé d'accepter.",
+    "accepted_on": "Accepté le {day}, version {version}.",
+    "lapsed": "Non accepté à ce jour.",
+    "withdraw": "Retirer",
+    "account": "Votre compte",
+}
+_LABEL_OF_KIND = {"agreement": "accept", "notice": "read", "purpose": "agree"}
+
+_STYLE = """<style>
+.cond{border:1px solid #8884;border-radius:8px;padding:.75rem 1rem;margin:0 0 1rem}
+.cond h2{font-size:1.05rem;margin:0 0 .5rem;text-align:left}
+.cond .words{white-space:pre-wrap;overflow-wrap:anywhere;max-height:40vh;overflow:auto;
+  margin:0 0 .75rem}
+.cond label{display:flex;gap:.6rem;align-items:center;min-height:44px;margin:0;
+  font-size:1rem;color:inherit;cursor:pointer}
+.cond input[type=checkbox]{width:1.25rem;height:1.25rem;margin:0;flex:none}
+.later{margin-top:1rem}
+</style>"""
+
+
+def texts(lang: str) -> dict[str, str]:
+    """The words of these pages in a language (English when there are none)."""
+    return _FR if lang == "fr" else _EN
+
+
+def _box(shown: Mapping[str, Any], *, lang: str, required: bool, again: bool) -> str:
+    """One condition: its words, and a box of its own."""
+    say = texts(lang)
+    sent = {
+        k: shown[k]
+        for k in (
+            "condition",
+            "version",
+            "locale",
+            "content_hash",
+            "presentation_hash",
+        )
+    }
+    changed = shown.get("change_summary") if again else None
+    note = (
+        fill_template(
+            "<p><strong>{again}</strong> {what}</p>",
+            again=say["again"],
+            what=changed or "",
+        )
+        if again
+        else ""
+    )
+    return (
+        fill_template(
+            '<section class="cond" lang="{lang}"><h2>{title}</h2>',
+            lang=shown["locale"],
+            title=shown["title"] or shown["condition"],
+        )
+        + note
+        + fill_template(
+            '<div class="words" tabindex="0">{text}</div>'
+            '<label><input type="checkbox" data-shown="{sent}"',
+            text=shown["text"],
+            sent=json.dumps(sent),
+        )
+        + (" required" if required else ' data-offer="1"')
+        + fill_template(
+            "><span>{label}</span></label></section>",
+            label=shown["label"] or say[_LABEL_OF_KIND[shown["kind"]]],
+        )
+    )
+
+
+def render_ask_page(
+    *,
+    lang: str,
+    ask: str,
+    required: Iterable[tuple[Mapping[str, Any], bool]],
+    offered: Iterable[Mapping[str, Any]],
+    next_url: str,
+) -> str:
+    """The page the gate sends to; ``required`` pairs what to show with "again"."""
+    say = texts(lang)
+    boxes = "".join(_box(s, lang=lang, required=True, again=a) for s, a in required)
+    offers = "".join(_box(s, lang=lang, required=False, again=False) for s in offered)
+    if offers:
+        offers = (
+            fill_template(
+                "<h2>{title}</h2><p>{intro}</p>",
+                title=say["offer_title"],
+                intro=say["offer_intro"],
+            )
+            + offers
+        )
+    head = fill_template(
+        "<h1>{title}</h1><p>{intro}</p>", title=say["ask_title"], intro=say["ask_intro"]
+    )
+    foot = fill_template(
+        '<button id="go" type="submit">{go}</button></form>'
+        '<div id="msg" class="msg" role="status"></div>'
+        '<p class="later"><a href="/">{not_now}</a></p>',
+        go=say["continue"],
+        not_now=say["not_now"],
+    )
+    said = _js_string(json.dumps({k: say[k] for k in ("changed", "failed")}))
+    script = f"""<script>
+{_CSRF_JS}
+{_RELOAD_RESTORED_JS}
+(function(){{
+const T = JSON.parse({said});
+const ASK = {_js_string(ask)}, NEXT = {_js_string(next_url)};
+const form = document.getElementById('f'), go = document.getElementById('go');
+const msg = document.getElementById('msg');
+function say(text, cls){{
+  msg.textContent = text; msg.className = 'msg ' + (cls || '');
+}}
+form.addEventListener('submit', async (e) => {{
+  e.preventDefault(); go.disabled = true; say('');
+  const boxes = [...form.querySelectorAll('input[data-shown]')];
+  const shown = (b) => JSON.parse(b.dataset.shown);
+  let res;
+  try {{
+    res = await postJSON('/auth/conditions/accept', {{
+      ask: ASK,
+      accepted: boxes.filter((b) => b.checked).map(shown),
+      declined: boxes.filter((b) => b.dataset.offer && !b.checked)
+        .map((b) => shown(b).condition),
+    }});
+  }} catch (_) {{ res = {{ok: false, status: 0}}; }}
+  if (res.ok) {{ window.location.replace(NEXT); return; }}
+  if (res.status === 409 || res.status === 401) {{
+    say(T.changed); setTimeout(() => window.location.reload(), 1200); return;
+  }}
+  say(T.failed, 'err'); go.disabled = false;
+}});
+}})();
+</script>"""
+    body = (
+        f'{_STYLE}<div class="card wide">{head}<form id="f">{boxes}{offers}{foot}</div>'
+        + script
+    )
+    return _page(say["ask_title"], body, lang=lang)
+
+
+def render_mine_page(*, lang: str, mine: Iterable[Mapping[str, Any]]) -> str:
+    """What the signed-in account accepted, with a button to take back what can be."""
+    say = texts(lang)
+    items = ""
+    for c in mine:
+        items += fill_template(
+            '<section class="cond"><h2>{title}</h2><p>{state}</p>',
+            title=c["title"] or c["condition"],
+            state=say["accepted_on"].format(day=c["at"][:10], version=c["version"])
+            if c["accepted"]
+            else say["lapsed"],
+        )
+        if c["accepted"] and c["revocable"]:
+            items += fill_template(
+                '<button type="button" data-condition="{id}">{withdraw}</button>',
+                id=c["condition"],
+                withdraw=say["withdraw"],
+            )
+        items += "</section>"
+    head = fill_template("<h1>{title}</h1>", title=say["mine_title"])
+    none = fill_template("<p>{none}</p>", none=say["mine_none"])
+    foot = fill_template(
+        '<div id="msg" class="msg" role="status"></div>'
+        '<p><a href="/auth/account">{account}</a></p>',
+        account=say["account"],
+    )
+    script = f"""<script>
+{_CSRF_JS}
+{_RELOAD_RESTORED_JS}
+document.querySelectorAll('button[data-condition]').forEach((b) => {{
+  b.addEventListener('click', async () => {{
+    b.disabled = true;
+    let res;
+    try {{
+      res = await postJSON('/auth/conditions/withdraw',
+        {{condition: b.dataset.condition}});
+    }} catch (_) {{ res = {{ok: false}}; }}
+    if (res.ok) {{ window.location.reload(); return; }}
+    const msg = document.getElementById('msg');
+    msg.textContent = {_js_string(say["failed"])}; msg.className = 'msg err';
+    b.disabled = false;
+  }});
+}});
+</script>"""
+    return _page(
+        say["mine_title"],
+        f'{_STYLE}<div class="card wide">{head}{items or none}{foot}</div>{script}',
+        lang=lang,
+    )

@@ -1,0 +1,110 @@
+"""A platform with three apps and conditions, for the tests of ``[auth.conditions]``."""
+
+from __future__ import annotations
+
+import textwrap
+
+import pytest
+from enlace.base import PlatformConfig
+from enlace.compose import build_backend
+from enlace.discover import discover_apps
+from starlette.testclient import TestClient
+
+from enlace_auth import plugin as auth_plugin
+from enlace_auth.auth import hash_password
+from tests.test_admin import _seed_account
+
+ANN, BOB = "ann@example.com", "bob@example.com"
+PASSWORD = "a-long-enough-password"
+SHARED = "open-sesame-long-enough"
+HTML = {"Accept": "text/html"}
+RULES = {
+    "notes": {
+        "/": ["notes.terms"],
+        "/family/": {"require": ["notes.family"], "offer": ["notes.share"]},
+    }
+}
+_SERVER = textwrap.dedent(
+    """
+    from fastapi import FastAPI, WebSocket
+    app = FastAPI()
+    @app.websocket("/live")
+    async def live(ws: WebSocket):
+        await ws.accept()
+        await ws.send_text("hello")
+    @app.get("/{path:path}")
+    def read(path: str):
+        return {"read": path}
+    """
+).strip()
+_CONDITION = """id = "notes.{name}"
+kind = "{kind}"
+title = {{ en = "{name} title", fr = "titre {name}" }}
+[[versions]]
+version = 1
+texts = {{ en = "The {name} <b>words</b>.", fr = "Les mots {name}." }}
+"""
+
+
+@pytest.fixture
+def make_platform(tmp_path, monkeypatch):
+    monkeypatch.setenv("ENLACE_SIGNING_KEY", "conditions-key-32-bytes-minimum!!")
+    monkeypatch.setenv("ENLACE_CONDITIONS_KEY", "s" * 40)
+    monkeypatch.setenv("SHARED_PW", hash_password(SHARED))
+    monkeypatch.setenv("ENLACE_ADMIN_EMAILS", "boss@example.com")
+    apps_dir, folder = tmp_path / "apps", tmp_path / "words"
+    folder.mkdir()
+    for name, kind in {
+        "terms": "agreement",
+        "family": "agreement",
+        "share": "purpose",
+    }.items():
+        (folder / f"{name}.toml").write_text(_CONDITION.format(name=name, kind=kind))
+    for name, toml in {
+        "notes": f'access = "protected:user"\nallowed_users = ["{ANN}"]\n',
+        "open": 'access = "public"\n',
+        "shr": 'access = "protected:shared"\nshared_password_env = "SHARED_PW"\n',
+    }.items():
+        (apps_dir / name).mkdir(parents=True)
+        (apps_dir / name / "server.py").write_text(_SERVER)
+        (apps_dir / name / "app.toml").write_text(toml)
+    users = tmp_path / "platform"
+
+    def make(conditions=None, **auth) -> TestClient:
+        said = {"enabled": True, "sources": {"notes": str(folder)}, "rules": RULES}
+        config = PlatformConfig(
+            apps_dir=apps_dir,
+            auth={
+                "enabled": True,
+                "secure_cookies": False,
+                "stores": {"backend": "file", "path": str(users)},
+                **({} if conditions is False else {"conditions": said}),
+                **({"conditions": {**said, **conditions}} if conditions else {}),
+                **auth,
+            },
+            stores={"user_data": {"backend": "file", "path": str(tmp_path / "ud")}},
+        )
+        client = TestClient(
+            build_backend(discover_apps(config), plugins=[auth_plugin]),
+            follow_redirects=False,
+        )
+        for email in (ANN, BOB):
+            _seed_account(users, email, PASSWORD)
+        return client
+
+    make.words, make.root = folder, tmp_path
+    return make
+
+
+def token(client) -> dict:
+    return {"X-CSRF-Token": client.get("/auth/csrf").json()["csrf"]}
+
+
+def sign_in(client, email=ANN):
+    r = client.post(
+        "/auth/login",
+        json={"email": email, "password": PASSWORD},
+        headers=token(client),
+    )
+    assert r.status_code == 200, r.text
+    return client
