@@ -321,6 +321,8 @@ export function createKeeper<T, S>(options: KeeperOptions<T, S>): Keeper<T> {
   };
   /** The last writes of the document as `doc` holds it. */
   let saves: Saves | undefined;
+  /** When the last read was sent, which may be long after its refresh began. */
+  let readAt = 0;
 
   let flight: Flight<T> | null = null;
   /** Why the last write that was not a save (a hand-over) failed. */
@@ -331,6 +333,7 @@ export function createKeeper<T, S>(options: KeeperOptions<T, S>): Keeper<T> {
     ...client,
     app: client.app,
     async read<V>(k: string) {
+      readAt = Date.now();
       const answer = await client.read<V>(k);
       saves = answer.saves;
       return answer;
@@ -709,14 +712,16 @@ export function createKeeper<T, S>(options: KeeperOptions<T, S>): Keeper<T> {
     try {
       await doc.load({ reset });
     } catch (e) {
-      if (flight !== null) flight.overtaken = false; // no document came: the next read waits for the save
+      // No document came. The next read may be older than the save too, but only the ids can
+      // tell: without them, what another device removes since would come back.
+      if (flight !== null && !saves) flight.overtaken = false;
       return failed("failed", messageOf(e));
     }
     dropping = false;
     if (trouble?.problem === "failed") trouble = stuck = null;
     if (flight === null && !held) {
-      // Asked before the save was answered, it may not show it.
-      for (const doubt of doubts) doubt.settled ||= asked >= doubt.until - timeoutMs;
+      // Sent before the save was answered, it may not show it.
+      for (const doubt of doubts) doubt.settled ||= readAt >= doubt.until - timeoutMs;
       // This copy was read when the request could no longer arrive: it was the last to ask.
       // (One that a server with ids could still store waits for the save that shuts it out.)
       doubts = doubts.filter((doubt) => asked <= doubt.until || mayCome(doubt.sent));
