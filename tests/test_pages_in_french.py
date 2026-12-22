@@ -259,15 +259,17 @@ def test_a_page_in_french_says_nothing_else(open_page, page):
 def test_consent_says_the_same_in_both_languages(open_page):
     """Who asks, for what, as whom, and where it sends them: every name is in both."""
     for page in ("consent", "consent, named"):
-        named = []
+        named, sent = [], []
         for headers in ({}, FRENCH):
             html = open_page(page, headers=headers)
             named.append(sorted(re.findall("<strong>(.*?)</strong>", html)))
             form = re.findall(r'name="(\w+)" value="([^"]*)"', html)
+            sent.append([f for f in form if f[0] not in ("client_id", "csrf")])
             assert [value for name, value in form if name == "decision"] == [
                 "approve",
                 "deny",
             ]
+        assert sent[0] == sent[1] and len(sent[0]) > 2  # more than the two answers
         english, french = (names[:] for names in named)
         app = next(name for name in english if name not in french)  # one per run
         english.remove(app)
