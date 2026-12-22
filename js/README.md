@@ -16,6 +16,8 @@ prefs.subscribe(() => render(prefs.get().value));
 
 ## What it takes care of
 
+A change returns a new document and never modifies the one it is given (`(d) => ({ ...d, theme: "dark" })`, not `d.theme = "dark"`): that one may be on screen.
+
 `createUserDoc` keeps one document in sync with the server, and gets the subtle parts right:
 
 - **No lost updates.** Changes are functions (`doc => doc`). When another tab or device saved first, the server answers 412 with its newer copy, and the same function is re-applied to that copy and saved again. No merge UI is needed.
@@ -78,7 +80,31 @@ const { data, total } = await notes.getList({ search: "first", sort: [{ id: "tit
 
 Listing reads the whole prefix in one request and filters, searches, sorts and pages in the browser with zodal's `applyQuery`. When the server returns only part of the collection (its per-listing item cap), the provider warns on the console and calls `onTruncated`, and `total` counts only what came back. The ETag is exposed as zodal's version (`getVersioned`, `updateIfVersion`, `deleteIfVersion`), for callers who would rather get a `WriteConflict` than have their change re-applied. Items the schema rejects are left out of lists, and are never written over. Here too, use a loose schema (or a strict one), so that an update keeps the fields a newer page added.
 
-Writes name the account whose store the view last listed. When another account signs in (in another tab, say), a write from a form drawn for the old one, or a `getOne` that finds the new account's store, is refused with `OwnerChanged` (exported from `enlace-store/zodal`) instead of touching the new account's data. To recover, call `getList()` again: writes then follow the new account. List before the first write: a write made before any listing is not guarded.
+Writes name the account whose store the view last read. When another account signs in (in another tab, say), a write from a form drawn for the old one, or a `getOne` that finds the new account's store, is refused with `OwnerChanged` (exported from `enlace-store/zodal`) instead of touching the new account's data. To recover, call `getList()` again: writes then follow the new account. List before the first write: `create` and `deleteIfVersion` made before any read has answered are not guarded, and the other writes only from their own first read on.
+
+**A record kept per account on the device** (which local items were already copied up, say) needs a key that says whose it is. `await notes.ownerReady()` asks the server: an opaque tag, never an address, one per account, app and store. When another account signed in since the last listing it rejects with `OwnerChanged` rather than give either one's key. `notes.owner()` is the same tag as the page last saw it, without asking; check it before each write, because a listing made meanwhile moves the page to the new account's store:
+
+```ts
+const who = await notes.ownerReady();
+if (who !== null) {                       // null: the reply did not say; keep no record
+  const done = readRecord(who);           // yours: a Set kept in localStorage[`copied/${who}`]
+  for (const item of localItems) {
+    if (done.has(item.id)) continue;
+    let there = true;                     // already there, maybe edited since: leave it
+    try {
+      await notes.getOne(item.id);
+    } catch (e) {
+      if (!(e instanceof ItemNotFound)) throw e;   // exported by enlace-store/zodal
+      there = false;
+    }
+    if (notes.owner() !== who) break;     // after the read, right before the write
+    if (!there) await notes.create(item);
+    saveRecord(who, done.add(item.id));
+  }
+}
+```
+
+Make what the record guards safe to repeat, as above: the tag changes if the server's signing key is rotated, and the record is then empty (an item deleted from the account since is then copied again). An `upsert` in that loop would put the old local copy back over newer edits.
 
 ## The routes themselves
 

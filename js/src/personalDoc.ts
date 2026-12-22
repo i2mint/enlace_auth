@@ -255,8 +255,8 @@ export function createPersonalDoc<T>(options: PersonalDocOptions<T>): PersonalDo
       try {
         const value = checkReadable(schema, change(now.value));
         storage().setItem(deviceKey, JSON.stringify({ value }));
-        accountError = null;
         void inner.change((doc) => doc); // no document there: only tells it that its notice was seen
+        accountError = null; // after it, since it may say again why the last load failed
       } catch (e) {
         deviceError = messageOf(e); // nothing was written: the screen stays on what is stored
       }

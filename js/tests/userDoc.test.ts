@@ -173,6 +173,229 @@ describe("createUserDoc", () => {
     expect(doc.get()).toMatchObject({ value: { n: 1 }, error: null });
   });
 
+  it("a load's failure is NOT cleared by a save that fails", async () => {
+    const { server, doc } = setup({ n: 0, tags: [] });
+    await doc.load();
+    server.fail(503);
+    await expect(doc.load()).rejects.toThrow(/503/);
+    server.fail(500);
+    await doc.change((d) => ({ ...d, n: 1 }));
+    expect(doc.get().error).toMatch(/500/);
+    expect(doc.get().error).toMatch(/503/);
+  });
+
+  it("a change made while signed out clears the notice of what was lost, and says so", async () => {
+    const { server, doc } = setup({ n: 5, tags: [] });
+    await doc.load();
+    server.signIn(null);
+    await doc.change((d) => ({ ...d, n: 6 }));
+    expect(doc.get().error).toBe("Signed out: one unsaved change was not saved.");
+    let told = 0;
+    doc.subscribe(() => told++);
+    await doc.change((d) => ({ ...d, n: 7 }));
+    expect(doc.get()).toMatchObject({ loaded: true, value: null, error: null });
+    expect(told).toBe(1);
+    await doc.change((d) => ({ ...d, n: 8 })); // nothing more to clear: no redraw
+    expect(told).toBe(1);
+  });
+
+  describe("how often a change is run and checked", () => {
+    /** A schema counting its checks, and a document of its own. */
+    function counting(initial: unknown) {
+      const server = fakeEnlace();
+      server.write("prefs", initial);
+      const count = { checks: 0, runs: 0 };
+      const schema = {
+        parse: (raw: unknown) => Schema.parse(raw),
+        safeParse: (raw: unknown) => {
+          count.checks++;
+          return Schema.safeParse(raw);
+        },
+      };
+      const doc = createUserDoc({ app: "notes", key: "prefs", schema, fetch: server.fetch });
+      const add = (tag: string) =>
+        doc.change((d) => {
+          count.runs++;
+          return { ...d, tags: [...d.tags, tag] };
+        });
+      return { server, doc, count, add };
+    }
+
+    it("checked once when made and once when sent, however many are waiting", async () => {
+      const { server, doc, count, add } = counting({ n: 0, tags: [] });
+      await doc.load();
+      count.checks = 0;
+      const N = 20;
+      const saved = Array.from({ length: N }, (_, i) => add(`t${i}`));
+      expect(count.checks).toBe(N);
+      await Promise.all(saved);
+      expect(count.checks).toBe(2 * N);
+      expect((server.value("prefs") as Doc).tags).toHaveLength(N);
+      expect(doc.get().value).toEqual(server.value("prefs"));
+    });
+
+    it("a save queued out of order, by a subscriber, saves nothing twice", async () => {
+      const { server, doc, add } = counting({ n: 0, tags: [] });
+      await doc.load();
+      let asked = false;
+      const saved: Promise<void>[] = [];
+      doc.subscribe(() => {
+        if (asked || !doc.get().value?.tags.includes("milk")) return;
+        asked = true;
+        saved.push(add("subscriber"));
+      });
+      server.holdWith(({ method }) => {
+        if (method === "PUT" && saved.length === 1) saved.push(add("eggs"));
+      });
+      await add("milk");
+      await Promise.all(saved);
+      await doc.load(); // everything queued is done
+      const { tags } = server.value("prefs") as Doc;
+      expect([...tags].sort()).toEqual(["eggs", "milk", "subscriber"]);
+      expect(doc.get().value).toEqual(server.value("prefs"));
+    });
+
+    it("a change that the newer copy makes unreadable takes no good change with it", async () => {
+      const Short = z.object({ tags: z.array(z.string()).max(3).default([]) });
+      const server = fakeEnlace();
+      server.write("prefs", { tags: ["a"] });
+      const doc = createUserDoc({ app: "notes", key: "prefs", schema: Short, fetch: server.fetch });
+      const add = (...more: string[]) => doc.change((d) => ({ ...d, tags: [...d.tags, ...more] }));
+      await doc.load();
+      server.write("prefs", { tags: ["x", "y"] }); // another device
+      const refreshed = doc.load();
+      const saved = [add("b", "c")]; // readable on what is on screen, not on what is coming
+      await refreshed;
+      expect(doc.get()).toMatchObject({ value: { tags: ["x", "y"] } });
+      expect(doc.get().error).toMatch(/cannot read/);
+      saved.push(add("d"));
+      await Promise.all(saved);
+      expect((server.value("prefs") as { tags: string[] }).tags).toEqual(["x", "y", "d"]);
+    });
+
+    /** At most three tags, never `n: 1` with any; every value shown is kept in `shown`. */
+    function picky(initial: unknown) {
+      const Picky = z
+        .object({ n: z.number().default(0), tags: z.array(z.string()).max(3).default([]) })
+        .refine((d) => !(d.n === 1 && d.tags.length > 0));
+      const server = fakeEnlace();
+      server.write("prefs", initial);
+      const doc = createUserDoc({ app: "notes", key: "prefs", schema: Picky, fetch: server.fetch });
+      const shown: unknown[] = [];
+      doc.subscribe(() => {
+        const { value } = doc.get();
+        if (value !== null) shown.push(value);
+      });
+      const readable = () => shown.filter((v) => !Picky.safeParse(v).success).length === 0;
+      return { server, doc, readable };
+    }
+
+    it("a change that turns bad while it waits takes no later one with it", async () => {
+      const { server, doc } = picky({ tags: [] });
+      await doc.load();
+      let n: unknown = 2;
+      const saved = [doc.change((d) => ({ ...d, n: n as number }))];
+      n = "oops";
+      saved.push(doc.change((d) => ({ ...d, tags: [...d.tags, "good"] })));
+      await Promise.all(saved);
+      expect(server.value("prefs")).toMatchObject({ tags: ["good"] });
+    });
+
+    it("no unreadable copy is shown after a 412", async () => {
+      const { server, doc, readable } = picky({ tags: ["a"] });
+      await doc.load();
+      server.write("prefs", { tags: ["x", "y"] }); // another device
+      await Promise.all([
+        doc.change((d) => ({ ...d, n: 5 })),
+        doc.change((d) => ({ ...d, tags: [...d.tags, "b", "c"] })),
+      ]);
+      expect(readable()).toBe(true);
+      expect(server.value("prefs")).toEqual({ n: 5, tags: ["x", "y"] });
+    });
+
+    it("no unreadable copy is shown after a save that failed", async () => {
+      const { server, doc, readable } = picky({ tags: ["a", "b", "c"] });
+      await doc.load();
+      server.fail(500);
+      await Promise.all([
+        doc.change((d) => ({ ...d, tags: [] })),
+        doc.change((d) => ({ ...d, tags: [...d.tags, "d"] })),
+      ]);
+      expect(readable()).toBe(true);
+      expect(server.value("prefs")).toEqual({ tags: ["a", "b", "c"] });
+    });
+
+    it("no unreadable copy is shown when a subscriber's change is saved first", async () => {
+      const { server, doc, readable } = picky({ n: 0, tags: [] });
+      await doc.load();
+      let step = 0;
+      const saved: Promise<void>[] = [];
+      doc.subscribe(() => {
+        if (step++ > 0) return;
+        saved.push(doc.change((d) => ({ ...d, n: d.tags.length > 0 ? 2 : 1 })));
+      });
+      saved.push(doc.change((d) => ({ ...d, tags: ["milk"] })));
+      await Promise.all(saved);
+      await doc.load();
+      expect(readable()).toBe(true);
+      expect(doc.get().value).toEqual(server.value("prefs"));
+    });
+
+    it("again on the newer copy after a 412, and none is lost", async () => {
+      const { server, doc, add } = counting({ n: 0, tags: [] });
+      await doc.load();
+      server.write("prefs", { n: 7, tags: ["theirs"] });
+      await Promise.all([add("a"), add("b"), add("c")]);
+      expect(server.value("prefs")).toEqual({ n: 7, tags: ["theirs", "a", "b", "c"] });
+      expect(doc.get()).toMatchObject({ value: server.value("prefs"), error: null });
+    });
+
+    it.each<[string, (d: Doc) => Doc]>([
+      ["throws", () => { throw new Error("no"); }],
+      ["gives an unreadable document", (d) => ({ ...d, n: "one" as unknown as number })],
+    ])("a change that edits what it was given and then %s spoils nothing", async (_, end) => {
+      const { server, doc, add } = counting({ n: 5, tags: ["keep"] });
+      await doc.load();
+      const saved = [add("a")];
+      saved.push(
+        doc.change((d) => {
+          d.n = 666;
+          d.tags.length = 0;
+          return end(d);
+        }),
+      );
+      expect(doc.get().value).toEqual({ n: 5, tags: ["keep", "a"] });
+      expect(doc.get().error).not.toBeNull();
+      saved.push(add("c"));
+      await Promise.all(saved);
+      expect(server.value("prefs")).toEqual({ n: 5, tags: ["keep", "a", "c"] });
+      expect(doc.get().value).toEqual(server.value("prefs"));
+    });
+
+    it("the screen returns to what was sent when it is modified while on the wire", async () => {
+      const { server, doc } = setup({ n: 0, tags: [] });
+      await doc.load();
+      server.holdWith(({ method }) => {
+        if (method === "PUT") doc.get().value!.n = 9;
+      });
+      await doc.change((d) => ({ ...d, tags: ["a"] }));
+      expect(server.value("prefs")).toEqual({ n: 0, tags: ["a"] });
+      expect(doc.get().value).toEqual({ n: 0, tags: ["a"] });
+    });
+
+    it("what a page does in place to the shown document is not saved, and loses no change", async () => {
+      const { server, doc, add } = counting({ n: 0, tags: ["c", "a"] });
+      await doc.load();
+      const saved = [add("b"), add("0")];
+      doc.get().value!.tags.sort(); // for display
+      saved.push(doc.change((d) => ({ ...d, n: 1 })));
+      (doc.get().value as { n: unknown }).n = "one"; // not even readable
+      await Promise.all(saved);
+      expect(server.value("prefs")).toEqual({ n: 1, tags: ["c", "a", "b", "0"] });
+      expect(doc.get()).toMatchObject({ value: server.value("prefs"), error: null });
+    });
+  });
+
   it("a save refused with 401 (signed out in another tab) takes the document off the screen", async () => {
     const { server, doc } = setup({ n: 5, tags: ["private"] });
     await doc.load();
