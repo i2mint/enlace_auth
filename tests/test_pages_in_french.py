@@ -671,6 +671,7 @@ console.log(JSON.stringify([told, asked]));"""
         ("true", "undefined", False, "Pas de réponse du serveur. Veuillez réessayer."),
         ("true", "503", False, "Pas de réponse du serveur. Veuillez réessayer."),
         ("true", "409", True, "Pas de réponse du serveur. Veuillez réessayer."),
+        ("true", "400", True, "Pas de réponse du serveur. Veuillez réessayer."),
         ("false", "undefined", True, "Ce navigateur ne gère pas les clés d'accès."),
     ],
 )

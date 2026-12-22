@@ -328,7 +328,7 @@ _SERVER_FR_ABOUT = {
         "No such passkey.": "Cette clé d'accès n'existe plus.",
         "This passkey's account no longer exists.": "Le compte de cette clé d'accès n'existe plus.",
         "This confirmation is for another account.": "Cette confirmation est pour un autre compte.",
-        "This confirmation request was already used.": "Cette demande de confirmation a déjà servi.",
+        "This confirmation request was already used. If nothing came of it, go back to where you were asked and start again.": "Cette demande de confirmation a déjà servi. Si rien ne s'est passé, retournez là où on vous l'a faite et recommencez.",
         "This confirmation request has expired.": "Cette demande de confirmation a expiré.",
         "Not a step-up {}.": "Cette demande de confirmation n'est pas valable.",
     },

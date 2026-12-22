@@ -108,7 +108,7 @@ _TEXTS: dict[str, dict[str, str]] = {
         "confirm_invalid": "Ce lien de confirmation n'est pas valide ou a expiré.",
         "confirm_used": (
             "Cette demande a déjà été confirmée. Si rien ne s'est passé, retournez là "
-            "où on vous l'a posée et recommencez."
+            "où on vous l'a faite et recommencez."
         ),
         "mail_added_subject": "Une clé d'accès a été ajoutée à votre compte",
         "mail_added_body": (

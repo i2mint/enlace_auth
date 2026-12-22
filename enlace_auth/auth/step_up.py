@@ -384,7 +384,10 @@ class StepUpProofs:
         payload = self._load(request_id, _REQUEST_SALT, "request")
         nonce = str(payload.get("n", ""))
         if not is_free(hashlib.sha256(b"request|" + nonce.encode()).hexdigest()):
-            raise StepUpError("This confirmation request was already used.")
+            raise StepUpError(
+                "This confirmation request was already used. If nothing came of it, go "
+                "back to where you were asked and start again."
+            )
 
     def read_request(self, request_id: Any) -> dict:
         """``{email, action, audience, return_url}`` of a valid, unexpired request."""

@@ -305,9 +305,15 @@ def test_a_request_that_was_used_is_not_offered_again(platform):
     page = client.get(**confirm)
     assert page.status_code == 400 and "already confirmed" in page.text
     assert "<button" not in page.text and ACTION not in page.text
+    page = client.get(**confirm, headers={"Accept-Language": "fr"})
+    assert "Cette demande a déjà été confirmée." in page.text
     # who it is not for learns nothing of it
     other_page = platform().get(**confirm, follow_redirects=False)
     assert other_page.status_code == 303
+    alice = platform()
+    assert _sign_in(alice, ALICE).status_code == 200
+    assert alice.get(**confirm).status_code == 403
+    assert _step(alice, "options", request=request_id).status_code == 403
     assert _confirm(client, device, other).status_code == 200
 
 
