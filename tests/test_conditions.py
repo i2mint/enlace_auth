@@ -589,6 +589,21 @@ def test_a_no_after_a_yes_turns_the_feature_off(make_platform):  # noqa: F811
     assert _on(client) == ["tips"]
 
 
+def test_a_no_to_what_cannot_be_taken_back_is_written_down(
+    make_platform,  # noqa: F811
+):
+    words = make_platform.words / "share.toml"
+    kind = 'kind = "agreement"\nrevocable = false'
+    words.write_text(words.read_text().replace('kind = "purpose"', kind))
+    make = _with_features(make_platform, tips="accepted:notes.share")
+    client = sign_in(make(_FAMILY_ONLY))
+    _, ask, shown = _asked(client, "/api/notes/family/1")
+    _accept(client, ask, shown["notes.family"][0], shown["notes.share"][0])
+    r = _accept(client, ask, declined=["notes.share"])
+    assert r.status_code == 200 and _on(client) == ["tips"]
+    assert "declined" in {json.loads(f.read_text())["type"] for f in _facts(make)}
+
+
 def test_a_feature_on_a_path_of_its_own_can_be_turned_on_again(
     make_platform,  # noqa: F811
 ):

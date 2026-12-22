@@ -346,8 +346,7 @@ def enabled_features(
     >>> sorted(enabled_features(feats, Principal("a@x.io", frozenset({"family"}))))
     ['cam']
     """
-    if principal.email:
-        resolvers = _OneReading(resolvers, principal)
+    resolvers = _OneReading(resolvers, principal)
     return frozenset(
         name
         for name, audience in features.items()
