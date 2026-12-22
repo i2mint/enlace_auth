@@ -335,8 +335,9 @@ def test_the_command_says_what_holds_an_address(tmp_path, monkeypatch, capsys):
     with pytest.raises(SystemExit):
         cli.add_user(ANN, toml=str(toml))
     assert f"delete-user {ANN}" in capsys.readouterr().err
-    cli.list_users(toml=str(toml))
-    assert f"{ANN} is deleted, but not all of it" in capsys.readouterr().err
+    for json_too in (False, True):
+        cli.list_users(json=json_too, toml=str(toml))
+        assert f"{ANN} is deleted, but not all of it" in capsys.readouterr().err
 
 
 # ----- it is the account that was meant, and all that was meant ------------------
@@ -361,7 +362,10 @@ def test_finishing_a_deletion_leaves_the_other_spelling_s_account(
     done = boss.delete(f"/_admin/api/users/{half}").json()
     assert done["ok"] and done["email"] == half
     assert other in platform.users
-    # With nothing left under the one, asking for it means the other, as before.
+    # The page asks for the very account it lists, also when somebody finished it.
+    again = boss.delete(f"/_admin/api/users/{half}?exact=true")
+    assert again.status_code == 404 and other in platform.users
+    # Without that, asking for the one that is gone means the other, as before.
     assert boss.delete(f"/_admin/api/users/{half}").json()["email"] == other
 
 
@@ -372,7 +376,12 @@ def test_the_command_leaves_the_other_spelling_s_account(tmp_path, capsys):
         users[email] = {"password_hash": "x"}
     users.start_deletion(UNICODE)
     cli.delete_user(UNICODE, toml=str(toml))
-    assert f"Deleted {UNICODE}." in capsys.readouterr().out
+    said = capsys.readouterr().out
+    assert f"Deleted {UNICODE}." in said and "kept" not in said  # there was no data
+    assert list(users) == [PUNYCODE]
+    with pytest.raises(SystemExit):  # run once more than needed
+        cli.delete_user(UNICODE, toml=str(toml))
+    assert f"there is {PUNYCODE!r}" in capsys.readouterr().err
     assert list(users) == [PUNYCODE]
 
 
@@ -414,7 +423,7 @@ def test_what_can_never_be_removed_is_given_up_by_name(tmp_path, monkeypatch, ca
     users = cli._load_user_store(toml)
     users[ANN] = {"password_hash": "x"}
     monkeypatch.setattr(ShareStore, "remove_account", _broken)
-    for other in ("", "passkeys, grants"):  # not what failed: still held
+    for other in ("", "handle, grants"):  # not what failed: still held
         with pytest.raises(SystemExit):
             cli.delete_user(ANN, give_up=other, toml=str(toml))
         assert "--give-up" in capsys.readouterr().err
@@ -423,9 +432,15 @@ def test_what_can_never_be_removed_is_given_up_by_name(tmp_path, monkeypatch, ca
     cli.delete_user(ANN, give_up="shares", toml=str(toml))
     assert "shares: FAILED" in capsys.readouterr().out
     assert users.add(ANN, {})
-    with pytest.raises(SystemExit):
-        cli.delete_user(ANN, give_up="sessions", toml=str(toml))
-    assert "cannot be given up" in capsys.readouterr().err and ANN in users
+    for refused, said in {
+        "sessions": "cannot be given up",
+        "shares, connector sessions": "cannot be given up",
+        "passkeys": "cannot be given up",  # the old device would open the next account
+        "Shares": "not one of shares, grants",
+    }.items():
+        with pytest.raises(SystemExit):
+            cli.delete_user(ANN, give_up=refused, toml=str(toml))
+        assert said in capsys.readouterr().err and ANN in users
 
 
 def test_an_address_is_held_before_its_account_goes():
@@ -569,6 +584,60 @@ def test_sessions_that_cannot_be_listed_keep_the_account(tmp_path, capsys):
     finally:
         shut.chmod(0o700)
     assert ANN in users and "still has its account" in capsys.readouterr().err
+
+
+@pytest.mark.skipif(os.name == "nt" or os.geteuid() == 0, reason="needs file modes")
+def test_a_hold_that_another_user_wrote_is_listed_and_explained(
+    platform,  # noqa: F811
+    capsys,
+):
+    """The command, run as another system user than the server, leaves such a file."""
+    app = platform()
+    boss, _ = _login(app, BOSS)
+    users = make_account_records(make_file_store_factory(str(platform.root)))
+    users.start_deletion(ANN)
+    mark = platform.root / "unfinished_deletions" / ANN
+    mark.chmod(0)
+    listed = boss.get("/_admin/api/users").json()
+    assert listed["unfinished_deletions"] == [{"email": ANN, "left": []}]
+    r = boss.delete(URL)
+    assert r.status_code == 500 and "Permission denied" in r.json()["detail"]
+    mark.chmod(0o600)
+    assert boss.delete(URL).json()["ok"]
+
+
+def test_the_command_does_not_say_that_a_deleted_account_is_there(
+    tmp_path, monkeypatch, capsys
+):
+    toml = _make_platform_toml(tmp_path)
+    cli._load_user_store(toml).start_deletion(ANN)
+    monkeypatch.setattr(AccountRecords, "start_deletion", _broken)
+    with pytest.raises(SystemExit):
+        cli.delete_user(ANN, toml=str(toml))
+    said = capsys.readouterr().err
+    assert "is still not finished: the disk" in said and "its account" not in said
+
+
+def test_a_deletion_that_removed_nothing_yet_decides_nothing():
+    """Stopped before the record went: what is asked next is what is done."""
+    users = AccountRecords({"a@x.io": {}}, {})
+    users.deletions["a@x.io"] = {"at": 0, "keep_data": True}
+    assert users.start_deletion("a@x.io") is False
+    assert users.start_deletion("a@x.io", keep_data=True) is True
+
+
+@pytest.mark.skipif(os.name == "nt" or os.geteuid() == 0, reason="needs file modes")
+def test_connector_sessions_that_cannot_be_listed_are_not_called_none(tmp_path, capsys):
+    toml = _make_platform_toml(tmp_path)
+    shut = tmp_path / "platform_store" / "oauth_refresh_tokens"
+    shut.mkdir(parents=True, exist_ok=True)
+    shut.chmod(0o300)
+    try:
+        with pytest.raises(SystemExit):
+            cli.revoke_connector_session(email=ANN, toml=str(toml))
+    finally:
+        shut.chmod(0o700)
+    assert "cannot be listed" in capsys.readouterr().err
 
 
 def test_the_refusal_is_said_in_french():

@@ -239,15 +239,15 @@ def list_users(*, json: bool = False, toml: str = "platform.toml"):
                 ),
             }
         )
-    if json:
-        print(json_module.dumps(rows, indent=2))
-        return
     for email, left in unfinished_deletions(store).items():
         print(
             f"{email} is deleted, but not all of it ({', '.join(left) or 'stopped'}): "
             f"run `enlace-auth delete-user {email}` again.",
             file=sys.stderr,
         )
+    if json:
+        print(json_module.dumps(rows, indent=2))
+        return
     if not rows:
         print("No users.")
         return
@@ -432,13 +432,15 @@ def delete_user(
     sign up with that address: put it right, then run the same command again.
 
     Args:
-        email: The account (either spelling of an internationalized domain).
+        email: The account, spelled as ``list-users`` prints it: the other spelling of
+            an internationalized domain may be another account.
         keep_data: Keep the account's per-user data (every key under
             ``{email}/`` in ``[stores.user_data]``); remove everything else. A
             deletion that began so stays so when it is run again.
         give_up: Comma-separated steps, named as this prints them, that can never be
             done (``conditions`` when their key is lost, say). The address is then free
-            again, and whoever signs up with it next may get what they left behind.
+            again, and whoever signs up with it next may get what they left behind. Not
+            for what would let the old holder in (sessions, passkeys).
         toml: Path to platform.toml (default: ./platform.toml).
     """
     from enlace_auth.auth.accounts import account_to_delete, make_account_deleter
@@ -450,7 +452,16 @@ def delete_user(
     users = _load_user_store(toml_path)
     # Exactly as stored, as the admin page resolves it: normalizing first would
     # fold a look-alike spelling onto someone else's account.
-    key = account_to_delete(users, email.strip())
+    typed = email.strip()
+    key = account_to_delete(users, typed)
+    if key not in (typed, typed.lower()):
+        # Never by itself: this may be a retry of a deletion that somebody finished.
+        print(
+            f"No user {typed!r} in store, but there is {key!r}: to delete that one, "
+            f"run `enlace-auth delete-user {key}`.",
+            file=sys.stderr,
+        )
+        sys.exit(1)
     auth = coerce_auth_config(PlatformConfig.from_toml(toml_path).auth)
     sessions = _load_session_store(toml_path)
 
@@ -486,14 +497,15 @@ def delete_user(
         print(f"No user {key!r} in store.", file=sys.stderr)
         sys.exit(1)
     except ValueError as e:
-        print(f"Sessions cannot be given up: {e}.", file=sys.stderr)
+        print(f"--give-up: {e}.", file=sys.stderr)
         sys.exit(1)
     except OSError as e:
-        print(
-            f"Nothing was removed, and {key} still has its account: its sessions could "
-            f"not be ended ({e}). Put that right, then run this again.",
-            file=sys.stderr,
+        stands = (
+            f"Nothing was removed, and {key} still has its account"
+            if key in users
+            else f"The deletion of {key} is still not finished"
         )
+        print(f"{stands}: {e}. Put that right, then run this again.", file=sys.stderr)
         sys.exit(1)
     failed = [what for what, n in removed.items() if n is None]
     print(f"Deleted {key}{', but not all of it' if failed else ''}.")
@@ -871,12 +883,21 @@ def revoke_connector_session(
     access-token lifetime rather than instantly. That is the only revocation
     path there is, which is the reason to keep access-token TTLs short.
     """
+    from enlace_auth.stores.backends import every_key
+
     if not family and not email:
         print("Give a family id or --email.")
         return
     store = _load_refresh_store(Path(toml))
     removed = 0
-    for key in list(store):
+    try:
+        keys = every_key(store)
+    except OSError as e:
+        print(
+            f"Nothing was revoked, the sessions cannot be listed: {e}.", file=sys.stderr
+        )
+        sys.exit(1)
+    for key in keys:
         try:
             record = store[key]
         except KeyError:

@@ -500,7 +500,7 @@ document.querySelector("#users").addEventListener("click", async (ev) => {
   } else if (btn.dataset.act === "delete") {
     if (!confirm(`Delete user ${email}? This cannot be undone.`)) return;
     try {
-      const r = await api("DELETE", `/users/${encodeURIComponent(email)}`);
+      const r = await api("DELETE", `/users/${encodeURIComponent(email)}?exact=true`);
       const failed = (r && r.failed) || [];
       if (failed.length) {
         flash(`Deleted ${email}, but could not remove its ${failed.join(", ")} (see the server log). Put that right, then choose Finish deleting.`, false);

@@ -47,6 +47,7 @@ Runtime grants are ADDITIVE on top of each app's static ``app.toml``
 from __future__ import annotations
 
 import contextlib
+import logging
 import threading
 import time
 from collections.abc import Iterable, Mapping, MutableMapping
@@ -80,6 +81,8 @@ from enlace_auth.auth.reset_tokens import (
 from enlace_auth.auth.shares import ShareError
 from enlace_auth.emails import local_part_problem, normalize_email, resolve_account
 from enlace_auth.resource_policy import ANY_ACCOUNT, parse_resource_allowlist
+
+_logger = logging.getLogger("enlace_auth")
 
 
 def _refuse_decomposed(value):
@@ -381,9 +384,13 @@ def make_admin_router(
         return False
 
     @router.delete("/users/{email}")
-    async def delete_user(email: str, request: Request) -> dict[str, Any]:
+    async def delete_user(
+        email: str, request: Request, exact: bool = False
+    ) -> dict[str, Any]:
+        """Delete an account. With *exact*, the one stored under that very spelling: a
+        retry of a finished deletion must not find the other spelling's account."""
         _require_admin(request)
-        target = account_to_delete(user_store, email)
+        target = email if exact else account_to_delete(user_store, email)
         # The deleter ends its sessions (an actor deleting themselves is logged out),
         # then removes its record and everything else. A share or grant never outlives
         # the account it names (ADR 0001 §2): the address is free to be registered
@@ -406,6 +413,14 @@ def make_admin_router(
             removed = await run_in_threadpool(delete)
         except KeyError:  # somebody else's deletion came first
             raise HTTPException(status_code=404, detail="User not found") from None
+        except OSError as e:
+            _logger.exception("enlace_auth: the deletion of %r stopped", target)
+            raise HTTPException(
+                status_code=500,
+                detail="The deletion stopped: something the server keeps cannot be "
+                f"read or changed ({e.strerror or e}). Its log says what. Put that "
+                "right, then delete it again.",
+            ) from None
         failed = sorted(what for what, n in removed.items() if n is None)
         return {"ok": not failed, "email": target, "removed": removed, "failed": failed}
 

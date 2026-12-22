@@ -238,8 +238,9 @@ class AccountRecords(MutableMapping):
     def start_deletion(self, email: str, *, keep_data: bool = False) -> bool:
         """Remove the record, and hold the address until :meth:`finish_deletion`.
 
-        Returns whether the account's data is kept: as asked now, or when this deletion
-        began, so that finishing it never erases what was to stay.
+        Returns whether the account's data is kept: as asked now, or when the deletion
+        that removed the record was asked, so that finishing it never erases what was to
+        stay. One that stopped before that is asked afresh.
 
         >>> users = AccountRecords({"a@x.io": {}}, {})
         >>> users.start_deletion("a@x.io", keep_data=True)
@@ -248,7 +249,9 @@ class AccountRecords(MutableMapping):
         True
         """
         with self._lock():
-            before = self.deletions.get(email)
+            before = (
+                None if _is_stored(self.users, email) else self.deletions.get(email)
+            )
             keep = keep_data or (
                 isinstance(before, dict) and before.get("keep_data") is True
             )
@@ -467,7 +470,10 @@ def unfinished_deletions(user_store: MutableMapping) -> dict[str, list[str]]:
     held = getattr(user_store, "deletions", {})
     found = {}
     for email in sorted(email for email in held if email not in user_store):
-        mark = held.get(email)
+        try:
+            mark = held.get(email)
+        except OSError:  # written by another system user, say: held all the same
+            mark = None
         left = mark.get("left") if isinstance(mark, dict) else None
         found[email] = [str(what) for what in left] if isinstance(left, list) else []
     return found
@@ -553,6 +559,35 @@ def open_session(
     return session_id
 
 
+#: What a deletion does, as its answer names it.
+_STEPS = (
+    "sessions",
+    "connector sessions",
+    "shares",
+    "grants",
+    "user data",
+    "last sign-in",
+    "passkeys",
+    "handle",
+    "display name",
+    "conditions",
+)
+#: What lets the old holder in: the next account of the address would be open to them.
+_NEVER_GIVEN_UP = frozenset({"sessions", "connector sessions", "passkeys"})
+
+
+def _check_given_up(names: frozenset[str]) -> None:
+    """Refuse to give up what lets the old holder in, or what is no step at all."""
+    if unknown := names - set(_STEPS):
+        can = ", ".join(step for step in _STEPS if step not in _NEVER_GIVEN_UP)
+        raise ValueError(f"{', '.join(sorted(unknown))}: not one of {can}")
+    if ways_in := names & _NEVER_GIVEN_UP:
+        raise ValueError(
+            f"{', '.join(sorted(ways_in))} cannot be given up: whoever had the account "
+            "could get into the next one with that address"
+        )
+
+
 def make_account_deleter(
     *,
     user_store: MutableMapping,
@@ -589,7 +624,8 @@ def make_account_deleter(
     ``give_up`` names steps that may fail for good (a lost key, a store that is beyond
     repair): they are tried and reported like the others, and hold the address no more.
     What they leave is the next account's of that address, so only an operator who has
-    looked says so; the sessions cannot be given up.
+    looked says so. ``ValueError`` for a step that lets its old holder in (sessions,
+    connector sessions, passkeys), and for a name that is no step.
 
     It returns what it removed: ``{what: count}`` for each store it was given (without
     ``"user data"`` when that is kept), and ``None`` for a step that failed (logged), so
@@ -660,8 +696,7 @@ def make_account_deleter(
         email: str, *, keep_data: bool = False, give_up: Iterable[str] = ()
     ) -> dict:
         given_up = frozenset(give_up)
-        if "sessions" in given_up:
-            raise ValueError("whoever is signed in would be the next account")
+        _check_given_up(given_up)
         with records.deleting():
             removed = {}
             if email in records:
