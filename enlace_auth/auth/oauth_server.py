@@ -220,6 +220,7 @@ def make_oauth_server_router(
     resource_allowlist: Mapping[str, list[str]] | None = None,
     allow_unlisted_resources: bool = False,
     resource_display_names: Mapping[str, str] | None = None,
+    conditions: Any = None,
     current_identity: Optional[Callable[[Request], Optional[Identity]]] = None,
     login_url: Optional[Callable[[str], str]] = None,
     may_authorize: Optional[MayAuthorize] = None,
@@ -303,6 +304,13 @@ def make_oauth_server_router(
     resource with no entry gets generic copy that names no product at all; never
     default to a specific connector's name, or the next connector added inherits
     it.
+
+    *conditions* says what a person has to accept before a connector acts for them
+    (:class:`~enlace_auth.conditions.connectors.ConnectorConditions`): asked after the
+    checks of who may, before the consent page, and again at the code exchange and at
+    every refresh. What was not accepted, or was taken back, is ``invalid_grant``, and
+    the client brings its person to the page that asks. The session is not revoked: it
+    goes on once they accept. What cannot be read now is a 503, and ends nothing.
 
     Three seams let a login other than enlace's sit in front of this server
     (#98), each defaulting to the platform's own behaviour:
@@ -616,6 +624,29 @@ def make_oauth_server_router(
     # hold no credential. A gateway's binding (an epoch) is kept for its check.
     _kept = (lambda b: b) if (current_identity or may_authorize) else (lambda b: None)
 
+    def _unaccepted(email: str, resource: str):
+        """What is still to accept for *resource*; ``None`` when nothing is."""
+        return None if conditions is None else conditions.refusal(email, resource)
+
+    def _no_token_yet(email: str, resource: str) -> Optional[JSONResponse]:
+        """The answer to a client whose person has something to accept, if so."""
+        refusal = _unaccepted(email, resource)
+        if refusal is None:
+            return None
+        if refusal.kind == "pending":
+            _logger.info("oauth: no token for %s: conditions to accept", resource)
+            return JSONResponse({"error": "invalid_grant"}, status_code=400)
+        return _cannot_tell()
+
+    def _cannot_tell() -> JSONResponse:
+        return JSONResponse(
+            {
+                "error": "temporarily_unavailable",
+                "error_description": "What must be accepted here cannot be read now",
+            },
+            status_code=503,
+        )
+
     def _redirect_error(
         redirect_uri: str, error: str, state: str, desc: str = ""
     ) -> RedirectResponse:
@@ -829,6 +860,12 @@ def make_oauth_server_router(
                 headers=_NO_FRAMING,
             )
 
+        if refusal := _unaccepted(email, auth.resource):
+            if refusal.kind != "pending":
+                return _cannot_tell()
+            here = f"{request.url.path}?{request.url.query}"
+            return RedirectResponse(conditions.page(refusal, here), status_code=303)
+
         # Always a consent page, never a code: this GET is reachable by a
         # cross-site navigation from any self-registered client (#46).
         csrf = sign_cookie(
@@ -905,6 +942,8 @@ def make_oauth_server_router(
             return _redirect_error(redirect_uri, "access_denied", state)
         if decision != "approve":
             return _redirect_error(redirect_uri, "access_denied", state)
+        if _unaccepted(email, resource):  # taken back since the page was shown
+            return stale
         code = _issue_code(auth, email, issued_at=session_read_at, binding=_kept(sid))
         return RedirectResponse(
             _with_query(redirect_uri, {"code": code, "state": state}),
@@ -1044,6 +1083,8 @@ def make_oauth_server_router(
         # Deleted or disabled since the code was minted: no token, no family.
         if _refusal(data["email"], data["resource"], data.get("binding")):
             return JSONResponse({"error": "invalid_grant"}, status_code=400)
+        if answer := _no_token_yet(data["email"], data["resource"]):
+            return answer
 
         body, _ = _token_payload(
             iss=_issuer(request),
@@ -1127,6 +1168,8 @@ def make_oauth_server_router(
         if refused := _refusal(email, resource, record.get("binding")):
             _revoke_family(family, reason=refused)
             return JSONResponse({"error": "invalid_grant"}, status_code=400)
+        if answer := _no_token_yet(email, resource):
+            return answer
 
         # Consume atomically or not at all -- see _claim.
         if not _claim(key):
@@ -1314,6 +1357,8 @@ def make_oauth_server_router(
         if refused := _refusal(email, resource, record.get("binding")):
             _revoke_family(family, reason=refused)
             return JSONResponse({"error": "invalid_grant"}, status_code=400)
+        if answer := _no_token_yet(email, resource):
+            return answer
 
         successor_key = record.get("successor")
         successor = refresh_store.get(successor_key) if successor_key else None

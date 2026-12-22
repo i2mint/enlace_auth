@@ -233,7 +233,7 @@ It needs the `enlace_conditions` package, which is not on PyPI yet, and a key of
   ```
 
   Whoever has not accepted gets the gate's own answer: a browser is sent to the page that asks for just that, anything else gets the 403 with `accept_url`. An app may name its own conditions (`notes.*`), and any that its rules name; another one, or one of the wrong kind, answers 503 and the log says why. `require_purposes` takes only conditions with `kind = "purpose"`: put it where the data is used, so that taking the consent back holds from the next request. A form that a page posts gets the 403 as JSON, like the path rules' own: ask on the page that holds the form too. If the app has a handler of its own for `HTTPException`, it must pass `exc.headers` on: the gate knows the refusal by them, and without them the person gets a bare refusal and is never asked (the log says so). Without FastAPI: `request.state.conditions.require("notes.ai")`, and answer with the `status_code` and the `headers` of the exception it raises; it is `None` when `[auth.conditions]` is off, which is a no. An app that runs in a process of its own (`mode = "process"`) has no `request.state` from the platform, so there these answer 503: use path rules.
-- **Connectors** (the authorization server below) are not covered: a token is given to an account that accepted nothing, and a connector on a public app that has a rule gets 401, since nobody is signed in to accept it. Write such an app's rules on the paths its pages use, not on `/`.
+- **Connectors** (the authorization server below) carry a token and no session, so the gate cannot ask them. Name what they need for each one, in `[auth.oauth_server.resource_conditions]`: the person accepts it on the way to the consent screen. The rules of an app do not hold for its connector unless they are written there too, and a connector on a public app that has a rule gets 401, since nobody is signed in to accept it: write such an app's rules on the paths its pages use, not on `/`.
 - A condition asked each time (`mode = "per_use"`) cannot be used in a rule yet, nor required by an app's code (503).
 
 ### OAuth 2.1 authorization server (MCP connectors)
@@ -274,6 +274,13 @@ refresh_family_max_lifetime_seconds = 7776000
 [auth.oauth_server.resource_display_names]
 "https://apps.example.com/connector-a-mcp" = "Connector A"
 "https://apps.example.com/connector-b-mcp" = "Connector B"
+
+# What the person must have accepted before the connector gets a token (conditions of
+# [auth.conditions]), keyed by the SAME resource URL. Asked before the consent screen
+# and checked at every refresh, so something taken back, or new terms, stops the
+# connector when its access token ends, and accepting lets it go on.
+[auth.oauth_server.resource_conditions]
+"https://apps.example.com/connector-a-mcp" = ["notes.terms"]
 ```
 
 #### Keeping a connector alive
