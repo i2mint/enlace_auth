@@ -108,6 +108,26 @@ _EN = {
     "shared_none_title": "App not found",
     "shared_none": "No such shared app",
     "shared_none_body": "This link points to an app that doesn't exist or isn't protected by a shared password.",
+    # signed in, and not let in
+    "forbidden_title": "Not available to this account",
+    "forbidden_body": "You are signed in as {email}, and this page is not open to that account.",
+    "an_account": "an account",
+    "other_account": "Sign in with another account",
+    "home": "Home",
+    # a connector asks for access: what is approved is the same in every language
+    "consent_title": "Authorize access",
+    "consent_named": "{client} is requesting access to your {connector} data as {email}.",
+    "consent_generic": "{client} is requesting access to your data on this platform as {email}.",
+    "consent_sends": "Approving sends you, with an access code, to {destination}. Only approve if you started this from that application.",
+    "consent_yes": "Approve",
+    "consent_no": "Deny",
+    "consent_refused_title": "Access denied",
+    "consent_refused": "{email} is not authorized to use this connector. Contact the connector owner if you believe this is a mistake.",
+    "consent_stale_title": "Authorization expired",
+    "consent_stale": "This approval form has expired, was already submitted, or was opened in another sign-in. Nothing was approved by this submission. Go back to the application and connect again.",
+    "consent_error_title": "Authorization error",
+    "consent_error": "Unknown client or redirect URI.",
+    "unknown_address": "an unrecognised address",
     # emails
     "mail_reset": (
         "Someone asked to reset the password for your account on {site}.\n\n"
@@ -230,6 +250,26 @@ _FR = {
     "shared_none_title": "Application introuvable",
     "shared_none": "Cette application partagée n'existe pas",
     "shared_none_body": "Ce lien mène à une application qui n'existe pas ou qui n'est pas protégée par un mot de passe partagé.",
+    # signed in, and not let in
+    "forbidden_title": "Page non ouverte à ce compte",
+    "forbidden_body": "Vous êtes connecté en tant que {email}, et cette page n'est pas ouverte à ce compte.",
+    "an_account": "un compte",
+    "other_account": "Se connecter avec un autre compte",
+    "home": "Accueil",
+    # a connector asks for access: what is approved is the same in every language
+    "consent_title": "Autoriser l'accès",
+    "consent_named": "{client} demande l'accès à vos données {connector} en tant que {email}.",
+    "consent_generic": "{client} demande l'accès à vos données sur cette plateforme en tant que {email}.",
+    "consent_sends": "Autoriser vous envoie, avec un code d'accès, vers {destination}. N'autorisez que si vous avez commencé ceci depuis cette application.",
+    "consent_yes": "Autoriser",
+    "consent_no": "Refuser",
+    "consent_refused_title": "Accès refusé",
+    "consent_refused": "{email} n'est pas autorisé à utiliser ce connecteur. Adressez-vous au responsable du connecteur si vous pensez que c'est une erreur.",
+    "consent_stale_title": "Autorisation expirée",
+    "consent_stale": "Ce formulaire d'autorisation a expiré, a déjà été envoyé, ou a été ouvert sous une autre connexion. Cet envoi n'a rien autorisé. Retournez à l'application et recommencez la connexion.",
+    "consent_error_title": "Erreur d'autorisation",
+    "consent_error": "Application ou adresse de retour inconnue.",
+    "unknown_address": "une adresse non reconnue",
     "mail_reset": (
         "Une demande de nouveau mot de passe a été faite pour votre compte sur "
         "{site}.\n\n"
