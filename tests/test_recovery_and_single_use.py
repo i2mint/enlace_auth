@@ -1,4 +1,4 @@
-"""What a recovered account no longer has, and what is used once by one request only.
+"""What a recovery says, what a deletion removes, and what one request only can use.
 
 The races are made certain rather than likely: the second request runs at the moment the
 first one is about to remove what both have read.
@@ -20,7 +20,6 @@ import enlace_auth.__main__ as cli
 from enlace_auth import plugin as auth_plugin
 from enlace_auth.auth.accounts import make_account_records
 from enlace_auth.auth.reset_tokens import mint_reset_token
-from enlace_auth.passkeys.core import PasskeyService
 from enlace_auth.plugin import _make_file_claim
 from enlace_auth.signup.codes import PendingCodes
 from enlace_auth.signup.invite_tokens import InviteTokenStore
@@ -32,7 +31,6 @@ from tests.test_passkeys import (
     KEY,
     ORIGIN,
     OWNER,
-    PW,
     _csrf,
     _enrol,
     _passkey_sign_in,
@@ -74,66 +72,26 @@ def _planted(platform, email=ALICE, **config):  # noqa: F811
 
 
 @pytest.mark.parametrize("recover", [_reset, _admin_set])
-def test_a_planted_passkey_does_not_survive_a_recovery(platform, recover):  # noqa: F811
+@pytest.mark.parametrize("on", [True, False])
+def test_a_recovery_says_that_passkeys_are_left(platform, recover, on):  # noqa: F811
+    """They are not removed: whoever reads the mail could then add their own."""
     thief, device = _planted(platform)
-    r = recover(platform(), platform.root)
-    assert r.status_code == 200, r.text
-    assert r.json()["passkeys_removed"] == 1
-    assert _passkey_sign_in(platform(), device).status_code == 400
+    r = recover(platform(enabled=on), platform.root)
+    assert r.status_code == 200 and r.json()["passkeys_kept"] == 1
     assert not thief.get("/auth/whoami").json().get("email")
-    # And the owner is not kept from making their own.
     owner = platform()
     assert _sign_in(owner, ALICE, NEW).status_code == 200
-    assert owner.get("/auth/passkeys").json()["passkeys"] == []
-    assert _enrol(owner, SoftAuthenticator(ORIGIN)).status_code == 200
-
-
-def test_a_recovery_leaves_the_others_theirs(platform):  # noqa: F811
-    _, device = _planted(platform, OWNER)
-    r = _reset(platform(), platform.root)
-    assert r.status_code == 200 and "passkeys_removed" not in r.json()
-    assert _passkey_sign_in(platform(), device).status_code == 200
-
-
-def test_changing_ones_own_password_keeps_ones_passkeys(platform):  # noqa: F811
-    client, device = _planted(platform)
-    r = client.post(
-        "/auth/me/password",
-        json={"old_password": PW, "new_password": NEW},
-        headers=_csrf(client),
+    refused = owner.post(
+        "/auth/passkeys/register/options", json={}, headers=_csrf(owner)
     )
-    assert r.status_code == 200, r.text
+    assert refused.status_code == 403
     assert _passkey_sign_in(platform(), device).status_code == 200
 
 
-def test_a_passkey_sign_in_during_a_recovery_does_not_last(platform, monkeypatch):  # noqa: F811
-    """The thief signs in after the sessions ended, before the passkey is gone."""
-    _, device = _planted(platform)
-    again, remove = platform(), PasskeyService.remove_account
-
-    def removing(self, email):
-        assert _passkey_sign_in(again, device).status_code == 200
-        return remove(self, email)
-
-    monkeypatch.setattr(PasskeyService, "remove_account", removing)
-    assert _reset(platform(), platform.root).status_code == 200
-    assert not again.get("/auth/whoami").json().get("email")
-
-
-@pytest.mark.parametrize(
-    "now", [{}, {"enabled": False}, {"origins": ["http://not-secure.example"]}]
-)
-def test_an_account_that_signs_in_only_by_passkey_keeps_them(platform, now):  # noqa: F811
-    """Else its password, which opens nothing, would open it from then on.
-
-    Also while passkeys are off, or misconfigured: the rule is back when they are.
-    """
-    rule = {"required": [ALICE], "enforce_from": 1}
-    _, device = _planted(platform, **rule)
-    r = _admin_set(platform(**{**rule, **now}), platform.root)
-    assert r.status_code == 200 and "passkeys_removed" not in r.json()
-    assert _sign_in(platform(**rule), ALICE, NEW).status_code == 403
-    assert _passkey_sign_in(platform(**rule), device).status_code == 200
+def test_a_recovery_speaks_of_that_accounts_passkeys_only(platform):  # noqa: F811
+    _planted(platform, OWNER)
+    r = _reset(platform(), platform.root)
+    assert r.status_code == 200 and "passkeys_kept" not in r.json()
 
 
 def test_the_commands_password_says_that_passkeys_are_left(
@@ -156,16 +114,12 @@ def test_the_commands_password_says_that_passkeys_are_left(
     assert f"remove-passkey {ALICE}" in capsys.readouterr().out
 
 
-@pytest.mark.parametrize("recover", [_reset, _admin_set, None])
-def test_passkeys_go_while_the_feature_is_off(platform, recover):  # noqa: F811
+def test_passkeys_go_with_their_account_while_the_feature_is_off(platform):  # noqa: F811
     _, device = _planted(platform)
     off = platform(enabled=False)
-    if recover:
-        assert recover(off, platform.root).status_code == 200
-    else:
-        assert _sign_in(off).status_code == 200
-        r = off.delete(f"/_admin/api/users/{ALICE}", headers=_csrf(off))
-        assert r.status_code == 200, r.text
+    assert _sign_in(off).status_code == 200
+    r = off.delete(f"/_admin/api/users/{ALICE}", headers=_csrf(off))
+    assert r.status_code == 200, r.text
     assert not list(make_file_store_factory(str(platform.root))("passkeys"))
     assert _passkey_sign_in(platform(), device).status_code == 400
 

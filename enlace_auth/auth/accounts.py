@@ -323,45 +323,6 @@ def with_new_password(password_hash: str, *, over: Any = ANY_PASSWORD, recovery:
     return change
 
 
-def make_on_recovered(
-    credentials_changed: Callable[..., Any],
-    *,
-    forget_passkeys: Callable[[str], int] | None = None,
-    keeps_passkeys: Callable[[str], bool] = lambda _email: False,
-) -> Callable[[str], int]:
-    """Return ``recovered(email)``: what follows a password set to recover an account.
-
-    Its sessions end (*credentials_changed*), and its passkeys go as its external
-    sign-ins do (:func:`with_new_password`): whoever knew the old password may have
-    added one. Not when *keeps_passkeys* says that the account signs in only by passkey:
-    the password opens nothing there, and without its passkeys it would. Returns how
-    many were removed.
-
-    >>> ended, passkeys = [], {"a@x.io": 2, "b@x.io": 1}
-    >>> recovered = make_on_recovered(
-    ...     ended.append,
-    ...     forget_passkeys=lambda email: passkeys.pop(email, 0),
-    ...     keeps_passkeys=lambda email: email == "b@x.io",
-    ... )
-    >>> recovered("a@x.io"), recovered("b@x.io"), passkeys
-    (2, 0, {'b@x.io': 1})
-    """
-
-    def recovered(email: str) -> int:
-        # Asked first: it must not depend on what is about to be removed.
-        keep = forget_passkeys is None or keeps_passkeys(email)
-        # Sessions first: a passkey being added needs one, and is dropped without.
-        credentials_changed(email)
-        if keep:
-            return 0
-        removed = forget_passkeys(email)
-        if removed:
-            credentials_changed(email)  # and one opened by a passkey just before
-        return removed
-
-    return recovered
-
-
 def set_disabled(
     user_store: MutableMapping, email: str, disabled: bool, *, now: float | None = None
 ) -> dict:

@@ -281,7 +281,8 @@ def make_oauth_server_router(
     after it expires (see :func:`_consent_binding`). It must be positive. It is
     also **one-shot**: its first submit (approve or deny) spends it, through
     *consent_claim_once*, so a double-click or a replayed POST gets the stale-form
-    page instead of a second code (#55). Like *claim_once* it must be atomic across
+    page instead of a second code (#55). So is the code it leads to, spent through the
+    same claim when it is exchanged. Like *claim_once* it must be atomic across
     processes. The key is the request's binding, and a page reload re-mints a token
     for the same binding, so it must remember a claim for as long as the session
     can live (the platform uses ``max(consent_ttl, session_max_age)``); when it is
@@ -497,9 +498,9 @@ def make_oauth_server_router(
             _local_claims.add(key)
             return True
 
-    def _claim_consent(binding: str) -> bool:
-        """Spend the consent approval for *binding*, exactly once (#55)."""
-        key = hashlib.sha256(f"consent:{binding}".encode()).hexdigest()
+    def _spend(kind: str, value: str) -> bool:
+        """Spend a consent approval (#55) or an authorization code, exactly once."""
+        key = hashlib.sha256(f"{kind}:{value}".encode()).hexdigest()
         if consent_claim_once is not None:
             return consent_claim_once(key)
         # Not *claim_once*: that one is the refresh grant's, with a window sized
@@ -875,7 +876,7 @@ def make_oauth_server_router(
         # One click, one code (#55): the first submit for this binding spends it,
         # whatever the decision, so a double-click or a replay within consent_ttl
         # is stale rather than a second code for the same PKCE challenge.
-        if not _claim_consent(expected):
+        if not _spend("consent", expected):
             return stale
         _, err = _validate_authorize(
             {"client_id": client_id, "redirect_uri": redirect_uri}
@@ -998,7 +999,7 @@ def make_oauth_server_router(
         # One-time use, whatever the outcome. The claim says who used it: two requests
         # at once may both read the code before either has removed it.
         if data is not None:
-            if not _claim(hashlib.sha256(f"code:{code}".encode()).hexdigest()):
+            if not _spend("code", code):
                 data = None
             try:
                 del code_store[code]

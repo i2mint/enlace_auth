@@ -362,8 +362,8 @@ def set_password(email: str, *, toml: str = "platform.toml"):
 def _say_passkeys_left(key: str, toml: Path) -> None:
     """Say that an account's passkeys still sign in: whoever had it may have added one.
 
-    A reset on the site removes them; here it is the operator who knows whether the
-    account signs in only by passkey, and whose they are.
+    A new password removes none, or whoever reads an account's mail could replace its
+    passkeys with their own. The operator can, knowing whose they are.
     """
     from enlace_auth.passkeys.core import ANY_PURPOSE
 

@@ -148,7 +148,7 @@ def make_admin_router(
     oauth_server_enabled: bool = False,
     public_base_url: Optional[str] = None,
     on_credentials_changed=None,  # CredentialsChanged; default: sessions only
-    on_recovered=None,  # recovered(email) -> passkeys removed; default: the line above
+    count_passkeys=lambda _email: 0,  # count(email) -> how many passkeys it has
     delete_account=None,  # delete(email) -> {what: count}; default: built here
     handles=None,  # HandleRegistry — optional; handle endpoints 503 without it
 ) -> APIRouter:
@@ -196,13 +196,12 @@ def make_admin_router(
     account's per-user data, last sign-in and passkeys, so an operator deleting
     an account on someone's behalf erases as much as they would themselves.
     """
-    from enlace_auth.auth.accounts import make_account_deleter, make_on_recovered
+    from enlace_auth.auth.accounts import make_account_deleter
     from enlace_auth.auth.revocation import make_on_credentials_changed
 
     credentials_changed = on_credentials_changed or make_on_credentials_changed(
         session_store
     )
-    recovered = on_recovered or make_on_recovered(credentials_changed)
     delete_account = delete_account or make_account_deleter(
         user_store=user_store,
         credentials_changed=credentials_changed,
@@ -443,9 +442,11 @@ def make_admin_router(
         except KeyError:
             raise HTTPException(status_code=404, detail="User not found") from None
         # An admin reset is how a compromised account is recovered: whoever
-        # holds a session opened with the old password must lose it, and a passkey.
-        removed = recovered(target)
-        said = {"passkeys_removed": removed} if removed else {}
+        # holds a session opened with the old password must lose it. Its passkeys
+        # stay: an admin's session must not be enough to confirm things as others.
+        credentials_changed(target)
+        kept = count_passkeys(target)
+        said = {"passkeys_kept": kept} if kept else {}
         return {"ok": True, "email": target, **said}
 
     @router.post("/users/{email}/reset-link")

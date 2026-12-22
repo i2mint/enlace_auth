@@ -36,7 +36,6 @@ from enlace_auth.auth.accounts import (
     DISABLED_DETAIL,
     PasswordChanged,
     is_disabled,
-    make_on_recovered,
     open_session,
     revise_account,
     with_new_password,
@@ -116,7 +115,7 @@ def make_auth_router(
     reset_token_max_age: int = DEFAULT_EMAIL_TTL,
     public_base_url: Optional[str] = None,
     on_credentials_changed: Optional[CredentialsChanged] = None,
-    on_recovered: Optional[Callable[[str], int]] = None,
+    count_passkeys: Callable[[str], int] = lambda _email: 0,
     reset_allowed: Callable[[str, Request], bool] = lambda _email, _request: True,
     login_page_extras: Optional[Callable[[Request, str], dict]] = None,
     account_page_extras: Optional[Callable[[Request, str], dict]] = None,
@@ -152,10 +151,9 @@ def make_auth_router(
             browser sessions only; the plugin injects one that also revokes the
             account's OAuth connector refresh families (see
             ``enlace_auth.auth.revocation``).
-        on_recovered: ``hook(email) -> int`` called instead after a reset, which
-            recovers an account: it ends the same sessions, removes the passkeys
-            that whoever had the old password may have added, and returns how many
-            (:func:`enlace_auth.auth.accounts.make_on_recovered`).
+        count_passkeys: ``count(email) -> int``. A reset keeps the account's
+            passkeys (whoever reads its mail must not swap them for their own),
+            so its answer says how many still sign in, as ``passkeys_kept``.
         reset_allowed: ``allowed(email, request)``, the rate limit on
             password-reset mail; False answers 429.
         login_page_extras / account_page_extras: ``(request, next_url or
@@ -170,7 +168,6 @@ def make_auth_router(
     credentials_changed: CredentialsChanged = (
         on_credentials_changed or make_on_credentials_changed(session_store)
     )
-    recovered = on_recovered or make_on_recovered(credentials_changed)
     # Distinguish "no delivery channel configured" from "a sender was wired":
     # the page copy must not promise an email the platform cannot send.
     email_delivery_configured = send_email is not None
@@ -539,9 +536,8 @@ def make_auth_router(
                 detail="This reset link is invalid, expired, or already used.",
             ) from None
         # A reset is the recovery path for a compromised account, so every
-        # session opened with the old password ends here, and its passkeys go.
-        removed = recovered(email)
-        said = {"passkeys_removed": removed} if removed else {}
+        # session opened with the old password ends here.
+        credentials_changed(email)
         session_id = open_session(
             session_store,
             user_store,
@@ -550,7 +546,12 @@ def make_auth_router(
             still=lambda now: now.get("password_hash") == password_hash,
         )
         _set_session_cookie(request, response, session_id)
-        return {"ok": True, "email": email, **said}
+        kept = count_passkeys(email)
+        return {
+            "ok": True,
+            "email": email,
+            **({"passkeys_kept": kept} if kept else {}),
+        }
 
     @router.get("/csrf")
     async def csrf(request: Request) -> dict[str, Any]:
