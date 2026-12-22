@@ -409,7 +409,7 @@ def make_auth_router(
         """A picture an app listed for its link previews: a lookup, never a path."""
         image = previews.images.get(name)
         if image is None:
-            raise HTTPException(status_code=404, detail="Not found")
+            return Response(status_code=404)
         return Response(
             image.body,
             media_type=image.media_type,
