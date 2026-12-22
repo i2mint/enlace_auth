@@ -551,6 +551,96 @@ withAndWithoutIds("createKeeper, a save that was stored though its answer never 
     expect([stars(), held(server)]).toEqual([["a", "y"], ["a", "y"]]);
   });
 
+  /**
+   * The save of "x" is under way when the sign-in ends, and is back by the next read. That
+   * read is served before the save is stored; which of the two is answered first is `first`.
+   */
+  async function overtaken(first: "save" | "read", again: string | null = ANN) {
+    const server = fakeEnlace({ user: ANN });
+    server.write("stars", doc(["a"]));
+    const [stored, isStored, saveSaid, readSaid] = [gate(), gate(), gate(), gate()];
+    let step = "before";
+    const tab = openTab({ server, device: fakeDevice(KEY) }, {
+      fetch: async (url, init) => {
+        if (init?.method === "PUT" && step === "before") {
+          step = "saving";
+          await stored.opened;
+          const answer = await server.fetch(url, init);
+          isStored.open();
+          await saveSaid.opened;
+          return answer;
+        }
+        if (url.startsWith("/auth") || step !== "asked") {
+          if (step === "saving" && !url.startsWith("/auth")) step = "asked"; // who is there: nobody
+          return server.fetch(url, init);
+        }
+        step = "read";
+        server.signIn(ANN);
+        const older = await server.fetch(url, init);
+        stored.open();
+        await isStored.opened;
+        server.signIn(again);
+        const answer = again === null ? await server.fetch(url, init) : older;
+        await readSaid.opened;
+        return answer;
+      },
+    });
+    await tab.keeper.open();
+    tab.star("x");
+    await pass(SAVE);
+    server.signIn(null);
+    const seen: string[][] = [];
+    tab.store.subscribe(() => void seen.push(tab.stars()));
+    void tab.keeper.refresh();
+    await pass(10);
+    expect([step, held(server)]).toEqual(["read", ["a", "x"]]);
+    return {
+      server, seen, ...tab,
+      async answer() {
+        (first === "save" ? saveSaid : readSaid).open();
+        await pass(10);
+        expect(tab.keeper.get().problem).toBeNull();
+        (first === "save" ? readSaid : saveSaid).open();
+        await pass(10);
+      },
+    };
+  }
+  function gate() {
+    let open!: () => void;
+    const opened = new Promise<void>((done) => (open = done));
+    return { open, opened };
+  }
+
+  it.each(["save", "read"] as const)("nor does it leave the screen when an older read comes, the %s answered first", async (first) => {
+    const { server, seen, stars, keeper, answer } = await overtaken(first);
+    await answer();
+    expect(stars()).toEqual(["a", "x"]);
+    expect(keeper.get().problem).toBeNull();
+    await pass(SAVE + RETRY);
+    expect([stars(), held(server)]).toEqual([["a", "x"], ["a", "x"]]);
+    expect(seen.every((shown) => shown.includes("x"))).toBe(true);
+    expect(keeper.get()).toMatchObject({ problem: null, saving: false, where: "account" });
+  });
+
+  it.each(["save", "read"] as const)("nor does one taken back by then return, the %s answered first", async (first) => {
+    const { server, store, stars, answer } = await overtaken(first);
+    store.setState({ stars: ["a", "y"] });
+    await answer();
+    expect(stars()).toEqual(["a", "y"]);
+    await pass(SAVE + RETRY);
+    expect([stars(), held(server)]).toEqual([["a", "y"], ["a", "y"]]);
+  });
+
+  it("nor is it held as unsaved when nobody is signed in any more", async () => {
+    const { server, stars, keeper, answer } = await overtaken("save", null);
+    await answer();
+    expect(keeper.get()).toMatchObject({ where: "device", problem: null });
+    expect([stars(), held(server)]).toEqual([[], ["a", "x"]]);
+    server.signIn(ANN);
+    await keeper.refresh();
+    expect(stars()).toEqual(["a", "x"]);
+  });
+
   it("nor when the sign-in ends before the answer", async () => {
     const server = fakeEnlace({ user: ANN });
     server.write("stars", doc(["a"]));
