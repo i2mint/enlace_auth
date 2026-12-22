@@ -20,7 +20,7 @@ asks of this person, here and now (an [`Ask`](#enlace_auth.conditions.service.As
 | [`ledger_folder`](#enlace_auth.conditions.service.ledger_folder)(store_root)                       | Where a platform whose stores are at *store_root* keeps what was accepted.   |
 |--------------------------------------------------------------------------------------------------|------------------------------------------------------------------------------|
 | [`load_conditions`](#enlace_auth.conditions.service.load_conditions)(cfg, \*, app_names, ...[, ...]) | What `[auth.conditions]` says, or `None` when it is off.                     |
-| [`make_forgetter`](#enlace_auth.conditions.service.make_forgetter)(cfg, \*, store_root)             | `forget(email)` for an account that is deleted: how many answers it had.     |
+| [`make_forgetter`](#enlace_auth.conditions.service.make_forgetter)(cfg, \*, store_root[, lock])     | `forget(email)` for an account that is deleted: how many answers it had.     |
 
 ### Classes
 
@@ -178,7 +178,7 @@ there by another system user could shut the server out.
 * **Return type:**
   [`Optional`](https://docs.python.org/3/library/typing.html#typing.Optional)[[`AppConditions`](#enlace_auth.conditions.service.AppConditions)]
 
-### enlace_auth.conditions.service.make_forgetter(cfg, `*`, store_root)
+### enlace_auth.conditions.service.make_forgetter(cfg, `*`, store_root, lock=None)
 
 `forget(email)` for an account that is deleted: how many answers it had.
 
@@ -186,6 +186,12 @@ It works from the ledger that is there, whether or not conditions are on now: wh
 was accepted last month is erased all the same. When it cannot be (no key, no
 package), it raises, and the deletion says so; `enlace-auth forget-conditions`
 does it later. A record made with another key cannot be found.
+
+It waits for an answer that is being recorded, and one that comes later finds its
+session gone ([`make_conditions_router()`](enlace_auth.conditions.routes.html.md#enlace_auth.conditions.routes.make_conditions_router)): end the sessions first. It
+goes by the address: somebody who makes the account again before this ran is asked
+everything once more. *lock* is that of the [`AppConditions`](#enlace_auth.conditions.service.AppConditions) in this process,
+if there is one.
 
 * **Return type:**
   [`Callable`](https://docs.python.org/3/library/typing.html#typing.Callable)[[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str)], [`int`](https://docs.python.org/3/builtins/functions.html#int)]

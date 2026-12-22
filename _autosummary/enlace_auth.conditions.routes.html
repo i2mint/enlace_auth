@@ -44,7 +44,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../_static/documentation_options.js?v=05541c91"></script>
+    <script src="../_static/documentation_options.js?v=32ac96fb"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -58,7 +58,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.1.105" />
+  <meta name="docsearch:version" content="0.1.106" />
   
     
     <script src="../_static/searchtools.js"></script>
@@ -477,7 +477,7 @@ hash, and they must be the ones in force.</p>
 <p class="rubric">Functions</p>
 <div class="pst-scrollable-table-container"><table class="autosummary longtable table">
 <tbody>
-<tr class="row-odd"><td><p><a class="reference internal" href="#enlace_auth.conditions.routes.make_conditions_router" title="enlace_auth.conditions.routes.make_conditions_router"><code class="xref py py-obj docutils literal notranslate"><span class="pre">make_conditions_router</span></code></a>(conditions, *[, ...])</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#enlace_auth.conditions.routes.make_conditions_router" title="enlace_auth.conditions.routes.make_conditions_router"><code class="xref py py-obj docutils literal notranslate"><span class="pre">make_conditions_router</span></code></a>(conditions, *, signed_in)</p></td>
 <td><p>The router over a platform's conditions (<a class="reference internal" href="enlace_auth.conditions.service.html#enlace_auth.conditions.service.load_conditions" title="enlace_auth.conditions.service.load_conditions"><code class="xref py py-func docutils literal notranslate"><span class="pre">load_conditions()</span></code></a>).</p></td>
 </tr>
 </tbody>
@@ -485,8 +485,13 @@ hash, and they must be the ones in force.</p>
 </div>
 <dl class="py function">
 <dt class="sig sig-object py" id="enlace_auth.conditions.routes.make_conditions_router">
-<span class="sig-prename descclassname"><span class="pre">enlace_auth.conditions.routes.</span></span><span class="sig-name descname"><span class="pre">make_conditions_router</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">conditions</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">cookie_domain</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">rate_limiter</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">change_limit</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">60</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">change_window_seconds</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">3600</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/enlace_auth/conditions/routes.html#make_conditions_router"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#enlace_auth.conditions.routes.make_conditions_router" title="Link to this definition">#</a></dt>
+<span class="sig-prename descclassname"><span class="pre">enlace_auth.conditions.routes.</span></span><span class="sig-name descname"><span class="pre">make_conditions_router</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">conditions</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">signed_in</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">cookie_domain</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">rate_limiter</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">change_limit</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">60</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">change_window_seconds</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">3600</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/enlace_auth/conditions/routes.html#make_conditions_router"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#enlace_auth.conditions.routes.make_conditions_router" title="Link to this definition">#</a></dt>
 <dd><p>The router over a platform’s conditions (<a class="reference internal" href="enlace_auth.conditions.service.html#enlace_auth.conditions.service.load_conditions" title="enlace_auth.conditions.service.load_conditions"><code class="xref py py-func docutils literal notranslate"><span class="pre">load_conditions()</span></code></a>).</p>
+<p><em>signed_in</em> says whether the request’s own session is still there. It is asked right
+before an answer is recorded, since the body or the turn can take a while: what a
+deleted account accepted would be the next one’s with that address. Not whether the
+account is there, which may by then be that next one. A deletion ends the sessions
+before it forgets the answers: while the session is there, they will be forgotten.</p>
 <p><em>rate_limiter</em> (<code class="docutils literal notranslate"><span class="pre">allow(key,</span> <span class="pre">*,</span> <span class="pre">limit,</span> <span class="pre">window)</span></code>) bounds how often one account may
 answer: each answer is kept for good. The default counts in memory, per process.</p>
 <dl class="field-list simple">

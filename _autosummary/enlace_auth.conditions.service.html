@@ -44,7 +44,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../_static/documentation_options.js?v=05541c91"></script>
+    <script src="../_static/documentation_options.js?v=32ac96fb"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -58,7 +58,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.1.105" />
+  <meta name="docsearch:version" content="0.1.106" />
   
     
     <script src="../_static/searchtools.js"></script>
@@ -493,7 +493,7 @@ asks of this person, here and now (an <a class="reference internal" href="#enlac
 <tr class="row-even"><td><p><a class="reference internal" href="#enlace_auth.conditions.service.load_conditions" title="enlace_auth.conditions.service.load_conditions"><code class="xref py py-obj docutils literal notranslate"><span class="pre">load_conditions</span></code></a>(cfg, *, app_names, ...[, ...])</p></td>
 <td><p>What <code class="docutils literal notranslate"><span class="pre">[auth.conditions]</span></code> says, or <code class="docutils literal notranslate"><span class="pre">None</span></code> when it is off.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#enlace_auth.conditions.service.make_forgetter" title="enlace_auth.conditions.service.make_forgetter"><code class="xref py py-obj docutils literal notranslate"><span class="pre">make_forgetter</span></code></a>(cfg, *, store_root)</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#enlace_auth.conditions.service.make_forgetter" title="enlace_auth.conditions.service.make_forgetter"><code class="xref py py-obj docutils literal notranslate"><span class="pre">make_forgetter</span></code></a>(cfg, *, store_root[, lock])</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">forget(email)</span></code> for an account that is deleted: how many answers it had.</p></td>
 </tr>
 </tbody>
@@ -724,12 +724,17 @@ there by another system user could shut the server out.</p>
 
 <dl class="py function">
 <dt class="sig sig-object py" id="enlace_auth.conditions.service.make_forgetter">
-<span class="sig-prename descclassname"><span class="pre">enlace_auth.conditions.service.</span></span><span class="sig-name descname"><span class="pre">make_forgetter</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">cfg</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">store_root</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/enlace_auth/conditions/service.html#make_forgetter"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#enlace_auth.conditions.service.make_forgetter" title="Link to this definition">#</a></dt>
+<span class="sig-prename descclassname"><span class="pre">enlace_auth.conditions.service.</span></span><span class="sig-name descname"><span class="pre">make_forgetter</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">cfg</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">store_root</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">lock</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/enlace_auth/conditions/service.html#make_forgetter"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#enlace_auth.conditions.service.make_forgetter" title="Link to this definition">#</a></dt>
 <dd><p><code class="docutils literal notranslate"><span class="pre">forget(email)</span></code> for an account that is deleted: how many answers it had.</p>
 <p>It works from the ledger that is there, whether or not conditions are on now: what
 was accepted last month is erased all the same. When it cannot be (no key, no
 package), it raises, and the deletion says so; <code class="docutils literal notranslate"><span class="pre">enlace-auth</span> <span class="pre">forget-conditions</span></code>
 does it later. A record made with another key cannot be found.</p>
+<p>It waits for an answer that is being recorded, and one that comes later finds its
+session gone (<a class="reference internal" href="enlace_auth.conditions.routes.html#enlace_auth.conditions.routes.make_conditions_router" title="enlace_auth.conditions.routes.make_conditions_router"><code class="xref py py-func docutils literal notranslate"><span class="pre">make_conditions_router()</span></code></a>): end the sessions first. It
+goes by the address: somebody who makes the account again before this ran is asked
+everything once more. <em>lock</em> is that of the <a class="reference internal" href="#enlace_auth.conditions.service.AppConditions" title="enlace_auth.conditions.service.AppConditions"><code class="xref py py-class docutils literal notranslate"><span class="pre">AppConditions</span></code></a> in this process,
+if there is one.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Return type<span class="colon">:</span></dt>
 <dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Callable" title="(in Python v3.15)"><code class="xref py py-data docutils literal notranslate"><span class="pre">Callable</span></code></a>[[<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">str</span></code></a>], <a class="reference external" href="https://docs.python.org/3/builtins/functions.html#int" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">int</span></code></a>]</span></p>

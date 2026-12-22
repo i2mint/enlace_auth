@@ -41,7 +41,7 @@
   <link rel="preload" as="script" href="../../../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../../../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../../../_static/documentation_options.js?v=05541c91"></script>
+    <script src="../../../_static/documentation_options.js?v=32ac96fb"></script>
     <script src="../../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -411,7 +411,7 @@ window.runMermaid = runMermaid;</script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.1.105" />
+  <meta name="docsearch:version" content="0.1.106" />
   
     
     <script src="../../../_static/searchtools.js"></script>
@@ -726,6 +726,7 @@ window.runMermaid = runMermaid;</script>
 
 <span class="kn">import</span><span class="w"> </span><span class="nn">logging</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">uuid</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">contextlib</span><span class="w"> </span><span class="kn">import</span> <span class="n">contextmanager</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Any</span><span class="p">,</span> <span class="n">Callable</span><span class="p">,</span> <span class="n">Iterable</span><span class="p">,</span> <span class="n">Optional</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">urllib.parse</span><span class="w"> </span><span class="kn">import</span> <span class="n">quote</span>
 
@@ -771,12 +772,19 @@ window.runMermaid = runMermaid;</script>
 <span class="k">def</span><span class="w"> </span><span class="nf">make_conditions_router</span><span class="p">(</span>
     <span class="n">conditions</span><span class="p">:</span> <span class="n">AppConditions</span><span class="p">,</span>
     <span class="o">*</span><span class="p">,</span>
+    <span class="n">signed_in</span><span class="p">:</span> <span class="n">Callable</span><span class="p">[[</span><span class="n">Request</span><span class="p">],</span> <span class="nb">bool</span><span class="p">],</span>
     <span class="n">cookie_domain</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="n">rate_limiter</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">Callable</span><span class="p">[</span><span class="o">...</span><span class="p">,</span> <span class="nb">bool</span><span class="p">]]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="n">change_limit</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="mi">60</span><span class="p">,</span>
     <span class="n">change_window_seconds</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="mi">3600</span><span class="p">,</span>
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">APIRouter</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""The router over a platform's conditions (:func:`~.service.load_conditions`).</span>
+
+<span class="sd">    *signed_in* says whether the request's own session is still there. It is asked right</span>
+<span class="sd">    before an answer is recorded, since the body or the turn can take a while: what a</span>
+<span class="sd">    deleted account accepted would be the next one's with that address. Not whether the</span>
+<span class="sd">    account is there, which may by then be that next one. A deletion ends the sessions</span>
+<span class="sd">    before it forgets the answers: while the session is there, they will be forgotten.</span>
 
 <span class="sd">    *rate_limiter* (``allow(key, *, limit, window)``) bounds how often one account may</span>
 <span class="sd">    answer: each answer is kept for good. The default counts in memory, per process.</span>
@@ -797,6 +805,14 @@ window.runMermaid = runMermaid;</script>
         <span class="k">if</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">email</span><span class="p">,</span> <span class="nb">str</span><span class="p">)</span> <span class="ow">or</span> <span class="ow">not</span> <span class="n">email</span><span class="p">:</span>
             <span class="k">raise</span> <span class="n">HTTPException</span><span class="p">(</span><span class="n">status_code</span><span class="o">=</span><span class="mi">401</span><span class="p">,</span> <span class="n">detail</span><span class="o">=</span><span class="s2">"Not authenticated"</span><span class="p">)</span>
         <span class="k">return</span> <span class="n">conditions</span><span class="o">.</span><span class="n">subject</span><span class="p">(</span><span class="n">email</span><span class="p">)</span>
+
+    <span class="nd">@contextmanager</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">_recording</span><span class="p">(</span><span class="n">request</span><span class="p">:</span> <span class="n">Request</span><span class="p">):</span>
+<span class="w">        </span><span class="sd">"""Its turn to change what this account answered, if it still can."""</span>
+        <span class="k">with</span> <span class="n">conditions</span><span class="o">.</span><span class="n">lock</span><span class="p">():</span>
+            <span class="k">if</span> <span class="ow">not</span> <span class="n">signed_in</span><span class="p">(</span><span class="n">request</span><span class="p">):</span>
+                <span class="k">raise</span> <span class="n">HTTPException</span><span class="p">(</span><span class="n">status_code</span><span class="o">=</span><span class="mi">401</span><span class="p">,</span> <span class="n">detail</span><span class="o">=</span><span class="s2">"Not authenticated"</span><span class="p">)</span>
+            <span class="k">yield</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">_next</span><span class="p">(</span><span class="n">raw</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
         <span class="k">return</span> <span class="n">safe_next</span><span class="p">(</span><span class="n">raw</span><span class="p">,</span> <span class="n">cookie_domain</span><span class="o">=</span><span class="n">cookie_domain</span><span class="p">)</span>
@@ -951,9 +967,11 @@ window.runMermaid = runMermaid;</script>
         <span class="k">try</span><span class="p">:</span>
             <span class="k">for</span> <span class="n">shown</span> <span class="ow">in</span> <span class="n">body</span><span class="o">.</span><span class="n">accepted</span><span class="p">:</span>
                 <span class="n">_check</span><span class="p">(</span><span class="n">shown</span><span class="p">)</span>
-            <span class="k">with</span> <span class="n">conditions</span><span class="o">.</span><span class="n">lock</span><span class="p">():</span>  <span class="c1"># a yes and a no at once: the later sees the first</span>
+            <span class="k">with</span> <span class="n">_recording</span><span class="p">(</span><span class="n">request</span><span class="p">):</span>
+                <span class="c1"># A yes and a no at once: the later sees the first.</span>
                 <span class="n">_record</span><span class="p">(</span><span class="n">subject</span><span class="p">,</span> <span class="n">asked</span><span class="o">.</span><span class="n">app</span><span class="p">,</span> <span class="n">body</span><span class="p">)</span>
-            <span class="k">return</span> <span class="p">{</span><span class="s2">"ok"</span><span class="p">:</span> <span class="kc">True</span><span class="p">,</span> <span class="s2">"left"</span><span class="p">:</span> <span class="n">_left</span><span class="p">(</span><span class="n">asked</span><span class="o">.</span><span class="n">require</span><span class="p">,</span> <span class="n">subject</span><span class="p">)}</span>
+                <span class="n">left</span> <span class="o">=</span> <span class="n">_left</span><span class="p">(</span><span class="n">asked</span><span class="o">.</span><span class="n">require</span><span class="p">,</span> <span class="n">subject</span><span class="p">)</span>  <span class="c1"># this too writes to the ledger</span>
+            <span class="k">return</span> <span class="p">{</span><span class="s2">"ok"</span><span class="p">:</span> <span class="kc">True</span><span class="p">,</span> <span class="s2">"left"</span><span class="p">:</span> <span class="n">left</span><span class="p">}</span>
         <span class="k">except</span> <span class="n">NotAcceptable</span><span class="p">:</span>
             <span class="k">raise</span> <span class="n">HTTPException</span><span class="p">(</span><span class="n">status_code</span><span class="o">=</span><span class="mi">409</span><span class="p">,</span> <span class="n">detail</span><span class="o">=</span><span class="n">_CHANGED</span><span class="p">)</span> <span class="kn">from</span><span class="w"> </span><span class="kc">None</span>
         <span class="k">except</span> <span class="ne">OSError</span><span class="p">:</span>
@@ -1006,7 +1024,7 @@ window.runMermaid = runMermaid;</script>
         <span class="n">subject</span> <span class="o">=</span> <span class="n">_me</span><span class="p">(</span><span class="n">request</span><span class="p">)</span>
         <span class="n">_limit</span><span class="p">(</span><span class="n">subject</span><span class="p">)</span>
         <span class="k">try</span><span class="p">:</span>
-            <span class="k">with</span> <span class="n">conditions</span><span class="o">.</span><span class="n">lock</span><span class="p">():</span>
+            <span class="k">with</span> <span class="n">_recording</span><span class="p">(</span><span class="n">request</span><span class="p">):</span>
                 <span class="n">fact</span> <span class="o">=</span> <span class="n">answers</span><span class="o">.</span><span class="n">withdraw</span><span class="p">(</span><span class="n">subject</span><span class="p">,</span> <span class="n">body</span><span class="o">.</span><span class="n">condition</span><span class="p">)</span>
         <span class="k">except</span> <span class="n">NotAcceptable</span><span class="p">:</span>
             <span class="n">fact</span> <span class="o">=</span> <span class="kc">None</span>

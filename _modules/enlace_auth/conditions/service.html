@@ -41,7 +41,7 @@
   <link rel="preload" as="script" href="../../../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../../../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../../../_static/documentation_options.js?v=05541c91"></script>
+    <script src="../../../_static/documentation_options.js?v=32ac96fb"></script>
     <script src="../../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -411,7 +411,7 @@ window.runMermaid = runMermaid;</script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.1.105" />
+  <meta name="docsearch:version" content="0.1.106" />
   
     
     <script src="../../../_static/searchtools.js"></script>
@@ -1035,15 +1035,24 @@ window.runMermaid = runMermaid;</script>
 
 <div class="viewcode-block" id="make_forgetter">
 <a class="viewcode-back" href="../../../_autosummary/enlace_auth.conditions.service.html#enlace_auth.conditions.service.make_forgetter">[docs]</a>
-<span class="k">def</span><span class="w"> </span><span class="nf">make_forgetter</span><span class="p">(</span><span class="n">cfg</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">store_root</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Callable</span><span class="p">[[</span><span class="nb">str</span><span class="p">],</span> <span class="nb">int</span><span class="p">]:</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">make_forgetter</span><span class="p">(</span>
+    <span class="n">cfg</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">store_root</span><span class="p">,</span> <span class="n">lock</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">Callable</span><span class="p">[[],</span> <span class="n">ContextManager</span><span class="p">]]</span> <span class="o">=</span> <span class="kc">None</span>
+<span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Callable</span><span class="p">[[</span><span class="nb">str</span><span class="p">],</span> <span class="nb">int</span><span class="p">]:</span>
 <span class="w">    </span><span class="sd">"""``forget(email)`` for an account that is deleted: how many answers it had.</span>
 
 <span class="sd">    It works from the ledger that is there, whether or not conditions are on now: what</span>
 <span class="sd">    was accepted last month is erased all the same. When it cannot be (no key, no</span>
 <span class="sd">    package), it raises, and the deletion says so; ``enlace-auth forget-conditions``</span>
 <span class="sd">    does it later. A record made with another key cannot be found.</span>
+
+<span class="sd">    It waits for an answer that is being recorded, and one that comes later finds its</span>
+<span class="sd">    session gone (:func:`~.routes.make_conditions_router`): end the sessions first. It</span>
+<span class="sd">    goes by the address: somebody who makes the account again before this ran is asked</span>
+<span class="sd">    everything once more. *lock* is that of the :class:`AppConditions` in this process,</span>
+<span class="sd">    if there is one.</span>
 <span class="sd">    """</span>
     <span class="n">folder</span> <span class="o">=</span> <span class="n">ledger_folder</span><span class="p">(</span><span class="n">store_root</span><span class="p">)</span>
+    <span class="n">lock</span> <span class="o">=</span> <span class="n">lock</span> <span class="ow">or</span> <span class="n">file_lock</span><span class="p">(</span><span class="n">folder</span><span class="p">,</span> <span class="n">folder</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">forget</span><span class="p">(</span><span class="n">email</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">int</span><span class="p">:</span>
         <span class="k">if</span> <span class="ow">not</span> <span class="n">folder</span><span class="o">.</span><span class="n">exists</span><span class="p">():</span>
@@ -1052,11 +1061,12 @@ window.runMermaid = runMermaid;</script>
 
         <span class="n">subject</span> <span class="o">=</span> <span class="n">ec</span><span class="o">.</span><span class="n">subject_of</span><span class="p">(</span><span class="n">_subject_key</span><span class="p">(</span><span class="n">cfg</span><span class="p">))(</span><span class="n">email</span><span class="p">)</span>
         <span class="n">ledger</span> <span class="o">=</span> <span class="n">ec</span><span class="o">.</span><span class="n">Ledger</span><span class="p">(</span><span class="n">ec</span><span class="o">.</span><span class="n">JsonFolder</span><span class="p">(</span><span class="n">folder</span><span class="p">))</span>
-        <span class="k">try</span><span class="p">:</span>
-            <span class="n">answered</span> <span class="o">=</span> <span class="nb">len</span><span class="p">(</span><span class="n">ledger</span><span class="o">.</span><span class="n">standing</span><span class="p">(</span><span class="n">subject</span><span class="p">))</span>
-        <span class="k">except</span> <span class="ne">Exception</span><span class="p">:</span>  <span class="c1"># noqa: BLE001 - unreadable facts are removed all the same</span>
-            <span class="n">answered</span> <span class="o">=</span> <span class="mi">1</span>
-        <span class="n">ledger</span><span class="o">.</span><span class="n">forget</span><span class="p">(</span><span class="n">subject</span><span class="p">,</span> <span class="n">facts</span><span class="o">=</span><span class="ow">not</span> <span class="n">cfg</span><span class="o">.</span><span class="n">keep_facts</span><span class="p">)</span>
+        <span class="k">with</span> <span class="n">lock</span><span class="p">():</span>
+            <span class="k">try</span><span class="p">:</span>
+                <span class="n">answered</span> <span class="o">=</span> <span class="nb">len</span><span class="p">(</span><span class="n">ledger</span><span class="o">.</span><span class="n">standing</span><span class="p">(</span><span class="n">subject</span><span class="p">))</span>
+            <span class="k">except</span> <span class="ne">Exception</span><span class="p">:</span>  <span class="c1"># noqa: BLE001 - unreadable facts are removed all the same</span>
+                <span class="n">answered</span> <span class="o">=</span> <span class="mi">1</span>
+            <span class="n">ledger</span><span class="o">.</span><span class="n">forget</span><span class="p">(</span><span class="n">subject</span><span class="p">,</span> <span class="n">facts</span><span class="o">=</span><span class="ow">not</span> <span class="n">cfg</span><span class="o">.</span><span class="n">keep_facts</span><span class="p">)</span>
         <span class="k">return</span> <span class="n">answered</span>
 
     <span class="k">return</span> <span class="n">forget</span></div>
