@@ -199,15 +199,17 @@ export function createUserStoreProvider<T extends Record<string, any>>(
     if (seen != null) owner = seen;
   };
   /**
-   * The store a write is for: the page's when the write was CALLED. A write that reads
-   * first keeps it, since a listing may move the page to another account meanwhile.
+   * The store a write is for: the page's when the write was CALLED, or, when the page had
+   * read nothing yet, the one the write's own first read finds. The write keeps it to its
+   * end, since a listing may move the page to another account meanwhile.
    */
   type Target = { owner?: string };
-  /** The stored value at `id`, read inside a write: never adopts, and another store is `OwnerChanged`. */
+  /** The stored value at `id`, read inside a write: another store than `target` is `OwnerChanged`, and the page's is not moved. */
   async function getForWrite(id: string, target: Target) {
     const { stored, owner: seen } = await client.read(keyOf(id));
-    if (target.owner !== undefined && seen != null && seen !== target.owner) {
-      throw new OwnerChanged(seen);
+    if (seen != null) {
+      target.owner ??= seen;
+      if (seen !== target.owner) throw new OwnerChanged(seen);
     }
     return stored;
   }

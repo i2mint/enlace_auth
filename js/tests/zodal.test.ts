@@ -297,6 +297,105 @@ describe("whose store it is", () => {
     expect(server.value("note/a")).toEqual({ title: "as it was" });
   });
 
+  describe("another account signs in between a write's read and what follows it", () => {
+    type Notes = ReturnType<typeof setup>["notes"];
+    const edit = { title: "ann's edit" };
+    const writes: [string, (notes: Notes, version: string) => Promise<unknown>][] = [
+      ["upsert", (notes) => notes.upsert!({ id: "a", stars: 0, ...edit })],
+      ["upsert of a new item", (notes) => notes.upsert!({ id: "new", stars: 0, ...edit })],
+      ["update", (notes) => notes.update("a", edit)],
+      ["updateMany", (notes) => notes.updateMany(["a", "b"], edit)],
+      ["delete", (notes) => notes.delete("a")],
+      ["deleteMany", (notes) => notes.deleteMany(["a", "b"])],
+      ["updateIfVersion", (notes, version) => notes.updateIfVersion!("a", edit, version)],
+    ];
+    /** The page's provider; `then` runs once the first read of `key` (or write, with `on`) is answered, before the page sees it. */
+    async function interrupted(
+      key: string,
+      then: (notes: Notes) => Promise<unknown>,
+      on: "read" | "write" = "read",
+    ) {
+      const server = fakeEnlace();
+      for (const owner of ["bob@example.com", "ann@example.com"]) {
+        for (const id of ["a", "b"]) {
+          server.write(`note/${id}`, { title: "as it was" }, { owner });
+        }
+      }
+      server.signIn("ann@example.com");
+      const plain = createUserStoreProvider<Note>({ app: "notes", prefix: "note/", fetch: server.fetch });
+      const version = String((await plain.getVersioned!("a")).version);
+      let left = 1;
+      const notes: Notes = createUserStoreProvider<Note>({
+        app: "notes",
+        prefix: "note/",
+        fetch: async (url, init) => {
+          const res = await server.fetch(url as string, init);
+          const did = (init?.method ?? "GET") === "GET" ? "read" : "write";
+          if (did === on && String(url).endsWith(`/note/${key}`) && left-- > 0) {
+            server.signIn("bob@example.com");
+            await then(notes);
+          }
+          return res;
+        },
+      });
+      const bobs = () =>
+        ["a", "b", "new"].map((id) => server.value(`note/${id}`, { owner: "bob@example.com" }));
+      return { notes, bobs, version };
+    }
+    const untouched = [{ title: "as it was" }, { title: "as it was" }, undefined];
+
+    it.each(writes)("%s is refused, though a listing moved the page", async (name, write) => {
+      const key = name === "upsert of a new item" ? "new" : "a";
+      const { notes, bobs, version } = await interrupted(key, (n) => n.getList({}));
+      await notes.getList({});
+      await expect(write(notes, version)).rejects.toSatisfy(isOwnerChanged);
+      expect(bobs()).toEqual(untouched);
+    });
+
+    it.each(writes)("%s is refused, though the page had read nothing", async (name, write) => {
+      const key = name === "upsert of a new item" ? "new" : "a";
+      const { notes, bobs, version } = await interrupted(key, async () => undefined);
+      await expect(write(notes, version)).rejects.toSatisfy(isOwnerChanged);
+      expect(bobs()).toEqual(untouched);
+    });
+
+    it.each(writes.filter(([name]) => name.endsWith("Many")))(
+      "%s stops when it happens between two items",
+      async (_, write) => {
+        const { notes, bobs, version } = await interrupted("a", (n) => n.getList({}), "write");
+        await notes.getList({});
+        await expect(write(notes, version)).rejects.toSatisfy(isOwnerChanged);
+        expect(bobs()).toEqual(untouched);
+      },
+    );
+
+    it("deleteIfVersion names the page's store", async () => {
+      const { notes, bobs, version } = await interrupted("a", async () => undefined);
+      await notes.getList({});
+      await notes.getOne("a"); // bob signs in as this is answered
+      await expect(notes.deleteIfVersion!("a", version)).rejects.toSatisfy(isOwnerChanged);
+      expect(bobs()).toEqual(untouched);
+    });
+  });
+
+  it("a copy made again leaves what was edited in the account since", async () => {
+    const { notes } = setup();
+    const copyUp = async (item: Note) => {
+      try {
+        await notes.getOne(item.id);
+      } catch (e) {
+        if (!(e instanceof ItemNotFound)) throw e;
+        await notes.create(item);
+      }
+    };
+    const local = { id: "one", title: "local", stars: 0 };
+    await notes.ownerReady();
+    await copyUp(local);
+    await notes.update("one", { title: "edited since" });
+    await copyUp(local); // the record was lost
+    expect((await notes.getOne("one")).title).toBe("edited since");
+  });
+
   it("only lists, so it works where a single key outside the share would not", async () => {
     const { server, notes } = setup();
     await notes.ownerReady();

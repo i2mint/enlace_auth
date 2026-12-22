@@ -80,24 +80,29 @@ const { data, total } = await notes.getList({ search: "first", sort: [{ id: "tit
 
 Listing reads the whole prefix in one request and filters, searches, sorts and pages in the browser with zodal's `applyQuery`. When the server returns only part of the collection (its per-listing item cap), the provider warns on the console and calls `onTruncated`, and `total` counts only what came back. The ETag is exposed as zodal's version (`getVersioned`, `updateIfVersion`, `deleteIfVersion`), for callers who would rather get a `WriteConflict` than have their change re-applied. Items the schema rejects are left out of lists, and are never written over. Here too, use a loose schema (or a strict one), so that an update keeps the fields a newer page added.
 
-Writes name the account whose store the view last read. When another account signs in (in another tab, say), a write from a form drawn for the old one, or a `getOne` that finds the new account's store, is refused with `OwnerChanged` (exported from `enlace-store/zodal`) instead of touching the new account's data. To recover, call `getList()` again: writes then follow the new account. List before the first write: a write made before any read is not guarded.
+Writes name the account whose store the view last read. When another account signs in (in another tab, say), a write from a form drawn for the old one, or a `getOne` that finds the new account's store, is refused with `OwnerChanged` (exported from `enlace-store/zodal`) instead of touching the new account's data. To recover, call `getList()` again: writes then follow the new account. List before the first write: `create` and `deleteIfVersion` made before any read has answered are not guarded, and the other writes only from their own first read on.
 
 **A record kept per account on the device** (which local items were already copied up, say) needs a key that says whose it is. `await notes.ownerReady()` asks the server: an opaque tag, never an address, one per account, app and store. When another account signed in since the last listing it rejects with `OwnerChanged` rather than give either one's key. `notes.owner()` is the same tag as the page last saw it, without asking; check it before each write, because a listing made meanwhile moves the page to the new account's store:
 
 ```ts
 const who = await notes.ownerReady();
 if (who !== null) {                       // null: the reply did not say; keep no record
-  const done = readRecord(who);           // yours, e.g. localStorage[`copied/${who}`]
+  const done = readRecord(who);           // yours: a Set kept in localStorage[`copied/${who}`]
   for (const item of localItems) {
     if (done.has(item.id)) continue;
     if (notes.owner() !== who) break;     // someone else is signed in: not theirs
-    await notes.upsert!(item);            // safe to do twice
-    done.add(item.id);
+    try {
+      await notes.getOne(item.id);        // already there, maybe edited since: leave it
+    } catch (e) {
+      if (!(e instanceof ItemNotFound)) throw e;
+      await notes.create(item);           // refused if someone else signed in meanwhile
+    }
+    saveRecord(who, done.add(item.id));
   }
 }
 ```
 
-Make what the record guards safe to repeat: the tag changes if the server's signing key is rotated.
+Make what the record guards safe to repeat, as above: the tag changes if the server's signing key is rotated, and the record is then empty. An `upsert` in that loop would put the old local copy back over newer edits.
 
 ## The routes themselves
 
