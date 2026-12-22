@@ -136,7 +136,13 @@ def make_share_router(
                 grantee,
                 access=body.access,
                 label=body.label,
-                prefixes=body.prefixes,
+                # Left out, a share keeps the prefixes it has: it is never made
+                # wider by omission. Null is the whole store, and is said.
+                **(
+                    {"prefixes": body.prefixes}
+                    if "prefixes" in body.model_fields_set
+                    else {}
+                ),
                 expires_at=parse_expires_at(body.expires_at),
                 granted_by=me,
             )

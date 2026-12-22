@@ -356,6 +356,23 @@ def set_password(email: str, *, toml: str = "platform.toml"):
         f"Password updated for {key}; {revoked} existing session(s) and "
         f"{families} connector session(s) revoked."
     )
+    _say_passkeys_left(key, Path(toml))
+
+
+def _say_passkeys_left(key: str, toml: Path) -> None:
+    """Say that an account's passkeys still sign in: whoever had it may have added one.
+
+    A reset on the site removes them; here it is the operator who knows whether the
+    account signs in only by passkey, and whose they are.
+    """
+    from enlace_auth.passkeys.core import ANY_PURPOSE
+
+    if n := _load_passkeys(toml).count(key, purpose=ANY_PURPOSE):
+        print(
+            f"It has {n} passkey(s), which still sign in: see `enlace-auth "
+            f"list-passkeys {key}`, and remove what is not theirs with `enlace-auth "
+            f"remove-passkey {key}`."
+        )
 
 
 def _load_user_data(toml_path: Path = Path("platform.toml")):

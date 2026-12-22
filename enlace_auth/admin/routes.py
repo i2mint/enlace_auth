@@ -148,6 +148,7 @@ def make_admin_router(
     oauth_server_enabled: bool = False,
     public_base_url: Optional[str] = None,
     on_credentials_changed=None,  # CredentialsChanged; default: sessions only
+    on_recovered=None,  # recovered(email) -> passkeys removed; default: the line above
     delete_account=None,  # delete(email) -> {what: count}; default: built here
     handles=None,  # HandleRegistry — optional; handle endpoints 503 without it
 ) -> APIRouter:
@@ -195,12 +196,13 @@ def make_admin_router(
     account's per-user data, last sign-in and passkeys, so an operator deleting
     an account on someone's behalf erases as much as they would themselves.
     """
-    from enlace_auth.auth.accounts import make_account_deleter
+    from enlace_auth.auth.accounts import make_account_deleter, make_on_recovered
     from enlace_auth.auth.revocation import make_on_credentials_changed
 
     credentials_changed = on_credentials_changed or make_on_credentials_changed(
         session_store
     )
+    recovered = on_recovered or make_on_recovered(credentials_changed)
     delete_account = delete_account or make_account_deleter(
         user_store=user_store,
         credentials_changed=credentials_changed,
@@ -441,9 +443,10 @@ def make_admin_router(
         except KeyError:
             raise HTTPException(status_code=404, detail="User not found") from None
         # An admin reset is how a compromised account is recovered: whoever
-        # holds a session opened with the old password must lose it.
-        credentials_changed(target)
-        return {"ok": True, "email": target}
+        # holds a session opened with the old password must lose it, and a passkey.
+        removed = recovered(target)
+        said = {"passkeys_removed": removed} if removed else {}
+        return {"ok": True, "email": target, **said}
 
     @router.post("/users/{email}/reset-link")
     async def admin_reset_link(email: str, request: Request) -> dict[str, Any]:

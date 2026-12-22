@@ -34,7 +34,7 @@ except ImportError:  # pragma: no cover - Windows
 from contextlib import contextmanager, suppress
 from contextvars import ContextVar
 from pathlib import Path
-from typing import TYPE_CHECKING, Callable, Iterable, Mapping, Optional
+from typing import TYPE_CHECKING, Any, Callable, Iterable, Mapping, Optional
 
 from enlace.access import GRANTS_STATE_ATTR
 
@@ -837,6 +837,7 @@ def _wire_signup(
     policy,
     admin_emails: tuple[str, ...],
     delete_account,
+    single_use: Optional[Callable[[str], bool]] = None,
 ) -> dict:
     """Build the sign-up router and the hooks it adds to the auth pages.
 
@@ -896,6 +897,7 @@ def _wire_signup(
     bot_check = TimedHoneypot(signing_key, min_seconds=cfg.bot_min_seconds)
     codes = PendingCodes(
         platform_factory("signin_codes"),
+        claim_once=single_use,
         signing_key=signing_key,
         ttl=cfg.code_ttl_seconds,
         max_attempts=cfg.max_attempts,
@@ -1056,6 +1058,39 @@ def _build_passkeys(
     return out
 
 
+def _passkeys_of_accounts(
+    auth_cfg, passkeys, *, platform_factory, admin_emails, signing_key
+) -> tuple[Any, Callable[[str], bool]]:
+    """``(service, keeps)``: the passkeys accounts have, also while the feature is off.
+
+    One left behind when its account is deleted or recovered would sign in again once
+    the feature is back. ``keeps(email)`` is true for an account whose passkeys stay
+    when its password is set anew: one that signs in only by passkey, as far as is
+    known. While the policy is not applied, that is every account it names.
+    """
+    from enlace_auth.passkeys.core import PasskeyService, required_accounts
+
+    if passkeys:
+        if passkeys["policy"] is not None:
+            return passkeys["service"], passkeys["policy"].enforced
+        service = passkeys["service"]
+    else:
+        service = PasskeyService(
+            platform_factory("passkeys"),
+            signing_key=signing_key,
+            usage=platform_factory("passkey_usage"),
+        )
+    named = required_accounts(
+        _expand_allowed_users(
+            auth_cfg.passkeys.required,
+            admin_emails,
+            app_name="[auth.passkeys] required",
+            groups=auth_cfg.groups,
+        )
+    )
+    return service, lambda email: email.lower() in named
+
+
 def _passkey_page_extras(passkeys: Optional[dict], signup: dict) -> dict:
     """The sign-in and account page hooks, with the passkey markup added.
 
@@ -1147,6 +1182,7 @@ def wire(parent: "FastAPI", config) -> None:
         accounts_lock,
         make_account_deleter,
         make_account_records,
+        make_on_recovered,
     )
     from enlace_auth.auth.middleware import AccessRule, _normalize_path
     from enlace_auth.auth.share_links import ShareLinkStore
@@ -1169,6 +1205,13 @@ def wire(parent: "FastAPI", config) -> None:
     passkeys = _build_passkeys(
         config,
         auth_cfg,
+        platform_factory=platform_factory,
+        admin_emails=admin_emails,
+        signing_key=signing_key,
+    )
+    passkey_records, keeps_passkeys = _passkeys_of_accounts(
+        auth_cfg,
+        passkeys,
         platform_factory=platform_factory,
         admin_emails=admin_emails,
         signing_key=signing_key,
@@ -1211,11 +1254,17 @@ def wire(parent: "FastAPI", config) -> None:
     invites = platform_factory("invites")
     from enlace_auth.signup.invite_tokens import InviteTokenStore
 
+    # What says that a code or an invitation is used by this request and no other.
+    single_use = _make_file_claim(
+        Path(os.path.expanduser(auth_cfg.stores.path)) / "signup_claims"
+    )
     signup_policy = _build_signup_policy(
         auth_cfg,
         admin_emails,
         invites=invites,
-        tokens=InviteTokenStore(platform_factory("invite_tokens")),
+        tokens=InviteTokenStore(
+            platform_factory("invite_tokens"), claim_once=single_use
+        ),
     )
 
     def can_register(email: str) -> bool:
@@ -1367,6 +1416,12 @@ def wire(parent: "FastAPI", config) -> None:
         session_store, **_connector_revocation
     )
 
+    on_recovered = make_on_recovered(
+        on_credentials_changed,
+        forget_passkeys=passkey_records.remove_account,
+        keeps_passkeys=keeps_passkeys,
+    )
+
     # One deleter for the self-service deletion and the admin's (#92): both
     # remove the account and everything that hangs off it.
     # Handles (usernames): the public name of each account; emails stay private.
@@ -1397,7 +1452,7 @@ def wire(parent: "FastAPI", config) -> None:
         grant_store=grant_store,
         user_data=user_data_backend,
         sign_ins=platform_factory("sign_ins"),
-        passkeys=passkeys["service"] if passkeys else None,
+        passkeys=passkey_records,
         handles=handles_registry,
         display_names=display_names,
     )
@@ -1427,6 +1482,7 @@ def wire(parent: "FastAPI", config) -> None:
         policy=signup_policy,
         admin_emails=admin_emails,
         delete_account=delete_account,
+        single_use=single_use,
     )
     passkey_pages = _passkey_page_extras(passkeys, signup)
 
@@ -1442,6 +1498,7 @@ def wire(parent: "FastAPI", config) -> None:
         send_email=email_sender,
         public_base_url=_public_base_url(config, auth_cfg),
         on_credentials_changed=on_credentials_changed,
+        on_recovered=on_recovered,
         reset_allowed=signup["reset_allowed"],
         login_page_extras=passkey_pages["login_page_extras"],
         account_page_extras=_with_username_link(
@@ -1663,6 +1720,7 @@ def wire(parent: "FastAPI", config) -> None:
         oauth_server_enabled=auth_cfg.oauth_server.enabled,
         public_base_url=_public_base_url(config, auth_cfg),
         on_credentials_changed=on_credentials_changed,
+        on_recovered=on_recovered,
         delete_account=delete_account,
         handles=handles,
     )

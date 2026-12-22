@@ -995,8 +995,11 @@ def make_oauth_server_router(
         except ValueError:
             return JSONResponse({"error": "invalid_grant"}, status_code=400)
         data = code_store.get(code)
-        # One-time use: remove regardless of outcome.
+        # One-time use, whatever the outcome. The claim says who used it: two requests
+        # at once may both read the code before either has removed it.
         if data is not None:
+            if not _claim(hashlib.sha256(f"code:{code}".encode()).hexdigest()):
+                data = None
             try:
                 del code_store[code]
             except KeyError:
