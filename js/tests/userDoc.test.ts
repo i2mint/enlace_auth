@@ -273,6 +273,74 @@ describe("createUserDoc", () => {
       expect((server.value("prefs") as { tags: string[] }).tags).toEqual(["x", "y", "d"]);
     });
 
+    /** At most three tags, never `n: 1` with any; every value shown is kept in `shown`. */
+    function picky(initial: unknown) {
+      const Picky = z
+        .object({ n: z.number().default(0), tags: z.array(z.string()).max(3).default([]) })
+        .refine((d) => !(d.n === 1 && d.tags.length > 0));
+      const server = fakeEnlace();
+      server.write("prefs", initial);
+      const doc = createUserDoc({ app: "notes", key: "prefs", schema: Picky, fetch: server.fetch });
+      const shown: unknown[] = [];
+      doc.subscribe(() => {
+        const { value } = doc.get();
+        if (value !== null) shown.push(value);
+      });
+      const readable = () => shown.filter((v) => !Picky.safeParse(v).success).length === 0;
+      return { server, doc, readable };
+    }
+
+    it("a change that turns bad while it waits takes no later one with it", async () => {
+      const { server, doc } = picky({ tags: [] });
+      await doc.load();
+      let n: unknown = 2;
+      const saved = [doc.change((d) => ({ ...d, n: n as number }))];
+      n = "oops";
+      saved.push(doc.change((d) => ({ ...d, tags: [...d.tags, "good"] })));
+      await Promise.all(saved);
+      expect(server.value("prefs")).toMatchObject({ tags: ["good"] });
+    });
+
+    it("no unreadable copy is shown after a 412", async () => {
+      const { server, doc, readable } = picky({ tags: ["a"] });
+      await doc.load();
+      server.write("prefs", { tags: ["x", "y"] }); // another device
+      await Promise.all([
+        doc.change((d) => ({ ...d, n: 5 })),
+        doc.change((d) => ({ ...d, tags: [...d.tags, "b", "c"] })),
+      ]);
+      expect(readable()).toBe(true);
+      expect(server.value("prefs")).toEqual({ n: 5, tags: ["x", "y"] });
+    });
+
+    it("no unreadable copy is shown after a save that failed", async () => {
+      const { server, doc, readable } = picky({ tags: ["a", "b", "c"] });
+      await doc.load();
+      server.fail(500);
+      await Promise.all([
+        doc.change((d) => ({ ...d, tags: [] })),
+        doc.change((d) => ({ ...d, tags: [...d.tags, "d"] })),
+      ]);
+      expect(readable()).toBe(true);
+      expect(server.value("prefs")).toEqual({ tags: ["a", "b", "c"] });
+    });
+
+    it("no unreadable copy is shown when a subscriber's change is saved first", async () => {
+      const { server, doc, readable } = picky({ n: 0, tags: [] });
+      await doc.load();
+      let step = 0;
+      const saved: Promise<void>[] = [];
+      doc.subscribe(() => {
+        if (step++ > 0) return;
+        saved.push(doc.change((d) => ({ ...d, n: d.tags.length > 0 ? 2 : 1 })));
+      });
+      saved.push(doc.change((d) => ({ ...d, tags: ["milk"] })));
+      await Promise.all(saved);
+      await doc.load();
+      expect(readable()).toBe(true);
+      expect(doc.get().value).toEqual(server.value("prefs"));
+    });
+
     it("again on the newer copy after a 412, and none is lost", async () => {
       const { server, doc, add } = counting({ n: 0, tags: [] });
       await doc.load();

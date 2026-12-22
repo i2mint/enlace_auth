@@ -90,19 +90,21 @@ if (who !== null) {                       // null: the reply did not say; keep n
   const done = readRecord(who);           // yours: a Set kept in localStorage[`copied/${who}`]
   for (const item of localItems) {
     if (done.has(item.id)) continue;
-    if (notes.owner() !== who) break;     // someone else is signed in: not theirs
+    let there = true;                     // already there, maybe edited since: leave it
     try {
-      await notes.getOne(item.id);        // already there, maybe edited since: leave it
+      await notes.getOne(item.id);
     } catch (e) {
-      if (!(e instanceof ItemNotFound)) throw e;
-      await notes.create(item);           // refused if someone else signed in meanwhile
+      if (!(e instanceof ItemNotFound)) throw e;   // exported by enlace-store/zodal
+      there = false;
     }
+    if (notes.owner() !== who) break;     // after the read, right before the write
+    if (!there) await notes.create(item);
     saveRecord(who, done.add(item.id));
   }
 }
 ```
 
-Make what the record guards safe to repeat, as above: the tag changes if the server's signing key is rotated, and the record is then empty. An `upsert` in that loop would put the old local copy back over newer edits.
+Make what the record guards safe to repeat, as above: the tag changes if the server's signing key is rotated, and the record is then empty (an item deleted from the account since is then copied again). An `upsert` in that loop would put the old local copy back over newer edits.
 
 ## The routes themselves
 

@@ -169,6 +169,20 @@ describe("createPersonalDoc, signed out", () => {
     expect(device.value()).toEqual({ stars: ["a"] });
   });
 
+  it("a change saved on the device clears what an earlier load failed with", async () => {
+    const { server, device, doc } = setup({ user: ANN });
+    await doc.load();
+    server.signIn(null);
+    await doc.change(star("lost")); // signed out meanwhile: said, and now on the device
+    expect(doc.get()).toMatchObject({ where: "device", error: expect.stringMatching(/Signed out/) });
+    server.fail(503);
+    await doc.load().catch(() => undefined);
+    expect(doc.get()).toMatchObject({ where: "device", error: expect.stringMatching(/503/) });
+    await doc.change(star("a"));
+    expect(device.value()).toEqual({ stars: ["a"] });
+    expect(doc.get().error).toBeNull();
+  });
+
   it("a failed save shows in error and leaves the screen on what is stored", async () => {
     const { device, doc } = setup({ held: { stars: ["a"] } });
     await doc.load();

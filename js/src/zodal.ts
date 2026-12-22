@@ -24,8 +24,9 @@
  * {@link OwnerChanged} (exported here) instead of landing in the new account's
  * store, and so is a `getOne` or `getVersioned` that finds the new account's
  * store. To recover, call `getList` again: it reads the new
- * account's store, and writes follow it. A write made before any read is not
- * guarded: list first. `ownerReady()` says which store that is, for a page that
+ * account's store, and writes follow it. Before any read has answered, `create`
+ * and `deleteIfVersion` are not guarded, and the other writes only from their
+ * own first read on: list first. `ownerReady()` says which store that is, for a page that
  * keeps a record per account beside it.
  *
  * A listing the server cut short (more than its item cap under the prefix) is
@@ -223,6 +224,17 @@ export function createUserStoreProvider<T extends Record<string, any>>(
   /** The write condition naming the page's store, when known. */
   const guard = (): Target => (owner !== null ? { owner } : {});
 
+  /**
+   * What a write sends: its own store, which must still be the page's. (They differ when
+   * the page's first listing, begun before the write, is answered as someone else's.)
+   */
+  const still = (target: Target): Target => {
+    if (owner !== null && target.owner !== undefined && target.owner !== owner) {
+      throw new OwnerChanged(owner);
+    }
+    return { ...guard(), ...target };
+  };
+
   /** A read on the page's behalf (getOne, getVersioned): refused if the store changed. */
   async function readForPage(id: string): Promise<Versioned<T>> {
     const { stored, owner: seen } = await client.read(keyOf(id));
@@ -245,7 +257,7 @@ export function createUserStoreProvider<T extends Record<string, any>>(
     const next = checked(id, { ...base.item, ...data });
     const etag = await client.put(keyOf(id), next, {
       ifMatch: String(base.version),
-      ...target,
+      ...still(target),
     });
     return { item: next, version: etag };
   }
@@ -276,7 +288,7 @@ export function createUserStoreProvider<T extends Record<string, any>>(
       if (stored === null) throw new ItemNotFound(id);
       if (toItem(id, stored.value) === null) throw unreadable(id);
       try {
-        if (await client.remove(keyOf(id), { ifMatch: stored.etag, ...target })) return;
+        if (await client.remove(keyOf(id), { ifMatch: stored.etag, ...still(target) })) return;
         throw new ItemNotFound(id);
       } catch (e) {
         if (!isPreconditionFailed(e) || attempt >= maxRebases) throw e;
@@ -377,7 +389,7 @@ export function createUserStoreProvider<T extends Record<string, any>>(
             item,
             {
               ...(stored === null ? { ifNoneMatch: "*" as const } : { ifMatch: stored.etag }),
-              ...target,
+              ...still(target),
             },
           );
           return item;

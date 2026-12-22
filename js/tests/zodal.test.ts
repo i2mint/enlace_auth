@@ -378,22 +378,102 @@ describe("whose store it is", () => {
     });
   });
 
-  it("a copy made again leaves what was edited in the account since", async () => {
-    const { notes } = setup();
-    const copyUp = async (item: Note) => {
-      try {
-        await notes.getOne(item.id);
-      } catch (e) {
-        if (!(e instanceof ItemNotFound)) throw e;
-        await notes.create(item);
+  describe("the README's copy-up loop", () => {
+    type Notes = ReturnType<typeof setup>["notes"];
+    const local = ["one", "two"].map((id) => ({ id, title: "local", stars: 0 }));
+    async function copyUp(notes: Notes, record: Map<string, Set<string>>) {
+      const who = await notes.ownerReady();
+      if (who === null) return;
+      const done = record.get(who) ?? new Set<string>();
+      for (const item of local) {
+        if (done.has(item.id)) continue;
+        let there = true;
+        try {
+          await notes.getOne(item.id);
+        } catch (e) {
+          if (!(e instanceof ItemNotFound)) throw e;
+          there = false;
+        }
+        if (notes.owner() !== who) break;
+        if (!there) await notes.create(item);
+        record.set(who, done.add(item.id));
       }
-    };
-    const local = { id: "one", title: "local", stars: 0 };
-    await notes.ownerReady();
-    await copyUp(local);
-    await notes.update("one", { title: "edited since" });
-    await copyUp(local); // the record was lost
-    expect((await notes.getOne("one")).title).toBe("edited since");
+    }
+
+    it("leaves what was edited in the account since", async () => {
+      const { server, notes } = setup();
+      await copyUp(notes, new Map());
+      await notes.update("one", { title: "edited since" });
+      await copyUp(notes, new Map()); // the record was lost
+      expect(server.value("note/one")).toMatchObject({ title: "edited since" });
+      expect(server.value("note/two")).toMatchObject({ title: "local" });
+    });
+
+    const cases = [1, 2, 3, 4, 5]
+      .flatMap((at) => ["before", "after"].map((when) => [at, when] as const))
+      .slice(1) // before the first answer, the whole copy is the other account's own
+      .flatMap(([at, when]) => [true, false].map((has) => [at, when, has] as const));
+    it.each(cases)(
+      "another account at request %i (%s its answer; it has the item: %s): nothing theirs, nothing falsely recorded",
+      async (at, when, has) => {
+        const server = fakeEnlace();
+        const bob = { owner: "bob@example.com" };
+        if (has) for (const { id } of local) server.write(`note/${id}`, { title: "bob's" }, bob);
+        let count = 0;
+        const notes: Notes = createUserStoreProvider<Note>({
+          app: "notes",
+          prefix: "note/",
+          fetch: async (url, init) => {
+            const now = !String(url).endsWith("prefix=note%2F") && ++count === at;
+            const change = async () => {
+              server.signIn("bob@example.com"); // in another tab
+              await notes.getList({}); // a refresh on focus
+            };
+            if (now && when === "before") await change();
+            const res = await server.fetch(url as string, init);
+            if (now && when === "after") await change();
+            return res;
+          },
+        });
+        const record = new Map<string, Set<string>>();
+        await copyUp(notes, record).catch(() => undefined);
+        for (const { id } of local) {
+          const theirs = server.value(`note/${id}`, bob);
+          expect(theirs).toEqual(has ? { title: "bob's" } : undefined);
+          const recorded = [...record.values()].some((done) => done.has(id));
+          if (recorded) {
+            expect(server.value(`note/${id}`, { owner: "ann@example.com" })).toBeDefined();
+          }
+        }
+      },
+    );
+  });
+
+  it("a write begun while the first listing is under way must match its answer", async () => {
+    const { server, notes } = setup();
+    for (const owner of ["ann@example.com", "bob@example.com"]) {
+      server.write("note/a", { title: "as it was" }, { owner });
+    }
+    const late = createUserStoreProvider<Note>({
+      app: "notes",
+      prefix: "note/",
+      fetch: async (url, init) => {
+        const res = await server.fetch(url as string, init);
+        if (String(url).endsWith("/note/a") && (init?.method ?? "GET") === "GET") {
+          answerListing(); // the listing, served as ann's, arrives during the write's read
+          await listing;
+        }
+        if (String(url).includes("prefix=")) await held;
+        return res;
+      },
+    });
+    let answerListing = () => {};
+    const held = new Promise<void>((go) => (answerListing = go));
+    const listing = late.getList({});
+    await notes.getList({}); // the listing above was served by now
+    server.signIn("bob@example.com");
+    await expect(late.update("a", { title: "ann's edit" })).rejects.toSatisfy(isOwnerChanged);
+    expect(server.value("note/a")).toEqual({ title: "as it was" });
   });
 
   it("only lists, so it works where a single key outside the share would not", async () => {

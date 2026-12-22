@@ -97,7 +97,8 @@ export interface UserDocOptions<T> {
 /**
  * The document after the change. It must return a new document and leave the one it is
  * given as it is (`(d) => ({ ...d, title })`), since that one may be on screen. It runs
- * at every redraw while it waits to be saved, and once more as it is sent.
+ * at every redraw while it waits to be saved, and once more as it is sent, so it must
+ * not read what may change meanwhile: take a field's value first, then call `change`.
  */
 export type Change<T> = (doc: T) => T;
 
@@ -180,7 +181,8 @@ export function createUserDoc<T>(options: UserDocOptions<T>): UserDoc<T> {
   let pending: Pending[] = [];
   /**
    * What the waiting changes were checked on is no longer what is under them: the
-   * server's copy was read again, or a change before them was dropped. The next
+   * server's copy was read again, a change before them was dropped, or one made after
+   * them was saved first (a subscriber's, made while they were being shown). The next
    * redraw checks each of them again.
    */
   let moved = false;
@@ -417,6 +419,7 @@ export function createUserDoc<T>(options: UserDocOptions<T>): UserDoc<T> {
           try {
             if (!(await save(change, gen))) return; // the identity changed meanwhile
             trouble = null; // a save that works, not one that fails
+            if (pending[0] !== entry) moved = true;
           } catch (e) {
             if (gen !== generation) return;
             const signedOut = isStoreError(e) && e.status === 401;
