@@ -6,6 +6,7 @@ import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 from concurrent.futures import TimeoutError as FutureTimeout
+from datetime import datetime, timedelta, timezone
 
 import pytest
 
@@ -269,7 +270,8 @@ def test_a_change_whose_session_ended_while_its_body_came_is_refused(
     """Its account may be deleted by then, and the address somebody else's."""
     kid = _signed_in(platform, KID)
     _signed_in(platform, MUM)
-    body = {"access": "rw", "expires_at": time.time() + 3600}
+    soon = datetime.now(timezone.utc) + timedelta(hours=1)
+    body = {"access": "rw", "expires_at": soon.isoformat()}
     let_in, get = [], SessionStore.get
 
     def ends_after_the_gate(self, session_id):
@@ -287,4 +289,4 @@ def test_a_change_whose_session_ended_while_its_body_came_is_refused(
         assert not list(make_file_store_factory(str(tmp_path / "platform_store"))(kind))
     kid = _signed_in(platform, KID)  # and with a session, each goes through
     r = kid.request(method, f"/auth/shares/practice{path}", json=body)
-    assert r.status_code in (200, 422) and "authenticated" not in r.text
+    assert r.status_code == 200, r.text
