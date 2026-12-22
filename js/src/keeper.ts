@@ -27,8 +27,11 @@
  *   saved. It is never written to the device, which may be shared, so it lasts as long as
  *   this page does.
  * - **A save whose answer never came** may have reached the server or not, or do so later.
- *   Every copy read until it no longer can says which, and what was edited since starts from
- *   there (`doubts`).
+ *   What was edited since starts from what is stored, so the next copy read has to say which
+ *   (`doubts`). The server does, by the ids of the last saves it lists ({@link Saves}); and
+ *   one that is not there, but could still come, is shut out by the next save, or by one
+ *   made for that when there is nothing to save. With a server that lists none, the copies
+ *   themselves are compared, until the request can no longer be on its way.
  * - **A document too large for the account** is not sent, and not tried again until it is
  *   edited (`problem: "too-large"`). It is measured as the server does.
  * - **A save that never ends** is given up after `timeoutMs`, and does not hold up another
@@ -41,7 +44,10 @@
  * listens to the page (hidden, closed, restored, focused) until `close()`. It is never let
  * go of: a sign-out has to save and empty a closed one too.
  */
-import { createStoreClient, csrfFromEndpoint, type FetchLike, isOwnerChanged, isStoreError, type StoreClient, StoreError } from "./client.js";
+import {
+  createStoreClient, csrfFromEndpoint, type FetchLike, isOwnerChanged, isPreconditionFailed, isStoreError,
+  lastOf, type Saves, type StoreClient, StoreError,
+} from "./client.js";
 import { rebaseJson, sameJson, storedSize } from "./json.js";
 import { createPersonalDoc, deviceDocKey, type PersonalDoc, type PersonalDocOptions, type PersonalDocState } from "./personalDoc.js";
 import { checkReadable } from "./userDoc.js";
@@ -247,6 +253,12 @@ interface Peer {
  */
 const peers = new Set<Peer>();
 
+/** How the server knows a write: its id, and the last one that was there when it was sent. */
+interface Sent {
+  saveId?: string;
+  after?: string;
+}
+
 /** One save under way. */
 interface Flight<T> {
   /** The edits it saves: from here… */
@@ -257,6 +269,8 @@ interface Flight<T> {
   to: T;
   /** The document it last made: the write that sends this very object is its write. */
   made: T | null;
+  /** How its last write was sent. */
+  sent: Sent;
   saved: boolean;
   /** Why its last write failed. */
   why: unknown;
@@ -268,10 +282,17 @@ interface Doubt<T> {
   from: T;
   to: T;
   made: T;
+  sent: Sent;
   /** The document was read since, so what it says about this save is known. */
   settled: boolean;
   /** Until when the request may still arrive, after a read that did not show it. */
   until: number;
+}
+/** Whether a write is among `saves`; `undefined` when they do not say. */
+function isAmong({ saveId, after }: Sent, saves: Saves | undefined): boolean | undefined {
+  if (saveId === undefined || !saves) return undefined;
+  if (saves.includes(saveId)) return true;
+  return after !== undefined && saves.includes(after) ? false : undefined;
 }
 /** How many of them are remembered; the oldest is the likeliest to have been stored. */
 const MOST_DOUBTS = 20;
@@ -292,6 +313,8 @@ export function createKeeper<T, S>(options: KeeperOptions<T, S>): Keeper<T> {
     read: <V>(k: string) => within(timeoutMs, given.read<V>(k)),
     put: (k, value, conditions) => within(timeoutMs, given.put(k, value, conditions)),
   };
+  /** The last writes of the document as `doc` holds it. */
+  let saves: Saves | undefined;
 
   let flight: Flight<T> | null = null;
   /** Why the last write that was not a save (a hand-over) failed. */
@@ -301,17 +324,26 @@ export function createKeeper<T, S>(options: KeeperOptions<T, S>): Keeper<T> {
   const guarded: StoreClient = {
     ...client,
     app: client.app,
+    async read<V>(k: string) {
+      const answer = await client.read<V>(k);
+      saves = answer.saves;
+      return answer;
+    },
     async put(k, value, conditions) {
       const mine = flight !== null && flight.made === value ? flight : null;
+      const { saveId, after } = conditions ?? {};
+      if (mine) mine.sent = { saveId, after };
       try {
         const size = storedSize(value);
         if (maxBytes > 0 && size > maxBytes) {
           throw new StoreError(`This is ${size} bytes, and the account holds at most ${maxBytes}`, 413);
         }
         const etag = await client.put(k, value, conditions);
+        if (saves && saveId !== undefined) saves = [...saves, saveId].slice(-MOST_DOUBTS);
         if (mine) mine.saved = true;
         return etag;
       } catch (e) {
+        if (isPreconditionFailed(e)) saves = e.current.saves;
         if (mine) mine.why = e;
         else otherWhy = e;
         throw e;
@@ -367,23 +399,41 @@ export function createKeeper<T, S>(options: KeeperOptions<T, S>): Keeper<T> {
 
   /**
    * What the edits on screen are to be counted from, put on the copy `d` of the document:
-   * `from`, with the edits of each save whose answer never came when `d` has them all. They
+   * `from`, with the edits of each save whose answer never came when it was stored. They
    * are not to be made a second time then, and one taken back since is to be taken back
-   * there too. (When another device has undone a part of them by now, `d` has not got them
-   * all, and what is left of them counts as that device's.)
+   * there too. (When the server does not say, it was if `d` has them all. When another
+   * device has undone a part of them by now, `d` has not, and what is left of them counts
+   * as that device's.)
    */
   function start(d: T, from: T): T {
     let start = from;
-    for (const { from: before, to, made } of doubts) {
-      if (sameJson(d, made) || sameJson(rebase(d, before, to), d)) start = rebase(start, before, to);
+    for (const { from: before, to, made, sent } of doubts) {
+      if (isAmong(sent, saves) ?? (sameJson(d, made) || sameJson(rebase(d, before, to), d))) {
+        start = rebase(start, before, to);
+      }
     }
     return start;
   }
 
+  /** `base` is the document `d` now, with all that `start` counted: what is known of a save is no doubt. */
+  function levelled(d: T) {
+    base = level(d);
+    doubts = doubts.filter(({ sent }) => {
+      const stored = isAmong(sent, saves);
+      return stored === undefined || (!stored && mayCome(sent));
+    });
+  }
+
+  /** Known not to be stored, it still can be: nothing was saved since it was sent. */
+  const mayCome = (sent: Sent) =>
+    isAmong(sent, saves) === false && sent.after === lastOf(saves!);
+  /** The next save shuts out one that could still come, whatever it saves. */
+  const ajar = () => at !== "device" && doubts.some(({ sent }) => mayCome(sent));
+
   /** Remember a save that may have been stored, though nobody said so. */
-  function wonder({ counted: from, to, made, why }: Flight<T>) {
+  function wonder({ counted: from, to, made, sent, why }: Flight<T>) {
     if (made === null || (isStoreError(why) && why.status < 500)) return;
-    doubts.push({ from, to, made, settled: false, until: Date.now() + timeoutMs });
+    doubts.push({ from, to, made, sent, settled: false, until: Date.now() + timeoutMs });
     if (doubts.length > MOST_DOUBTS) doubts.splice(1, 1);
   }
 
@@ -468,7 +518,7 @@ export function createKeeper<T, S>(options: KeeperOptions<T, S>): Keeper<T> {
       ? rebase(value, start(value, base), now())
       : early() ? merge(value, rebase(empty(), untouched!, now())) : value;
     untouched = null;
-    base = level(value);
+    levelled(value);
     show(next);
     schedule();
   }
@@ -478,12 +528,12 @@ export function createKeeper<T, S>(options: KeeperOptions<T, S>): Keeper<T> {
   /** Save a while after the last edit; at once when the page is hidden, and may not come back. */
   function schedule() {
     clearTimeout(timer);
-    if (closed || held || flight !== null || !unsaved() || doc.get().readOnly) {
-      if (!unsaved()) {
-        since = null;
-        if (trouble?.problem !== "failed") trouble = stuck = null; // what was refused is gone
-      }
-    } else if (!(stuck && sameJson(stuck, now()))) {
+    if (!unsaved()) {
+      since = null;
+      if (trouble?.problem !== "failed") trouble = stuck = null; // what was refused is gone
+    }
+    const due = (unsaved() || ajar()) && !(stuck && sameJson(stuck, now()));
+    if (due && !closed && !held && flight === null && !doc.get().readOnly) {
       since ??= Date.now();
       const delay = at === "device" ? deviceDelayMs : saveDelayMs;
       const left = Math.max(0, Math.min(delay, since + MOST_DELAYS * delay - Date.now()));
@@ -499,15 +549,15 @@ export function createKeeper<T, S>(options: KeeperOptions<T, S>): Keeper<T> {
     clearTimeout(timer);
     if (flight) return flight.done;
     const { value, readOnly } = doc.get();
-    if (base === null || value === null || held || readOnly || !unsaved()) return Promise.resolve();
+    if (base === null || value === null || held || readOnly || !(unsaved() || ajar())) return Promise.resolve();
     const [from, to] = [base, now()];
     since = null;
-    if (sameJson(rebase(value, from, to), value)) {
+    if (!ajar() && sameJson(rebase(value, from, to), value)) {
       base = level(value); // it is there already: another tab did the same
       publish();
       return Promise.resolve();
     }
-    const mine: Flight<T> = { from, counted: from, to, made: null, saved: false, why: null, done: Promise.resolve() };
+    const mine: Flight<T> = { from, counted: from, to, made: null, sent: {}, saved: false, why: null, done: Promise.resolve() };
     flight = mine;
     const sent = doc.change((d) => (mine.made = rebase(d, (mine.counted = start(d, from)), to)));
     // A device has it by now, or refused: no need to wait to say which.
@@ -530,7 +580,7 @@ export function createKeeper<T, S>(options: KeeperOptions<T, S>): Keeper<T> {
     }
     if (readOnly) return publish(); // a newer page's document is there now: this one stays as it is
     const next = rebase(value, saved ? mine.to : start(value, mine.from), now());
-    base = level(value);
+    levelled(value);
     if (saved) {
       trouble = stuck = null;
       if (!unreached()) clearTimeout(retry);
@@ -548,7 +598,16 @@ export function createKeeper<T, S>(options: KeeperOptions<T, S>): Keeper<T> {
     stuck = now();
     clearTimeout(retry);
     if (problem === "failed" && !closed) retry = setTimeout(() => void refresh(), retryMs);
+    else if (!closed) askAgain(); // the edit is not tried again, but a save in doubt is still asked about
     publish();
+  }
+
+  /** Read again once no save in doubt can still be on its way. */
+  function askAgain() {
+    const open = doubts.map((doubt) => doubt.until).filter((until) => asked <= until);
+    if (open.length === 0 || held) return;
+    const last = Math.max(...open);
+    retry = setTimeout(() => void refresh(), Math.max(0, last - Date.now()) + 1);
   }
 
   // --- Reading again ---
@@ -586,16 +645,14 @@ export function createKeeper<T, S>(options: KeeperOptions<T, S>): Keeper<T> {
     if (flight === null && !held) {
       for (const doubt of doubts) doubt.settled = true;
       // This copy was read when the request could no longer arrive: it was the last to ask.
-      doubts = doubts.filter((doubt) => asked <= doubt.until);
+      // (One that a server with ids could still store waits for the save that shuts it out.)
+      doubts = doubts.filter((doubt) => asked <= doubt.until || mayCome(doubt.sent));
     }
     clearTimeout(retry);
     if (closed) {
       // Nobody waits for it.
     } else if (unreached()) retry = setTimeout(() => void refresh(), retryMs);
-    else if (doubts.length > 0 && !held) {
-      const last = Math.max(...doubts.map((doubt) => doubt.until));
-      retry = setTimeout(() => void refresh(), Math.max(0, last - Date.now()) + 1);
-    }
+    else askAgain();
     publish();
     if (doc.get().where === "account") csrf().catch(() => undefined); // so that a last save is one request
     if (!(stuck && sameJson(stuck, now()))) await save();

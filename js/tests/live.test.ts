@@ -12,6 +12,7 @@ import {
   createStoreClient,
   createUserDoc,
   type FetchLike,
+  newSaveId,
   PreconditionFailed,
   storedSize,
 } from "../src/index";
@@ -63,7 +64,7 @@ describe.skipIf(!BASE)("against a live enlace gateway", () => {
     const second = await client.put(key, { n: 2 }, { ifMatch: etag });
     const stale = await client.put(key, { n: 3 }, { ifMatch: etag }).catch((e) => e);
     expect(stale).toBeInstanceOf(PreconditionFailed);
-    expect(stale.current).toEqual({ value: { n: 2 }, etag: second });
+    expect(stale.current).toEqual({ value: { n: 2 }, etag: second, saves: ["0"] });
     expect(Object.keys((await client.list(`${run}/`)).items)).toEqual([key]);
     expect(await client.remove(key, { ifMatch: second })).toBe(true);
     expect(await client.remove(key)).toBe(false);
@@ -149,6 +150,60 @@ describe.skipIf(!BASE)("against a live enlace gateway", () => {
       { id: "a", title: "first, edited" },
       { id: "b", title: "second" },
     ]);
+  });
+
+  it("a write is known by its id, stored once, and refused once another came after it", async () => {
+    const client = createStoreClient({ app: "notes", fetch: await signedIn() });
+    const key = `${run}/ids`;
+    const [one, two, late] = [newSaveId(), newSaveId(), newSaveId()];
+    expect((await client.read(key)).saves).toEqual(["0"]);
+    const etag = await client.put(key, ["a"], { ifNoneMatch: "*", saveId: one, after: "0" });
+    expect((await client.read(key)).saves).toEqual(["0", one]);
+    // The same request again: it is there, so it worked.
+    expect(await client.put(key, ["a"], { ifNoneMatch: "*", saveId: one, after: "0" })).toBe(etag);
+    await client.put(key, ["b"], { saveId: two, after: one });
+    expect(await client.put(key, ["a"])).toBe(etag); // back as it was, by a client without ids
+    const refused = await client.put(key, ["late"], { ifMatch: etag, saveId: late, after: one }).catch((e) => e);
+    expect(refused).toBeInstanceOf(PreconditionFailed);
+    expect(refused.current).toMatchObject({ value: ["a"], etag });
+    expect(refused.current.saves.slice(0, 3)).toEqual(["0", one, two]);
+    expect(refused.current.saves).toHaveLength(4);
+  });
+
+  it("the keeper takes back an edit whose answer was lost, and leaves nothing that can still come", async () => {
+    const Note = z.object({ text: z.string().default("") });
+    let state = { text: "" };
+    let tell = () => {};
+    const setState = (next: Partial<typeof state>) => ((state = { ...state, ...next }), tell());
+    const http = await signedIn();
+    let lost = 0;
+    const late: (() => Promise<Response>)[] = [];
+    const key = `${run}/doubt`;
+    const keeper = createKeeper({
+      app: "notes", key, schema: Note,
+      fetch: async (u, i) => {
+        if (i?.method !== "PUT" || lost >= 2) return http(u, i);
+        if (lost++ === 0) await http(u, i); // stored, its answer lost
+        else late.push(() => http(u, { ...i, signal: null })); // cut off, to come later
+        throw new TypeError("lost");
+      },
+      store: { getState: () => state, setState, subscribe: (l) => ((tell = l), () => {}) },
+      merge: (a) => a, read: (s) => s, write: (d) => d,
+      storage: { getItem: () => null, setItem: () => {}, removeItem: () => {} },
+    });
+    const client = createStoreClient({ app: "notes", fetch: http });
+    await keeper.open();
+    setState({ text: "one" });
+    await keeper.save();
+    expect((await client.get(key))?.value).toEqual({ text: "one" });
+    setState({ text: "" });
+    await keeper.refresh();
+    expect(late).toHaveLength(1);
+    await keeper.refresh();
+    expect((await client.get(key))?.value).toEqual({ text: "" });
+    expect((await late[0]!()).status).toBe(412);
+    expect(keeper.get()).toMatchObject({ problem: null, saving: false });
+    keeper.close();
   });
 
   it("the keeper saves up to the very size the server counts, and signs out", async () => {

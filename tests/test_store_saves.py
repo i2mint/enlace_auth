@@ -1,0 +1,230 @@
+"""Writes with an id (``X-Save-Id``): which of them a value has seen, and which of
+them can no longer be stored. The browser's half is ``js/tests/keeper.test.ts``."""
+
+from __future__ import annotations
+
+import pytest
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+
+from enlace_auth.auth.accounts import make_account_deleter
+from enlace_auth.stores import make_file_store_factory, make_store_router
+from enlace_auth.stores.saves import MOST_SAVES, SaveLog
+
+ANN = "ann@example.com"
+K = "/api/chord/store/k"
+ONE, TWO, THREE = "save-one", "save-two", "save-three"
+
+
+@pytest.fixture(params=["dict", "file"])
+def base(request, tmp_path):
+    if request.param == "dict":
+        return {}
+    return make_file_store_factory(str(tmp_path), any_key=True)("user_data")
+
+
+def _client(base, **options) -> TestClient:
+    app = FastAPI()
+
+    @app.middleware("http")
+    async def _fake_auth(request, call_next):
+        request.state.user_id = ANN
+        return await call_next(request)
+
+    app.include_router(
+        make_store_router(
+            base_store_getter=lambda: base, protected_apps={"chord"}, **options
+        )
+    )
+    return TestClient(app, raise_server_exceptions=False)
+
+
+def _put(client, value, save_id=None, *, after=None, etag=None, url=K):
+    headers = {"X-Save-Id": save_id, "X-Save-After": after, "If-Match": etag}
+    return client.put(
+        url,
+        json={"value": value},
+        headers={k: v for k, v in headers.items() if v is not None},
+    )
+
+
+def _saves(response) -> list[str]:
+    return response.headers["x-saves"].split()
+
+
+def test_every_answer_about_a_key_says_its_last_saves(base):
+    client = _client(base)
+    assert _saves(client.get(K)) == ["0"]  # nothing there: complete, and empty
+    assert _saves(_put(client, 1, ONE, after="0")) == ["0", ONE]
+    assert _saves(_put(client, 2, TWO, after=ONE)) == ["0", ONE, TWO]
+    assert _saves(client.get(K)) == ["0", ONE, TWO]
+    stale = _put(client, 3, THREE, etag='"x"')
+    assert stale.status_code == 412 and _saves(stale) == ["0", ONE, TWO]
+    assert "X-Saves" in stale.headers["access-control-expose-headers"]
+
+
+def test_a_write_that_comes_after_others_is_refused_though_the_value_is_the_same(base):
+    client = _client(base)
+    etag = _put(client, ["a"], ONE).json()["etag"]
+    _put(client, ["a", "b"], TWO)
+    assert _put(client, ["a"], THREE).json()["etag"] == etag  # back as it was
+    late = _put(client, ["late"], "save-late", after=ONE, etag=etag)
+    assert late.status_code == 412
+    assert late.json()["detail"] == {"value": ["a"], "etag": etag}
+    # As before for a client that says no more than the ETag.
+    assert _put(client, ["b"], etag=etag).status_code == 200
+
+
+def test_a_write_is_stored_once(base):
+    client = _client(base)
+    _put(client, 1, ONE)
+    again = _put(client, 1, ONE)
+    assert again.status_code == 412 and _saves(again) == ["0", ONE]
+    _put(client, 2, TWO)
+    assert _put(client, 1, ONE).status_code == 412
+    assert client.get(K).json()["value"] == 2
+
+
+def test_nothing_is_kept_or_said_of_a_key_never_written_with_an_id(base):
+    client = _client(base)
+    put = _put(client, 1)
+    assert put.status_code == 200 and "x-saves" not in put.headers
+    assert list(base) == [f"{ANN}/chord/k"]
+
+
+def test_a_write_without_an_id_counts_as_one_in_between(base):
+    client = _client(base)
+    _put(client, 1, ONE)
+    saves = _saves(_put(client, 2))
+    assert saves[:2] == ["0", ONE] and len(saves) == 3
+    assert _put(client, 3, TWO, after=ONE).status_code == 412
+
+
+def test_a_value_the_backend_wrote_itself_is_not_known(base):
+    client = _client(base)
+    _put(client, 1, ONE)
+    base[f"{ANN}/chord/k"] = "by the backend"
+    assert _saves(client.get(K)) == []
+    assert _put(client, 2, TWO, after=ONE).status_code == 412
+    # The list starts again, and does not say that it goes back to the start.
+    assert _saves(_put(client, 2, TWO)) == [TWO]
+
+
+def test_only_the_last_ones_are_kept(base):
+    client = _client(base)
+    names = [f"save-{n:04}" for n in range(MOST_SAVES + 5)]
+    for name in names:
+        assert _put(client, name, name).status_code == 200
+    assert _saves(client.get(K)) == names[-MOST_SAVES:]
+
+
+@pytest.mark.parametrize("bad", ["", "0", "short", "two words", "x" * 41, "a,b,c,d,e"])
+def test_what_is_no_id_is_refused(base, bad):
+    client = _client(base)
+    assert _put(client, 1, bad).status_code == 400
+    assert not list(base)
+
+
+def test_keys_one_inside_the_other_do_not_meet(base):
+    """``a`` may go and ``a/b`` come: what is kept of the first is not in the way."""
+    client = _client(base)
+    assert _put(client, 1, ONE, url="/api/chord/store/a").status_code == 200
+    del base[f"{ANN}/chord/a"]  # past the routes, so its record stays
+    put = _put(client, 1, TWO, url="/api/chord/store/a/b")
+    assert put.status_code == 200 and _saves(put) == ["0", TWO]
+
+
+def test_a_deleted_key_leaves_nothing(base):
+    client = _client(base)
+    _put(client, 1, ONE)
+    assert client.delete(K, headers={"X-Save-After": "0"}).status_code == 412
+    assert client.delete(K, headers={"X-Save-After": ONE}).status_code == 200
+    assert not list(base)
+    assert _saves(client.get(K)) == ["0"]
+
+
+def test_the_ids_are_no_values_of_the_store(base):
+    client = _client(base, max_keys=1)
+    _put(client, 1, ONE)
+    assert _put(client, 2, TWO).status_code == 200
+    assert list(client.get("/api/chord/store").json()["items"]) == ["k"]
+    assert _put(client, 1, ONE, url="/api/chord/store/other").status_code == 413
+    assert client.get("/api/_saves/store/chord").status_code == 404
+
+
+def test_the_ids_go_with_the_account(base):
+    client = _client(base)
+    _put(client, 1, ONE)
+    users = {ANN: {}}
+    delete = make_account_deleter(
+        user_store=users, credentials_changed=lambda email: None, user_data=base
+    )
+    delete(ANN)
+    assert not list(base)
+
+
+def test_a_write_under_a_deleted_account_leaves_no_ids_either(base):
+    there = [True, True, False]  # gone by the time the value is written
+    client = _client(base, account_exists=lambda owner: there.pop(0))
+    there.pop(0)
+    assert _put(client, 1, ONE).status_code == 401
+    assert not list(base)
+
+
+class _Failing(dict):
+    """A store that fails to write one key."""
+
+    def __init__(self, bad: str, error: Exception):
+        self.bad, self.error = bad, error
+
+    def __setitem__(self, key, value):
+        if self.bad in key:
+            raise self.error
+        super().__setitem__(key, value)
+
+
+@pytest.mark.parametrize(
+    "bad, error, status",
+    [
+        ("/chord/k", ValueError("no room for it"), 400),
+        ("/chord/k", OSError("disk full"), 500),
+        ("/_saves/", OSError("disk full"), 500),
+    ],
+)
+def test_a_write_that_fails_is_never_said_to_be_stored(bad, error, status):
+    base = _Failing("nothing yet", error)
+    client = _client(base)
+    _put(client, 1, ONE)
+    base.bad = bad
+    assert _put(client, 2, TWO, after=ONE).status_code == status
+    read = client.get(K)
+    assert read.json()["value"] == 1 and _saves(read) == ["0", ONE]
+
+
+def test_a_crash_between_the_two_is_not_known_rather_than_no():
+    records: dict = {}
+    log = SaveLog(records)
+    with log.saving("k", ONE, before=lambda: None, etag="A"):
+        pass
+    record = dict(records)
+    with log.saving("k", TWO, before=lambda: "A", etag="B"):
+        pass
+    assert log.ids("k", "A") == ()  # the record was written, the value was not
+    records.update(record)
+    assert log.ids("k", "A") == ("0", ONE)
+
+
+def test_a_damaged_record_is_not_known_and_is_written_over(tmp_path):
+    base = make_file_store_factory(str(tmp_path), any_key=True)("user_data")
+    client = _client(base)
+    _put(client, 1, ONE)
+    (record,) = (
+        p
+        for p in (tmp_path / "user_data").rglob("*")
+        if "_saves" in str(p) and p.is_file()
+    )
+    for damaged in ("{", "[]", '{"saves": 1}', ""):
+        record.write_text(damaged)
+        assert _saves(client.get(K)) == []
+        assert _put(client, 1).status_code == 200
+        assert len(_saves(client.get(K))) == 1

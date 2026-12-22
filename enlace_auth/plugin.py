@@ -1186,11 +1186,14 @@ def wire(parent: "FastAPI", config) -> None:
     from enlace_auth.auth.share_routes import make_share_router
     from enlace_auth.auth.shares import ShareStore
     from enlace_auth.stores import (
-        SERVER_STORE_SEGMENT,
         StoreInjectionMiddleware,
         make_file_store_factory,
     )
-    from enlace_auth.stores.middleware import StoreAndNothingElse, make_store_router
+    from enlace_auth.stores.middleware import (
+        StoreAndNothingElse,
+        is_reserved_segment,
+        make_store_router,
+    )
 
     platform_factory = make_file_store_factory(auth_cfg.stores.path)
     session_backend = platform_factory("sessions")
@@ -1298,13 +1301,14 @@ def wire(parent: "FastAPI", config) -> None:
                 shared_hashes[app.name] = h
         if app.access == "protected:user":
             protected_user_apps.add(app.name)
-        if app.name.casefold() == SERVER_STORE_SEGMENT:
-            # Its store prefix would be every app's server-store prefix. Fail
+        if is_reserved_segment(app.name):
+            # Its store prefix would be every app's server-store prefix (or that of
+            # what the store routes keep). Fail
             # closed for this one app (no store, no store routes) rather than
             # refuse to start and take every other app down with it.
             _logger.error(
-                "enlace_auth: app %r is named like the server-store segment; it "
-                "gets no per-user store. Rename it.",
+                "enlace_auth: app %r is named like the server-store segment, or the "
+                "one of the saves; it gets no per-user store. Rename it.",
                 app.name,
             )
         elif (

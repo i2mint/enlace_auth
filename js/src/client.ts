@@ -19,6 +19,11 @@
  * tab, say), the server refuses it with 409 `owner_changed` ({@link OwnerChanged})
  * instead of writing into that account's store.
  *
+ * An ETag says what a value is, not which write made it. So a write may carry an id
+ * (`saveId`), and a reply about one key says the ids of the last writes (`saves`; see
+ * {@link Saves}): a page that never got its answer can tell whether its write was stored,
+ * and a write that arrives after others (`after`) is refused like any lost one.
+ *
  * Writes carry the CSRF token enlace's double-submit check wants. The default
  * source fetches `/auth/csrf` once and refreshes it once when a write is refused
  * as a failed CSRF check (the token expired, or the session changed under the page).
@@ -56,6 +61,17 @@ export interface StoreClientOptions {
   csrf?: CsrfSource;
 }
 
+/**
+ * The ids of the last writes of a value, oldest first, as the server lists them
+ * (`X-Saves`). It starts with `"0"` when it goes back to before any write with an id.
+ * Empty: the server does not know. `undefined`: a server that keeps none.
+ *
+ * A write with id `x`, sent `after` the last one of an earlier list, was stored when `x`
+ * is in a later one. When `x` is not and `after` is, it was not, and it never will be
+ * once `after` is no longer the last. With neither there, nobody knows.
+ */
+export type Saves = readonly string[];
+
 export interface WriteConditions {
   /** Write only if the stored value still has this ETag. */
   ifMatch?: string;
@@ -63,12 +79,18 @@ export interface WriteConditions {
   ifNoneMatch?: "*";
   /** Write only if the store is still this one (the `owner` a read returned). */
   owner?: string;
+  /** What this write is to be known by: new for each write ({@link newSaveId}). */
+  saveId?: string;
+  /** Write only if this is still the last id of {@link Saves}. */
+  after?: string;
 }
 
 /** A read: the value (`null`: none) and whose store answered (`null`: not said). */
 export interface Read<V = unknown> {
   stored: Stored<V> | null;
   owner: string | null;
+  /** The last writes of the value; left out by a server that does not say. */
+  saves?: Saves;
 }
 
 export interface StoreClient {
@@ -107,7 +129,7 @@ export class StoreError extends Error {
 
 /** A conditional write lost: `current` is what the store holds now (`etag: null`: nothing). */
 export class PreconditionFailed extends StoreError {
-  constructor(readonly current: { value: unknown; etag: string | null }) {
+  constructor(readonly current: { value: unknown; etag: string | null; saves?: Saves }) {
     super("The stored value changed since it was read", 412, current);
     this.name = "PreconditionFailed";
   }
@@ -151,6 +173,22 @@ export function isOwnerChanged(error: unknown): error is OwnerChanged {
 
 /** The response header naming whose store answered. */
 export const OWNER_HEADER = "X-Store-Owner";
+/** The response header with the ids of the last writes ({@link Saves}). */
+export const SAVES_HEADER = "X-Saves";
+
+/** What a reply says of the last writes; `undefined` when it says nothing. */
+function savesOf(res: Response): Saves | undefined {
+  return res.headers.get(SAVES_HEADER)?.split(" ").filter(Boolean);
+}
+
+/** The last write of a value, when it is known. (`at(-1)` is not in every browser.) */
+export const lastOf = (saves: Saves): string | undefined => saves[saves.length - 1];
+
+/** An id for one write: 24 letters and digits. (`randomUUID` is not there on plain http.) */
+export function newSaveId(): string {
+  const bytes = globalThis.crypto.getRandomValues(new Uint8Array(12));
+  return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+}
 
 /** The server's `detail` when a write fails its CSRF check (the one 403 worth a retry). */
 export const CSRF_FAILED = "CSRF check failed";
@@ -272,6 +310,8 @@ export function createStoreClient(options: StoreClientOptions): StoreClient {
     if (c.ifMatch !== undefined) h["If-Match"] = c.ifMatch;
     if (c.ifNoneMatch !== undefined) h["If-None-Match"] = c.ifNoneMatch;
     if (c.owner !== undefined) h["X-Expect-Owner"] = c.owner;
+    if (c.saveId !== undefined) h["X-Save-Id"] = c.saveId;
+    if (c.after !== undefined) h["X-Save-After"] = c.after;
     return h;
   }
 
@@ -287,7 +327,12 @@ export function createStoreClient(options: StoreClientOptions): StoreClient {
 
   async function preconditionFailed(res: Response): Promise<PreconditionFailed> {
     const detail = (await detailOf(res)) as { value?: unknown; etag?: string | null } | undefined;
-    return new PreconditionFailed({ value: detail?.value ?? null, etag: detail?.etag ?? null });
+    const saves = savesOf(res);
+    return new PreconditionFailed({
+      value: detail?.value ?? null,
+      etag: detail?.etag ?? null,
+      ...(saves ? { saves } : {}),
+    });
   }
 
   const api: StoreClient = {
@@ -296,9 +341,11 @@ export function createStoreClient(options: StoreClientOptions): StoreClient {
     async read<V>(key: string) {
       const res = await http(`${base}/${keyPath(key)}${query({})}`, { credentials: "include" });
       const owner = res.headers.get(OWNER_HEADER);
+      const saves = savesOf(res);
+      const last = saves ? { saves } : {};
       if (res.status === 404) {
         const detail = await detailOf(res);
-        if (detail === NO_KEY) return { stored: null, owner };
+        if (detail === NO_KEY) return { stored: null, owner, ...last };
         throw new StoreError(`Reading ${key} failed (404): ${String(detail)}`, 404, detail);
       }
       if (!res.ok) throw await refusal(res, `Reading ${key}`);
@@ -306,6 +353,7 @@ export function createStoreClient(options: StoreClientOptions): StoreClient {
       return {
         stored: { value: body.value, etag: body.etag ?? res.headers.get("ETag") ?? "" },
         owner,
+        ...last,
       };
     },
 
@@ -320,6 +368,11 @@ export function createStoreClient(options: StoreClientOptions): StoreClient {
         body: JSON.stringify({ value }),
       });
       const failed = await conditionFailed(res);
+      if (failed && isPreconditionFailed(failed) && conditions?.saveId !== undefined) {
+        // Refused because it is there already: the browser or a proxy sent it twice.
+        const { etag, saves } = failed.current;
+        if (etag !== null && saves && lastOf(saves) === conditions.saveId) return etag;
+      }
       if (failed) throw failed;
       if (!res.ok) throw await refusal(res, `Saving ${key}`);
       const body = (await res.json().catch(() => ({}))) as { etag?: string };

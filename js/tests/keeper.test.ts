@@ -2,18 +2,30 @@
  * `createKeeper` against the in-memory server and device: one test for each way an app that
  * wrote this layer itself lost somebody's work, and a random run over all of them.
  */
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 
 import { deviceDocKey, type FetchLike, type Keeper, type KeeperOptions } from "../src/index";
 import { type Device, fakeDevice } from "./fakeDevice";
-import { type FakeEnlace, fakeEnlace } from "./fakeEnlace";
+import { type FakeEnlace, type FakeEnlaceOptions, fakeEnlace as makeFakeEnlace } from "./fakeEnlace";
 
 const Schema = z.object({ stars: z.array(z.string()).default([]), note: z.string().default("") });
 type Doc = z.infer<typeof Schema>;
 interface State extends Doc {
   /** Something the app keeps that is no part of the document. */
   tab: string;
+}
+
+/** Whether the server lists the ids of the last saves; an older one does not. */
+let ids = true;
+const fakeEnlace = (options: FakeEnlaceOptions = {}) => makeFakeEnlace({ ids, ...options });
+/** The tests of `run`, against a server that lists the saves and against an older one. */
+function withAndWithoutIds(name: string, run: () => void) {
+  describe.each([["", true], [", an older server", false]])(`${name}%s`, (_, listed) => {
+    beforeEach(() => void (ids = listed));
+    afterEach(() => void (ids = true));
+    run();
+  });
 }
 
 const ANN = "ann@example.com";
@@ -447,7 +459,7 @@ function badNetwork(http: FetchLike, next: () => number, state: { good: boolean 
   };
 }
 
-describe("createKeeper, a save that was stored though its answer never came", () => {
+withAndWithoutIds("createKeeper, a save that was stored though its answer never came", () => {
   async function lost(account: Doc, n = 1) {
     const server = fakeEnlace({ user: ANN });
     server.write("stars", account);
@@ -641,7 +653,7 @@ describe("createKeeper, a save that was stored though its answer never came", ()
     store.setState({ stars: ["a"] });
     await pass(RETRY);
     await late!(); // only now
-    expect(held(server)).toEqual(["a", "x"]);
+    expect(held(server)).toEqual(ids ? ["a"] : ["a", "x"]); // refused, or put right after
     await keeper.refresh();
     await pass(SAVE);
     expect(held(server)).toEqual(["a"]);
@@ -780,7 +792,206 @@ describe("createKeeper, a save that was stored though its answer never came", ()
   });
 });
 
-describe("createKeeper, a list of things with an id", () => {
+describe("createKeeper, a save known by its id", () => {
+  /** A tab whose first save is cut off: never sent on, until the test says so. */
+  async function cutOff(account: Doc, options: Partial<KeeperOptions<Doc, State>> = {}) {
+    const server = fakeEnlace({ user: ANN });
+    server.write("stars", account);
+    const net = { cut: 1, arrive: [] as (() => Promise<Response>)[] };
+    const fetch: FetchLike = async (u, i) => {
+      if (i?.method !== "PUT" || net.cut-- <= 0) return server.fetch(u, i);
+      net.arrive.push(() => server.fetch(u, i));
+      throw new TypeError("cut off");
+    };
+    const tab = openTab({ server, device: fakeDevice(KEY) }, { fetch, ...options });
+    await tab.keeper.open();
+    return { server, net, ...tab };
+  }
+  /** Nothing is waiting, and nothing more is asked or sent however long it is left alone. */
+  async function atRest({ server, keeper }: { server: FakeEnlace; keeper: Keeper<Doc> }) {
+    expect(keeper.get()).toMatchObject({ problem: null, saving: false });
+    const before = server.requests.length;
+    await pass(3_600_000);
+    expect(server.requests.length).toBe(before);
+  }
+
+  it("a request that arrives after later saves, the document back as it was, is refused", async () => {
+    const tab = await cutOff(doc(["a"]));
+    const { server, net, star, stars, store, keeper } = tab;
+    star("x");
+    await pass(SAVE);
+    store.setState({ stars: ["a", "y"] });
+    await pass(SAVE);
+    store.setState({ stars: ["a"] });
+    await pass(SAVE);
+    expect(held(server)).toEqual(["a"]); // the very content the lost request asks for
+    expect((await net.arrive[0]!()).status).toBe(412);
+    await keeper.refresh();
+    await pass(SAVE);
+    expect([stars(), held(server)]).toEqual([["a"], ["a"]]);
+    await atRest(tab);
+  });
+
+  it("nor can it come once the page has nothing to save, however late, and that costs one save", async () => {
+    const tab = await cutOff(doc(["a"]));
+    const { server, net, star, stars, store } = tab;
+    star("x");
+    await pass(SAVE);
+    store.setState({ stars: ["a"] });
+    await pass(RETRY);
+    expect(puts(server)).toHaveLength(1);
+    await atRest(tab);
+    expect((await net.arrive[0]!()).status).toBe(412);
+    expect([stars(), held(server)]).toEqual([["a"], ["a"]]);
+  });
+
+  it("also when the page was away until long after", async () => {
+    const tab = await cutOff(doc(["a"]));
+    const { server, net, star, stars, store, keeper } = tab;
+    star("x");
+    await pass(SAVE);
+    server.signIn(null);
+    await keeper.refresh();
+    expect(keeper.get().problem).toBe("signed-out");
+    store.setState({ stars: ["a"] });
+    await pass(3_600_000);
+    server.signIn(ANN);
+    await keeper.refresh();
+    await pass(SAVE);
+    expect((await net.arrive[0]!()).status).toBe(412);
+    expect([stars(), held(server)]).toEqual([["a"], ["a"]]);
+    await atRest(tab);
+  });
+
+  it("the same edit made on another device is that device's, whatever is undone here", async () => {
+    const tab = await cutOff(doc(["a"], "one"));
+    const { server, star, stars, store, keeper } = tab;
+    star("x");
+    store.setState({ note: "two" });
+    await pass(SAVE);
+    server.write("stars", doc(["a", "x"], "two")); // the phone does the very same
+    store.setState({ stars: ["a"], note: "one" }); // and here it is undone
+    await keeper.refresh();
+    await pass(RETRY);
+    expect([stars(), server.value("stars")]).toEqual([["a", "x"], doc(["a", "x"], "two")]);
+    expect(store.getState().note).toBe("two");
+    await atRest(tab);
+  });
+
+  it("one that was stored is counted, though another device has undone a part of it", async () => {
+    const server = fakeEnlace({ user: ANN });
+    server.write("stars", doc(["a"], "one"));
+    const tab = openTab({ server, device: fakeDevice(KEY) }, { fetch: losing(server) });
+    await tab.keeper.open();
+    tab.store.setState({ stars: ["a", "x", "y"], note: "two" });
+    await pass(SAVE);
+    server.write("stars", doc(["a", "y"], "two")); // the phone took "x" out again
+    await pass(RETRY);
+    expect([tab.stars(), held(server)]).toEqual([["a", "y"], ["a", "y"]]);
+    await atRest({ server, ...tab });
+  });
+
+  it("a later edit that is too large does not keep it from being asked about", async () => {
+    const { server, net, star, store, keeper } = await cutOff(doc(["a"]), { maxBytes: 200 });
+    star("x");
+    await pass(SAVE);
+    const reads = () => server.requests.filter((r) => r.method === "GET" && r.url.includes("/store")).length;
+    store.setState({ stars: ["a"], note: "n".repeat(300) });
+    await pass(SAVE);
+    expect(keeper.get().problem).toBe("too-large");
+    const before = reads();
+    await pass(25_000);
+    expect(reads()).toBeGreaterThan(before);
+    store.setState({ note: "" });
+    await pass(3 * RETRY);
+    expect((await net.arrive[0]!()).status).toBe(412);
+    expect(held(server)).toEqual(["a"]);
+    await atRest({ server, keeper });
+  });
+
+  it("a request that was sent twice is saved once, and is a save that worked", async () => {
+    const server = fakeEnlace({ user: ANN });
+    server.write("stars", doc(["a"]));
+    const twice: FetchLike = async (u, i) => {
+      if (i?.method === "PUT") await server.fetch(u, i);
+      return server.fetch(u, i);
+    };
+    const tab = openTab({ server, device: fakeDevice(KEY) }, { fetch: twice });
+    await tab.keeper.open();
+    tab.star("x");
+    await pass(SAVE);
+    expect(held(server)).toEqual(["a", "x"]);
+    await atRest({ server, ...tab });
+  });
+
+  it("what the app's own backend writes is not known by an id, and the document says it all the same", async () => {
+    const server = fakeEnlace({ user: ANN });
+    server.write("stars", doc(["a"]));
+    const tab = openTab({ server, device: fakeDevice(KEY) }, { fetch: losing(server) });
+    await tab.keeper.open();
+    tab.star("x");
+    await pass(SAVE); // stored, its answer lost
+    server.writeBeside("stars", doc(["a", "x", "import"]));
+    tab.store.setState({ stars: ["a"] });
+    await pass(RETRY + SAVE);
+    expect([tab.stars(), held(server)]).toEqual([["a", "import"], ["a", "import"]]);
+    tab.star("z");
+    await pass(SAVE);
+    expect(held(server)).toEqual(["a", "import", "z"]);
+    await atRest({ server, ...tab });
+  });
+
+  // Requests that reach the server up to two minutes after the page gave them up, while
+  // both devices go on editing the same few things and putting them back.
+  let [late, stored] = [0, 0];
+  afterAll(() => {
+    expect(late).toBeGreaterThan(100); // the runs are about something
+    expect(stored).toBeGreaterThan(0); // and some come before anything else was saved
+  });
+  it.each(Array.from({ length: 60 }, (_, i) => i))("two devices, with requests that come late (run %i)", async (seed) => {
+    const next = random(seed * 7919 + 3);
+    const server = fakeEnlace({ user: ANN });
+    server.write("stars", doc([], ""));
+    let good = true;
+    const slow: FetchLike = async (u, i) => {
+      const luck = good ? 0.5 : next();
+      if (luck < 0.25 && i?.method === "PUT") {
+        late += 1;
+        setTimeout(async () => (stored += (await server.fetch(u, i)).ok ? 1 : 0), next() * 120_000);
+        throw new TypeError("cut off");
+      }
+      if (!good) await wait(next() * 3_000);
+      const answer = await server.fetch(u, i);
+      if (luck > 0.9) throw new TypeError("The answer was lost");
+      return answer;
+    };
+    const tabs = [0, 1].map(() => openTab({ server, device: fakeDevice(KEY) }, { fetch: slow }));
+    for (const t of tabs) await Promise.all([t.keeper.open(), pass(10)]);
+    good = false;
+    const want = [new Set<string>(), new Set<string>()];
+    for (let step = 0; step < 60; step++) {
+      const which = next() < 0.5 ? 0 : 1;
+      const { store, stars, keeper } = tabs[which]!;
+      const id = `${which}-${Math.floor(next() * 3)}`; // the same few, so that contents come back
+      const act = next();
+      if (act < 0.45) {
+        const there = stars().includes(id);
+        store.setState({ stars: there ? stars().filter((s) => s !== id) : [...stars(), id] });
+        want[which]![there ? "delete" : "add"](id);
+      } else if (act < 0.5) void keeper.refresh();
+      else await pass([300, 2_000, 5_000, 20_000][Math.floor(next() * 4)]!);
+    }
+    good = true;
+    await pass(130_000); // the last late one has come
+    for (let round = 0; round < 3; round++) {
+      for (const t of tabs) await Promise.all([t.keeper.refresh(), pass(5_000)]);
+    }
+    const all = [...want[0]!, ...want[1]!].sort();
+    expect([held(server), ...tabs.map((t) => t.stars())].map((x) => [...x!].sort())).toEqual([all, all, all]);
+  });
+});
+
+withAndWithoutIds("createKeeper, a list of things with an id", () => {
   const Todos = z.object({ todos: z.array(z.object({ id: z.string(), title: z.string() })).default([]) });
   type Todo = z.infer<typeof Todos>["todos"][number];
 
@@ -1883,7 +2094,7 @@ describe("createKeeper, carryOver", () => {
   });
 });
 
-describe("createKeeper, anything in any order", () => {
+withAndWithoutIds("createKeeper, anything in any order", () => {
   // Every document says whose it is in its note, so the screen says for whom an edit is made.
   it.each(Array.from({ length: 60 }, (_, i) => i))("loses nothing and mixes nobody up (run %i)", async (seed) => {
     const next = random(seed * 7919 + 1);
