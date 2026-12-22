@@ -280,15 +280,24 @@ def _subject_key(cfg) -> bytes:
     return key.encode()
 
 
-def make_forgetter(cfg, *, store_root) -> Callable[[str], int]:
+def make_forgetter(
+    cfg, *, store_root, lock: Optional[Callable[[], ContextManager]] = None
+) -> Callable[[str], int]:
     """``forget(email)`` for an account that is deleted: how many answers it had.
 
     It works from the ledger that is there, whether or not conditions are on now: what
     was accepted last month is erased all the same. When it cannot be (no key, no
     package), it raises, and the deletion says so; ``enlace-auth forget-conditions``
     does it later. A record made with another key cannot be found.
+
+    It waits for an answer that is being recorded, and one that comes later finds its
+    session gone (:func:`~.routes.make_conditions_router`): end the sessions first. It
+    goes by the address: somebody who makes the account again before this ran is asked
+    everything once more. *lock* is that of the :class:`AppConditions` in this process,
+    if there is one.
     """
     folder = ledger_folder(store_root)
+    lock = lock or file_lock(folder, folder=True)
 
     def forget(email: str) -> int:
         if not folder.exists():
@@ -297,11 +306,12 @@ def make_forgetter(cfg, *, store_root) -> Callable[[str], int]:
 
         subject = ec.subject_of(_subject_key(cfg))(email)
         ledger = ec.Ledger(ec.JsonFolder(folder))
-        try:
-            answered = len(ledger.standing(subject))
-        except Exception:  # noqa: BLE001 - unreadable facts are removed all the same
-            answered = 1
-        ledger.forget(subject, facts=not cfg.keep_facts)
+        with lock():
+            try:
+                answered = len(ledger.standing(subject))
+            except Exception:  # noqa: BLE001 - unreadable facts are removed all the same
+                answered = 1
+            ledger.forget(subject, facts=not cfg.keep_facts)
         return answered
 
     return forget

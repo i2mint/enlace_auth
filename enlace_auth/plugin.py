@@ -57,6 +57,22 @@ if TYPE_CHECKING:
 _logger = logging.getLogger("enlace_auth")
 
 
+def _make_signed_in(session_store, *, cookie_name, signing_key, max_age):
+    """Return ``signed_in(request)``: whether the session that the gate let this request
+    in with is there now. A store that cannot be read raises: it is no yes."""
+    from enlace_auth.auth.cookie_policy import first_cookie
+    from enlace_auth.auth.cookies import verify_cookie
+
+    def signed_in(request) -> bool:
+        cookie = first_cookie(request.headers, cookie_name) or ""  # as the gate does
+        session_id = verify_cookie(cookie, signing_key, max_age=max_age, salt="session")
+        session = session_store.get(session_id) if session_id else None
+        email = getattr(request.state, "user_email", None)
+        return bool(email) and (session or {}).get("email") == email
+
+    return signed_in
+
+
 def _make_is_active(user_backend):
     """Return ``is_active(email)`` that fails OPEN on a store error.
 
@@ -538,6 +554,9 @@ def features_resolver(
         )
         for problem in problems:
             _logger.warning("enlace_auth: %s; that feature admits nobody", problem)
+        if table and (problem := no_person_problem(app)):
+            _logger.warning("enlace_auth: %s", problem)
+            table = {}
         tables[app.name] = table
     gates = {r.app_id: r for r in rules}
 
@@ -562,6 +581,22 @@ def features_resolver(
 
     features_of.declared = frozenset(tables)
     return features_of
+
+
+def no_person_problem(app) -> Optional[str]:
+    """Why no ``[features]`` of *app* can be on for anybody, or ``None``.
+
+    >>> class App:
+    ...     name, access = "cam", "protected:shared"
+    >>> no_person_problem(App())
+    "app 'cam' [features]: a shared password names no person, so they admit nobody"
+    """
+    if getattr(app, "access", None) != "protected:shared":
+        return None
+    return (
+        f"app {app.name!r} [features]: a shared password names no person, "
+        "so they admit nobody"
+    )
 
 
 #: The audience resolvers every platform has (``kind -> Resolver``, see
@@ -1495,7 +1530,9 @@ def wire(parent: "FastAPI", config) -> None:
         handles=handles_registry,
         display_names=display_names,
         forget_conditions=make_forgetter(
-            auth_cfg.conditions, store_root=auth_cfg.stores.path
+            auth_cfg.conditions,
+            store_root=auth_cfg.stores.path,
+            lock=conditions and conditions.ledger and conditions.lock,
         ),
     )
     if conditions and conditions.ledger:
@@ -1505,6 +1542,12 @@ def wire(parent: "FastAPI", config) -> None:
         parent.include_router(
             make_conditions_router(
                 conditions,
+                signed_in=_make_signed_in(
+                    session_store,
+                    cookie_name=auth_cfg.session_cookie_name,
+                    signing_key=signing_key,
+                    max_age=auth_cfg.session_max_age_seconds,
+                ),
                 cookie_domain=auth_cfg.cookie_domain,
                 rate_limiter=SlidingWindowLimiter(platform_factory("rate_limits")),
             )

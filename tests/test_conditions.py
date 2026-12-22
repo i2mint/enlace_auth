@@ -2,15 +2,23 @@
 
 from __future__ import annotations
 
+import asyncio
+import contextlib
 import html
 import json
 import os
 import re
+import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import TimeoutError as FutureTimeout
 
 import pytest
+from fastapi.testclient import TestClient
 
+from enlace_auth.auth.sessions import SessionStore
 from enlace_auth.conditions.service import AppConditions, Ask
+from enlace_auth.ratelimit import SlidingWindowLimiter
 from tests.conditions_helpers import (  # noqa: F401
     ANN,
     BOB,
@@ -22,6 +30,7 @@ from tests.conditions_helpers import (  # noqa: F401
     sign_in,
     token,
 )
+from tests.test_admin import _seed_account
 
 ec = pytest.importorskip("enlace_conditions")
 
@@ -939,6 +948,250 @@ def test_an_account_s_key_is_taken_exactly_as_it_is_stored(make_platform):  # no
     assert not accepted("notes.family", Principal("Ann@example.com"), key)
     assert not accepted("notes.family", Principal("ann@example.com"), ("open", "x"))
     assert not accepted("notes.family", Principal("ann@example.com"))
+
+
+@pytest.mark.parametrize("answer", ["accept", "withdraw"])
+def test_an_answer_that_waited_while_its_account_was_deleted_is_not_kept(
+    make_platform,  # noqa: F811
+    monkeypatch,
+    answer,
+):
+    """Or the next account with that address would have it."""
+    from enlace_auth.conditions.service import ledger_folder
+    from enlace_auth.locks import file_lock
+
+    make = _with_features(make_platform, album="accepted:notes.family")
+    client = sign_in(make(_FAMILY_ONLY))
+    boss = TestClient(client.app, follow_redirects=False)
+    _seed_account(make.root / "platform", "boss@example.com", PASSWORD)
+    sign_in(boss, "boss@example.com")
+    _, ask, shown = _asked(client, "/api/notes/family/1")
+    if answer == "withdraw":
+        r = _accept(client, ask, *(box for box, _ in shown.values()))
+        assert r.status_code == 200 and _facts(make)
+        path, body = "withdraw", {"condition": "notes.share"}
+    else:
+        box = shown["notes.family"][0]
+        path, body = "accept", {"ask": ask, "accepted": [box], "declined": []}
+    head, by = token(client), token(boss)
+    waits, ended = threading.Event(), threading.Event()
+    limit, revoke = SlidingWindowLimiter.__call__, SessionStore.revoke_user
+
+    def seen(self, key, **kw):  # the last thing an answer does before it waits
+        if key.startswith("conditions:"):
+            waits.set()
+        return limit(self, key, **kw)
+
+    def revoked(self, *args, **kw):  # what a deletion does before it forgets
+        try:
+            return revoke(self, *args, **kw)
+        finally:
+            ended.set()
+
+    monkeypatch.setattr(SlidingWindowLimiter, "__call__", seen)
+    monkeypatch.setattr(SessionStore, "revoke_user", revoked)
+    with ThreadPoolExecutor() as pool:
+        url = f"/auth/conditions/{path}"
+        with file_lock(ledger_folder(make.root / "platform"), folder=True)():
+            told = pool.submit(client.post, url, headers=head, json=body)
+            assert waits.wait(10)
+            gone = pool.submit(boss.delete, f"/_admin/api/users/{ANN}", headers=by)
+            assert ended.wait(10)
+            with pytest.raises(FutureTimeout):  # one being recorded is waited for
+                gone.result(0.5)
+        assert told.result(10).status_code == 401
+        assert gone.result(10).json()["failed"] == []
+    assert not _facts(make)
+    _seed_account(make.root / "platform", ANN, PASSWORD)
+    again = sign_in(TestClient(client.app, follow_redirects=False))
+    assert _on(again) == []
+    assert again.get("/api/notes/family/1").status_code != 200
+
+
+def _with_an_admin(make):
+    """ann's browser and an admin's, on a platform with the feature ``album``."""
+    client = sign_in(make(_FAMILY_ONLY))
+    boss = TestClient(client.app, follow_redirects=False)
+    _seed_account(make.root / "platform", "boss@example.com", PASSWORD)
+    return client, sign_in(boss, "boss@example.com")
+
+
+def test_an_answer_that_comes_after_the_account_was_made_again_is_refused(
+    make_platform,  # noqa: F811
+    monkeypatch,
+):
+    """Its body took its time, and the address is somebody else's by now."""
+    make = _with_features(make_platform, album="accepted:notes.family")
+    client, boss = _with_an_admin(make)
+    _, ask, shown = _asked(client, "/api/notes/family/1")
+    head, by = token(client), token(boss)
+    here, go = threading.Event(), threading.Event()
+    limit = SlidingWindowLimiter.__call__
+
+    def held(self, key, **kw):
+        if key.startswith("conditions:"):
+            here.set()
+            assert go.wait(10)
+        return limit(self, key, **kw)
+
+    monkeypatch.setattr(SlidingWindowLimiter, "__call__", held)
+    body = {"ask": ask, "accepted": [shown["notes.family"][0]], "declined": []}
+    with ThreadPoolExecutor() as pool:
+        url = "/auth/conditions/accept"
+        told = pool.submit(client.post, url, headers=head, json=body)
+        assert here.wait(10)
+        gone = boss.delete(f"/_admin/api/users/{ANN}", headers=by)
+        assert gone.json()["failed"] == []
+        _seed_account(make.root / "platform", ANN, PASSWORD)
+        go.set()
+        assert told.result(10).status_code == 401
+    assert not _facts(make)
+    assert _on(sign_in(TestClient(client.app, follow_redirects=False))) == []
+
+
+def test_an_answer_with_two_session_cookies_counts_as_the_gate_reads_them(
+    make_platform,  # noqa: F811
+):
+    """An older cookie, or one a neighbour planted, beside the good one."""
+    client = sign_in(make_platform())
+    _, ask, shown = _asked(client)
+    head = token(client)
+    good = client.cookies["enlace_session"]
+    rest = "; ".join(f"{k}={v}" for k, v in client.cookies.items() if v != good)
+    body = {"ask": ask, "accepted": [shown["notes.terms"][0]], "declined": []}
+    bare = TestClient(client.app, follow_redirects=False)
+    for cookies, status in (
+        (f"{good}; enlace_session=old", 200),
+        (f"old; {good}", 401),
+    ):
+        cookie = {"cookie": f"enlace_session={cookies}; {rest}"}
+        url = "/auth/conditions/accept"
+        assert (
+            bare.post(url, headers={**head, **cookie}, json=body).status_code == status
+        )
+
+
+def test_an_answer_is_refused_when_nobody_can_tell_who_gives_it(
+    make_platform,  # noqa: F811
+    monkeypatch,
+):
+    client = sign_in(make_platform())
+    _, ask, shown = _asked(client)
+    head = token(client)
+    limit, get = SlidingWindowLimiter.__call__, SessionStore.get
+    broken = threading.Event()
+
+    def seen(self, key, **kw):
+        if key.startswith("conditions:"):
+            broken.set()
+        return limit(self, key, **kw)
+
+    def read(self, session_id):
+        if broken.is_set():
+            raise OSError("the disk")
+        return get(self, session_id)
+
+    monkeypatch.setattr(SlidingWindowLimiter, "__call__", seen)
+    monkeypatch.setattr(SessionStore, "get", read)
+    body = {"ask": ask, "accepted": [shown["notes.terms"][0]], "declined": []}
+    r = client.post("/auth/conditions/accept", headers=head, json=body)
+    assert r.status_code == 503 and not _facts(make_platform)
+
+
+def test_one_lock_without_flock_too(make_platform, monkeypatch):  # noqa: F811
+    """As on Windows, where a lock holds within the process: it has to be the same."""
+    from enlace_auth import locks
+    from enlace_auth.conditions import service
+
+    monkeypatch.setattr(locks, "fcntl", None)
+    made = []
+    real = service.file_lock
+    monkeypatch.setattr(
+        service, "file_lock", lambda *a, **kw: made.append(real(*a, **kw)) or made[-1]
+    )
+    make_platform()
+    assert len(made) == 1
+
+
+def test_all_that_an_answer_writes_is_written_in_its_turn(
+    make_platform,  # noqa: F811
+    monkeypatch,
+):
+    """What comes after it could come after the account was forgotten too."""
+    from enlace_auth.conditions import service
+
+    real, write = service.file_lock, ec.JsonFolder.__setitem__
+    turn, writes = threading.Event(), []
+
+    def watched(*args, **kw):
+        lock = real(*args, **kw)
+
+        @contextlib.contextmanager
+        def hold():
+            with lock():
+                turn.set()
+                yield
+                turn.clear()
+
+        return hold
+
+    def seen(self, key, value):
+        writes.append((key.partition("/")[0], turn.is_set()))
+        write(self, key, value)
+
+    monkeypatch.setattr(service, "file_lock", watched)
+    client = sign_in(make_platform())
+    _, ask, shown = _asked(client)
+    monkeypatch.setattr(ec.JsonFolder, "__setitem__", seen)
+    assert _accept(client, ask, shown["notes.terms"][0]).status_code == 200
+    assert "state" in {kind for kind, _ in writes}  # written after the facts
+    assert all(in_turn for _, in_turn in writes), writes
+
+
+def test_the_admin_s_deletion_leaves_the_loop_free(
+    make_platform,  # noqa: F811
+    monkeypatch,
+):
+    """It can wait for its turn, and every app of the process answers from that loop."""
+    on_a_loop = []
+
+    def forget(email):
+        on_a_loop.append(asyncio._get_running_loop() is not None)
+
+    monkeypatch.setattr(
+        "enlace_auth.conditions.service.make_forgetter", lambda *_, **__: forget
+    )
+    client = make_platform()
+    _seed_account(make_platform.root / "platform", "boss@example.com", PASSWORD)
+    sign_in(client, "boss@example.com")
+    r = client.delete(f"/_admin/api/users/{ANN}", headers=token(client))
+    assert r.status_code == 200 and on_a_loop == [False]
+
+
+def test_a_feature_behind_a_shared_password_admits_nobody_and_says_so(
+    make_platform,  # noqa: F811
+    caplog,
+    capsys,
+):
+    from enlace_auth.__main__ import features
+
+    app = make_platform.apps / "shr" / "app.toml"
+    app.write_text(app.read_text() + '[features]\ntips = "everyone"\n')
+    make_platform()
+    [said] = [m for m in caplog.messages if "names no person" in m]
+    assert "'shr'" in said
+    toml = _toml(make_platform)
+    toml.write_text(
+        f'[platform]\napps_dir = "{make_platform.apps}"\n{toml.read_text()}'
+    )
+    features("shr", email=ANN, toml=str(toml))
+    told = capsys.readouterr().out
+    assert "names no person" in told and "gets: nothing" in told
+    # one that names a group is raised to signed-in people at start, here too
+    app.write_text(f'allowed_users = ["@admins", "{ANN}"]\n{app.read_text()}')
+    features("shr", email=ANN, toml=str(toml))
+    told = capsys.readouterr().out
+    assert "names no person" not in told and "gets: tips" in told
 
 
 def test_a_new_account_with_the_address_of_a_deleted_one_accepted_nothing(

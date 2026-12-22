@@ -6,9 +6,11 @@ then exercises the admin endpoints end-to-end via TestClient.
 
 from __future__ import annotations
 
+import asyncio
 import textwrap
 import time
 
+import httpx
 import pytest
 from enlace.base import PlatformConfig
 from enlace.compose import build_backend
@@ -317,6 +319,57 @@ def test_last_admin_protection(admin_client):
     r = admin_client.delete("/_admin/api/users/boss@example.com", headers=csrf)
     assert r.status_code == 409
     assert "last admin" in r.json()["detail"].lower()
+
+
+@pytest.mark.parametrize("does", ["delete", "disable"])
+def test_two_admins_who_remove_each_other_at_once_leave_one(does):
+    """The look for another admin and the removal are one step."""
+    from fastapi import FastAPI
+
+    from enlace_auth.admin.routes import make_admin_router
+    from enlace_auth.auth.sessions import SessionStore
+
+    a, b = "a@example.com", "b@example.com"
+    users = {a: {}, b: {}}
+    inside = []
+
+    def slowly(email, **_):
+        inside.append(email)
+        time.sleep(0.2)
+        users.pop(email)
+        return {}
+
+    app = FastAPI()
+
+    @app.middleware("http")
+    async def who(request, call_next):
+        request.state.user_email = request.headers["x-me"]
+        return await call_next(request)
+
+    app.include_router(
+        make_admin_router(
+            user_store=users,
+            session_store=SessionStore({}),
+            admin_emails=(a, b),
+            delete_account=slowly,
+            on_credentials_changed=lambda email, **_: None,
+        )
+    )
+
+    async def both():
+        transport = httpx.ASGITransport(app=app)
+        async with httpx.AsyncClient(transport=transport, base_url="http://t") as c:
+            other = c.delete(f"/_admin/api/users/{a}", headers={"x-me": b})
+            mine = (
+                c.delete(f"/_admin/api/users/{b}", headers={"x-me": a})
+                if does == "delete"
+                else c.post(f"/_admin/api/users/{b}/disable", headers={"x-me": a})
+            )
+            return await asyncio.gather(other, mine)
+
+    said = sorted(r.status_code for r in asyncio.run(both()))
+    assert said == [200, 409]
+    assert [e for e in users if not is_disabled(users[e])]
 
 
 # --------------------------------------------------------------------------

@@ -46,6 +46,8 @@ Runtime grants are ADDITIVE on top of each app's static ``app.toml``
 
 from __future__ import annotations
 
+import contextlib
+import threading
 import time
 from collections.abc import Iterable, Mapping, MutableMapping
 from importlib.resources import files
@@ -54,10 +56,12 @@ from typing import Annotated, Any, Optional
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import HTMLResponse
 from pydantic import BaseModel, BeforeValidator, EmailStr, Field
+from starlette.concurrency import run_in_threadpool
 
 from enlace_auth.auth.accounts import (
     DISABLED_KEY,
     add_account,
+    is_disabled,
     revise_account,
     set_disabled,
     with_new_password,
@@ -343,31 +347,47 @@ def make_admin_router(
         """
         return resolve_account(email, user_store.__contains__) or email.lower()
 
+    #: Held from the look for another admin to the end of what was decided on it: two
+    #: admins who remove each other at once would leave none.
+    changing_admins = threading.Lock()
+
+    def _changing(target: str):
+        """Its turn, for an admin's account; nobody waits to disable another one."""
+        return changing_admins if target in admin_set else contextlib.nullcontext()
+
+    def _another_admin(target: str) -> bool:
+        """Whether an admin other than *target* has an account that can sign in."""
+        for other in admin_set - {target}:
+            with contextlib.suppress(OSError):  # one that cannot be read cannot sign in
+                record = user_store.get(other)
+                if isinstance(record, dict) and not is_disabled(record):
+                    return True
+        return False
+
     @router.delete("/users/{email}")
     async def delete_user(email: str, request: Request) -> dict[str, Any]:
-        actor = _require_admin(request)
+        _require_admin(request)
         target = _account_key(email)
-        # Last-admin protection: can't delete the only admin user that
-        # actually exists in the user store.
-        if target in admin_set:
-            existing_admins = [e for e in user_store if e.lower() in admin_set]
-            existing_lower = {e.lower() for e in existing_admins}
-            if len(existing_admins) <= 1 and target in existing_lower:
-                raise HTTPException(
-                    status_code=409,
-                    detail="Cannot delete the last admin user",
-                )
         # The deleter removes the record, then ends its sessions and connector
         # sessions (before anything else, so a later failure cannot leave a
         # deleted account signed in; an actor deleting themselves is logged
         # out), then its shares, grants, per-user data, last sign-in and
         # passkeys. A share or grant never outlives the account it names (ADR
         # 0001 §2): the address is free to be registered again by someone else.
-        _ = actor
-        if target not in user_store:
-            raise HTTPException(status_code=404, detail="User not found")
+
+        def delete() -> dict:
+            with _changing(target):
+                if target not in user_store:
+                    raise HTTPException(status_code=404, detail="User not found")
+                if target in admin_set and not _another_admin(target):
+                    raise HTTPException(
+                        status_code=409, detail="Cannot delete the last admin user"
+                    )
+                return dict(delete_account(target) or {})
+
         try:
-            removed = dict(delete_account(target) or {})
+            # In a thread: it can wait, and every app answers from this loop.
+            removed = await run_in_threadpool(delete)
         except KeyError:  # somebody else's deletion came first
             raise HTTPException(status_code=404, detail="User not found") from None
         failed = sorted(what for what, n in removed.items() if n is None)
@@ -403,8 +423,17 @@ def make_admin_router(
             raise HTTPException(
                 status_code=409, detail="You cannot disable your own account"
             )
+
+        def disable() -> None:
+            with _changing(target):
+                if target in admin_set and not _another_admin(target):
+                    raise HTTPException(
+                        status_code=409, detail="Cannot disable the last admin user"
+                    )
+                set_disabled(user_store, target, True)
+
         try:
-            set_disabled(user_store, target, True)
+            await run_in_threadpool(disable)
         except KeyError:
             raise HTTPException(status_code=404, detail="User not found") from None
         # Marked before revoking, so a sign-in that starts after this point is
