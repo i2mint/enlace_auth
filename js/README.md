@@ -85,7 +85,7 @@ keeper.subscribe(() => renderStatus(keeper.get()));   // {where, ready, saving, 
 
 It takes care of what an app otherwise finds out by losing somebody's work:
 
-- **Edits wait in the store until they are saved.** An account's are saved two seconds after the last one, a visitor's a quarter of a second after. What is typed while a save runs is saved next, and a save that failed is tried again (`problem: "failed"`) with the edit still on screen. An edit is saved as what it changed, put onto the copy the server holds by then, so another tab's or device's work stays. An edit that was saved though its answer never came is not made twice.
+- **Edits wait in the store until they are saved.** An account's are saved two seconds after the last one, a visitor's a quarter of a second after. What is typed while a save runs is saved next, and a save that failed is tried again (`problem: "failed"`) with the edit still on screen. An edit is saved as what it changed, put onto the copy the server holds by then, so another tab's or device's work stays. An edit that was saved though its answer never came is not made twice (with a `rebase` that counts, it can be, if another device changed the document in between).
 - **Give the items of a list an `id`** (`{ id, title }`). Each is then one thing, whatever it says: two devices that edit the same item leave one, not two. In a list of anything else, an item that was edited counts as one taken out and one put in.
 - **Before the document has been read** (`ready` is false) the store is empty because nothing was read. What is added then goes through `merge`, where what was saved wins; an emptied list or an overwritten text is not replayed.
 - **When the page goes away** what is waiting is saved at once, by a request that outlives the page. Browsers allow that up to 64 KB, all such requests together; a larger document is sent all the same, and may not arrive. What was typed while another save was on its way is not sent, since it has to wait for that one: to be sure, ask before leaving (`beforeunload`) while `saving` is true or `problem` is set.
@@ -98,9 +98,9 @@ It takes care of what an app otherwise finds out by losing somebody's work:
 What it offers to the page:
 
 - `undoable(edit)` makes an edit that takes something away and returns its undo, which puts back what that edit removed and leaves alone what came since, here or in another tab. It is `null` before the document has been read: do not offer a reset then.
-- `signOut()` saves what is waiting, signs out and takes the document off the screen. It answers `"unsaved"`, having done nothing, when that would lose an edit: ask, then `signOut({ force: true })`. It is for the whole page: every other keeper that is open is saved first and emptied after.
+- `signOut()` saves what is waiting, signs out and takes the document off the screen. It answers `"unsaved"`, having done nothing, when that would lose an edit: ask, then `signOut({ force: true })`. It is for the whole page: every other keeper is saved first and emptied after, also one that is closed. Keep the page from being edited until it answers: what is typed while the request is on its way is gone.
 - `offer`, `deviceCopy()`, `addDeviceCopy()` and `dismissDeviceCopy()` are the hand-over of `createPersonalDoc`.
-- `startAgain()` is the way out of a copy on this device that cannot be read (`problem: "damaged"`). It returns the text the copy held, so the page can still give it to the person.
+- `startAgain()` is the way out of a copy on this device that cannot be read (`problem: "damaged"`), and does nothing otherwise. It returns the text the copy held, so the page can still give it to the person.
 - `carryOver: { key, read }` brings over, once, what an earlier version of the app kept under another key of the browser's storage. The old entry stays as it is. Coming from zustand's `persist`, read its entry this way and take `persist` out: the first read replaces what the store starts with.
 - `rebase` replaces the default way of putting an edit onto a newer copy (`rebaseJson`: key by key, and lists item by item), for a counter, say.
 
@@ -159,7 +159,7 @@ The version of a value is the `etag` in the response body, not the `ETag` header
 
 | Option | Default | What for |
 |---|---|---|
-| `owner` | the signed-in user | (Not for `createPersonalDoc`.) Work on a store someone shared with you (`?owner=`); a revoked share reads as `no_access`. |
+| `owner` | the signed-in user | (Not for `createPersonalDoc`, nor `createKeeper`.) Work on a store someone shared with you (`?owner=`); a revoked share reads as `no_access`. |
 | `fetch` | the global `fetch` | Tests, or a fetch that adds headers. |
 | `csrf` | reads `GET /auth/csrf` once, refreshes once on a 403 | Another token source (enlace's double-submit CSRF). |
 | `client` | built from the options above | Share one client between several documents. |
