@@ -61,11 +61,60 @@ function split(list: unknown[], most: (item: string) => number): [taken: unknown
   return parts;
 }
 
+/** The items of `list` by their `id`; `null` when one has none, or two have the same. */
+function byId(list: unknown[]): Map<string | number, unknown> | null {
+  const found = new Map<string | number, unknown>();
+  for (const item of list) {
+    const id = isObject(item) ? own(item, "id") : undefined;
+    if ((typeof id !== "string" && typeof id !== "number") || found.has(id)) return null;
+    found.set(id, item);
+  }
+  return found;
+}
+
+type ById = Map<string | number, unknown>;
+
+/**
+ * The edits of a list whose items have an `id`: an item is the same one whatever else it
+ * says, so its own edits are made on it, where it stands. What this side did counts: what
+ * it removed is gone, what it edited is there.
+ */
+function rebaseItems(held: ById, from: ById, to: ById): unknown[] {
+  const items = new Map<string | number, unknown>();
+  for (const [id, item] of held) {
+    if (to.has(id)) items.set(id, rebase(item, from.get(id), to.get(id)));
+    else if (!from.has(id)) items.set(id, item);
+  }
+  for (const [id, item] of to) {
+    if (!held.has(id) && !(from.has(id) && sameJson(from.get(id), item))) items.set(id, item);
+  }
+  // In the order this side left them if it moved any, else in the order they are held.
+  const moved = !sameJson([...from.keys()].filter((id) => to.has(id)), [...to.keys()].filter((id) => from.has(id)));
+  const [first, second] = moved ? [to, held] : [held, to];
+  const order = [...first.keys()].filter((id) => items.has(id));
+  place(order, [...second.keys()].filter((id) => items.has(id)));
+  return order.map((id) => items.get(id));
+}
+
+/** Put into `order` what only `other` has, each after the one it follows there. */
+function place(order: (string | number)[], other: (string | number)[]) {
+  const there = new Set(order);
+  other.forEach((id, i) => {
+    if (there.has(id)) return;
+    const next = other.slice(i + 1).find((x) => there.has(x));
+    const at = i > 0 ? order.indexOf(other[i - 1]!) + 1 : next === undefined ? order.length : order.indexOf(next);
+    order.splice(at, 0, id);
+    there.add(id);
+  });
+}
+
 /**
  * The edits of a list, by how many of each item there are: an item that lost some loses
  * them here down to what the edit left, one that got some gets them up to that.
  */
 function rebaseList(held: unknown[], from: unknown[], to: unknown[]): unknown[] {
+  const [a, b, c] = [byId(held), byId(from), byId(to)];
+  if (a && b && c) return rebaseItems(a, b, c);
   const [inHeld, inFrom, inTo] = [counts(held), counts(from), counts(to)];
   const [, kept] = split(held, (v) => Math.min(inFrom(v), inHeld(v)) - inTo(v));
   const [added] = split(to, (v) => inTo(v) - Math.max(inFrom(v), inHeld(v)));
@@ -79,9 +128,13 @@ function rebaseList(held: unknown[], from: unknown[], to: unknown[]): unknown[] 
  *
  * - What the edits did not touch stays as `held` has it, so also a field this page does
  *   not know.
- * - Objects are taken key by key. In a list, what was removed is removed and what was added
- *   is added at the end, unless it is there already; an item that was edited counts as one
- *   removed and one added.
+ * - Objects are taken key by key.
+ * - In a list whose items all have an `id` of their own, each item is taken as an object:
+ *   its edits are made on it, where it stands. What was removed here is removed, also if it
+ *   was edited elsewhere; what was edited here stays, also if it was removed elsewhere.
+ * - In any other list, what was removed is removed and what was added is added at the end,
+ *   unless it is there already. An item that was edited counts as one removed and one
+ *   added, so two sides editing the same one leave both: give items an `id`.
  * - Anything else that both changed (a text, a number) becomes what `to` has.
  *
  * ```ts
@@ -112,6 +165,7 @@ function rebase(held: unknown, from: unknown, to: unknown): unknown {
  * The size of `value` in bytes as the server counts it against its limit: Python's
  * `json.dumps`, which puts a space after each `,` and `:` and writes every character
  * outside ASCII as `\uXXXX`. (Compact UTF-8, what is sent, can be less than half of it.)
+ * A number under 0.0001 may count a byte or two more or less than there.
  */
 export function storedSize(value: unknown): number {
   const text = JSON.stringify(value) ?? "null";

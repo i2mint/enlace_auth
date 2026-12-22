@@ -80,6 +80,11 @@ export interface PersonalDocState<T> extends UserDocState<T> {
    */
   platform: boolean | null;
   /**
+   * Whether the last read got an answer. When not, `where: "device"` is only what was
+   * assumed for want of one: somebody may be signed in. Load again.
+   */
+  reached: boolean;
+  /**
    * Signed in only: a document on this device that is not in the account. Offer
    * it, and call `adoptDeviceCopy()` or `dismissDeviceCopy()`.
    */
@@ -146,6 +151,7 @@ export function createPersonalDoc<T>(options: PersonalDocOptions<T>): PersonalDo
   /** The server's opaque tag of the signed-in account (`""`: it does not say). */
   let account = "";
   let platform: boolean | null = null;
+  let reached = true;
   /** Counts reads: a reply to an older one says nothing about who is there now. */
   let reads = 0;
   let adoption: Adoption | null = null;
@@ -170,12 +176,17 @@ export function createPersonalDoc<T>(options: PersonalDocOptions<T>): PersonalDo
         if (mine === reads) [answer, account, platform] = [now, tag, there];
       };
       deviceError = null;
+      const answered = (yes: boolean) => {
+        if (mine === reads) reached = yes;
+      };
       try {
         const read = await client.read<V>(k);
+        answered(true);
         learn("account", read.owner ?? "", true);
         return read;
       } catch (e) {
         const status = isStoreError(e) ? e.status : null;
+        answered(status !== null || e instanceof SyntaxError);
         if (isStoreError(e) && e.detail === NO_ACCESS) learn("account", "", true);
         else if (status === 401 || status === 404) learn("device", "", status === 401);
         else if (status === null && inner.get().value === null) {
@@ -323,11 +334,11 @@ export function createPersonalDoc<T>(options: PersonalDocOptions<T>): PersonalDo
       const copy = offered();
       const error = deviceError ?? accountError;
       const owner = (where === "account" && tag()) || null;
-      return { ...account, error, where, owner, platform, ...(copy ? { deviceCopy: copy.value } : {}) };
+      return { ...account, error, where, owner, platform, reached, ...(copy ? { deviceCopy: copy.value } : {}) };
     }
     const { value, readOnly, unavailable } = readDevice();
     const error = deviceError ?? unavailable ?? (readOnly ? readOnlyMessage : accountError);
-    return { loaded: true, value, saving: false, error, readOnly, where, owner: null, platform };
+    return { loaded: true, value, saving: false, error, readOnly, where, owner: null, platform, reached };
   }
 
   const listeners = new Set<() => void>();

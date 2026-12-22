@@ -78,29 +78,33 @@ const keeper = createKeeper({
   read: (state) => ({ ids: state.starIds }),          // the part of the state that is kept
   write: (doc) => ({ starIds: doc.ids }),             // and back, every key `read` looks at
 });
-void keeper.open();                                   // once per page
+void keeper.open();                                   // one keeper for each document, made at module level
 
 keeper.subscribe(() => renderStatus(keeper.get()));   // {where, ready, saving, problem, reason, offer, canSignIn, visit}
 ```
 
 It takes care of what an app otherwise finds out by losing somebody's work:
 
-- **Edits wait in the store until they are saved.** An account's are saved two seconds after the last one, a visitor's a quarter of a second after. What is typed while a save runs is saved next, and a save that failed is tried again (`problem: "failed"`) with the edit still on screen. An edit is saved as what it changed, put onto the copy the server holds by then, so another tab's or device's work stays.
+- **Edits wait in the store until they are saved.** An account's are saved two seconds after the last one, a visitor's a quarter of a second after. What is typed while a save runs is saved next, and a save that failed is tried again (`problem: "failed"`) with the edit still on screen. An edit is saved as what it changed, put onto the copy the server holds by then, so another tab's or device's work stays. An edit that was saved though its answer never came is not made twice.
+- **Give the items of a list an `id`** (`{ id, title }`). Each is then one thing, whatever it says: two devices that edit the same item leave one, not two. In a list of anything else, an item that was edited counts as one taken out and one put in.
 - **Before the document has been read** (`ready` is false) the store is empty because nothing was read. What is added then goes through `merge`, where what was saved wins; an emptied list or an overwritten text is not replayed.
-- **When the page goes away** the last edit is saved at once, by a request that outlives the page. Browsers allow that up to 64 KB, all such requests together; a larger document is sent all the same, and may not arrive.
-- **When the sign-in ends under an edit**, the edit stays on screen and `problem` is `"signed-out"`. The same person signing in again gets it saved. Anybody else gets their own document, and nothing of the last person's is saved to it, nor written to the device.
+- **When the page goes away** what is waiting is saved at once, by a request that outlives the page. Browsers allow that up to 64 KB, all such requests together; a larger document is sent all the same, and may not arrive. What was typed while another save was on its way is not sent, since it has to wait for that one: to be sure, ask before leaving (`beforeunload`) while `saving` is true or `problem` is set.
+- **When the sign-in ends under an edit**, the edit stays on screen and `problem` is `"signed-out"`. The same person signing in again gets it saved, in another tab: the edit is only on this page, so open the sign-in page with `target="_blank"`. Anybody else gets their own document, and nothing of the last person's is saved to it, nor written to the device.
 - **When somebody else's document comes on screen, `visit` changes.** Drop then what belongs to the last person: an Undo that is offered, text typed in a form (in React, `key={visit}` on the page does it).
+- **When nobody answers at the first read**, the page works as for a visitor, on the device, and asks again by itself (`problem: "unreachable"`). If somebody turns out to be signed in, what was done meanwhile is offered to them (`offer`).
 - **`canSignIn`** is false when no platform is behind the page (local development), so a sign-in link shows only where it works.
 - **A document larger than the account holds** (1 MB; `maxBytes`) is not sent, and `problem` is `"too-large"` until it is edited. It is measured as the server does (`storedSize`): a letter outside ASCII counts as six bytes.
 
 What it offers to the page:
 
 - `undoable(edit)` makes an edit that takes something away and returns its undo, which puts back what that edit removed and leaves alone what came since, here or in another tab. It is `null` before the document has been read: do not offer a reset then.
-- `signOut()` saves what is waiting, signs out and takes the document off the screen. It answers `"unsaved"`, having done nothing, when that would lose an edit: ask, then `signOut({ force: true })`.
+- `signOut()` saves what is waiting, signs out and takes the document off the screen. It answers `"unsaved"`, having done nothing, when that would lose an edit: ask, then `signOut({ force: true })`. It is for the whole page: every other keeper that is open is saved first and emptied after.
 - `offer`, `deviceCopy()`, `addDeviceCopy()` and `dismissDeviceCopy()` are the hand-over of `createPersonalDoc`.
 - `startAgain()` is the way out of a copy on this device that cannot be read (`problem: "damaged"`). It returns the text the copy held, so the page can still give it to the person.
-- `carryOver: { key, read }` brings over, once, what an earlier version of the app kept under another key of the browser's storage. The old entry stays as it is.
-- `rebase` replaces the default way of putting an edit onto a newer copy (`rebaseJson`: key by key, and lists item by item, new items at the end), for a counter, say, or a list whose order two devices may change.
+- `carryOver: { key, read }` brings over, once, what an earlier version of the app kept under another key of the browser's storage. The old entry stays as it is. Coming from zustand's `persist`, read its entry this way and take `persist` out: the first read replaces what the store starts with.
+- `rebase` replaces the default way of putting an edit onto a newer copy (`rebaseJson`: key by key, and lists item by item), for a counter, say.
+
+With a large document, let `read` hand over the state's own lists and objects rather than build new ones (`state.items`, not `state.items.map(...)`): it runs at every change of the store, and two that are the same object need no comparing.
 
 ## A collection: the zodal provider
 
@@ -166,7 +170,7 @@ The version of a value is the `etag` in the response body, not the `ETag` header
 
 ## No bundler: vendor one file
 
-For a plain page with classic `<script>` tags there is a self-contained browser build. `npm run build:iife` writes `dist/enlace-store.min.js` (about 28 KB, 11 KB gzipped, ES2020), an IIFE that defines the global `EnlaceStore` with every export of `enlace-store` and `enlace-store/zodal` (`createStoreClient`, `createUserDoc`, `createPersonalDoc`, `createKeeper`, `createUserStoreProvider`, `OwnerChanged`, ...). `@zodal/store`'s `applyQuery` and `WriteConflict` are bundled in, so nothing else needs loading.
+For a plain page with classic `<script>` tags there is a self-contained browser build. `npm run build:iife` writes `dist/enlace-store.min.js` (about 30 KB, 12 KB gzipped, ES2020), an IIFE that defines the global `EnlaceStore` with every export of `enlace-store` and `enlace-store/zodal` (`createStoreClient`, `createUserDoc`, `createPersonalDoc`, `createKeeper`, `createUserStoreProvider`, `OwnerChanged`, ...). `@zodal/store`'s `applyQuery` and `WriteConflict` are bundled in, so nothing else needs loading.
 
 ```html
 <script src="vendor/enlace-store.min.js"></script>

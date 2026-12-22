@@ -83,6 +83,7 @@ describe("createPersonalDoc, signed out", () => {
     const { server, device, doc } = setup();
     expect(await doc.load()).toEqual({ stars: [] });
     expect(doc.get()).toEqual({
+      reached: true,
       loaded: true, value: { stars: [] }, saving: false, error: null, owner: null, platform: true, readOnly: false, where: "device",
     });
     await doc.change(star("a"));

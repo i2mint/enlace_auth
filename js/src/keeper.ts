@@ -23,19 +23,26 @@
  *   read, not because the person emptied it. What is done then is not replayed: it goes
  *   through `merge`, where the saved document wins, so it can add and never take away.
  * - **A sign-in that ends under an edit** leaves the edit on screen and says so once
- *   (`problem: "signed-out"`). The same person signing in again gets it saved. It is never
- *   written to the device, which may be shared.
+ *   (`problem: "signed-out"`). The same person signing in again, in another tab, gets it
+ *   saved. It is never written to the device, which may be shared, so it lasts as long as
+ *   this page does.
+ * - **A save whose answer never came** may have reached the server or not. The next copy
+ *   read says which, and what was edited since starts from there (`doubts`).
  * - **A document too large for the account** is not sent, and not tried again until it is
  *   edited (`problem: "too-large"`). It is measured as the server does.
  * - **A save that never ends** is given up after `timeoutMs`, and does not hold up another
  *   person who signed in meanwhile.
  *
- * FRONTEND NOTE: create it once per page, at module level, and call `open()` once. It
+ * - **Nobody answers at the first read**: the page works as for a visitor, on the device,
+ *   says so (`problem: "unreachable"`) and asks again by itself.
+ *
+ * FRONTEND NOTE: create one for each document, at module level, and call `open()`. It
  * listens to the page (hidden, closed, restored, focused) until `close()`.
  */
 import { createStoreClient, csrfFromEndpoint, type FetchLike, isOwnerChanged, isStoreError, type StoreClient, StoreError } from "./client.js";
 import { rebaseJson, sameJson, storedSize } from "./json.js";
 import { createPersonalDoc, deviceDocKey, type PersonalDoc, type PersonalDocOptions, type PersonalDocState } from "./personalDoc.js";
+import { checkReadable } from "./userDoc.js";
 
 /** What the keeper needs of a state store; a zustand store is one as it is. */
 export interface KeptStore<S> {
@@ -49,7 +56,9 @@ export interface KeeperOptions<T, S> extends PersonalDocOptions<T> {
   store: KeptStore<S>;
   /**
    * The part of the state that is kept, as a document. It may leave out a field it does
-   * not know (that one is never touched), but must give a list's items whole.
+   * not know (that one is never touched), but must give a list's items whole. It runs at
+   * every change of the store: hand over the lists and objects of the state as they are,
+   * since building new ones each time makes every change cost a full comparison.
    */
   read: (state: S) => T;
   /**
@@ -59,8 +68,8 @@ export interface KeeperOptions<T, S> extends PersonalDocOptions<T> {
   write: (doc: T) => Partial<S>;
   /**
    * The edits that turned `from` into `to`, made on `held`. The default goes key by key
-   * and item by item (`rebaseJson`); give one where that is not what an edit means (a
-   * counter, a list whose order matters).
+   * and item by item, items being told apart by their `id` when they have one
+   * (`rebaseJson`); give one where that is not what an edit means (a counter, say).
    */
   rebase?: (held: T, from: T, to: T) => T;
   /** An entry of the browser's storage that an earlier version of the app kept. */
@@ -76,9 +85,9 @@ export interface KeeperOptions<T, S> extends PersonalDocOptions<T> {
   deviceDelayMs?: number;
   /** How long after a failed save or load it is tried again. */
   retryMs?: number;
-  /** How long a request may take. */
+  /** How long a read or a save may take. */
   timeoutMs?: number;
-  /** The most the server keeps in one document (its `max_value_bytes`). */
+  /** The most the server keeps in one document (its `max_value_bytes`); 0: no limit. */
   maxBytes?: number;
 }
 
@@ -90,8 +99,16 @@ export type KeeperProblem =
   | "too-large"
   /** The document or the device refused the edit. Tried again after the next edit. */
   | "refused"
-  /** The sign-in ended under an edit that is not saved; it is still on screen. */
+  /**
+   * The sign-in ended under an edit that is not saved; it is still on screen, and only
+   * there: open the sign-in page in another tab, since leaving this one loses the edit.
+   */
   | "signed-out"
+  /**
+   * Nobody could say whether somebody is signed in. Edits are kept on this device, as a
+   * visitor's, and it is asked again by itself.
+   */
+  | "unreachable"
   /** The account's document is from a newer version of the page: reload. */
   | "outdated"
   /** The copy on this device cannot be read: offer `startAgain`. */
@@ -122,9 +139,12 @@ export interface KeeperState {
 export type SignedOut = "done" | "unsaved" | "failed";
 
 export interface Keeper<T> {
-  /** Read the document for the first time, then keep every edit. Call it once. */
+  /** Read the document, then keep every edit. After a `close()` it starts again. */
   open(): Promise<void>;
-  /** Stop listening to the store and the page. What is waiting is saved first. */
+  /**
+   * Stop listening to the store and the page. What is waiting is still saved, once: a save
+   * that then fails is not tried again.
+   */
   close(): void;
   get(): KeeperState;
   subscribe(listener: () => void): () => void;
@@ -149,7 +169,8 @@ export interface Keeper<T> {
   startAgain(): string | null;
   /**
    * Sign out, once what is waiting is saved. With `force`, also when it cannot be: it is
-   * then lost. `failed`: still signed in.
+   * then lost. `failed`: still signed in. It signs out the whole page, so every other
+   * keeper that is open here is saved first, and shows nothing of the account after.
    */
   signOut(options?: { force?: boolean }): Promise<SignedOut>;
 }
@@ -172,22 +193,42 @@ const carriedKey = (app: string, key: string) => `enlace-store/carried/${encodeU
  * than 64 KB together, so a larger save goes without.)
  */
 function lasting(http: FetchLike, timeoutMs: number): FetchLike {
-  let sending = 0;
   return async (url, init = {}) => {
     const stop = new AbortController();
-    const timer = setTimeout(() => stop.abort(new Error(`No answer within ${timeoutMs / 1000} s`)), timeoutMs);
     const bytes = typeof init.body === "string" ? new TextEncoder().encode(init.body).length : 0;
     const keepalive = init.method === "PUT" && sending + bytes < KEEPALIVE_BYTES;
     if (keepalive) sending += bytes;
+    // Not called off once the answer starts: its body may still never end.
+    setTimeout(() => stop.abort(), timeoutMs);
     try {
-      const never = new Promise<never>((_, fail) => stop.signal.addEventListener("abort", () => fail(stop.signal.reason)));
-      return await Promise.race([http(url, { ...init, signal: stop.signal, ...(keepalive ? { keepalive } : {}) }), never]);
+      return await within(timeoutMs, http(url, { ...init, signal: stop.signal, ...(keepalive ? { keepalive } : {}) }));
     } finally {
-      clearTimeout(timer);
       if (keepalive) sending -= bytes;
     }
   };
 }
+/** What the saves under way hold, on the whole page: the browsers' limit is for all of them. */
+let sending = 0;
+
+/** `work`, or an error once it has taken `ms`. */
+function within<R>(ms: number, work: Promise<R>): Promise<R> {
+  return new Promise((done, fail) => {
+    const timer = setTimeout(() => fail(new Error(`No answer within ${ms / 1000} s`)), ms);
+    work.then(done, fail).finally(() => clearTimeout(timer));
+  });
+}
+
+/** A keeper as another one on the page sees it, when somebody signs out. */
+interface Peer {
+  /** Save what can be. */
+  settle(): Promise<void>;
+  /** Whether signing out would lose something. */
+  wouldLose(): boolean;
+  /** Nobody is signed in any more. */
+  left(): Promise<void>;
+}
+/** Every keeper that is open on this page. */
+const peers = new Set<Peer>();
 
 /** One save under way. */
 interface Flight<T> {
@@ -203,6 +244,17 @@ interface Flight<T> {
   done: Promise<void>;
 }
 
+/** A save that failed without the server refusing it: it may have been stored all the same. */
+interface Doubt<T> {
+  from: T;
+  to: T;
+  made: T;
+  /** The document was read since, so what it says about this save is known. */
+  settled: boolean;
+}
+/** How many of them are remembered; the oldest is the likeliest to have been stored. */
+const MOST_DOUBTS = 20;
+
 export function createKeeper<T, S>(options: KeeperOptions<T, S>): Keeper<T> {
   const {
     app, key, schema, store, read, write, merge, carryOver,
@@ -211,7 +263,14 @@ export function createKeeper<T, S>(options: KeeperOptions<T, S>): Keeper<T> {
   } = options;
   const http = lasting(options.fetch ?? ((url, init) => globalThis.fetch(url, init)), timeoutMs);
   const csrf = options.csrf ?? csrfFromEndpoint({ fetch: http });
-  const client = options.client ?? createStoreClient({ app, fetch: http, csrf });
+  const given = options.client ?? createStoreClient({ app, fetch: http, csrf });
+  /** The client, whose reads and saves end. */
+  const client: StoreClient = {
+    ...given,
+    app: given.app,
+    read: <V>(k: string) => within(timeoutMs, given.read<V>(k)),
+    put: (k, value, conditions) => within(timeoutMs, given.put(k, value, conditions)),
+  };
 
   let flight: Flight<T> | null = null;
   /** Why the last write that was not a save (a hand-over) failed. */
@@ -225,7 +284,7 @@ export function createKeeper<T, S>(options: KeeperOptions<T, S>): Keeper<T> {
       const mine = flight !== null && flight.made === value ? flight : null;
       try {
         const size = storedSize(value);
-        if (size > maxBytes) {
+        if (maxBytes > 0 && size > maxBytes) {
           throw new StoreError(`This is ${size} bytes, and the account holds at most ${maxBytes}`, 413);
         }
         const etag = await client.put(k, value, conditions);
@@ -251,11 +310,13 @@ export function createKeeper<T, S>(options: KeeperOptions<T, S>): Keeper<T> {
   let base: T | null = null;
   /** Whose document that is: `device`, or `account:` and the server's tag. */
   let at: string | null = null;
+  /** Saves nobody knows the end of, oldest first. */
+  let doubts: Doubt<T>[] = [];
   /** The store as it was before anybody did anything; `null` once a document has arrived. */
   let untouched: T | null = now();
   /** The sign-in ended under unsaved edits: they stay on screen, waiting for the same person. */
   let held = false;
-  /** Whatever is unsaved is to be dropped at the next sign-out found. */
+  /** Whatever is unsaved is to be dropped if the next read finds nobody signed in. */
   let dropping = false;
   let visit = 0;
   let trouble: { problem: KeeperProblem; reason: string | null } | null = null;
@@ -270,21 +331,44 @@ export function createKeeper<T, S>(options: KeeperOptions<T, S>): Keeper<T> {
   let since: number | null = null;
 
   const unsaved = () => base !== null && !sameJson(base, now());
+  /** What was done before there was a document to put it in. */
+  const early = () => base === null && untouched !== null && !sameJson(untouched, now());
 
   /** Put `next` in the store. `base` is set before, since the store tells `schedule`. */
   function show(next: T) {
     if (!sameJson(now(), level(next))) store.setState(write(next));
+    if (!unsaved() && base !== null) base = now(); // the very same objects compare at once
+  }
+
+  /**
+   * What the edits on screen are to be counted from, put on the copy `d` of the document:
+   * `from`, unless `d` has the edits of a save whose answer never came. They are not to be
+   * made a second time then, and one taken back since is to be taken back there too.
+   */
+  function start(d: T, from: T): T {
+    for (let i = doubts.length - 1; i >= 0; i--) {
+      const { from: before, to, made } = doubts[i]!;
+      if (sameJson(d, made) || sameJson(rebase(d, before, to), d)) return to;
+    }
+    return from;
+  }
+
+  /** Remember a save that may have been stored, though nobody said so. */
+  function wonder({ from, to, made, why }: Flight<T>) {
+    if (made === null || (isStoreError(why) && why.status < 500)) return;
+    doubts.push({ from, to, made, settled: false });
+    if (doubts.length > MOST_DOUBTS) doubts.splice(1, 1);
   }
 
   // --- What the page sees ---
 
   function view(): KeeperState {
-    const { where, readOnly, deviceCopy, platform } = doc.get();
+    const { where, readOnly, deviceCopy, platform, reached, error } = doc.get();
     const told = held
       ? { problem: "signed-out" as const, reason: null }
       : readOnly
         ? { problem: where === "account" ? ("outdated" as const) : ("damaged" as const), reason: null }
-        : trouble;
+        : trouble ?? (where === "device" && !reached ? { problem: "unreachable" as const, reason: error } : null);
     return {
       where: held ? "account" : where,
       ready: base !== null && !readOnly,
@@ -311,9 +395,17 @@ export function createKeeper<T, S>(options: KeeperOptions<T, S>): Keeper<T> {
   function leave() {
     visit += 1;
     flight = base = at = stuck = trouble = untouched = since = null; // a save under way is the last person's
+    doubts = [];
     held = false;
     clearTimeout(timer);
     clearTimeout(retry);
+  }
+
+  /** Nothing on screen, until it is known whose document comes next. */
+  function blank() {
+    leave();
+    show(empty());
+    untouched = now();
   }
 
   function onDocument() {
@@ -321,8 +413,9 @@ export function createKeeper<T, S>(options: KeeperOptions<T, S>): Keeper<T> {
     if (where === null || value === null) return publish(); // on its way
     const place = where === "device" ? where : `account:${owner ?? ""}`;
     if (at !== null && (place !== at || (held && !owner))) {
-      if (at !== "device" && where === "device" && unsaved() && !dropping) {
+      if (at !== "device" && where === "device" && (unsaved() || early()) && !dropping) {
         held = true;
+        if (flight) wonder(flight);
         flight = null; // whatever it answers, it is not saved
         clearTimeout(timer);
         clearTimeout(retry);
@@ -331,6 +424,7 @@ export function createKeeper<T, S>(options: KeeperOptions<T, S>): Keeper<T> {
       leave();
     }
     held = false;
+    at = place; // before anything else: what is typed from here on is theirs
     if (readOnly) {
       // Defaults stand in for a document this page cannot read. They replace the last
       // person's, but not what was typed on this one.
@@ -340,19 +434,14 @@ export function createKeeper<T, S>(options: KeeperOptions<T, S>): Keeper<T> {
       }
       return publish();
     }
-    at = place;
     if (flight !== null) return publish(); // the document shows it as saved: `land` says whether it was
-    if (base === null) {
-      const early = untouched !== null && !sameJson(untouched, now()) ? now() : null;
-      untouched = null;
-      const next = early === null ? value : merge(value, early);
-      base = level(value);
-      show(next);
-    } else {
-      const next = rebase(value, base, now());
-      base = level(value);
-      show(next);
-    }
+    // What was done before the first read is added to it: only that, not what the app starts with.
+    const next = base !== null
+      ? rebase(value, start(value, base), now())
+      : early() ? merge(value, rebase(empty(), untouched!, now())) : value;
+    untouched = null;
+    base = level(value);
+    show(next);
     schedule();
   }
 
@@ -362,12 +451,17 @@ export function createKeeper<T, S>(options: KeeperOptions<T, S>): Keeper<T> {
   function schedule() {
     clearTimeout(timer);
     if (closed || held || flight !== null || !unsaved() || doc.get().readOnly) {
-      if (!unsaved()) since = null;
+      if (!unsaved()) {
+        since = null;
+        if (trouble?.problem !== "failed") trouble = stuck = null; // what was refused is gone
+      }
     } else if (!(stuck && sameJson(stuck, now()))) {
       since ??= Date.now();
       const delay = at === "device" ? deviceDelayMs : saveDelayMs;
       const left = Math.max(0, Math.min(delay, since + MOST_DELAYS * delay - Date.now()));
-      if (globalThis.document?.visibilityState === "hidden") void save();
+      // On the device it costs nothing, and while somebody may be signing in it cannot wait.
+      const hurry = at === "device" && asking !== null;
+      if (hurry || globalThis.document?.visibilityState === "hidden") void save();
       else timer = setTimeout(() => void save(), left);
     }
     publish();
@@ -387,7 +481,7 @@ export function createKeeper<T, S>(options: KeeperOptions<T, S>): Keeper<T> {
     }
     const mine: Flight<T> = { from, to, made: null, saved: false, why: null, done: Promise.resolve() };
     flight = mine;
-    const sent = doc.change((d) => (mine.made = rebase(d, from, to)));
+    const sent = doc.change((d) => (mine.made = rebase(d, start(d, from), to)));
     // A device has it by now, or refused: no need to wait to say which.
     if (at === "device") land(mine, doc.get().error === null);
     else mine.done = sent.then(() => land(mine, mine.saved));
@@ -399,22 +493,22 @@ export function createKeeper<T, S>(options: KeeperOptions<T, S>): Keeper<T> {
   function land(mine: Flight<T>, saved: boolean) {
     if (flight !== mine) return; // somebody else is here now, or it was given up
     flight = null;
-    const { value, error } = doc.get();
+    if (saved) doubts = [];
+    else wonder(mine);
+    const { value, error, readOnly } = doc.get();
     if (value === null) {
-      // Nobody could say whose document this is now.
-      if (isOwnerChanged(mine.why)) {
-        leave();
-        show(empty());
-      }
+      if (isOwnerChanged(mine.why)) blank(); // nobody could say whose document this is now
       return failed("failed", messageOf(mine.why));
     }
-    const next = rebase(value, saved ? mine.to : mine.from, now());
+    if (readOnly) return publish(); // a newer page's document is there now: this one stays as it is
+    const next = rebase(value, saved ? mine.to : start(value, mine.from), now());
     base = level(value);
     if (saved) {
       trouble = stuck = null;
-      clearTimeout(retry);
+      if (!unreached()) clearTimeout(retry);
     }
     show(next);
+    if (saved && closed) return void save(); // what was edited while it ran
     if (saved) return schedule();
     if (isStoreError(mine.why) && mine.why.status === 413) failed("too-large", mine.why.message);
     else if (mine.why === null) failed("refused", error);
@@ -452,18 +546,18 @@ export function createKeeper<T, S>(options: KeeperOptions<T, S>): Keeper<T> {
       // not keep the last person's document in front of another one.
       const who = await whoIsThere();
       reset = flight !== null && who !== undefined && `account:${who}` !== at;
-      if (reset && who !== null) {
-        leave();
-        show(empty());
-      }
+      if (reset && who !== null) blank();
     }
     try {
       await doc.load({ reset });
     } catch (e) {
       return failed("failed", messageOf(e));
     }
+    dropping = false;
     if (trouble?.problem === "failed") trouble = stuck = null;
+    for (const doubt of doubts) doubt.settled = true;
     clearTimeout(retry);
+    if (unreached() && !closed) retry = setTimeout(() => void refresh(), retryMs);
     publish();
     if (doc.get().where === "account") csrf().catch(() => undefined); // so that a last save is one request
     if (!(stuck && sameJson(stuck, now()))) await save();
@@ -477,17 +571,23 @@ export function createKeeper<T, S>(options: KeeperOptions<T, S>): Keeper<T> {
   // --- The page itself ---
 
   const signedIn = () => held || doc.get().where === "account";
+  /** It is on the device only because nobody answered. */
+  const unreached = () => doc.get().where === "device" && !doc.get().reached;
   const onHide = () => void save();
-  /** Looked at again: the person may have signed out, or in, somewhere else. */
+  /**
+   * Looked at again: the person may have signed out, or in again, somewhere else. (A
+   * visitor's page asks nothing: it finds out who signed in when it is loaded again.)
+   */
   const onLook = () => {
-    if (held || (signedIn() && Date.now() - asked > REFRESH_GAP_MS)) void refresh();
+    if (held || ((signedIn() || unreached()) && Date.now() - asked > REFRESH_GAP_MS)) void refresh();
   };
   const onVisibility = () => (globalThis.document.visibilityState === "hidden" ? onHide() : onLook());
   /** Brought back whole, perhaps for somebody else, after a sign-out: nothing waits for the last person. */
   const onRestore = (event: Event) => {
     if (!(event as PageTransitionEvent).persisted || !signedIn()) return;
+    const again = () => ((dropping = true), refresh()); // until a read says who is here
     dropping = true;
-    void (asking ?? Promise.resolve()).then(refresh).finally(() => (dropping = false));
+    void (asking ?? Promise.resolve()).then(again);
   };
   const onOnline = () => void refresh();
   const heard = [["pagehide", onHide], ["pageshow", onRestore], ["focus", onLook], ["online", onOnline]] as const;
@@ -505,7 +605,8 @@ export function createKeeper<T, S>(options: KeeperOptions<T, S>): Keeper<T> {
         const raw = browser.getItem(place);
         const here = raw === null ? null : schema.safeParse((JSON.parse(raw) as { value?: unknown }).value);
         if (here && !here.success) return; // unreadable: never written over
-        browser.setItem(place, JSON.stringify({ value: here ? merge(here.data as T, old) : old }));
+        const value = checkReadable(schema, here ? merge(here.data as T, old) : old); // or nothing is written
+        browser.setItem(place, JSON.stringify({ value }));
       }
       browser.setItem(mark, carryOver.key);
     } catch (e) {
@@ -516,12 +617,33 @@ export function createKeeper<T, S>(options: KeeperOptions<T, S>): Keeper<T> {
 
   const stops: (() => void)[] = [];
 
+  /** This keeper, when somebody signs out of the page. */
+  const peer: Peer = {
+    async settle() {
+      // The save on its way, what nobody knows the end of, then what was typed since.
+      await save();
+      if (doubts.some((doubt) => !doubt.settled)) await refresh();
+      await save();
+    },
+    wouldLose: () =>
+      at !== "device" &&
+      (unsaved() || early() || doubts.some((doubt) => !doubt.settled && !sameJson(doubt.to, now()))),
+    async left() {
+      // The account leaves the screen first, whatever comes next.
+      if (at !== "device") blank();
+      await doc.load({ reset: true }).catch((e) => failed("failed", messageOf(e)));
+      publish();
+    },
+  };
+
   return {
     open() {
-      if (opened) return refresh();
+      if (opened && !closed) return refresh();
       opened = true;
+      closed = false;
       bringOver();
-      stops.push(store.subscribe(schedule), doc.subscribe(onDocument));
+      peers.add(peer);
+      stops.push(store.subscribe(schedule), doc.subscribe(onDocument), () => peers.delete(peer));
       for (const [type, listener] of heard) {
         globalThis.addEventListener?.(type, listener);
         stops.push(() => globalThis.removeEventListener?.(type, listener));
@@ -568,9 +690,10 @@ export function createKeeper<T, S>(options: KeeperOptions<T, S>): Keeper<T> {
     dismissDeviceCopy: () => doc.dismissDeviceCopy(),
     startAgain: () => doc.discardDeviceCopy(),
     async signOut({ force = false } = {}) {
+      const everyone = [...new Set([peer, ...peers])];
       const late = new Promise<void>((done) => setTimeout(done, LAST_SAVE_MS));
-      await Promise.race([save().then(save), late]); // the one on its way, then what was typed since
-      if (!force && at !== "device" && unsaved()) return "unsaved";
+      await Promise.race([Promise.all(everyone.map((one) => one.settle())), late]);
+      if (!force && everyone.some((one) => one.wouldLose())) return "unsaved";
       try {
         const res = await http("/auth/logout", {
           method: "POST",
@@ -581,13 +704,7 @@ export function createKeeper<T, S>(options: KeeperOptions<T, S>): Keeper<T> {
       } catch {
         return "failed";
       }
-      // Signed out from here on, whatever comes next: the account leaves the screen first.
-      if (at !== "device") {
-        leave();
-        show(empty());
-      }
-      await doc.load({ reset: true }).catch((e) => failed("failed", messageOf(e)));
-      publish();
+      await Promise.all(everyone.map((one) => one.left()));
       return "done";
     },
   };
