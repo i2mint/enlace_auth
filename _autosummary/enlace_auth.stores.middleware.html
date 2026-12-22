@@ -44,7 +44,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../_static/documentation_options.js?v=f9250636"></script>
+    <script src="../_static/documentation_options.js?v=cedd8c5c"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -58,7 +58,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.1.101" />
+  <meta name="docsearch:version" content="0.1.102" />
   
     
     <script src="../_static/searchtools.js"></script>
@@ -392,6 +392,7 @@
 <li class="toctree-l3"><a class="reference internal" href="enlace_auth.stores.backends.html">enlace_auth.stores.backends</a></li>
 <li class="toctree-l3 current active"><a aria-current="page" class="current reference internal" href="#">enlace_auth.stores.middleware</a></li>
 <li class="toctree-l3"><a class="reference internal" href="enlace_auth.stores.prefixed.html">enlace_auth.stores.prefixed</a></li>
+<li class="toctree-l3"><a class="reference internal" href="enlace_auth.stores.saves.html">enlace_auth.stores.saves</a></li>
 <li class="toctree-l3"><a class="reference internal" href="enlace_auth.stores.scope.html">enlace_auth.stores.scope</a></li>
 <li class="toctree-l3"><a class="reference internal" href="enlace_auth.stores.validation.html">enlace_auth.stores.validation</a></li>
 </ul>
@@ -488,6 +489,12 @@ standalone mode).</p>
 <tr class="row-odd"><td><p><a class="reference internal" href="#enlace_auth.stores.middleware.SERVER_STORE_SEGMENT" title="enlace_auth.stores.middleware.SERVER_STORE_SEGMENT"><code class="xref py py-obj docutils literal notranslate"><span class="pre">SERVER_STORE_SEGMENT</span></code></a></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">{user}/_server/{app}/</span></code>.</p></td>
 </tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#enlace_auth.stores.middleware.SAVES_SEGMENT" title="enlace_auth.stores.middleware.SAVES_SEGMENT"><code class="xref py py-obj docutils literal notranslate"><span class="pre">SAVES_SEGMENT</span></code></a></p></td>
+<td><p>The path segment beside it for what the store routes keep about the values themselves (<a class="reference internal" href="enlace_auth.stores.saves.html#module-enlace_auth.stores.saves" title="enlace_auth.stores.saves"><code class="xref py py-mod docutils literal notranslate"><span class="pre">enlace_auth.stores.saves</span></code></a>): <code class="docutils literal notranslate"><span class="pre">{user}/_saves/{app}/</span></code>.</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#enlace_auth.stores.middleware.RESERVED_SEGMENTS" title="enlace_auth.stores.middleware.RESERVED_SEGMENTS"><code class="xref py py-obj docutils literal notranslate"><span class="pre">RESERVED_SEGMENTS</span></code></a></p></td>
+<td><p>No app may be named like one of these, and no user id may hold one, in any case.</p></td>
+</tr>
 <tr class="row-even"><td><p><a class="reference internal" href="#enlace_auth.stores.middleware.NO_ACCESS" title="enlace_auth.stores.middleware.NO_ACCESS"><code class="xref py py-obj docutils literal notranslate"><span class="pre">NO_ACCESS</span></code></a></p></td>
 <td><p>no (more) share for <code class="docutils literal notranslate"><span class="pre">?owner=</span></code>, or no such key.</p></td>
 </tr>
@@ -509,6 +516,15 @@ standalone mode).</p>
 <tr class="row-even"><td><p><a class="reference internal" href="#enlace_auth.stores.middleware.SHARE_TOKEN_HEADER" title="enlace_auth.stores.middleware.SHARE_TOKEN_HEADER"><code class="xref py py-obj docutils literal notranslate"><span class="pre">SHARE_TOKEN_HEADER</span></code></a></p></td>
 <td><p>refuse this write (409 <code class="docutils literal notranslate"><span class="pre">owner_changed</span></code>) unless the store's <a class="reference internal" href="#enlace_auth.stores.middleware.owner_tag" title="enlace_auth.stores.middleware.owner_tag"><code class="xref py py-func docutils literal notranslate"><span class="pre">owner_tag()</span></code></a> is this one.</p></td>
 </tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#enlace_auth.stores.middleware.SAVES_HEADER" title="enlace_auth.stores.middleware.SAVES_HEADER"><code class="xref py py-obj docutils literal notranslate"><span class="pre">SAVES_HEADER</span></code></a></p></td>
+<td><p>the ids of the last saves of this value, oldest first (<a class="reference internal" href="enlace_auth.stores.saves.html#enlace_auth.stores.saves.SaveLog" title="enlace_auth.stores.saves.SaveLog"><code class="xref py py-class docutils literal notranslate"><span class="pre">enlace_auth.stores.saves.SaveLog</span></code></a>).</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#enlace_auth.stores.middleware.SAVE_ID_HEADER" title="enlace_auth.stores.middleware.SAVE_ID_HEADER"><code class="xref py py-obj docutils literal notranslate"><span class="pre">SAVE_ID_HEADER</span></code></a></p></td>
+<td><p>the id this write is to be known by, new for each write.</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#enlace_auth.stores.middleware.SAVE_AFTER_HEADER" title="enlace_auth.stores.middleware.SAVE_AFTER_HEADER"><code class="xref py py-obj docutils literal notranslate"><span class="pre">SAVE_AFTER_HEADER</span></code></a></p></td>
+<td><p>the last id <code class="docutils literal notranslate"><span class="pre">X-Saves</span></code> said when the value was read.</p></td>
+</tr>
 </tbody>
 </table>
 </div>
@@ -518,11 +534,17 @@ standalone mode).</p>
 <tr class="row-odd"><td><p><a class="reference internal" href="#enlace_auth.stores.middleware.etag_of" title="enlace_auth.stores.middleware.etag_of"><code class="xref py py-obj docutils literal notranslate"><span class="pre">etag_of</span></code></a>(value)</p></td>
 <td><p>A strong ETag for a stored JSON value: a hash of its canonical serialisation.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#enlace_auth.stores.middleware.make_store_router" title="enlace_auth.stores.middleware.make_store_router"><code class="xref py py-obj docutils literal notranslate"><span class="pre">make_store_router</span></code></a>(*, base_store_getter, ...)</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#enlace_auth.stores.middleware.is_reserved_segment" title="enlace_auth.stores.middleware.is_reserved_segment"><code class="xref py py-obj docutils literal notranslate"><span class="pre">is_reserved_segment</span></code></a>(name)</p></td>
+<td><p>Whether <em>name</em> is a segment of the store's own (so no app may have it).</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#enlace_auth.stores.middleware.make_store_router" title="enlace_auth.stores.middleware.make_store_router"><code class="xref py py-obj docutils literal notranslate"><span class="pre">make_store_router</span></code></a>(*, base_store_getter, ...)</p></td>
 <td><p>Return a router exposing the per-user store of each app that has one.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#enlace_auth.stores.middleware.owner_tag" title="enlace_auth.stores.middleware.owner_tag"><code class="xref py py-obj docutils literal notranslate"><span class="pre">owner_tag</span></code></a>(caller, whose, app_id, *[, key])</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#enlace_auth.stores.middleware.owner_tag" title="enlace_auth.stores.middleware.owner_tag"><code class="xref py py-obj docutils literal notranslate"><span class="pre">owner_tag</span></code></a>(caller, whose, app_id, *[, key])</p></td>
 <td><p>An opaque name for &quot;<em>caller</em> working on <em>whose</em> store in <em>app_id</em>&quot;.</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#enlace_auth.stores.middleware.saves_prefix" title="enlace_auth.stores.middleware.saves_prefix"><code class="xref py py-obj docutils literal notranslate"><span class="pre">saves_prefix</span></code></a>(user_id, app_id)</p></td>
+<td><p>The key prefix of what is kept about <em>user_id</em>'s values in <em>app_id</em>.</p></td>
 </tr>
 <tr class="row-even"><td><p><a class="reference internal" href="#enlace_auth.stores.middleware.server_store_prefix" title="enlace_auth.stores.middleware.server_store_prefix"><code class="xref py py-obj docutils literal notranslate"><span class="pre">server_store_prefix</span></code></a>(user_id, app_id)</p></td>
 <td><p>The key prefix of the backend-only store of <em>user_id</em> in <em>app_id</em>.</p></td>
@@ -588,12 +610,61 @@ Generous for settings and small collections, and well short of filling a disk.</
 
 <dl class="py data">
 <dt class="sig sig-object py" id="enlace_auth.stores.middleware.PRIVATE_HEADERS">
-<span class="sig-prename descclassname"><span class="pre">enlace_auth.stores.middleware.</span></span><span class="sig-name descname"><span class="pre">PRIVATE_HEADERS</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">{'Access-Control-Expose-Headers':</span> <span class="pre">'ETag,</span> <span class="pre">X-Store-Owner',</span> <span class="pre">'Cache-Control':</span> <span class="pre">'no-store,</span> <span class="pre">private'}</span></span><a class="headerlink" href="#enlace_auth.stores.middleware.PRIVATE_HEADERS" title="Link to this definition">#</a></dt>
+<span class="sig-prename descclassname"><span class="pre">enlace_auth.stores.middleware.</span></span><span class="sig-name descname"><span class="pre">PRIVATE_HEADERS</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">{'Access-Control-Expose-Headers':</span> <span class="pre">'ETag,</span> <span class="pre">X-Store-Owner,</span> <span class="pre">X-Saves',</span> <span class="pre">'Cache-Control':</span> <span class="pre">'no-store,</span> <span class="pre">private'}</span></span><a class="headerlink" href="#enlace_auth.stores.middleware.PRIVATE_HEADERS" title="Link to this definition">#</a></dt>
 <dd><p>per-user data no cache may keep or share.
 (A 412 carries the stored value, and a 404 says whether a key exists.)</p>
 <dl class="field-list simple">
 <dt class="field-odd">Type<span class="colon">:</span></dt>
 <dd class="field-odd"><p>Every store response, refusals included</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py data">
+<dt class="sig sig-object py" id="enlace_auth.stores.middleware.RESERVED_SEGMENTS">
+<span class="sig-prename descclassname"><span class="pre">enlace_auth.stores.middleware.</span></span><span class="sig-name descname"><span class="pre">RESERVED_SEGMENTS</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">frozenset({'_saves',</span> <span class="pre">'_server'})</span></span><a class="headerlink" href="#enlace_auth.stores.middleware.RESERVED_SEGMENTS" title="Link to this definition">#</a></dt>
+<dd><p>No app may be named like one of these, and no user id may hold one, in any case.</p>
+</dd></dl>
+
+<dl class="py data">
+<dt class="sig sig-object py" id="enlace_auth.stores.middleware.SAVES_HEADER">
+<span class="sig-prename descclassname"><span class="pre">enlace_auth.stores.middleware.</span></span><span class="sig-name descname"><span class="pre">SAVES_HEADER</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">'X-Saves'</span></span><a class="headerlink" href="#enlace_auth.stores.middleware.SAVES_HEADER" title="Link to this definition">#</a></dt>
+<dd><p>the ids of the last saves of this value, oldest first
+(<a class="reference internal" href="enlace_auth.stores.saves.html#enlace_auth.stores.saves.SaveLog" title="enlace_auth.stores.saves.SaveLog"><code class="xref py py-class docutils literal notranslate"><span class="pre">enlace_auth.stores.saves.SaveLog</span></code></a>).</p>
+<dl class="field-list simple">
+<dt class="field-odd">Type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>Response header</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py data">
+<dt class="sig sig-object py" id="enlace_auth.stores.middleware.SAVES_SEGMENT">
+<span class="sig-prename descclassname"><span class="pre">enlace_auth.stores.middleware.</span></span><span class="sig-name descname"><span class="pre">SAVES_SEGMENT</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">'_saves'</span></span><a class="headerlink" href="#enlace_auth.stores.middleware.SAVES_SEGMENT" title="Link to this definition">#</a></dt>
+<dd><p>The path segment beside it for what the store routes keep about the values
+themselves (<a class="reference internal" href="enlace_auth.stores.saves.html#module-enlace_auth.stores.saves" title="enlace_auth.stores.saves"><code class="xref py py-mod docutils literal notranslate"><span class="pre">enlace_auth.stores.saves</span></code></a>): <code class="docutils literal notranslate"><span class="pre">{user}/_saves/{app}/</span></code>.</p>
+</dd></dl>
+
+<dl class="py data">
+<dt class="sig sig-object py" id="enlace_auth.stores.middleware.SAVE_AFTER_HEADER">
+<span class="sig-prename descclassname"><span class="pre">enlace_auth.stores.middleware.</span></span><span class="sig-name descname"><span class="pre">SAVE_AFTER_HEADER</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">'X-Save-After'</span></span><a class="headerlink" href="#enlace_auth.stores.middleware.SAVE_AFTER_HEADER" title="Link to this definition">#</a></dt>
+<dd><p>the last id <code class="docutils literal notranslate"><span class="pre">X-Saves</span></code> said when the value was read. The write is
+refused (412) when another one was stored since, also if the value is the same again
+(<a class="reference internal" href="enlace_auth.stores.saves.html#module-enlace_auth.stores.saves" title="enlace_auth.stores.saves"><code class="xref py py-mod docutils literal notranslate"><span class="pre">enlace_auth.stores.saves</span></code></a> says which writes it cannot see).</p>
+<dl class="field-list simple">
+<dt class="field-odd">Type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>Request header</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py data">
+<dt class="sig sig-object py" id="enlace_auth.stores.middleware.SAVE_ID_HEADER">
+<span class="sig-prename descclassname"><span class="pre">enlace_auth.stores.middleware.</span></span><span class="sig-name descname"><span class="pre">SAVE_ID_HEADER</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">'X-Save-Id'</span></span><a class="headerlink" href="#enlace_auth.stores.middleware.SAVE_ID_HEADER" title="Link to this definition">#</a></dt>
+<dd><p>the id this write is to be known by, new for each write.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>Request header</p>
 </dd>
 </dl>
 </dd></dl>
@@ -661,8 +732,23 @@ the gate refuses.</p>
 </dd></dl>
 
 <dl class="py function">
+<dt class="sig sig-object py" id="enlace_auth.stores.middleware.is_reserved_segment">
+<span class="sig-prename descclassname"><span class="pre">enlace_auth.stores.middleware.</span></span><span class="sig-name descname"><span class="pre">is_reserved_segment</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">name</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/enlace_auth/stores/middleware.html#is_reserved_segment"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#enlace_auth.stores.middleware.is_reserved_segment" title="Link to this definition">#</a></dt>
+<dd><p>Whether <em>name</em> is a segment of the store’s own (so no app may have it).</p>
+<div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="n">is_reserved_segment</span><span class="p">(</span><span class="s2">"_Server"</span><span class="p">),</span> <span class="n">is_reserved_segment</span><span class="p">(</span><span class="s2">"notes"</span><span class="p">)</span>
+<span class="go">(True, False)</span>
+</pre></div>
+</div>
+<dl class="field-list simple">
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">bool</span></code></a></span></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
 <dt class="sig sig-object py" id="enlace_auth.stores.middleware.make_store_router">
-<span class="sig-prename descclassname"><span class="pre">enlace_auth.stores.middleware.</span></span><span class="sig-name descname"><span class="pre">make_store_router</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">base_store_getter</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">protected_apps</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">share_access</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">share_scope</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">link_access</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">account_active</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">account_exists</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">max_items</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">5000</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">owner_key</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">max_value_bytes</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">1000000</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">max_keys</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">10000</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">max_total_bytes</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">50000000</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/enlace_auth/stores/middleware.html#make_store_router"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#enlace_auth.stores.middleware.make_store_router" title="Link to this definition">#</a></dt>
+<span class="sig-prename descclassname"><span class="pre">enlace_auth.stores.middleware.</span></span><span class="sig-name descname"><span class="pre">make_store_router</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">base_store_getter</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">protected_apps</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">share_access</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">share_scope</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">link_access</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">account_active</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">account_exists</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">max_items</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">5000</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">owner_key</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">lock</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">max_value_bytes</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">1000000</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">max_keys</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">10000</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">max_total_bytes</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">50000000</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/enlace_auth/stores/middleware.html#make_store_router"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#enlace_auth.stores.middleware.make_store_router" title="Link to this definition">#</a></dt>
 <dd><p>Return a router exposing the per-user store of each app that has one.</p>
 <p>Routes:</p>
 <ul class="simple">
@@ -680,6 +766,14 @@ response, refusals included, says <code class="docutils literal notranslate"><sp
 names whose store answered in <code class="docutils literal notranslate"><span class="pre">X-Store-Owner</span></code> (<a class="reference internal" href="#enlace_auth.stores.middleware.owner_tag" title="enlace_auth.stores.middleware.owner_tag"><code class="xref py py-func docutils literal notranslate"><span class="pre">owner_tag()</span></code></a>). A write
 carrying <code class="docutils literal notranslate"><span class="pre">X-Expect-Owner</span></code> that no longer matches is <strong>409</strong> <code class="docutils literal notranslate"><span class="pre">owner_changed</span></code>;
 <code class="docutils literal notranslate"><span class="pre">owner_key</span></code> (the platform’s signing key) makes that tag an HMAC.</p>
+<p>An ETag says what a value is, not which write made it: a request that arrives long
+after its page gave it up finds the ETag it asks for again once the value is back
+to what it was. So a write may carry an id (<code class="docutils literal notranslate"><span class="pre">X-Save-Id</span></code>, new for each write), and
+every read of one key, and every answer to a write with an id, says the last ids in
+<code class="docutils literal notranslate"><span class="pre">X-Saves</span></code>, oldest first
+(<a class="reference internal" href="enlace_auth.stores.saves.html#enlace_auth.stores.saves.SaveLog" title="enlace_auth.stores.saves.SaveLog"><code class="xref py py-class docutils literal notranslate"><span class="pre">enlace_auth.stores.saves.SaveLog</span></code></a> says how to read it). A write whose
+<code class="docutils literal notranslate"><span class="pre">X-Save-After</span></code> is not the last of them, or whose id is one of them, is <strong>412</strong>.
+All three are optional, and a listing does not say them.</p>
 <p>A write past <code class="docutils literal notranslate"><span class="pre">max_value_bytes</span></code> (one value, as JSON), <code class="docutils literal notranslate"><span class="pre">max_keys</span></code> or
 <code class="docutils literal notranslate"><span class="pre">max_total_bytes</span></code> (per user and app) is <strong>413</strong> with <code class="docutils literal notranslate"><span class="pre">detail</span></code>
 <code class="docutils literal notranslate"><span class="pre">{&quot;code&quot;:</span> <span class="pre">&quot;over_limit&quot;,</span> <span class="pre">&quot;limit&quot;:</span> <span class="pre">&lt;name&gt;,</span> <span class="pre">&quot;max&quot;:</span> <span class="pre">&lt;n&gt;,</span> <span class="pre">&quot;message&quot;}</span></code>. <code class="docutils literal notranslate"><span class="pre">None</span></code>
@@ -700,11 +794,14 @@ is 404. See <code class="docutils literal notranslate"><span class="pre">misc/do
 GET only, from the owner and prefixes the link names (<code class="docutils literal notranslate"><span class="pre">{&quot;owner&quot;,</span> <span class="pre">&quot;prefixes&quot;}</span></code>),
 signed in or not; a bad, expired or other-app token is 404 <code class="docutils literal notranslate"><span class="pre">no_access</span></code>, and a
 link never writes. Both seams are optional: without them behaviour is as before.</p>
-<p>A write asks for the share again once its body has arrived, and
+<p>A write asks for the share again once its body and its turn have come, and
 <code class="docutils literal notranslate"><span class="pre">account_active(user_id)</span></code> whether that account may still be used (401 if not).
 <code class="docutils literal notranslate"><span class="pre">account_exists(owner)</span></code> (the owner in lower case) is asked right before and right
-after it: a value written while its owner’s account was being deleted is taken out
-again.</p>
+after it: what a write or a deletion leaves while its owner’s account is being
+deleted is taken out again.</p>
+<p><code class="docutils literal notranslate"><span class="pre">lock(name)</span></code> is held around each check and write of one user’s store in one app:
+give <a class="reference internal" href="enlace_auth.locks.html#enlace_auth.locks.striped_file_locks" title="enlace_auth.locks.striped_file_locks"><code class="xref py py-func docutils literal notranslate"><span class="pre">enlace_auth.locks.striped_file_locks()</span></code></a> when several processes share the
+data. Without it a write is one unit within this process only.</p>
 <p>The router assumes <code class="docutils literal notranslate"><span class="pre">PlatformAuthMiddleware</span></code> has set <code class="docutils literal notranslate"><span class="pre">request.state.user_id</span></code>
 (public apps get it too, when the visitor is signed in). CSRF on writes is the
 <code class="docutils literal notranslate"><span class="pre">CSRFMiddleware</span></code>’s, through its <code class="docutils literal notranslate"><span class="pre">enforce_prefixes</span></code>.</p>
@@ -734,6 +831,21 @@ dropped with that message. Rotate when few pages are open.</p>
 <span class="go">True</span>
 <span class="gp">&gt;&gt;&gt; </span><span class="n">ann</span> <span class="o">==</span> <span class="n">owner_tag</span><span class="p">(</span><span class="s2">"bob@example.com"</span><span class="p">,</span> <span class="s2">"bob@example.com"</span><span class="p">,</span> <span class="s2">"notes"</span><span class="p">)</span>
 <span class="go">False</span>
+</pre></div>
+</div>
+<dl class="field-list simple">
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">str</span></code></a></span></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="enlace_auth.stores.middleware.saves_prefix">
+<span class="sig-prename descclassname"><span class="pre">enlace_auth.stores.middleware.</span></span><span class="sig-name descname"><span class="pre">saves_prefix</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">user_id</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">app_id</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/enlace_auth/stores/middleware.html#saves_prefix"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#enlace_auth.stores.middleware.saves_prefix" title="Link to this definition">#</a></dt>
+<dd><p>The key prefix of what is kept about <em>user_id</em>’s values in <em>app_id</em>.</p>
+<div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="n">saves_prefix</span><span class="p">(</span><span class="s2">"ann@example.com"</span><span class="p">,</span> <span class="s2">"notes"</span><span class="p">)</span>
+<span class="go">'ann@example.com/_saves/notes/'</span>
 </pre></div>
 </div>
 <dl class="field-list simple">
@@ -835,13 +947,20 @@ dropped with that message. Rotate when few pages are open.</p>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.stores.middleware.OVER_LIMIT"><code class="docutils literal notranslate"><span class="pre">OVER_LIMIT</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.stores.middleware.OWNER_HEADER"><code class="docutils literal notranslate"><span class="pre">OWNER_HEADER</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.stores.middleware.PRIVATE_HEADERS"><code class="docutils literal notranslate"><span class="pre">PRIVATE_HEADERS</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.stores.middleware.RESERVED_SEGMENTS"><code class="docutils literal notranslate"><span class="pre">RESERVED_SEGMENTS</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.stores.middleware.SAVES_HEADER"><code class="docutils literal notranslate"><span class="pre">SAVES_HEADER</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.stores.middleware.SAVES_SEGMENT"><code class="docutils literal notranslate"><span class="pre">SAVES_SEGMENT</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.stores.middleware.SAVE_AFTER_HEADER"><code class="docutils literal notranslate"><span class="pre">SAVE_AFTER_HEADER</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.stores.middleware.SAVE_ID_HEADER"><code class="docutils literal notranslate"><span class="pre">SAVE_ID_HEADER</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.stores.middleware.SERVER_STORE_SEGMENT"><code class="docutils literal notranslate"><span class="pre">SERVER_STORE_SEGMENT</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.stores.middleware.SHARE_TOKEN_HEADER"><code class="docutils literal notranslate"><span class="pre">SHARE_TOKEN_HEADER</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.stores.middleware.StoreAndNothingElse"><code class="docutils literal notranslate"><span class="pre">StoreAndNothingElse</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.stores.middleware.StoreInjectionMiddleware"><code class="docutils literal notranslate"><span class="pre">StoreInjectionMiddleware</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.stores.middleware.etag_of"><code class="docutils literal notranslate"><span class="pre">etag_of()</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.stores.middleware.is_reserved_segment"><code class="docutils literal notranslate"><span class="pre">is_reserved_segment()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.stores.middleware.make_store_router"><code class="docutils literal notranslate"><span class="pre">make_store_router()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.stores.middleware.owner_tag"><code class="docutils literal notranslate"><span class="pre">owner_tag()</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.stores.middleware.saves_prefix"><code class="docutils literal notranslate"><span class="pre">saves_prefix()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.stores.middleware.server_store_prefix"><code class="docutils literal notranslate"><span class="pre">server_store_prefix()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.stores.middleware.user_store_prefix"><code class="docutils literal notranslate"><span class="pre">user_store_prefix()</span></code></a></li>
 </ul>

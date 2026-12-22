@@ -1,0 +1,25 @@
+enlace\_auth.stores.saves
+=========================
+
+.. automodule:: enlace_auth.stores.saves
+
+   
+   .. rubric:: Module Attributes
+
+   .. autosummary::
+   
+      START
+      MOST_SAVES
+   
+   .. rubric:: Functions
+
+   .. autosummary::
+   
+      is_save_id
+   
+   .. rubric:: Classes
+
+   .. autosummary::
+   
+      SaveLog
+   

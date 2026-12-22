@@ -22,22 +22,29 @@ standalone mode).
 
 ### Module Attributes
 
-| [`SERVER_STORE_SEGMENT`](#enlace_auth.stores.middleware.SERVER_STORE_SEGMENT)    | `{user}/_server/{app}/`.                                                                                                             |
-|--------------------------------------------------------------------------|--------------------------------------------------------------------------------------------------------------------------------------|
-| [`NO_ACCESS`](#enlace_auth.stores.middleware.NO_ACCESS)               | no (more) share for `?owner=`, or no such key.                                                                                       |
-| [`DEFAULT_MAX_ITEMS`](#enlace_auth.stores.middleware.DEFAULT_MAX_ITEMS)       | How many items the list route returns before it says `"truncated": true`.                                                            |
-| [`DEFAULT_MAX_VALUE_BYTES`](#enlace_auth.stores.middleware.DEFAULT_MAX_VALUE_BYTES) | one value, the number of keys, and all values together.                                                                              |
-| [`OVER_LIMIT`](#enlace_auth.stores.middleware.OVER_LIMIT)              | The `detail.code` of a write refused by one of those limits (413).                                                                   |
-| [`PRIVATE_HEADERS`](#enlace_auth.stores.middleware.PRIVATE_HEADERS)         | per-user data no cache may keep or share.                                                                                            |
-| [`OWNER_HEADER`](#enlace_auth.stores.middleware.OWNER_HEADER)            | Response header naming whose store answered (see [`owner_tag()`](#enlace_auth.stores.middleware.owner_tag)).                      |
-| [`SHARE_TOKEN_HEADER`](#enlace_auth.stores.middleware.SHARE_TOKEN_HEADER)      | refuse this write (409 `owner_changed`) unless the store's [`owner_tag()`](#enlace_auth.stores.middleware.owner_tag) is this one. |
+| [`SERVER_STORE_SEGMENT`](#enlace_auth.stores.middleware.SERVER_STORE_SEGMENT)    | `{user}/_server/{app}/`.                                                                                                                                                                                                   |
+|--------------------------------------------------------------------------|----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| [`SAVES_SEGMENT`](#enlace_auth.stores.middleware.SAVES_SEGMENT)           | The path segment beside it for what the store routes keep about the values themselves ([`enlace_auth.stores.saves`](enlace_auth.stores.saves.html.md#module-enlace_auth.stores.saves)): `{user}/_saves/{app}/`. |
+| [`RESERVED_SEGMENTS`](#enlace_auth.stores.middleware.RESERVED_SEGMENTS)       | No app may be named like one of these, and no user id may hold one, in any case.                                                                                                                                           |
+| [`NO_ACCESS`](#enlace_auth.stores.middleware.NO_ACCESS)               | no (more) share for `?owner=`, or no such key.                                                                                                                                                                             |
+| [`DEFAULT_MAX_ITEMS`](#enlace_auth.stores.middleware.DEFAULT_MAX_ITEMS)       | How many items the list route returns before it says `"truncated": true`.                                                                                                                                                  |
+| [`DEFAULT_MAX_VALUE_BYTES`](#enlace_auth.stores.middleware.DEFAULT_MAX_VALUE_BYTES) | one value, the number of keys, and all values together.                                                                                                                                                                    |
+| [`OVER_LIMIT`](#enlace_auth.stores.middleware.OVER_LIMIT)              | The `detail.code` of a write refused by one of those limits (413).                                                                                                                                                         |
+| [`PRIVATE_HEADERS`](#enlace_auth.stores.middleware.PRIVATE_HEADERS)         | per-user data no cache may keep or share.                                                                                                                                                                                  |
+| [`OWNER_HEADER`](#enlace_auth.stores.middleware.OWNER_HEADER)            | Response header naming whose store answered (see [`owner_tag()`](#enlace_auth.stores.middleware.owner_tag)).                                                                                                            |
+| [`SHARE_TOKEN_HEADER`](#enlace_auth.stores.middleware.SHARE_TOKEN_HEADER)      | refuse this write (409 `owner_changed`) unless the store's [`owner_tag()`](#enlace_auth.stores.middleware.owner_tag) is this one.                                                                                       |
+| [`SAVES_HEADER`](#enlace_auth.stores.middleware.SAVES_HEADER)            | the ids of the last saves of this value, oldest first ([`enlace_auth.stores.saves.SaveLog`](enlace_auth.stores.saves.html.md#enlace_auth.stores.saves.SaveLog)).                                                |
+| [`SAVE_ID_HEADER`](#enlace_auth.stores.middleware.SAVE_ID_HEADER)          | the id this write is to be known by, new for each write.                                                                                                                                                                   |
+| [`SAVE_AFTER_HEADER`](#enlace_auth.stores.middleware.SAVE_AFTER_HEADER)       | the last id `X-Saves` said when the value was read.                                                                                                                                                                        |
 
 ### Functions
 
 | [`etag_of`](#enlace_auth.stores.middleware.etag_of)(value)                                | A strong ETag for a stored JSON value: a hash of its canonical serialisation.   |
 |------------------------------------------------------------------------------------------------|---------------------------------------------------------------------------------|
+| [`is_reserved_segment`](#enlace_auth.stores.middleware.is_reserved_segment)(name)                     | Whether *name* is a segment of the store's own (so no app may have it).         |
 | [`make_store_router`](#enlace_auth.stores.middleware.make_store_router)(\*, base_store_getter, ...) | Return a router exposing the per-user store of each app that has one.           |
 | [`owner_tag`](#enlace_auth.stores.middleware.owner_tag)(caller, whose, app_id, \*[, key])   | An opaque name for "*caller* working on *whose* store in *app_id*".             |
+| [`saves_prefix`](#enlace_auth.stores.middleware.saves_prefix)(user_id, app_id)                 | The key prefix of what is kept about *user_id*'s values in *app_id*.            |
 | [`server_store_prefix`](#enlace_auth.stores.middleware.server_store_prefix)(user_id, app_id)          | The key prefix of the backend-only store of *user_id* in *app_id*.              |
 | [`user_store_prefix`](#enlace_auth.stores.middleware.user_store_prefix)(user_id, app_id)            | The key prefix of *user_id*'s browser-writable store in *app_id*.               |
 
@@ -74,13 +81,46 @@ The `detail.code` of a write refused by one of those limits (413).
 
 Response header naming whose store answered (see [`owner_tag()`](#enlace_auth.stores.middleware.owner_tag)).
 
-### enlace_auth.stores.middleware.PRIVATE_HEADERS *= {'Access-Control-Expose-Headers': 'ETag, X-Store-Owner', 'Cache-Control': 'no-store, private'}*
+### enlace_auth.stores.middleware.PRIVATE_HEADERS *= {'Access-Control-Expose-Headers': 'ETag, X-Store-Owner, X-Saves', 'Cache-Control': 'no-store, private'}*
 
 per-user data no cache may keep or share.
 (A 412 carries the stored value, and a 404 says whether a key exists.)
 
 * **Type:**
   Every store response, refusals included
+
+### enlace_auth.stores.middleware.RESERVED_SEGMENTS *= frozenset({'_saves', '_server'})*
+
+No app may be named like one of these, and no user id may hold one, in any case.
+
+### enlace_auth.stores.middleware.SAVES_HEADER *= 'X-Saves'*
+
+the ids of the last saves of this value, oldest first
+([`enlace_auth.stores.saves.SaveLog`](enlace_auth.stores.saves.html.md#enlace_auth.stores.saves.SaveLog)).
+
+* **Type:**
+  Response header
+
+### enlace_auth.stores.middleware.SAVES_SEGMENT *= '_saves'*
+
+The path segment beside it for what the store routes keep about the values
+themselves ([`enlace_auth.stores.saves`](enlace_auth.stores.saves.html.md#module-enlace_auth.stores.saves)): `{user}/_saves/{app}/`.
+
+### enlace_auth.stores.middleware.SAVE_AFTER_HEADER *= 'X-Save-After'*
+
+the last id `X-Saves` said when the value was read. The write is
+refused (412) when another one was stored since, also if the value is the same again
+([`enlace_auth.stores.saves`](enlace_auth.stores.saves.html.md#module-enlace_auth.stores.saves) says which writes it cannot see).
+
+* **Type:**
+  Request header
+
+### enlace_auth.stores.middleware.SAVE_ID_HEADER *= 'X-Save-Id'*
+
+the id this write is to be known by, new for each write.
+
+* **Type:**
+  Request header
 
 ### enlace_auth.stores.middleware.SERVER_STORE_SEGMENT *= '_server'*
 
@@ -127,7 +167,19 @@ A strong ETag for a stored JSON value: a hash of its canonical serialisation.
 * **Return type:**
   [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)
 
-### enlace_auth.stores.middleware.make_store_router(`*`, base_store_getter, protected_apps, share_access=None, share_scope=None, link_access=None, account_active=None, account_exists=None, max_items=5000, owner_key=None, max_value_bytes=1000000, max_keys=10000, max_total_bytes=50000000)
+### enlace_auth.stores.middleware.is_reserved_segment(name)
+
+Whether *name* is a segment of the store’s own (so no app may have it).
+
+```pycon
+>>> is_reserved_segment("_Server"), is_reserved_segment("notes")
+(True, False)
+```
+
+* **Return type:**
+  [`bool`](https://docs.python.org/3/builtins/functions.html#bool)
+
+### enlace_auth.stores.middleware.make_store_router(`*`, base_store_getter, protected_apps, share_access=None, share_scope=None, link_access=None, account_active=None, account_exists=None, max_items=5000, owner_key=None, lock=None, max_value_bytes=1000000, max_keys=10000, max_total_bytes=50000000)
 
 Return a router exposing the per-user store of each app that has one.
 
@@ -147,6 +199,15 @@ response, refusals included, says `Cache-Control: no-store, private`, and
 names whose store answered in `X-Store-Owner` ([`owner_tag()`](#enlace_auth.stores.middleware.owner_tag)). A write
 carrying `X-Expect-Owner` that no longer matches is **409** `owner_changed`;
 `owner_key` (the platform’s signing key) makes that tag an HMAC.
+
+An ETag says what a value is, not which write made it: a request that arrives long
+after its page gave it up finds the ETag it asks for again once the value is back
+to what it was. So a write may carry an id (`X-Save-Id`, new for each write), and
+every read of one key, and every answer to a write with an id, says the last ids in
+`X-Saves`, oldest first
+([`enlace_auth.stores.saves.SaveLog`](enlace_auth.stores.saves.html.md#enlace_auth.stores.saves.SaveLog) says how to read it). A write whose
+`X-Save-After` is not the last of them, or whose id is one of them, is **412**.
+All three are optional, and a listing does not say them.
 
 A write past `max_value_bytes` (one value, as JSON), `max_keys` or
 `max_total_bytes` (per user and app) is **413** with `detail`
@@ -171,11 +232,15 @@ GET only, from the owner and prefixes the link names (`{"owner", "prefixes"}`),
 signed in or not; a bad, expired or other-app token is 404 `no_access`, and a
 link never writes. Both seams are optional: without them behaviour is as before.
 
-A write asks for the share again once its body has arrived, and
+A write asks for the share again once its body and its turn have come, and
 `account_active(user_id)` whether that account may still be used (401 if not).
 `account_exists(owner)` (the owner in lower case) is asked right before and right
-after it: a value written while its owner’s account was being deleted is taken out
-again.
+after it: what a write or a deletion leaves while its owner’s account is being
+deleted is taken out again.
+
+`lock(name)` is held around each check and write of one user’s store in one app:
+give [`enlace_auth.locks.striped_file_locks()`](enlace_auth.locks.html.md#enlace_auth.locks.striped_file_locks) when several processes share the
+data. Without it a write is one unit within this process only.
 
 The router assumes `PlatformAuthMiddleware` has set `request.state.user_id`
 (public apps get it too, when the visitor is signed in). CSRF on writes is the
@@ -206,6 +271,18 @@ dropped with that message. Rotate when few pages are open.
 True
 >>> ann == owner_tag("bob@example.com", "bob@example.com", "notes")
 False
+```
+
+* **Return type:**
+  [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)
+
+### enlace_auth.stores.middleware.saves_prefix(user_id, app_id)
+
+The key prefix of what is kept about *user_id*’s values in *app_id*.
+
+```pycon
+>>> saves_prefix("ann@example.com", "notes")
+'ann@example.com/_saves/notes/'
 ```
 
 * **Return type:**

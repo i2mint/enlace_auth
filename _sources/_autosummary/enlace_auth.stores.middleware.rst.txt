@@ -9,6 +9,8 @@ enlace\_auth.stores.middleware
    .. autosummary::
    
       SERVER_STORE_SEGMENT
+      SAVES_SEGMENT
+      RESERVED_SEGMENTS
       NO_ACCESS
       DEFAULT_MAX_ITEMS
       DEFAULT_MAX_VALUE_BYTES
@@ -16,14 +18,19 @@ enlace\_auth.stores.middleware
       PRIVATE_HEADERS
       OWNER_HEADER
       SHARE_TOKEN_HEADER
+      SAVES_HEADER
+      SAVE_ID_HEADER
+      SAVE_AFTER_HEADER
    
    .. rubric:: Functions
 
    .. autosummary::
    
       etag_of
+      is_reserved_segment
       make_store_router
       owner_tag
+      saves_prefix
       server_store_prefix
       user_store_prefix
    

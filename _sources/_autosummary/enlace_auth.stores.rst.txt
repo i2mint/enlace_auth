@@ -30,5 +30,6 @@ enlace\_auth.stores
    backends
    middleware
    prefixed
+   saves
    scope
    validation

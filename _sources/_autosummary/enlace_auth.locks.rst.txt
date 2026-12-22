@@ -9,5 +9,6 @@ enlace\_auth.locks
    .. autosummary::
    
       file_lock
+      striped_file_locks
       thread_lock
    

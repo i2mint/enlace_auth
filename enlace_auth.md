@@ -1,4 +1,4 @@
-> built 2026-12-22 12:23 UTC from 5df9956 (main) · enlace_auth 0.1.101. Details: build_info.json
+> built 2026-12-22 13:03 UTC from cdf1ad6 (main) · enlace_auth 0.1.102. Details: build_info.json
 
 # index.html.md
 
@@ -433,7 +433,7 @@ Upgrading: store writes (`PUT`/`DELETE /api/{app}/store/...`) now require the `X
 
 An app gets a per-user store when its `access` is `protected:user`, or when its `app.toml` sets `user_store = true` — which lets a **public** app keep data for the visitors who sign in while staying open to everyone else. The design and its review are in [`misc/docs/decisions/0001-owner-granted-data-shares.md`](misc/docs/decisions/0001-owner-granted-data-shares.md).
 
-The browser store is the user’s to change, and so is everything in it. A value the app’s backend must trust (a quota, an id it minted, a consent record it witnessed) goes in `request.state.server_store` instead: the same user and app, kept under `{user}/_server/{app}/`, a prefix no route builds, so neither the user nor a grantee can read or overwrite it. It is deleted with the account, like the rest of the user’s data. On a `protected:shared` app every visitor is the one user `shared`, so both stores are shared by all of them.
+The browser store is the user’s to change, and so is everything in it. A value the app’s backend must trust (a quota, an id it minted, a consent record it witnessed) goes in `request.state.server_store` instead: the same user and app, kept under `{user}/_server/{app}/`, a prefix no route builds (no app may be named `_server`, nor `_saves`, where the store routes keep the ids of the last writes of a value), so neither the user nor a grantee can read or overwrite it. It is deleted with the account, like the rest of the user’s data. On a `protected:shared` app every visitor is the one user `shared`, so both stores are shared by all of them.
 
 ## Doctor checks
 
@@ -5188,7 +5188,7 @@ True
 * **Return type:**
   [`HandlePolicy`](_autosummary/enlace_auth.handles.core.html.md#enlace_auth.handles.core.HandlePolicy)
 
-### *class* enlace_auth.handles.HandleRegistry(handles, owners, \*, policy=HandlePolicy(min_length=3, max_length=30, reserved=frozenset({'store', 'xrpc', 'admins', 'noc', 'account', 'new', 'users', 'app', 'www', 'accounts', 'official', 'signout', 'undefined', 'signin', 'here', 'api', 'register', 'autodiscover', 'owner', 'docs', 'robots', 'no-reply', 'guest', 'blog', 'csrf', 'administrator', 'contact', 'help', 'admin', 'status', 'support', 'wpad', 'logout', 'localhost', 'terms', 'deleted', 'abuse', 'test', 'team', 'mod', 'moderator', 'root', 'apps', 'choose', 'all', 'operator', 'everyone', 'null', 'oauth', 'static', 'search', 'you', 'favicon', 'webmaster', 'me', 'removed', 'settings', 'dashboard', 'sysadmin', 'user', 'callback', 'mods', 'well-known', 'superuser', 'info', 'system', 'noreply', 'anonymous', 'auth', 'autoconfig', 'none', 'login', 'hostmaster', 'signup', 'true', 'about', 'false', 'privacy', 'staff', 'home', 'nobody', 'security', 'mail', 'unknown', 'mailer-daemon', 'check', 'postmaster'}), fallback_base='user', max_sequential=99, random_suffix_digits=6, random_tries=1000), lock=None, account_exists=<function HandleRegistry.<lambda>>, quarantine_seconds=7776000.0, rename_cooldown_seconds=2592000.0, stale_grace_seconds=86400.0, screen=None, clock=<built-in function time>)
+### *class* enlace_auth.handles.HandleRegistry(handles, owners, \*, policy=HandlePolicy(min_length=3, max_length=30, reserved=frozenset({'team', 'app', 'search', 'system', 'support', 'you', 'false', 'root', 'here', 'oauth', 'true', 'official', 'administrator', 'mail', 'help', 'noc', 'csrf', 'wpad', 'static', 'abuse', 'owner', 'sysadmin', 'logout', 'removed', 'signout', 'choose', 'security', 'staff', 'mod', 'well-known', 'favicon', 'test', 'store', 'everyone', 'mods', 'all', 'settings', 'apps', 'autodiscover', 'www', 'operator', 'me', 'admins', 'superuser', 'null', 'dashboard', 'admin', 'api', 'noreply', 'unknown', 'check', 'users', 'deleted', 'about', 'status', 'callback', 'user', 'moderator', 'terms', 'auth', 'signup', 'account', 'privacy', 'docs', 'signin', 'postmaster', 'blog', 'nobody', 'xrpc', 'new', 'home', 'register', 'none', 'robots', 'autoconfig', 'info', 'no-reply', 'undefined', 'mailer-daemon', 'localhost', 'guest', 'webmaster', 'login', 'accounts', 'anonymous', 'contact', 'hostmaster'}), fallback_base='user', max_sequential=99, random_suffix_digits=6, random_tries=1000), lock=None, account_exists=<function HandleRegistry.<lambda>>, quarantine_seconds=7776000.0, rename_cooldown_seconds=2592000.0, stale_grace_seconds=86400.0, screen=None, clock=<built-in function time>)
 
 Bases: [`object`](https://docs.python.org/3/builtins/functions.html#object)
 
@@ -5491,7 +5491,7 @@ A callable that says why a handle should be reviewed, or `None`.
     name without separators (`officialthor`; `badminton` passes)
   * **allow** ([`frozenset`](https://docs.python.org/3/builtins/stdtypes.html#frozenset)) – never flagged, as a list entry or as the whole name (folded)
 
-### enlace_auth.handles.base_from_email(email, `*`, policy=HandlePolicy(min_length=3, max_length=30, reserved=frozenset({'store', 'xrpc', 'admins', 'noc', 'account', 'new', 'users', 'app', 'www', 'accounts', 'official', 'signout', 'undefined', 'signin', 'here', 'api', 'register', 'autodiscover', 'owner', 'docs', 'robots', 'no-reply', 'guest', 'blog', 'csrf', 'administrator', 'contact', 'help', 'admin', 'status', 'support', 'wpad', 'logout', 'localhost', 'terms', 'deleted', 'abuse', 'test', 'team', 'mod', 'moderator', 'root', 'apps', 'choose', 'all', 'operator', 'everyone', 'null', 'oauth', 'static', 'search', 'you', 'favicon', 'webmaster', 'me', 'removed', 'settings', 'dashboard', 'sysadmin', 'user', 'callback', 'mods', 'well-known', 'superuser', 'info', 'system', 'noreply', 'anonymous', 'auth', 'autoconfig', 'none', 'login', 'hostmaster', 'signup', 'true', 'about', 'false', 'privacy', 'staff', 'home', 'nobody', 'security', 'mail', 'unknown', 'mailer-daemon', 'check', 'postmaster'}), fallback_base='user', max_sequential=99, random_suffix_digits=6, random_tries=1000), transliterate=None)
+### enlace_auth.handles.base_from_email(email, `*`, policy=HandlePolicy(min_length=3, max_length=30, reserved=frozenset({'team', 'app', 'search', 'system', 'support', 'you', 'false', 'root', 'here', 'oauth', 'true', 'official', 'administrator', 'mail', 'help', 'noc', 'csrf', 'wpad', 'static', 'abuse', 'owner', 'sysadmin', 'logout', 'removed', 'signout', 'choose', 'security', 'staff', 'mod', 'well-known', 'favicon', 'test', 'store', 'everyone', 'mods', 'all', 'settings', 'apps', 'autodiscover', 'www', 'operator', 'me', 'admins', 'superuser', 'null', 'dashboard', 'admin', 'api', 'noreply', 'unknown', 'check', 'users', 'deleted', 'about', 'status', 'callback', 'user', 'moderator', 'terms', 'auth', 'signup', 'account', 'privacy', 'docs', 'signin', 'postmaster', 'blog', 'nobody', 'xrpc', 'new', 'home', 'register', 'none', 'robots', 'autoconfig', 'info', 'no-reply', 'undefined', 'mailer-daemon', 'localhost', 'guest', 'webmaster', 'login', 'accounts', 'anonymous', 'contact', 'hostmaster'}), fallback_base='user', max_sequential=99, random_suffix_digits=6, random_tries=1000), transliterate=None)
 
 The base of a default handle: the email’s local part, made into a handle.
 
@@ -5522,7 +5522,7 @@ other scripts into Latin before the fold:
 * **Return type:**
   [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)
 
-### enlace_auth.handles.candidates(base, `*`, policy=HandlePolicy(min_length=3, max_length=30, reserved=frozenset({'store', 'xrpc', 'admins', 'noc', 'account', 'new', 'users', 'app', 'www', 'accounts', 'official', 'signout', 'undefined', 'signin', 'here', 'api', 'register', 'autodiscover', 'owner', 'docs', 'robots', 'no-reply', 'guest', 'blog', 'csrf', 'administrator', 'contact', 'help', 'admin', 'status', 'support', 'wpad', 'logout', 'localhost', 'terms', 'deleted', 'abuse', 'test', 'team', 'mod', 'moderator', 'root', 'apps', 'choose', 'all', 'operator', 'everyone', 'null', 'oauth', 'static', 'search', 'you', 'favicon', 'webmaster', 'me', 'removed', 'settings', 'dashboard', 'sysadmin', 'user', 'callback', 'mods', 'well-known', 'superuser', 'info', 'system', 'noreply', 'anonymous', 'auth', 'autoconfig', 'none', 'login', 'hostmaster', 'signup', 'true', 'about', 'false', 'privacy', 'staff', 'home', 'nobody', 'security', 'mail', 'unknown', 'mailer-daemon', 'check', 'postmaster'}), fallback_base='user', max_sequential=99, random_suffix_digits=6, random_tries=1000), limit=None, rng=None, tries=None)
+### enlace_auth.handles.candidates(base, `*`, policy=HandlePolicy(min_length=3, max_length=30, reserved=frozenset({'team', 'app', 'search', 'system', 'support', 'you', 'false', 'root', 'here', 'oauth', 'true', 'official', 'administrator', 'mail', 'help', 'noc', 'csrf', 'wpad', 'static', 'abuse', 'owner', 'sysadmin', 'logout', 'removed', 'signout', 'choose', 'security', 'staff', 'mod', 'well-known', 'favicon', 'test', 'store', 'everyone', 'mods', 'all', 'settings', 'apps', 'autodiscover', 'www', 'operator', 'me', 'admins', 'superuser', 'null', 'dashboard', 'admin', 'api', 'noreply', 'unknown', 'check', 'users', 'deleted', 'about', 'status', 'callback', 'user', 'moderator', 'terms', 'auth', 'signup', 'account', 'privacy', 'docs', 'signin', 'postmaster', 'blog', 'nobody', 'xrpc', 'new', 'home', 'register', 'none', 'robots', 'autoconfig', 'info', 'no-reply', 'undefined', 'mailer-daemon', 'localhost', 'guest', 'webmaster', 'login', 'accounts', 'anonymous', 'contact', 'hostmaster'}), fallback_base='user', max_sequential=99, random_suffix_digits=6, random_tries=1000), limit=None, rng=None, tries=None)
 
 Valid handles to try, in order: *base*, `base1` .. `base<max_sequential>`,
 then `base` plus a random number of *policy.random_suffix_digits* digits.
@@ -5595,7 +5595,7 @@ back to a process-local lock. Not reentrant.
 * **Return type:**
   [`Callable`](https://docs.python.org/3/library/collections.abc.html#collections.abc.Callable)[[], [`ContextManager`](https://docs.python.org/3/library/typing.html#typing.ContextManager)]
 
-### enlace_auth.handles.handle_problem(handle, `*`, policy=HandlePolicy(min_length=3, max_length=30, reserved=frozenset({'store', 'xrpc', 'admins', 'noc', 'account', 'new', 'users', 'app', 'www', 'accounts', 'official', 'signout', 'undefined', 'signin', 'here', 'api', 'register', 'autodiscover', 'owner', 'docs', 'robots', 'no-reply', 'guest', 'blog', 'csrf', 'administrator', 'contact', 'help', 'admin', 'status', 'support', 'wpad', 'logout', 'localhost', 'terms', 'deleted', 'abuse', 'test', 'team', 'mod', 'moderator', 'root', 'apps', 'choose', 'all', 'operator', 'everyone', 'null', 'oauth', 'static', 'search', 'you', 'favicon', 'webmaster', 'me', 'removed', 'settings', 'dashboard', 'sysadmin', 'user', 'callback', 'mods', 'well-known', 'superuser', 'info', 'system', 'noreply', 'anonymous', 'auth', 'autoconfig', 'none', 'login', 'hostmaster', 'signup', 'true', 'about', 'false', 'privacy', 'staff', 'home', 'nobody', 'security', 'mail', 'unknown', 'mailer-daemon', 'check', 'postmaster'}), fallback_base='user', max_sequential=99, random_suffix_digits=6, random_tries=1000))
+### enlace_auth.handles.handle_problem(handle, `*`, policy=HandlePolicy(min_length=3, max_length=30, reserved=frozenset({'team', 'app', 'search', 'system', 'support', 'you', 'false', 'root', 'here', 'oauth', 'true', 'official', 'administrator', 'mail', 'help', 'noc', 'csrf', 'wpad', 'static', 'abuse', 'owner', 'sysadmin', 'logout', 'removed', 'signout', 'choose', 'security', 'staff', 'mod', 'well-known', 'favicon', 'test', 'store', 'everyone', 'mods', 'all', 'settings', 'apps', 'autodiscover', 'www', 'operator', 'me', 'admins', 'superuser', 'null', 'dashboard', 'admin', 'api', 'noreply', 'unknown', 'check', 'users', 'deleted', 'about', 'status', 'callback', 'user', 'moderator', 'terms', 'auth', 'signup', 'account', 'privacy', 'docs', 'signin', 'postmaster', 'blog', 'nobody', 'xrpc', 'new', 'home', 'register', 'none', 'robots', 'autoconfig', 'info', 'no-reply', 'undefined', 'mailer-daemon', 'localhost', 'guest', 'webmaster', 'login', 'accounts', 'anonymous', 'contact', 'hostmaster'}), fallback_base='user', max_sequential=99, random_suffix_digits=6, random_tries=1000))
 
 Why *handle* (already normalised) cannot be a handle, or `None` if it can.
 
@@ -5663,7 +5663,7 @@ True
 * **Return type:**
   [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)
 
-### enlace_auth.handles.suggestions(wanted, is_free, `*`, policy=HandlePolicy(min_length=3, max_length=30, reserved=frozenset({'store', 'xrpc', 'admins', 'noc', 'account', 'new', 'users', 'app', 'www', 'accounts', 'official', 'signout', 'undefined', 'signin', 'here', 'api', 'register', 'autodiscover', 'owner', 'docs', 'robots', 'no-reply', 'guest', 'blog', 'csrf', 'administrator', 'contact', 'help', 'admin', 'status', 'support', 'wpad', 'logout', 'localhost', 'terms', 'deleted', 'abuse', 'test', 'team', 'mod', 'moderator', 'root', 'apps', 'choose', 'all', 'operator', 'everyone', 'null', 'oauth', 'static', 'search', 'you', 'favicon', 'webmaster', 'me', 'removed', 'settings', 'dashboard', 'sysadmin', 'user', 'callback', 'mods', 'well-known', 'superuser', 'info', 'system', 'noreply', 'anonymous', 'auth', 'autoconfig', 'none', 'login', 'hostmaster', 'signup', 'true', 'about', 'false', 'privacy', 'staff', 'home', 'nobody', 'security', 'mail', 'unknown', 'mailer-daemon', 'check', 'postmaster'}), fallback_base='user', max_sequential=99, random_suffix_digits=6, random_tries=1000), n=3, max_tries=200)
+### enlace_auth.handles.suggestions(wanted, is_free, `*`, policy=HandlePolicy(min_length=3, max_length=30, reserved=frozenset({'team', 'app', 'search', 'system', 'support', 'you', 'false', 'root', 'here', 'oauth', 'true', 'official', 'administrator', 'mail', 'help', 'noc', 'csrf', 'wpad', 'static', 'abuse', 'owner', 'sysadmin', 'logout', 'removed', 'signout', 'choose', 'security', 'staff', 'mod', 'well-known', 'favicon', 'test', 'store', 'everyone', 'mods', 'all', 'settings', 'apps', 'autodiscover', 'www', 'operator', 'me', 'admins', 'superuser', 'null', 'dashboard', 'admin', 'api', 'noreply', 'unknown', 'check', 'users', 'deleted', 'about', 'status', 'callback', 'user', 'moderator', 'terms', 'auth', 'signup', 'account', 'privacy', 'docs', 'signin', 'postmaster', 'blog', 'nobody', 'xrpc', 'new', 'home', 'register', 'none', 'robots', 'autoconfig', 'info', 'no-reply', 'undefined', 'mailer-daemon', 'localhost', 'guest', 'webmaster', 'login', 'accounts', 'anonymous', 'contact', 'hostmaster'}), fallback_base='user', max_sequential=99, random_suffix_digits=6, random_tries=1000), n=3, max_tries=200)
 
 Up to *n* free handles close to *wanted*, for a name that is taken or invalid.
 
@@ -5809,7 +5809,7 @@ True
 * **Return type:**
   [`HandlePolicy`](_autosummary/enlace_auth.handles.core.html.md#enlace_auth.handles.core.HandlePolicy)
 
-### enlace_auth.handles.core.base_from_email(email, `*`, policy=HandlePolicy(min_length=3, max_length=30, reserved=frozenset({'store', 'xrpc', 'admins', 'noc', 'account', 'new', 'users', 'app', 'www', 'accounts', 'official', 'signout', 'undefined', 'signin', 'here', 'api', 'register', 'autodiscover', 'owner', 'docs', 'robots', 'no-reply', 'guest', 'blog', 'csrf', 'administrator', 'contact', 'help', 'admin', 'status', 'support', 'wpad', 'logout', 'localhost', 'terms', 'deleted', 'abuse', 'test', 'team', 'mod', 'moderator', 'root', 'apps', 'choose', 'all', 'operator', 'everyone', 'null', 'oauth', 'static', 'search', 'you', 'favicon', 'webmaster', 'me', 'removed', 'settings', 'dashboard', 'sysadmin', 'user', 'callback', 'mods', 'well-known', 'superuser', 'info', 'system', 'noreply', 'anonymous', 'auth', 'autoconfig', 'none', 'login', 'hostmaster', 'signup', 'true', 'about', 'false', 'privacy', 'staff', 'home', 'nobody', 'security', 'mail', 'unknown', 'mailer-daemon', 'check', 'postmaster'}), fallback_base='user', max_sequential=99, random_suffix_digits=6, random_tries=1000), transliterate=None)
+### enlace_auth.handles.core.base_from_email(email, `*`, policy=HandlePolicy(min_length=3, max_length=30, reserved=frozenset({'team', 'app', 'search', 'system', 'support', 'you', 'false', 'root', 'here', 'oauth', 'true', 'official', 'administrator', 'mail', 'help', 'noc', 'csrf', 'wpad', 'static', 'abuse', 'owner', 'sysadmin', 'logout', 'removed', 'signout', 'choose', 'security', 'staff', 'mod', 'well-known', 'favicon', 'test', 'store', 'everyone', 'mods', 'all', 'settings', 'apps', 'autodiscover', 'www', 'operator', 'me', 'admins', 'superuser', 'null', 'dashboard', 'admin', 'api', 'noreply', 'unknown', 'check', 'users', 'deleted', 'about', 'status', 'callback', 'user', 'moderator', 'terms', 'auth', 'signup', 'account', 'privacy', 'docs', 'signin', 'postmaster', 'blog', 'nobody', 'xrpc', 'new', 'home', 'register', 'none', 'robots', 'autoconfig', 'info', 'no-reply', 'undefined', 'mailer-daemon', 'localhost', 'guest', 'webmaster', 'login', 'accounts', 'anonymous', 'contact', 'hostmaster'}), fallback_base='user', max_sequential=99, random_suffix_digits=6, random_tries=1000), transliterate=None)
 
 The base of a default handle: the email’s local part, made into a handle.
 
@@ -5840,7 +5840,7 @@ other scripts into Latin before the fold:
 * **Return type:**
   [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)
 
-### enlace_auth.handles.core.candidates(base, `*`, policy=HandlePolicy(min_length=3, max_length=30, reserved=frozenset({'store', 'xrpc', 'admins', 'noc', 'account', 'new', 'users', 'app', 'www', 'accounts', 'official', 'signout', 'undefined', 'signin', 'here', 'api', 'register', 'autodiscover', 'owner', 'docs', 'robots', 'no-reply', 'guest', 'blog', 'csrf', 'administrator', 'contact', 'help', 'admin', 'status', 'support', 'wpad', 'logout', 'localhost', 'terms', 'deleted', 'abuse', 'test', 'team', 'mod', 'moderator', 'root', 'apps', 'choose', 'all', 'operator', 'everyone', 'null', 'oauth', 'static', 'search', 'you', 'favicon', 'webmaster', 'me', 'removed', 'settings', 'dashboard', 'sysadmin', 'user', 'callback', 'mods', 'well-known', 'superuser', 'info', 'system', 'noreply', 'anonymous', 'auth', 'autoconfig', 'none', 'login', 'hostmaster', 'signup', 'true', 'about', 'false', 'privacy', 'staff', 'home', 'nobody', 'security', 'mail', 'unknown', 'mailer-daemon', 'check', 'postmaster'}), fallback_base='user', max_sequential=99, random_suffix_digits=6, random_tries=1000), limit=None, rng=None, tries=None)
+### enlace_auth.handles.core.candidates(base, `*`, policy=HandlePolicy(min_length=3, max_length=30, reserved=frozenset({'team', 'app', 'search', 'system', 'support', 'you', 'false', 'root', 'here', 'oauth', 'true', 'official', 'administrator', 'mail', 'help', 'noc', 'csrf', 'wpad', 'static', 'abuse', 'owner', 'sysadmin', 'logout', 'removed', 'signout', 'choose', 'security', 'staff', 'mod', 'well-known', 'favicon', 'test', 'store', 'everyone', 'mods', 'all', 'settings', 'apps', 'autodiscover', 'www', 'operator', 'me', 'admins', 'superuser', 'null', 'dashboard', 'admin', 'api', 'noreply', 'unknown', 'check', 'users', 'deleted', 'about', 'status', 'callback', 'user', 'moderator', 'terms', 'auth', 'signup', 'account', 'privacy', 'docs', 'signin', 'postmaster', 'blog', 'nobody', 'xrpc', 'new', 'home', 'register', 'none', 'robots', 'autoconfig', 'info', 'no-reply', 'undefined', 'mailer-daemon', 'localhost', 'guest', 'webmaster', 'login', 'accounts', 'anonymous', 'contact', 'hostmaster'}), fallback_base='user', max_sequential=99, random_suffix_digits=6, random_tries=1000), limit=None, rng=None, tries=None)
 
 Valid handles to try, in order: *base*, `base1` .. `base<max_sequential>`,
 then `base` plus a random number of *policy.random_suffix_digits* digits.
@@ -5865,7 +5865,7 @@ base from costing a hundred lookups.
 * **Return type:**
   [`Iterator`](https://docs.python.org/3/library/collections.abc.html#collections.abc.Iterator)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str)]
 
-### enlace_auth.handles.core.handle_problem(handle, `*`, policy=HandlePolicy(min_length=3, max_length=30, reserved=frozenset({'store', 'xrpc', 'admins', 'noc', 'account', 'new', 'users', 'app', 'www', 'accounts', 'official', 'signout', 'undefined', 'signin', 'here', 'api', 'register', 'autodiscover', 'owner', 'docs', 'robots', 'no-reply', 'guest', 'blog', 'csrf', 'administrator', 'contact', 'help', 'admin', 'status', 'support', 'wpad', 'logout', 'localhost', 'terms', 'deleted', 'abuse', 'test', 'team', 'mod', 'moderator', 'root', 'apps', 'choose', 'all', 'operator', 'everyone', 'null', 'oauth', 'static', 'search', 'you', 'favicon', 'webmaster', 'me', 'removed', 'settings', 'dashboard', 'sysadmin', 'user', 'callback', 'mods', 'well-known', 'superuser', 'info', 'system', 'noreply', 'anonymous', 'auth', 'autoconfig', 'none', 'login', 'hostmaster', 'signup', 'true', 'about', 'false', 'privacy', 'staff', 'home', 'nobody', 'security', 'mail', 'unknown', 'mailer-daemon', 'check', 'postmaster'}), fallback_base='user', max_sequential=99, random_suffix_digits=6, random_tries=1000))
+### enlace_auth.handles.core.handle_problem(handle, `*`, policy=HandlePolicy(min_length=3, max_length=30, reserved=frozenset({'team', 'app', 'search', 'system', 'support', 'you', 'false', 'root', 'here', 'oauth', 'true', 'official', 'administrator', 'mail', 'help', 'noc', 'csrf', 'wpad', 'static', 'abuse', 'owner', 'sysadmin', 'logout', 'removed', 'signout', 'choose', 'security', 'staff', 'mod', 'well-known', 'favicon', 'test', 'store', 'everyone', 'mods', 'all', 'settings', 'apps', 'autodiscover', 'www', 'operator', 'me', 'admins', 'superuser', 'null', 'dashboard', 'admin', 'api', 'noreply', 'unknown', 'check', 'users', 'deleted', 'about', 'status', 'callback', 'user', 'moderator', 'terms', 'auth', 'signup', 'account', 'privacy', 'docs', 'signin', 'postmaster', 'blog', 'nobody', 'xrpc', 'new', 'home', 'register', 'none', 'robots', 'autoconfig', 'info', 'no-reply', 'undefined', 'mailer-daemon', 'localhost', 'guest', 'webmaster', 'login', 'accounts', 'anonymous', 'contact', 'hostmaster'}), fallback_base='user', max_sequential=99, random_suffix_digits=6, random_tries=1000))
 
 Why *handle* (already normalised) cannot be a handle, or `None` if it can.
 
@@ -5901,7 +5901,7 @@ It does not validate: [`handle_problem()`](_autosummary/enlace_auth.handles.core
 * **Return type:**
   [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)
 
-### enlace_auth.handles.core.suggestions(wanted, is_free, `*`, policy=HandlePolicy(min_length=3, max_length=30, reserved=frozenset({'store', 'xrpc', 'admins', 'noc', 'account', 'new', 'users', 'app', 'www', 'accounts', 'official', 'signout', 'undefined', 'signin', 'here', 'api', 'register', 'autodiscover', 'owner', 'docs', 'robots', 'no-reply', 'guest', 'blog', 'csrf', 'administrator', 'contact', 'help', 'admin', 'status', 'support', 'wpad', 'logout', 'localhost', 'terms', 'deleted', 'abuse', 'test', 'team', 'mod', 'moderator', 'root', 'apps', 'choose', 'all', 'operator', 'everyone', 'null', 'oauth', 'static', 'search', 'you', 'favicon', 'webmaster', 'me', 'removed', 'settings', 'dashboard', 'sysadmin', 'user', 'callback', 'mods', 'well-known', 'superuser', 'info', 'system', 'noreply', 'anonymous', 'auth', 'autoconfig', 'none', 'login', 'hostmaster', 'signup', 'true', 'about', 'false', 'privacy', 'staff', 'home', 'nobody', 'security', 'mail', 'unknown', 'mailer-daemon', 'check', 'postmaster'}), fallback_base='user', max_sequential=99, random_suffix_digits=6, random_tries=1000), n=3, max_tries=200)
+### enlace_auth.handles.core.suggestions(wanted, is_free, `*`, policy=HandlePolicy(min_length=3, max_length=30, reserved=frozenset({'team', 'app', 'search', 'system', 'support', 'you', 'false', 'root', 'here', 'oauth', 'true', 'official', 'administrator', 'mail', 'help', 'noc', 'csrf', 'wpad', 'static', 'abuse', 'owner', 'sysadmin', 'logout', 'removed', 'signout', 'choose', 'security', 'staff', 'mod', 'well-known', 'favicon', 'test', 'store', 'everyone', 'mods', 'all', 'settings', 'apps', 'autodiscover', 'www', 'operator', 'me', 'admins', 'superuser', 'null', 'dashboard', 'admin', 'api', 'noreply', 'unknown', 'check', 'users', 'deleted', 'about', 'status', 'callback', 'user', 'moderator', 'terms', 'auth', 'signup', 'account', 'privacy', 'docs', 'signin', 'postmaster', 'blog', 'nobody', 'xrpc', 'new', 'home', 'register', 'none', 'robots', 'autoconfig', 'info', 'no-reply', 'undefined', 'mailer-daemon', 'localhost', 'guest', 'webmaster', 'login', 'accounts', 'anonymous', 'contact', 'hostmaster'}), fallback_base='user', max_sequential=99, random_suffix_digits=6, random_tries=1000), n=3, max_tries=200)
 
 Up to *n* free handles close to *wanted*, for a name that is taken or invalid.
 
@@ -6355,7 +6355,7 @@ A handle could not be set. *code* says why, *message* says it to a person.
 Codes: `invalid`, `reserved`, `taken`, `cooldown`, `no-account`,
 `exhausted`.
 
-### *class* enlace_auth.handles.registry.HandleRegistry(handles, owners, \*, policy=HandlePolicy(min_length=3, max_length=30, reserved=frozenset({'store', 'xrpc', 'admins', 'noc', 'account', 'new', 'users', 'app', 'www', 'accounts', 'official', 'signout', 'undefined', 'signin', 'here', 'api', 'register', 'autodiscover', 'owner', 'docs', 'robots', 'no-reply', 'guest', 'blog', 'csrf', 'administrator', 'contact', 'help', 'admin', 'status', 'support', 'wpad', 'logout', 'localhost', 'terms', 'deleted', 'abuse', 'test', 'team', 'mod', 'moderator', 'root', 'apps', 'choose', 'all', 'operator', 'everyone', 'null', 'oauth', 'static', 'search', 'you', 'favicon', 'webmaster', 'me', 'removed', 'settings', 'dashboard', 'sysadmin', 'user', 'callback', 'mods', 'well-known', 'superuser', 'info', 'system', 'noreply', 'anonymous', 'auth', 'autoconfig', 'none', 'login', 'hostmaster', 'signup', 'true', 'about', 'false', 'privacy', 'staff', 'home', 'nobody', 'security', 'mail', 'unknown', 'mailer-daemon', 'check', 'postmaster'}), fallback_base='user', max_sequential=99, random_suffix_digits=6, random_tries=1000), lock=None, account_exists=<function HandleRegistry.<lambda>>, quarantine_seconds=7776000.0, rename_cooldown_seconds=2592000.0, stale_grace_seconds=86400.0, screen=None, clock=<built-in function time>)
+### *class* enlace_auth.handles.registry.HandleRegistry(handles, owners, \*, policy=HandlePolicy(min_length=3, max_length=30, reserved=frozenset({'team', 'app', 'search', 'system', 'support', 'you', 'false', 'root', 'here', 'oauth', 'true', 'official', 'administrator', 'mail', 'help', 'noc', 'csrf', 'wpad', 'static', 'abuse', 'owner', 'sysadmin', 'logout', 'removed', 'signout', 'choose', 'security', 'staff', 'mod', 'well-known', 'favicon', 'test', 'store', 'everyone', 'mods', 'all', 'settings', 'apps', 'autodiscover', 'www', 'operator', 'me', 'admins', 'superuser', 'null', 'dashboard', 'admin', 'api', 'noreply', 'unknown', 'check', 'users', 'deleted', 'about', 'status', 'callback', 'user', 'moderator', 'terms', 'auth', 'signup', 'account', 'privacy', 'docs', 'signin', 'postmaster', 'blog', 'nobody', 'xrpc', 'new', 'home', 'register', 'none', 'robots', 'autoconfig', 'info', 'no-reply', 'undefined', 'mailer-daemon', 'localhost', 'guest', 'webmaster', 'login', 'accounts', 'anonymous', 'contact', 'hostmaster'}), fallback_base='user', max_sequential=99, random_suffix_digits=6, random_tries=1000), lock=None, account_exists=<function HandleRegistry.<lambda>>, quarantine_seconds=7776000.0, rename_cooldown_seconds=2592000.0, stale_grace_seconds=86400.0, screen=None, clock=<built-in function time>)
 
 Bases: [`object`](https://docs.python.org/3/builtins/functions.html#object)
 
@@ -6859,9 +6859,10 @@ holds a lock from the read to the write. Imports nothing from enlace_auth.
 
 ### Functions
 
-| [`file_lock`](_autosummary/enlace_auth.locks.html.md#enlace_auth.locks.file_lock)(path, \*[, folder])   | A lock factory over `flock` on *path*: exclusive across processes on a host.   |
-|----------------------------------------------------------------------------------|--------------------------------------------------------------------------------|
-| [`thread_lock`](_autosummary/enlace_auth.locks.html.md#enlace_auth.locks.thread_lock)()                   | A lock factory that holds within this process only.                            |
+| [`file_lock`](_autosummary/enlace_auth.locks.html.md#enlace_auth.locks.file_lock)(path, \*[, folder])             | A lock factory over `flock` on *path*: exclusive across processes on a host.                                            |
+|--------------------------------------------------------------------------------------------|-------------------------------------------------------------------------------------------------------------------------|
+| [`striped_file_locks`](_autosummary/enlace_auth.locks.html.md#enlace_auth.locks.striped_file_locks)(folder, \*[, stripes]) | `lock(name)`, a [`file_lock()`](_autosummary/enlace_auth.locks.html.md#enlace_auth.locks.file_lock) for *name* out of a fixed set in *folder*. |
+| [`thread_lock`](_autosummary/enlace_auth.locks.html.md#enlace_auth.locks.thread_lock)()                             | A lock factory that holds within this process only.                                                                     |
 
 ### enlace_auth.locks.file_lock(path, `*`, folder=False)
 
@@ -6877,6 +6878,22 @@ back to a process-local lock. Not reentrant.
 
 * **Return type:**
   [`Callable`](https://docs.python.org/3/library/collections.abc.html#collections.abc.Callable)[[], [`ContextManager`](https://docs.python.org/3/library/typing.html#typing.ContextManager)]
+
+### enlace_auth.locks.striped_file_locks(folder, `*`, stripes=64)
+
+`lock(name)`, a [`file_lock()`](_autosummary/enlace_auth.locks.html.md#enlace_auth.locks.file_lock) for *name* out of a fixed set in *folder*.
+
+Two names may share one, so never hold two at once.
+
+```pycon
+>>> import tempfile
+>>> lock = striped_file_locks(tempfile.mkdtemp())
+>>> with lock("ann@example.com/notes/"):
+...     pass
+```
+
+* **Return type:**
+  [`Callable`](https://docs.python.org/3/library/collections.abc.html#collections.abc.Callable)[[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str)], [`ContextManager`](https://docs.python.org/3/library/typing.html#typing.ContextManager)]
 
 ### enlace_auth.locks.thread_lock()
 
@@ -8984,7 +9001,7 @@ POSIX filesystem (see `_FileDict`).
 * **Return type:**
   [`Callable`](https://docs.python.org/3/library/typing.html#typing.Callable)[[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str)], [`MutableMapping`](https://docs.python.org/3/library/collections.abc.html#collections.abc.MutableMapping)]
 
-### enlace_auth.stores.make_store_router(`*`, base_store_getter, protected_apps, share_access=None, share_scope=None, link_access=None, account_active=None, account_exists=None, max_items=5000, owner_key=None, max_value_bytes=1000000, max_keys=10000, max_total_bytes=50000000)
+### enlace_auth.stores.make_store_router(`*`, base_store_getter, protected_apps, share_access=None, share_scope=None, link_access=None, account_active=None, account_exists=None, max_items=5000, owner_key=None, lock=None, max_value_bytes=1000000, max_keys=10000, max_total_bytes=50000000)
 
 Return a router exposing the per-user store of each app that has one.
 
@@ -9004,6 +9021,15 @@ response, refusals included, says `Cache-Control: no-store, private`, and
 names whose store answered in `X-Store-Owner` (`owner_tag()`). A write
 carrying `X-Expect-Owner` that no longer matches is **409** `owner_changed`;
 `owner_key` (the platform’s signing key) makes that tag an HMAC.
+
+An ETag says what a value is, not which write made it: a request that arrives long
+after its page gave it up finds the ETag it asks for again once the value is back
+to what it was. So a write may carry an id (`X-Save-Id`, new for each write), and
+every read of one key, and every answer to a write with an id, says the last ids in
+`X-Saves`, oldest first
+([`enlace_auth.stores.saves.SaveLog`](_autosummary/enlace_auth.stores.saves.html.md#enlace_auth.stores.saves.SaveLog) says how to read it). A write whose
+`X-Save-After` is not the last of them, or whose id is one of them, is **412**.
+All three are optional, and a listing does not say them.
 
 A write past `max_value_bytes` (one value, as JSON), `max_keys` or
 `max_total_bytes` (per user and app) is **413** with `detail`
@@ -9028,11 +9054,15 @@ GET only, from the owner and prefixes the link names (`{"owner", "prefixes"}`),
 signed in or not; a bad, expired or other-app token is 404 `no_access`, and a
 link never writes. Both seams are optional: without them behaviour is as before.
 
-A write asks for the share again once its body has arrived, and
+A write asks for the share again once its body and its turn have come, and
 `account_active(user_id)` whether that account may still be used (401 if not).
 `account_exists(owner)` (the owner in lower case) is asked right before and right
-after it: a value written while its owner’s account was being deleted is taken out
-again.
+after it: what a write or a deletion leaves while its owner’s account is being
+deleted is taken out again.
+
+`lock(name)` is held around each check and write of one user’s store in one app:
+give [`enlace_auth.locks.striped_file_locks()`](_autosummary/enlace_auth.locks.html.md#enlace_auth.locks.striped_file_locks) when several processes share the
+data. Without it a write is one unit within this process only.
 
 The router assumes `PlatformAuthMiddleware` has set `request.state.user_id`
 (public apps get it too, when the visitor is signed in). CSRF on writes is the
@@ -9106,6 +9136,7 @@ ValueError: user id has a reserved '_server' segment
 |--------------------------------------------------------------------------------------------------|-------------------------------------------------------------------------|
 | [`middleware`](_autosummary/enlace_auth.stores.middleware.html.md#module-enlace_auth.stores.middleware) | Store injection middleware and per-app store router.                    |
 | [`prefixed`](_autosummary/enlace_auth.stores.prefixed.html.md#module-enlace_auth.stores.prefixed)     | PrefixedStore — MutableMapping wrapper that scopes keys under a prefix. |
+| [`saves`](_autosummary/enlace_auth.stores.saves.html.md#module-enlace_auth.stores.saves)           | Which writes a stored value has seen: the last few ids, kept beside it. |
 | [`scope`](_autosummary/enlace_auth.stores.scope.html.md#module-enlace_auth.stores.scope)           | Which keys of a per-user store a scoped share reaches.                  |
 | [`validation`](_autosummary/enlace_auth.stores.validation.html.md#module-enlace_auth.stores.validation) | Key sanitization for user-supplied store keys.                          |
 
@@ -9196,22 +9227,29 @@ standalone mode).
 
 ### Module Attributes
 
-| [`SERVER_STORE_SEGMENT`](_autosummary/enlace_auth.stores.middleware.html.md#enlace_auth.stores.middleware.SERVER_STORE_SEGMENT)    | `{user}/_server/{app}/`.                                                                                                             |
-|--------------------------------------------------------------------------|--------------------------------------------------------------------------------------------------------------------------------------|
-| [`NO_ACCESS`](_autosummary/enlace_auth.stores.middleware.html.md#enlace_auth.stores.middleware.NO_ACCESS)               | no (more) share for `?owner=`, or no such key.                                                                                       |
-| [`DEFAULT_MAX_ITEMS`](_autosummary/enlace_auth.stores.middleware.html.md#enlace_auth.stores.middleware.DEFAULT_MAX_ITEMS)       | How many items the list route returns before it says `"truncated": true`.                                                            |
-| [`DEFAULT_MAX_VALUE_BYTES`](_autosummary/enlace_auth.stores.middleware.html.md#enlace_auth.stores.middleware.DEFAULT_MAX_VALUE_BYTES) | one value, the number of keys, and all values together.                                                                              |
-| [`OVER_LIMIT`](_autosummary/enlace_auth.stores.middleware.html.md#enlace_auth.stores.middleware.OVER_LIMIT)              | The `detail.code` of a write refused by one of those limits (413).                                                                   |
-| [`PRIVATE_HEADERS`](_autosummary/enlace_auth.stores.middleware.html.md#enlace_auth.stores.middleware.PRIVATE_HEADERS)         | per-user data no cache may keep or share.                                                                                            |
-| [`OWNER_HEADER`](_autosummary/enlace_auth.stores.middleware.html.md#enlace_auth.stores.middleware.OWNER_HEADER)            | Response header naming whose store answered (see [`owner_tag()`](_autosummary/enlace_auth.stores.middleware.html.md#enlace_auth.stores.middleware.owner_tag)).                      |
-| [`SHARE_TOKEN_HEADER`](_autosummary/enlace_auth.stores.middleware.html.md#enlace_auth.stores.middleware.SHARE_TOKEN_HEADER)      | refuse this write (409 `owner_changed`) unless the store's [`owner_tag()`](_autosummary/enlace_auth.stores.middleware.html.md#enlace_auth.stores.middleware.owner_tag) is this one. |
+| [`SERVER_STORE_SEGMENT`](_autosummary/enlace_auth.stores.middleware.html.md#enlace_auth.stores.middleware.SERVER_STORE_SEGMENT)    | `{user}/_server/{app}/`.                                                                                                                                                                                                   |
+|--------------------------------------------------------------------------|----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| [`SAVES_SEGMENT`](_autosummary/enlace_auth.stores.middleware.html.md#enlace_auth.stores.middleware.SAVES_SEGMENT)           | The path segment beside it for what the store routes keep about the values themselves ([`enlace_auth.stores.saves`](_autosummary/enlace_auth.stores.saves.html.md#module-enlace_auth.stores.saves)): `{user}/_saves/{app}/`. |
+| [`RESERVED_SEGMENTS`](_autosummary/enlace_auth.stores.middleware.html.md#enlace_auth.stores.middleware.RESERVED_SEGMENTS)       | No app may be named like one of these, and no user id may hold one, in any case.                                                                                                                                           |
+| [`NO_ACCESS`](_autosummary/enlace_auth.stores.middleware.html.md#enlace_auth.stores.middleware.NO_ACCESS)               | no (more) share for `?owner=`, or no such key.                                                                                                                                                                             |
+| [`DEFAULT_MAX_ITEMS`](_autosummary/enlace_auth.stores.middleware.html.md#enlace_auth.stores.middleware.DEFAULT_MAX_ITEMS)       | How many items the list route returns before it says `"truncated": true`.                                                                                                                                                  |
+| [`DEFAULT_MAX_VALUE_BYTES`](_autosummary/enlace_auth.stores.middleware.html.md#enlace_auth.stores.middleware.DEFAULT_MAX_VALUE_BYTES) | one value, the number of keys, and all values together.                                                                                                                                                                    |
+| [`OVER_LIMIT`](_autosummary/enlace_auth.stores.middleware.html.md#enlace_auth.stores.middleware.OVER_LIMIT)              | The `detail.code` of a write refused by one of those limits (413).                                                                                                                                                         |
+| [`PRIVATE_HEADERS`](_autosummary/enlace_auth.stores.middleware.html.md#enlace_auth.stores.middleware.PRIVATE_HEADERS)         | per-user data no cache may keep or share.                                                                                                                                                                                  |
+| [`OWNER_HEADER`](_autosummary/enlace_auth.stores.middleware.html.md#enlace_auth.stores.middleware.OWNER_HEADER)            | Response header naming whose store answered (see [`owner_tag()`](_autosummary/enlace_auth.stores.middleware.html.md#enlace_auth.stores.middleware.owner_tag)).                                                                                                            |
+| [`SHARE_TOKEN_HEADER`](_autosummary/enlace_auth.stores.middleware.html.md#enlace_auth.stores.middleware.SHARE_TOKEN_HEADER)      | refuse this write (409 `owner_changed`) unless the store's [`owner_tag()`](_autosummary/enlace_auth.stores.middleware.html.md#enlace_auth.stores.middleware.owner_tag) is this one.                                                                                       |
+| [`SAVES_HEADER`](_autosummary/enlace_auth.stores.middleware.html.md#enlace_auth.stores.middleware.SAVES_HEADER)            | the ids of the last saves of this value, oldest first ([`enlace_auth.stores.saves.SaveLog`](_autosummary/enlace_auth.stores.saves.html.md#enlace_auth.stores.saves.SaveLog)).                                                |
+| [`SAVE_ID_HEADER`](_autosummary/enlace_auth.stores.middleware.html.md#enlace_auth.stores.middleware.SAVE_ID_HEADER)          | the id this write is to be known by, new for each write.                                                                                                                                                                   |
+| [`SAVE_AFTER_HEADER`](_autosummary/enlace_auth.stores.middleware.html.md#enlace_auth.stores.middleware.SAVE_AFTER_HEADER)       | the last id `X-Saves` said when the value was read.                                                                                                                                                                        |
 
 ### Functions
 
 | [`etag_of`](_autosummary/enlace_auth.stores.middleware.html.md#enlace_auth.stores.middleware.etag_of)(value)                                | A strong ETag for a stored JSON value: a hash of its canonical serialisation.   |
 |------------------------------------------------------------------------------------------------|---------------------------------------------------------------------------------|
+| [`is_reserved_segment`](_autosummary/enlace_auth.stores.middleware.html.md#enlace_auth.stores.middleware.is_reserved_segment)(name)                     | Whether *name* is a segment of the store's own (so no app may have it).         |
 | [`make_store_router`](_autosummary/enlace_auth.stores.middleware.html.md#enlace_auth.stores.middleware.make_store_router)(\*, base_store_getter, ...) | Return a router exposing the per-user store of each app that has one.           |
 | [`owner_tag`](_autosummary/enlace_auth.stores.middleware.html.md#enlace_auth.stores.middleware.owner_tag)(caller, whose, app_id, \*[, key])   | An opaque name for "*caller* working on *whose* store in *app_id*".             |
+| [`saves_prefix`](_autosummary/enlace_auth.stores.middleware.html.md#enlace_auth.stores.middleware.saves_prefix)(user_id, app_id)                 | The key prefix of what is kept about *user_id*'s values in *app_id*.            |
 | [`server_store_prefix`](_autosummary/enlace_auth.stores.middleware.html.md#enlace_auth.stores.middleware.server_store_prefix)(user_id, app_id)          | The key prefix of the backend-only store of *user_id* in *app_id*.              |
 | [`user_store_prefix`](_autosummary/enlace_auth.stores.middleware.html.md#enlace_auth.stores.middleware.user_store_prefix)(user_id, app_id)            | The key prefix of *user_id*'s browser-writable store in *app_id*.               |
 
@@ -9248,13 +9286,46 @@ The `detail.code` of a write refused by one of those limits (413).
 
 Response header naming whose store answered (see [`owner_tag()`](_autosummary/enlace_auth.stores.middleware.html.md#enlace_auth.stores.middleware.owner_tag)).
 
-### enlace_auth.stores.middleware.PRIVATE_HEADERS *= {'Access-Control-Expose-Headers': 'ETag, X-Store-Owner', 'Cache-Control': 'no-store, private'}*
+### enlace_auth.stores.middleware.PRIVATE_HEADERS *= {'Access-Control-Expose-Headers': 'ETag, X-Store-Owner, X-Saves', 'Cache-Control': 'no-store, private'}*
 
 per-user data no cache may keep or share.
 (A 412 carries the stored value, and a 404 says whether a key exists.)
 
 * **Type:**
   Every store response, refusals included
+
+### enlace_auth.stores.middleware.RESERVED_SEGMENTS *= frozenset({'_saves', '_server'})*
+
+No app may be named like one of these, and no user id may hold one, in any case.
+
+### enlace_auth.stores.middleware.SAVES_HEADER *= 'X-Saves'*
+
+the ids of the last saves of this value, oldest first
+([`enlace_auth.stores.saves.SaveLog`](_autosummary/enlace_auth.stores.saves.html.md#enlace_auth.stores.saves.SaveLog)).
+
+* **Type:**
+  Response header
+
+### enlace_auth.stores.middleware.SAVES_SEGMENT *= '_saves'*
+
+The path segment beside it for what the store routes keep about the values
+themselves ([`enlace_auth.stores.saves`](_autosummary/enlace_auth.stores.saves.html.md#module-enlace_auth.stores.saves)): `{user}/_saves/{app}/`.
+
+### enlace_auth.stores.middleware.SAVE_AFTER_HEADER *= 'X-Save-After'*
+
+the last id `X-Saves` said when the value was read. The write is
+refused (412) when another one was stored since, also if the value is the same again
+([`enlace_auth.stores.saves`](_autosummary/enlace_auth.stores.saves.html.md#module-enlace_auth.stores.saves) says which writes it cannot see).
+
+* **Type:**
+  Request header
+
+### enlace_auth.stores.middleware.SAVE_ID_HEADER *= 'X-Save-Id'*
+
+the id this write is to be known by, new for each write.
+
+* **Type:**
+  Request header
 
 ### enlace_auth.stores.middleware.SERVER_STORE_SEGMENT *= '_server'*
 
@@ -9301,7 +9372,19 @@ A strong ETag for a stored JSON value: a hash of its canonical serialisation.
 * **Return type:**
   [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)
 
-### enlace_auth.stores.middleware.make_store_router(`*`, base_store_getter, protected_apps, share_access=None, share_scope=None, link_access=None, account_active=None, account_exists=None, max_items=5000, owner_key=None, max_value_bytes=1000000, max_keys=10000, max_total_bytes=50000000)
+### enlace_auth.stores.middleware.is_reserved_segment(name)
+
+Whether *name* is a segment of the store’s own (so no app may have it).
+
+```pycon
+>>> is_reserved_segment("_Server"), is_reserved_segment("notes")
+(True, False)
+```
+
+* **Return type:**
+  [`bool`](https://docs.python.org/3/builtins/functions.html#bool)
+
+### enlace_auth.stores.middleware.make_store_router(`*`, base_store_getter, protected_apps, share_access=None, share_scope=None, link_access=None, account_active=None, account_exists=None, max_items=5000, owner_key=None, lock=None, max_value_bytes=1000000, max_keys=10000, max_total_bytes=50000000)
 
 Return a router exposing the per-user store of each app that has one.
 
@@ -9321,6 +9404,15 @@ response, refusals included, says `Cache-Control: no-store, private`, and
 names whose store answered in `X-Store-Owner` ([`owner_tag()`](_autosummary/enlace_auth.stores.middleware.html.md#enlace_auth.stores.middleware.owner_tag)). A write
 carrying `X-Expect-Owner` that no longer matches is **409** `owner_changed`;
 `owner_key` (the platform’s signing key) makes that tag an HMAC.
+
+An ETag says what a value is, not which write made it: a request that arrives long
+after its page gave it up finds the ETag it asks for again once the value is back
+to what it was. So a write may carry an id (`X-Save-Id`, new for each write), and
+every read of one key, and every answer to a write with an id, says the last ids in
+`X-Saves`, oldest first
+([`enlace_auth.stores.saves.SaveLog`](_autosummary/enlace_auth.stores.saves.html.md#enlace_auth.stores.saves.SaveLog) says how to read it). A write whose
+`X-Save-After` is not the last of them, or whose id is one of them, is **412**.
+All three are optional, and a listing does not say them.
 
 A write past `max_value_bytes` (one value, as JSON), `max_keys` or
 `max_total_bytes` (per user and app) is **413** with `detail`
@@ -9345,11 +9437,15 @@ GET only, from the owner and prefixes the link names (`{"owner", "prefixes"}`),
 signed in or not; a bad, expired or other-app token is 404 `no_access`, and a
 link never writes. Both seams are optional: without them behaviour is as before.
 
-A write asks for the share again once its body has arrived, and
+A write asks for the share again once its body and its turn have come, and
 `account_active(user_id)` whether that account may still be used (401 if not).
 `account_exists(owner)` (the owner in lower case) is asked right before and right
-after it: a value written while its owner’s account was being deleted is taken out
-again.
+after it: what a write or a deletion leaves while its owner’s account is being
+deleted is taken out again.
+
+`lock(name)` is held around each check and write of one user’s store in one app:
+give [`enlace_auth.locks.striped_file_locks()`](_autosummary/enlace_auth.locks.html.md#enlace_auth.locks.striped_file_locks) when several processes share the
+data. Without it a write is one unit within this process only.
 
 The router assumes `PlatformAuthMiddleware` has set `request.state.user_id`
 (public apps get it too, when the visitor is signed in). CSRF on writes is the
@@ -9380,6 +9476,18 @@ dropped with that message. Rotate when few pages are open.
 True
 >>> ann == owner_tag("bob@example.com", "bob@example.com", "notes")
 False
+```
+
+* **Return type:**
+  [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)
+
+### enlace_auth.stores.middleware.saves_prefix(user_id, app_id)
+
+The key prefix of what is kept about *user_id*’s values in *app_id*.
+
+```pycon
+>>> saves_prefix("ann@example.com", "notes")
+'ann@example.com/_saves/notes/'
 ```
 
 * **Return type:**
@@ -9487,6 +9595,146 @@ so what it counts is what the disk holds.
 
 * **Return type:**
   [`int`](https://docs.python.org/3/builtins/functions.html#int)
+
+
+# _autosummary/enlace_auth.stores.saves.html.md
+
+# enlace_auth.stores.saves
+
+Which writes a stored value has seen: the last few ids, kept beside it.
+
+An ETag is a hash of the content, so it cannot tell a value nobody touched from one that
+was changed and changed back, nor one page’s edit from the same edit made by another.
+A page whose request got no answer needs both: was *that* write stored, and can it still
+be? [`SaveLog`](_autosummary/enlace_auth.stores.saves.html.md#enlace_auth.stores.saves.SaveLog) answers the first, and refusing a write that was made on an older
+id (`X-Save-After`) settles the second.
+
+One small record per key, only for keys that were ever written with an id:
+
+```default
+{"etag": <of the value as it was saved>, "saves": ["0", <id>, <id>, ...]}
+```
+
+The record is written before the value, so the two can disagree: after a crash between
+the two, or after the app’s backend wrote the value itself. The record is then about
+another value and nothing it holds is said (`ids` is empty, “not known”). It is never
+taken for a no.
+
+A key that has no record has seen nothing since the store’s *start*: `"0"`, or a new
+mark once a key was deleted. So what was read before a deletion is “not known” after it,
+and a write made on it is refused, for every key of that store (it is then read again).
+Whoever may open only a part of the store is not told the start, nor that a key’s list
+begins with one: it changes with what they may not open.
+
+What this cannot see are writes without an id on a key that has no record (its deletion
+too, on a disk too full to keep a new start), and a backend that changes a value and
+changes it back: a write made before those is let through when its other conditions
+hold, as if nothing had happened in between.
+
+Whoever writes or deletes holds a lock around the log and the value; reads need none.
+
+### Module Attributes
+
+| [`START`](_autosummary/enlace_auth.stores.saves.html.md#enlace_auth.stores.saves.START)      | Stands first for "before any write with an id", until a key of the store is deleted.   |
+|-------------------------------------------------------------|----------------------------------------------------------------------------------------|
+| [`MOST_SAVES`](_autosummary/enlace_auth.stores.saves.html.md#enlace_auth.stores.saves.MOST_SAVES) | How many ids are kept.                                                                 |
+
+### Functions
+
+| [`is_save_id`](_autosummary/enlace_auth.stores.saves.html.md#enlace_auth.stores.saves.is_save_id)(text)   | Whether *text* may be the id of a write: 8 to 40 letters, digits, `_`, `-`.   |
+|---------------------------------------------------------------------|-------------------------------------------------------------------------------|
+
+### Classes
+
+| [`SaveLog`](_autosummary/enlace_auth.stores.saves.html.md#enlace_auth.stores.saves.SaveLog)(records, \*[, keys, most, whole])   | The last ids of each key's writes, in *records* (a mapping of their own).   |
+|----------------------------------------------------------------------------------------------|-----------------------------------------------------------------------------|
+
+### enlace_auth.stores.saves.MOST_SAVES *= 32*
+
+How many ids are kept. A page asks about the writes of its last minute or so; one
+that is no longer listed is “not known”, never “not stored”.
+
+### enlace_auth.stores.saves.START *= '0'*
+
+Stands first for “before any write with an id”, until a key of the store is deleted.
+No write can have it as its id ([`is_save_id()`](_autosummary/enlace_auth.stores.saves.html.md#enlace_auth.stores.saves.is_save_id)).
+
+### *class* enlace_auth.stores.saves.SaveLog(records, \*, keys=<class 'tuple'>, most=None, whole=True)
+
+Bases: [`object`](https://docs.python.org/3/builtins/functions.html#object)
+
+The last ids of each key’s writes, in *records* (a mapping of their own).
+
+A record outlives its value when the backend deletes the value itself. With *keys*
+(what the store holds now) and *most*, those are dropped once there are more than
+*most* records. *whole* is false for somebody who may open only a part of the store.
+
+```pycon
+>>> log = SaveLog({})
+>>> log.ids("prefs", None)  # nothing was ever written with an id
+('0',)
+>>> with log.saving("prefs", "id-one-1", before=lambda: None, etag="A") as saves:
+...     pass  # the value is stored here
+>>> saves == log.ids("prefs", "A") == ('0', 'id-one-1')
+True
+```
+
+A page that read `(..., x)` and then sent a write knows, from a later list: its id
+is there, so it was stored; or `x` is there and its id is not, so it was not, and
+if `x` is no longer last it never will be; or neither is there: not known.
+
+A value the record is not about (somebody wrote it past this log):
+
+```pycon
+>>> log.ids("prefs", "B")
+()
+```
+
+#### deleting(key)
+
+Around the deletion of *key*’s value, which is there. Its record goes too, or
+stays, about no value, when there is no room for a new start: a full disk keeps
+nobody from deleting.
+
+* **Return type:**
+  [`Iterator`](https://docs.python.org/3/library/collections.abc.html#collections.abc.Iterator)[[`None`](https://docs.python.org/3/builtins/constants.html#None)]
+
+#### erase(key)
+
+Keep nothing of *key*, nor of the store’s start: the account is gone.
+
+* **Return type:**
+  [`None`](https://docs.python.org/3/builtins/constants.html#None)
+
+#### ids(key, etag)
+
+The last writes of *key*, whose value has *etag* now (`None`: no value).
+
+* **Return type:**
+  [`tuple`](https://docs.python.org/3/builtins/stdtypes.html#tuple)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`...`](https://docs.python.org/3/builtins/constants.html#Ellipsis)]
+
+#### saving(key, save_id, `*`, before, etag)
+
+Around the write of *key*’s new value (*etag*): gives the ids it will have.
+
+*before* reads the ETag of the value being replaced. A write without an id on a
+key that has a record gets one, so that it counts as a write in between; on a
+key that has none, nothing is kept, and `None` is given.
+
+* **Return type:**
+  [`Iterator`](https://docs.python.org/3/library/collections.abc.html#collections.abc.Iterator)[[`Optional`](https://docs.python.org/3/library/typing.html#typing.Optional)[[`tuple`](https://docs.python.org/3/builtins/stdtypes.html#tuple)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`...`](https://docs.python.org/3/builtins/constants.html#Ellipsis)]]]
+
+### enlace_auth.stores.saves.is_save_id(text)
+
+Whether *text* may be the id of a write: 8 to 40 letters, digits, `_`, `-`.
+
+```pycon
+>>> is_save_id("k3x1ab_9"), is_save_id(START), is_save_id("two words")
+(True, False, False)
+```
+
+* **Return type:**
+  [`bool`](https://docs.python.org/3/builtins/functions.html#bool)
 
 
 # _autosummary/enlace_auth.stores.scope.html.md
@@ -9650,18 +9898,18 @@ This site publishes the same documentation in forms that fit an agent’s contex
 
 # About this build
 
-This documentation was built on **2026-12-22 12:23 UTC** from commit 5df9956 on branch main, for **enlace_auth 0.1.101** (from pyproject.toml).
+This documentation was built on **2026-12-22 13:03 UTC** from commit cdf1ad6 on branch main, for **enlace_auth 0.1.102** (from pyproject.toml).
 
 #### WARNING
 The documentation and the package may be misaligned:
 
-- The documented version (0.1.101) is behind the latest release on PyPI (0.1.102): `pip install enlace_auth` gives newer code than these docs describe.
+- The documented version (0.1.102) is behind the latest release on PyPI (0.1.103): `pip install enlace_auth` gives newer code than these docs describe.
 
 ## Source
 
 |                     |                                          |
 |---------------------|------------------------------------------|
-| Commit              | 5df9956339e83ab387f0d2e55e4b1419c04e0235 |
+| Commit              | cdf1ad6f79a932c9a0c16433137f97f2710b1e5a |
 | Branch              | main                                     |
 | Tags at this commit | none                                     |
 | Working tree        | clean                                    |
@@ -9672,9 +9920,9 @@ The documentation and the package may be misaligned:
 |              |                                                                               |
 |--------------|-------------------------------------------------------------------------------|
 | Repository   | i2mint/enlace_auth                                                            |
-| Run          | 51055321027                                                                   |
+| Run          | 51063284709                                                                   |
 | Ref          | refs/heads/main                                                               |
-| Event commit | 5df9956339e83ab387f0d2e55e4b1419c04e0235 (in the history of the built commit) |
+| Event commit | cdf1ad6f79a932c9a0c16433137f97f2710b1e5a (in the history of the built commit) |
 
 ## Tools
 
@@ -9699,13 +9947,13 @@ The documentation and the package may be misaligned:
 
 ## Package on PyPI
 
-Latest release: 0.1.102, newer than the documented version (0.1.101).
+Latest release: 0.1.103, newer than the documented version (0.1.102).
 
 ## Reproduce
 
 ```bash
 git clone https://github.com/i2mint/enlace_auth && cd enlace_auth
-git checkout 5df9956339e83ab387f0d2e55e4b1419c04e0235
+git checkout cdf1ad6f79a932c9a0c16433137f97f2710b1e5a
 pip install "epythet==0.2.26"
 epythet quickstart . --ignore tests/ scrap/ examples/
 ```

@@ -65,6 +65,7 @@
 - [enlace_auth.stores.backends](enlace_auth.stores.backends.html.md): MutableMapping-backed store factories for enlace.
 - [enlace_auth.stores.middleware](enlace_auth.stores.middleware.html.md): Store injection middleware and per-app store router.
 - [enlace_auth.stores.prefixed](enlace_auth.stores.prefixed.html.md): PrefixedStore — MutableMapping wrapper that scopes keys under a prefix.
+- [enlace_auth.stores.saves](enlace_auth.stores.saves.html.md): Which writes a stored value has seen: the last few ids, kept beside it.
 - [enlace_auth.stores.scope](enlace_auth.stores.scope.html.md): Which keys of a per-user store a scoped share reaches.
 - [enlace_auth.stores.validation](enlace_auth.stores.validation.html.md): Key sanitization for user-supplied store keys.
 

@@ -44,7 +44,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../_static/documentation_options.js?v=f9250636"></script>
+    <script src="../_static/documentation_options.js?v=cedd8c5c"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -58,7 +58,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.1.101" />
+  <meta name="docsearch:version" content="0.1.102" />
   
     
     <script src="../_static/searchtools.js"></script>
@@ -392,6 +392,7 @@
 <li class="toctree-l3"><a class="reference internal" href="enlace_auth.stores.backends.html">enlace_auth.stores.backends</a></li>
 <li class="toctree-l3"><a class="reference internal" href="enlace_auth.stores.middleware.html">enlace_auth.stores.middleware</a></li>
 <li class="toctree-l3"><a class="reference internal" href="enlace_auth.stores.prefixed.html">enlace_auth.stores.prefixed</a></li>
+<li class="toctree-l3"><a class="reference internal" href="enlace_auth.stores.saves.html">enlace_auth.stores.saves</a></li>
 <li class="toctree-l3"><a class="reference internal" href="enlace_auth.stores.scope.html">enlace_auth.stores.scope</a></li>
 <li class="toctree-l3"><a class="reference internal" href="enlace_auth.stores.validation.html">enlace_auth.stores.validation</a></li>
 </ul>
@@ -591,7 +592,7 @@ POSIX filesystem (see <code class="docutils literal notranslate"><span class="pr
 
 <dl class="py function">
 <dt class="sig sig-object py" id="enlace_auth.stores.make_store_router">
-<span class="sig-prename descclassname"><span class="pre">enlace_auth.stores.</span></span><span class="sig-name descname"><span class="pre">make_store_router</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">base_store_getter</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">protected_apps</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">share_access</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">share_scope</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">link_access</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">account_active</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">account_exists</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">max_items</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">5000</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">owner_key</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">max_value_bytes</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">1000000</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">max_keys</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">10000</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">max_total_bytes</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">50000000</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/enlace_auth/stores/middleware.html#make_store_router"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#enlace_auth.stores.make_store_router" title="Link to this definition">#</a></dt>
+<span class="sig-prename descclassname"><span class="pre">enlace_auth.stores.</span></span><span class="sig-name descname"><span class="pre">make_store_router</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">base_store_getter</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">protected_apps</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">share_access</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">share_scope</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">link_access</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">account_active</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">account_exists</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">max_items</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">5000</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">owner_key</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">lock</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">max_value_bytes</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">1000000</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">max_keys</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">10000</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">max_total_bytes</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">50000000</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/enlace_auth/stores/middleware.html#make_store_router"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#enlace_auth.stores.make_store_router" title="Link to this definition">#</a></dt>
 <dd><p>Return a router exposing the per-user store of each app that has one.</p>
 <p>Routes:</p>
 <ul class="simple">
@@ -609,6 +610,14 @@ response, refusals included, says <code class="docutils literal notranslate"><sp
 names whose store answered in <code class="docutils literal notranslate"><span class="pre">X-Store-Owner</span></code> (<code class="xref py py-func docutils literal notranslate"><span class="pre">owner_tag()</span></code>). A write
 carrying <code class="docutils literal notranslate"><span class="pre">X-Expect-Owner</span></code> that no longer matches is <strong>409</strong> <code class="docutils literal notranslate"><span class="pre">owner_changed</span></code>;
 <code class="docutils literal notranslate"><span class="pre">owner_key</span></code> (the platform’s signing key) makes that tag an HMAC.</p>
+<p>An ETag says what a value is, not which write made it: a request that arrives long
+after its page gave it up finds the ETag it asks for again once the value is back
+to what it was. So a write may carry an id (<code class="docutils literal notranslate"><span class="pre">X-Save-Id</span></code>, new for each write), and
+every read of one key, and every answer to a write with an id, says the last ids in
+<code class="docutils literal notranslate"><span class="pre">X-Saves</span></code>, oldest first
+(<a class="reference internal" href="enlace_auth.stores.saves.html#enlace_auth.stores.saves.SaveLog" title="enlace_auth.stores.saves.SaveLog"><code class="xref py py-class docutils literal notranslate"><span class="pre">enlace_auth.stores.saves.SaveLog</span></code></a> says how to read it). A write whose
+<code class="docutils literal notranslate"><span class="pre">X-Save-After</span></code> is not the last of them, or whose id is one of them, is <strong>412</strong>.
+All three are optional, and a listing does not say them.</p>
 <p>A write past <code class="docutils literal notranslate"><span class="pre">max_value_bytes</span></code> (one value, as JSON), <code class="docutils literal notranslate"><span class="pre">max_keys</span></code> or
 <code class="docutils literal notranslate"><span class="pre">max_total_bytes</span></code> (per user and app) is <strong>413</strong> with <code class="docutils literal notranslate"><span class="pre">detail</span></code>
 <code class="docutils literal notranslate"><span class="pre">{&quot;code&quot;:</span> <span class="pre">&quot;over_limit&quot;,</span> <span class="pre">&quot;limit&quot;:</span> <span class="pre">&lt;name&gt;,</span> <span class="pre">&quot;max&quot;:</span> <span class="pre">&lt;n&gt;,</span> <span class="pre">&quot;message&quot;}</span></code>. <code class="docutils literal notranslate"><span class="pre">None</span></code>
@@ -629,11 +638,14 @@ is 404. See <code class="docutils literal notranslate"><span class="pre">misc/do
 GET only, from the owner and prefixes the link names (<code class="docutils literal notranslate"><span class="pre">{&quot;owner&quot;,</span> <span class="pre">&quot;prefixes&quot;}</span></code>),
 signed in or not; a bad, expired or other-app token is 404 <code class="docutils literal notranslate"><span class="pre">no_access</span></code>, and a
 link never writes. Both seams are optional: without them behaviour is as before.</p>
-<p>A write asks for the share again once its body has arrived, and
+<p>A write asks for the share again once its body and its turn have come, and
 <code class="docutils literal notranslate"><span class="pre">account_active(user_id)</span></code> whether that account may still be used (401 if not).
 <code class="docutils literal notranslate"><span class="pre">account_exists(owner)</span></code> (the owner in lower case) is asked right before and right
-after it: a value written while its owner’s account was being deleted is taken out
-again.</p>
+after it: what a write or a deletion leaves while its owner’s account is being
+deleted is taken out again.</p>
+<p><code class="docutils literal notranslate"><span class="pre">lock(name)</span></code> is held around each check and write of one user’s store in one app:
+give <a class="reference internal" href="enlace_auth.locks.html#enlace_auth.locks.striped_file_locks" title="enlace_auth.locks.striped_file_locks"><code class="xref py py-func docutils literal notranslate"><span class="pre">enlace_auth.locks.striped_file_locks()</span></code></a> when several processes share the
+data. Without it a write is one unit within this process only.</p>
 <p>The router assumes <code class="docutils literal notranslate"><span class="pre">PlatformAuthMiddleware</span></code> has set <code class="docutils literal notranslate"><span class="pre">request.state.user_id</span></code>
 (public apps get it too, when the visitor is signed in). CSRF on writes is the
 <code class="docutils literal notranslate"><span class="pre">CSRFMiddleware</span></code>’s, through its <code class="docutils literal notranslate"><span class="pre">enforce_prefixes</span></code>.</p>
@@ -720,10 +732,13 @@ key) one trailing <code class="docutils literal notranslate"><span class="pre">/
 <tr class="row-odd"><td><p><a class="reference internal" href="enlace_auth.stores.prefixed.html#module-enlace_auth.stores.prefixed" title="enlace_auth.stores.prefixed"><code class="xref py py-obj docutils literal notranslate"><span class="pre">prefixed</span></code></a></p></td>
 <td><p>PrefixedStore — MutableMapping wrapper that scopes keys under a prefix.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="enlace_auth.stores.scope.html#module-enlace_auth.stores.scope" title="enlace_auth.stores.scope"><code class="xref py py-obj docutils literal notranslate"><span class="pre">scope</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="enlace_auth.stores.saves.html#module-enlace_auth.stores.saves" title="enlace_auth.stores.saves"><code class="xref py py-obj docutils literal notranslate"><span class="pre">saves</span></code></a></p></td>
+<td><p>Which writes a stored value has seen: the last few ids, kept beside it.</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="enlace_auth.stores.scope.html#module-enlace_auth.stores.scope" title="enlace_auth.stores.scope"><code class="xref py py-obj docutils literal notranslate"><span class="pre">scope</span></code></a></p></td>
 <td><p>Which keys of a per-user store a scoped share reaches.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="enlace_auth.stores.validation.html#module-enlace_auth.stores.validation" title="enlace_auth.stores.validation"><code class="xref py py-obj docutils literal notranslate"><span class="pre">validation</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="enlace_auth.stores.validation.html#module-enlace_auth.stores.validation" title="enlace_auth.stores.validation"><code class="xref py py-obj docutils literal notranslate"><span class="pre">validation</span></code></a></p></td>
 <td><p>Key sanitization for user-supplied store keys.</p></td>
 </tr>
 </tbody>

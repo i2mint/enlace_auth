@@ -93,7 +93,7 @@ POSIX filesystem (see `_FileDict`).
 * **Return type:**
   [`Callable`](https://docs.python.org/3/library/typing.html#typing.Callable)[[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str)], [`MutableMapping`](https://docs.python.org/3/library/collections.abc.html#collections.abc.MutableMapping)]
 
-### enlace_auth.stores.make_store_router(`*`, base_store_getter, protected_apps, share_access=None, share_scope=None, link_access=None, account_active=None, account_exists=None, max_items=5000, owner_key=None, max_value_bytes=1000000, max_keys=10000, max_total_bytes=50000000)
+### enlace_auth.stores.make_store_router(`*`, base_store_getter, protected_apps, share_access=None, share_scope=None, link_access=None, account_active=None, account_exists=None, max_items=5000, owner_key=None, lock=None, max_value_bytes=1000000, max_keys=10000, max_total_bytes=50000000)
 
 Return a router exposing the per-user store of each app that has one.
 
@@ -113,6 +113,15 @@ response, refusals included, says `Cache-Control: no-store, private`, and
 names whose store answered in `X-Store-Owner` (`owner_tag()`). A write
 carrying `X-Expect-Owner` that no longer matches is **409** `owner_changed`;
 `owner_key` (the platform’s signing key) makes that tag an HMAC.
+
+An ETag says what a value is, not which write made it: a request that arrives long
+after its page gave it up finds the ETag it asks for again once the value is back
+to what it was. So a write may carry an id (`X-Save-Id`, new for each write), and
+every read of one key, and every answer to a write with an id, says the last ids in
+`X-Saves`, oldest first
+([`enlace_auth.stores.saves.SaveLog`](enlace_auth.stores.saves.html.md#enlace_auth.stores.saves.SaveLog) says how to read it). A write whose
+`X-Save-After` is not the last of them, or whose id is one of them, is **412**.
+All three are optional, and a listing does not say them.
 
 A write past `max_value_bytes` (one value, as JSON), `max_keys` or
 `max_total_bytes` (per user and app) is **413** with `detail`
@@ -137,11 +146,15 @@ GET only, from the owner and prefixes the link names (`{"owner", "prefixes"}`),
 signed in or not; a bad, expired or other-app token is 404 `no_access`, and a
 link never writes. Both seams are optional: without them behaviour is as before.
 
-A write asks for the share again once its body has arrived, and
+A write asks for the share again once its body and its turn have come, and
 `account_active(user_id)` whether that account may still be used (401 if not).
 `account_exists(owner)` (the owner in lower case) is asked right before and right
-after it: a value written while its owner’s account was being deleted is taken out
-again.
+after it: what a write or a deletion leaves while its owner’s account is being
+deleted is taken out again.
+
+`lock(name)` is held around each check and write of one user’s store in one app:
+give [`enlace_auth.locks.striped_file_locks()`](enlace_auth.locks.html.md#enlace_auth.locks.striped_file_locks) when several processes share the
+data. Without it a write is one unit within this process only.
 
 The router assumes `PlatformAuthMiddleware` has set `request.state.user_id`
 (public apps get it too, when the visitor is signed in). CSRF on writes is the
@@ -215,5 +228,6 @@ ValueError: user id has a reserved '_server' segment
 |--------------------------------------------------------------------------------------------------|-------------------------------------------------------------------------|
 | [`middleware`](enlace_auth.stores.middleware.html.md#module-enlace_auth.stores.middleware) | Store injection middleware and per-app store router.                    |
 | [`prefixed`](enlace_auth.stores.prefixed.html.md#module-enlace_auth.stores.prefixed)     | PrefixedStore — MutableMapping wrapper that scopes keys under a prefix. |
+| [`saves`](enlace_auth.stores.saves.html.md#module-enlace_auth.stores.saves)           | Which writes a stored value has seen: the last few ids, kept beside it. |
 | [`scope`](enlace_auth.stores.scope.html.md#module-enlace_auth.stores.scope)           | Which keys of a per-user store a scoped share reaches.                  |
 | [`validation`](enlace_auth.stores.validation.html.md#module-enlace_auth.stores.validation) | Key sanitization for user-supplied store keys.                          |

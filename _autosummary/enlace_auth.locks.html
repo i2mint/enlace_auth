@@ -44,7 +44,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../_static/documentation_options.js?v=f9250636"></script>
+    <script src="../_static/documentation_options.js?v=cedd8c5c"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -58,7 +58,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.1.101" />
+  <meta name="docsearch:version" content="0.1.102" />
   
     
     <script src="../_static/searchtools.js"></script>
@@ -392,6 +392,7 @@
 <li class="toctree-l3"><a class="reference internal" href="enlace_auth.stores.backends.html">enlace_auth.stores.backends</a></li>
 <li class="toctree-l3"><a class="reference internal" href="enlace_auth.stores.middleware.html">enlace_auth.stores.middleware</a></li>
 <li class="toctree-l3"><a class="reference internal" href="enlace_auth.stores.prefixed.html">enlace_auth.stores.prefixed</a></li>
+<li class="toctree-l3"><a class="reference internal" href="enlace_auth.stores.saves.html">enlace_auth.stores.saves</a></li>
 <li class="toctree-l3"><a class="reference internal" href="enlace_auth.stores.scope.html">enlace_auth.stores.scope</a></li>
 <li class="toctree-l3"><a class="reference internal" href="enlace_auth.stores.validation.html">enlace_auth.stores.validation</a></li>
 </ul>
@@ -472,7 +473,10 @@ holds a lock from the read to the write. Imports nothing from enlace_auth.</p>
 <tr class="row-odd"><td><p><a class="reference internal" href="#enlace_auth.locks.file_lock" title="enlace_auth.locks.file_lock"><code class="xref py py-obj docutils literal notranslate"><span class="pre">file_lock</span></code></a>(path, *[, folder])</p></td>
 <td><p>A lock factory over <code class="docutils literal notranslate"><span class="pre">flock</span></code> on <em>path</em>: exclusive across processes on a host.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#enlace_auth.locks.thread_lock" title="enlace_auth.locks.thread_lock"><code class="xref py py-obj docutils literal notranslate"><span class="pre">thread_lock</span></code></a>()</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#enlace_auth.locks.striped_file_locks" title="enlace_auth.locks.striped_file_locks"><code class="xref py py-obj docutils literal notranslate"><span class="pre">striped_file_locks</span></code></a>(folder, *[, stripes])</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">lock(name)</span></code>, a <a class="reference internal" href="#enlace_auth.locks.file_lock" title="enlace_auth.locks.file_lock"><code class="xref py py-func docutils literal notranslate"><span class="pre">file_lock()</span></code></a> for <em>name</em> out of a fixed set in <em>folder</em>.</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#enlace_auth.locks.thread_lock" title="enlace_auth.locks.thread_lock"><code class="xref py py-obj docutils literal notranslate"><span class="pre">thread_lock</span></code></a>()</p></td>
 <td><p>A lock factory that holds within this process only.</p></td>
 </tr>
 </tbody>
@@ -491,6 +495,24 @@ back to a process-local lock. Not reentrant.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Return type<span class="colon">:</span></dt>
 <dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/library/collections.abc.html#collections.abc.Callable" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">Callable</span></code></a>[[], <a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.ContextManager" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">ContextManager</span></code></a>]</span></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="enlace_auth.locks.striped_file_locks">
+<span class="sig-prename descclassname"><span class="pre">enlace_auth.locks.</span></span><span class="sig-name descname"><span class="pre">striped_file_locks</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">folder</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">stripes</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">64</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/enlace_auth/locks.html#striped_file_locks"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#enlace_auth.locks.striped_file_locks" title="Link to this definition">#</a></dt>
+<dd><p><code class="docutils literal notranslate"><span class="pre">lock(name)</span></code>, a <a class="reference internal" href="#enlace_auth.locks.file_lock" title="enlace_auth.locks.file_lock"><code class="xref py py-func docutils literal notranslate"><span class="pre">file_lock()</span></code></a> for <em>name</em> out of a fixed set in <em>folder</em>.</p>
+<p>Two names may share one, so never hold two at once.</p>
+<div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="kn">import</span><span class="w"> </span><span class="nn">tempfile</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">lock</span> <span class="o">=</span> <span class="n">striped_file_locks</span><span class="p">(</span><span class="n">tempfile</span><span class="o">.</span><span class="n">mkdtemp</span><span class="p">())</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="k">with</span> <span class="n">lock</span><span class="p">(</span><span class="s2">"ann@example.com/notes/"</span><span class="p">):</span>
+<span class="gp">... </span>    <span class="k">pass</span>
+</pre></div>
+</div>
+<dl class="field-list simple">
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/library/collections.abc.html#collections.abc.Callable" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">Callable</span></code></a>[[<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">str</span></code></a>], <a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.ContextManager" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">ContextManager</span></code></a>]</span></p>
 </dd>
 </dl>
 </dd></dl>
@@ -556,6 +578,7 @@ back to a process-local lock. Not reentrant.</p>
   <nav id="pst-page-toc-nav" class="page-toc" aria-labelledby="pst-page-navigation-heading-2">
     <ul class="pst-show_toc_level nav section-nav flex-column">
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.locks.file_lock"><code class="docutils literal notranslate"><span class="pre">file_lock()</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.locks.striped_file_locks"><code class="docutils literal notranslate"><span class="pre">striped_file_locks()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.locks.thread_lock"><code class="docutils literal notranslate"><span class="pre">thread_lock()</span></code></a></li>
 </ul>
   </nav></div>
