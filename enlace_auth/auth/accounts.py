@@ -111,7 +111,7 @@ class AccountRecords(MutableMapping):
     the accounts). No account can be made for one:
 
     >>> users = AccountRecords({"a@x.io": {}}, {})
-    >>> users.start_deletion("a@x.io")
+    >>> _ = users.start_deletion("a@x.io")
     >>> users.add("a@x.io", {})
     Traceback (most recent call last):
     ...

@@ -466,12 +466,13 @@ def delete_user(
     stores = make_file_store_factory(auth.stores.path)
     handles = _load_handles(toml_path)  # also when off: erase what it kept
 
+    user_data = _load_user_data(toml_path)
     delete = make_account_deleter(
         user_store=users,
         credentials_changed=credentials_changed,
         share_store=_load_share_store(toml_path),
         grant_store=_load_grant_store(toml_path),
-        user_data=_load_user_data(toml_path),
+        user_data=user_data,
         sign_ins=stores("sign_ins"),
         passkeys=_load_passkeys(toml_path),
         handles=handles,
@@ -498,7 +499,7 @@ def delete_user(
     print(f"Deleted {key}{', but not all of it' if failed else ''}.")
     for what, n in removed.items():
         print(f"  {what}: {'FAILED (see the log)' if n is None else n}")
-    if "user data" not in removed:
+    if user_data is not None and "user data" not in removed:
         print("  user data: kept (--keep-data)")
     if set(failed) - set(given_up):
         print(

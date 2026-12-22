@@ -9,9 +9,9 @@ from __future__ import annotations
 import json
 import os
 import threading
-import time
 from concurrent.futures import ThreadPoolExecutor
 from concurrent.futures import TimeoutError as FutureTimeout
+from datetime import datetime, timedelta, timezone
 
 import pytest
 
@@ -380,6 +380,8 @@ def test_data_that_was_to_be_kept_is_kept_when_the_deletion_is_finished(
     tmp_path, monkeypatch, capsys
 ):
     toml = _make_platform_toml(tmp_path)
+    with toml.open("a") as f:
+        f.write(f'\n[stores.user_data]\nbackend = "file"\npath = "{tmp_path / "ud"}"\n')
     cli._load_user_store(toml)[ANN] = {"password_hash": "x"}
     data = cli._load_user_data(toml)
     data[f"{ANN}/game/progress"] = 1
@@ -477,7 +479,8 @@ def test_no_link_is_made_for_an_account_that_is_gone(platform):  # noqa: F811
     app = platform()
     ann, _ = _login(app, ANN)
     del platform.users[ANN]
-    r = ann.post("/auth/shares/desk/links", json={"expires_at": time.time() + 3600})
+    tomorrow = (datetime.now(timezone.utc) + timedelta(days=1)).isoformat()
+    r = ann.post("/auth/shares/desk/links", json={"expires_at": tomorrow})
     assert r.status_code == 422 and "No account" in r.text
     assert not list(make_file_store_factory(str(platform.root))("share_links"))
 
@@ -553,7 +556,7 @@ def test_what_cannot_be_listed_is_not_taken_for_nothing(
 
 
 @pytest.mark.skipif(os.name == "nt" or os.geteuid() == 0, reason="needs file modes")
-def test_sessions_that_cannot_be_listed_keep_the_account(tmp_path):
+def test_sessions_that_cannot_be_listed_keep_the_account(tmp_path, capsys):
     toml = _make_platform_toml(tmp_path)
     users = cli._load_user_store(toml)
     users[ANN] = {"password_hash": "x"}
@@ -561,11 +564,11 @@ def test_sessions_that_cannot_be_listed_keep_the_account(tmp_path):
     shut.mkdir(exist_ok=True)
     shut.chmod(0o300)
     try:
-        with pytest.raises(OSError):
+        with pytest.raises(SystemExit):
             cli.delete_user(ANN, toml=str(toml))
     finally:
         shut.chmod(0o700)
-    assert ANN in users
+    assert ANN in users and "still has its account" in capsys.readouterr().err
 
 
 def test_the_refusal_is_said_in_french():
