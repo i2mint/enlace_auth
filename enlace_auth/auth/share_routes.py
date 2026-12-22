@@ -55,7 +55,7 @@ class _PrefixBody(BaseModel):
 
 
 #: What a refused change of a share answers; any other is a 422.
-_REFUSED = {"no_account": 409, "no_share": 404, "wider": 409}
+_REFUSED = {"no_account": 409, "no_share": 404, "wider": 409, "expired": 409}
 
 
 def _refusal(e: ShareError) -> HTTPException:
@@ -218,7 +218,7 @@ def make_share_router(
     def remove_prefix(
         app_id: str, grantee: str, prefix: str, request: Request
     ) -> dict[str, Any]:
-        """``share`` is null when that was the last prefix: the share is gone."""
+        """The share stays without its last prefix, and reaches nothing."""
         me, app_id = _me(request), _app(app_id)
         try:
             record = share_store.remove_prefix(app_id, me, grantee, prefix)

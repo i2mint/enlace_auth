@@ -56,8 +56,47 @@ def test_a_prefix_more_or_less_leaves_the_rest_as_it_is():
         "prefixes": ["lists/b"],
     }
     assert shares.scope("lib", KID, MUM) == ["lists/b"]
-    assert shares.remove_prefix("lib", KID, MUM, "lists/b") is None
-    assert shares.get("lib", KID, MUM) is None  # a share of nothing is no share
+    empty = shares.remove_prefix("lib", KID, MUM, "lists/b")
+    assert empty == {**made, "prefixes": []}
+    assert shares.scope("lib", KID, MUM) == [] and not shares.received("lib", MUM)
+    assert shares.add_prefix("lib", KID, MUM, "lists/c")["label"] == "Kid"
+
+
+def test_a_share_that_lost_its_last_prefix_is_not_opened_by_omission():
+    """One device takes the last item out; another changes the label."""
+    shares = _shares()
+    shares.share("lib", KID, MUM, access="ro", prefixes=["a"])
+    shares.remove_prefix("lib", KID, MUM, "a")
+    shares.share("lib", KID, MUM, label="Kid")
+    assert shares.scope("lib", KID, MUM) == []
+    with pytest.raises(ShareError) as refused:
+        shares.remove_prefix("lib", KID, MUM, "a")
+    assert refused.value.code == "no_share"
+    # What it allowed was for nothing: the first prefix says it anew.
+    assert shares.add_prefix("lib", KID, MUM, "b", access="rw")["access"] == "rw"
+
+
+@pytest.mark.parametrize("prefixes", [["a"], None])
+def test_less_is_not_answered_with_more(prefixes):
+    shares = _shares()
+    made = shares.share("lib", KID, MUM, access="rw", prefixes=prefixes)
+    for prefix in ("a", "b"):
+        with pytest.raises(ShareError) as refused:
+            shares.add_prefix("lib", KID, MUM, prefix, access="ro")
+        assert refused.value.code == "wider"
+    with pytest.raises(ShareError) as refused:
+        shares.add_prefix("lib", KID, MUM, "a", access="nonsense")
+    assert refused.value.code == "invalid"
+    assert shares.get("lib", KID, MUM) == made
+
+
+def test_nothing_is_added_to_a_share_that_has_expired():
+    shares = _shares()
+    shares.share("lib", KID, MUM, prefixes=["a"], expires_at=time.time() - 1)
+    with pytest.raises(ShareError) as refused:
+        shares.add_prefix("lib", KID, MUM, "b", access="rw")
+    assert refused.value.code == "expired"
+    assert shares.remove_prefix("lib", KID, MUM, "a")["prefixes"] == []
 
 
 def test_the_first_prefix_makes_the_share_only_with_an_access():
@@ -134,7 +173,7 @@ def test_the_two_spellings_of_an_address_are_two_accounts():
         shares.add_prefix("lib", KID, there, "b")
     assert shares.scope("lib", KID, here) == ["a"]
     # as DELETE of the share does: it is found under either
-    assert shares.remove_prefix("lib", KID, there, "a") is None
+    assert shares.remove_prefix("lib", KID, there, "a")["prefixes"] == []
 
 
 # ----- at once ------------------------------------------------------------------
@@ -226,8 +265,16 @@ def test_one_prefix_over_http(platform):  # noqa: F811
     assert r.json()["share"]["prefixes"] == ["lists/b"]
     assert not reads("lists/a/1") and reads("lists/b/1")
     assert kid.delete(f"{URL}/prefixes/lists/a").status_code == 404
-    assert kid.delete(f"{URL}/prefixes/lists/b").json() == {"ok": True, "share": None}
-    assert not reads("lists/b/1")
+    r = kid.delete(f"{URL}/prefixes/lists/b")
+    assert r.json()["share"]["prefixes"] == [] and not reads("lists/b/1")
+    r = kid.put(URL, json={"access": "ro", "label": "Kid"})  # says no prefixes
+    assert r.status_code == 200 and not reads("lists/b/1")
+    assert mum.get("/auth/shares/practice").json()["received"] == []
+    assert kid.put(URL, json={"access": "rw"}).status_code == 200
+    r = kid.post(f"{URL}/prefixes/lists/b", json={"access": "rw"})
+    assert r.status_code == 200 and reads("lists/b/1")
+    r = kid.post(f"{URL}/prefixes/lists/a", json={"access": "ro"})
+    assert r.status_code == 409 and not reads("lists/a/1")
 
 
 def test_a_prefix_is_the_owners_to_give(platform):  # noqa: F811

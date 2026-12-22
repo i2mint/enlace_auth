@@ -72,7 +72,8 @@ def shares_lock(store_root) -> Callable[[], ContextManager]:
 
 class ShareError(ValueError):
     """An invalid share. ``code`` says which: ``"no_account"``, ``"no_share"``,
-    ``"wider"`` (:meth:`ShareStore.remove_prefix`) or ``"invalid"``."""
+    ``"wider"`` (it reaches more, or allows more, than was asked), ``"expired"`` or
+    ``"invalid"``."""
 
     def __init__(self, message: str, *, code: str = "invalid"):
         super().__init__(message)
@@ -84,6 +85,11 @@ def _email(value: str) -> str:
         return _normalize_email(value)
     except GrantError as e:
         raise ShareError(str(e).replace("grant", "share")) from None
+
+
+def _check_access(access: object) -> None:
+    if access not in ACCESS_LEVELS:
+        raise ShareError(f"access must be one of {ACCESS_LEVELS}, not {access!r}")
 
 
 def _app(value: str) -> str:
@@ -226,8 +232,8 @@ class ShareStore:
             grantee = self._account(grantee)
         if owner == grantee:
             raise ShareError("An owner cannot share with themselves.")
-        if access is not KEEP and access not in ACCESS_LEVELS:
-            raise ShareError(f"access must be one of {ACCESS_LEVELS}, not {access!r}")
+        if access is not KEEP:
+            _check_access(access)
 
         def check_accounts() -> None:
             exists = self._account_exists or (lambda account: True)
@@ -291,9 +297,15 @@ class ShareStore:
         """Let the share reach one more prefix; its other fields stay as they are.
 
         Two at once are both kept. A share of the whole store stays one. Where there is
-        no share, one of this prefix is made with *access*, and without *access* it is a
-        :exc:`ShareError` (``"no_share"``).
+        no share, one of this prefix is made with *access*.
+
+        A :exc:`ShareError` without *access* where there is no share (``"no_share"``),
+        when the share has expired (``"expired"``: nobody would reach the prefix), and
+        when *access* is ``"ro"`` and the share allows writing (``"wider"``): one share
+        has one access, and the prefix would be given with more than was asked.
         """
+        if access is not None:
+            _check_access(access)
         app_id, owner, grantee = _app(app_id), _email(owner), _email(grantee)
         [prefix] = _prefixes([prefix])
         grantee = self._account(grantee)
@@ -312,17 +324,31 @@ class ShareStore:
                     now=now,
                 )
             scope = _scope_of(record)
+            if not _is_active(record, time.time() if now is None else now):
+                raise ShareError(
+                    "This share has expired: write it again, with a later date",
+                    code="expired",
+                )
+            if scope == [] and access is not None:
+                record = {**record, "access": access}  # nothing is given with it yet
+            elif access == "ro" and record.get("access") != "ro":
+                raise ShareError(
+                    "This share allows writing: write it again to make all of it "
+                    "read-only",
+                    code="wider",
+                )
             if scope is None or prefix in scope:
                 return record
             record = {**record, "prefixes": _prefixes([*scope, prefix])}
             self._store[self._key(app_id, owner, grantee)] = record
             return record
 
-    def remove_prefix(
-        self, app_id: str, owner: str, grantee: str, prefix: str
-    ) -> Optional[dict]:
-        """Take one prefix out of the share; ``None`` when it was the last: a share of
-        nothing is no share.
+    def remove_prefix(self, app_id: str, owner: str, grantee: str, prefix: str) -> dict:
+        """Take one prefix out of the share.
+
+        Without its last one it reaches nothing, and stays until it is revoked: a
+        :meth:`share` that says no prefixes keeps those there are, and with no share to
+        keep them from, it would open the whole store.
 
         A :exc:`ShareError` when the grantee would reach *prefix* all the same
         (``"wider"``), and when it is not one of the share's (``"no_share"``).
@@ -347,13 +373,9 @@ class ShareStore:
                     )
             if prefix not in scope:
                 raise ShareError(f"{prefix!r} is not shared by itself", code="no_share")
-            key = self._key(app_id, owner, grantee)
-            if left := [p for p in scope if p != prefix]:
-                record = {**record, "prefixes": left}
-                self._store[key] = record
-                return record
-            del self._store[key]
-            return None
+            record = {**record, "prefixes": [p for p in scope if p != prefix]}
+            self._store[self._key(app_id, owner, grantee)] = record
+            return record
 
     def get(self, app_id: str, owner: str, grantee: str) -> Optional[dict]:
         try:
@@ -448,13 +470,16 @@ class ShareStore:
     def received(
         self, app_id: str, grantee: str, *, now: Optional[float] = None
     ) -> list[dict]:
-        """The **active** shares made to ``grantee`` in ``app_id``."""
+        """The **active** shares made to ``grantee`` in ``app_id`` that reach
+        something."""
         app_id, grantee = _app(app_id), _email(grantee)
         now = time.time() if now is None else now
         return [
             rec
             for rec in self._records(app_id)
-            if rec.get("grantee") == grantee and _is_active(rec, now)
+            if rec.get("grantee") == grantee
+            and _is_active(rec, now)
+            and rec.get("prefixes") != []
         ]
 
     def list_all(self) -> list[dict]:
