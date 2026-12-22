@@ -1288,6 +1288,20 @@ def wire(parent: "FastAPI", config) -> None:
                 )
             )
 
+        # Its per-user store is always served there, wherever the app itself is.
+        store_prefix = f"/api/{app.name}/store"
+        if app.access == "protected:user" and not store_prefix.startswith(
+            app.route_prefix.rstrip("/") + "/"
+        ):
+            access_rules.append(
+                AccessRule(
+                    prefix=store_prefix,
+                    level=app.access,
+                    app_id=app.name,
+                    allowed_users=allowed,
+                )
+            )
+
     # /_admin/* is admin-only when admin_emails is non-empty.
     if admin_emails:
         access_rules.append(
@@ -1568,6 +1582,7 @@ def wire(parent: "FastAPI", config) -> None:
         link_access=lambda app_id, token: (
             lambda rec: rec if rec and rec["owner"] in user_backend else None
         )(share_store.links.resolve(app_id, token)),
+        account_exists=_make_is_active(user_backend),
         owner_key=signing_key,
         **auth_cfg.user_store_limits.as_router_kwargs(),
     )

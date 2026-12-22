@@ -1,0 +1,271 @@
+"""The file store under a person's keys: none is hidden, and none makes it fail.
+
+Also what is asked again when a write's body has taken its time to arrive, and who may
+use the store of an app that is mounted somewhere else.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import os
+import textwrap
+
+import pytest
+from enlace.base import PlatformConfig
+from enlace.compose import build_backend
+from enlace.discover import discover_apps
+from starlette.testclient import TestClient
+
+from enlace_auth import plugin as auth_plugin
+from enlace_auth.stores import make_file_store_factory
+from enlace_auth.stores.validation import sanitize_key
+from tests.test_admin import _seed_account
+
+BOSS, ANN, BOB = "boss@example.com", "ann@example.com", "bob@example.com"
+PW = "correct horse battery"
+APP = textwrap.dedent(
+    """
+    from fastapi import FastAPI
+    app = FastAPI()
+    @app.get("/ping")
+    def ping():
+        return {"ok": True}
+    """
+)
+
+
+@pytest.fixture
+def platform(tmp_path, monkeypatch):
+    monkeypatch.setenv("ENLACE_SIGNING_KEY", "store-keys-key-32bytes-minimum!!")
+    monkeypatch.setenv("ENLACE_ADMIN_EMAILS", BOSS)
+    only_boss = f'allowed_users = ["{BOSS}"]\n'
+    for name, toml in {
+        "desk": "",
+        "vip": only_boss,
+        "far": only_boss + 'route = "/custom/far"\n',
+        "open": 'route = "/custom/open"\n',
+    }.items():
+        folder = tmp_path / "apps" / name
+        folder.mkdir(parents=True)
+        (folder / "server.py").write_text(APP)
+        (folder / "app.toml").write_text('access = "protected:user"\n' + toml)
+    root = tmp_path / "platform"
+    for who in (BOSS, ANN, BOB):
+        _seed_account(root, who, PW)
+
+    def make(**auth):
+        config = PlatformConfig(
+            apps_dir=tmp_path / "apps",
+            auth={
+                "enabled": True,
+                "secure_cookies": False,
+                "stores": {"backend": "file", "path": str(root)},
+                **auth,
+            },
+            stores={"user_data": {"backend": "file", "path": str(tmp_path / "data")}},
+        )
+        return build_backend(discover_apps(config), plugins=[auth_plugin])
+
+    make.data = tmp_path / "data"
+    return make
+
+
+def _login(app, email):
+    c = TestClient(app, base_url="https://testserver")
+    c.headers["X-CSRF-Token"] = c.get("/auth/csrf").json()["csrf"]
+    r = c.post("/auth/login", json={"email": email, "password": PW})
+    assert r.status_code == 200
+    return c
+
+
+# ----- keys that look like the store's own files --------------------------------
+
+
+def test_a_key_that_ends_in_tmp_is_a_key_like_any_other(platform):
+    app = platform(user_store_limits={"max_keys": 3})
+    ann, boss = _login(app, ANN), _login(app, BOSS)
+    put = [ann.put(f"/api/desk/store/k{n}.tmp", json={"value": n}) for n in range(4)]
+    assert [r.status_code for r in put] == [200, 200, 200, 413]
+    assert list(ann.get("/api/desk/store").json()["items"]) == [
+        "k0.tmp",
+        "k1.tmp",
+        "k2.tmp",
+    ]
+    r = boss.delete(f"/_admin/api/users/{ANN}")
+    assert r.json()["removed"]["user data"] == 3
+    assert not list(platform.data.rglob("*ann*"))  # nor a folder with their address
+
+
+def test_what_an_interrupted_write_left_is_no_key_and_goes_with_the_account(tmp_path):
+    store = make_file_store_factory(str(tmp_path))("s")
+    store["ann/app/a"] = 1
+    [real] = [p for p in (tmp_path / "s").rglob("*") if p.is_file()]
+    fd, left = store._open_temp(real.parent)
+    os.close(fd)
+    name = os.path.basename(left)
+    for key in (name, f"ann/app/{name}"):
+        with pytest.raises(ValueError):
+            sanitize_key(key)
+    assert list(store) == list(store.keys_under("ann/")) == ["ann/app/a"]
+    assert store.usage_under("ann/") == (1, 1)
+    store["bob/app/a"] = 2
+    assert store.clear_under("ann/") == 1
+    assert [p.name for p in (tmp_path / "s").iterdir()] == ["bob"]
+    assert store.clear_under("ann/") == 0
+    with pytest.raises(ValueError):
+        store.clear_under("bob")
+
+
+# ----- keys the filesystem cannot hold ------------------------------------------
+
+
+def test_a_key_the_filesystem_cannot_hold_is_refused_not_an_error(platform):
+    ann = _login(platform(), ANN)
+    url = "/api/desk/store/"
+
+    def answers(key):
+        return [
+            ann.request(m, url + key, json={"value": 1}).status_code
+            for m in ("GET", "DELETE", "PUT")
+        ]
+
+    assert ann.put(url + "a", json={"value": 1}).status_code == 200
+    assert answers("a/b") == [404, 404, 400]  # inside a value
+    assert ann.put(url + "d/e/f", json={"value": 1}).status_code == 200
+    assert answers("d") == answers("d/e") == [404, 404, 400]  # a folder of keys
+    assert ann.get(url + "a").json()["value"] == 1
+    assert ann.get(url + "d/e/f").json()["value"] == 1
+    assert ann.put(url + "n" * 255, json={"value": 1}).status_code == 200
+    assert ann.get(url + "n" * 255).json()["value"] == 1
+    # Once nothing is in it, the folder is in nobody's way.
+    assert ann.delete(url + "d/e/f").status_code == 200
+    assert ann.put(url + "d", json={"value": 2}).status_code == 200
+    assert sorted(ann.get("/api/desk/store").json()["items"]) == ["a", "d", "n" * 255]
+
+
+def test_a_folder_of_keys_is_not_a_key(tmp_path):
+    store = make_file_store_factory(str(tmp_path))("s")
+    store["d/e"] = 1
+    assert "d" not in store and "d/e" in store
+    assert store.stored_size("d") is None and not store.stored("d")
+    for read in (lambda: store["d"], lambda: store["d/e/f"]):
+        with pytest.raises(KeyError):
+            read()
+    too_long = "/".join(["\u4e2d" * 80] * 12)  # each part fits; all of it may not
+    try:
+        store[too_long] = 1
+    except ValueError:
+        assert too_long not in store
+        with pytest.raises(KeyError):
+            store[too_long]
+    else:
+        assert store[too_long] == 1  # a filesystem that holds it
+
+
+# ----- a body that takes its time -----------------------------------------------
+
+
+def _slow_put(app, client, path, during, query=""):
+    """PUT whose body ends only after ``during()``; the status it gets."""
+    body = json.dumps({"value": "late"}).encode()
+    cookies = "; ".join(f"{c.name}={c.value}" for c in client.cookies.jar)
+    answers = []
+
+    async def main():
+        parts = iter([body[:5], body[5:]])
+
+        async def receive():
+            part = next(parts, None)
+            if part is None:
+                await asyncio.sleep(3600)
+            last = part == body[5:]
+            if last:
+                await asyncio.to_thread(during)
+            return {"type": "http.request", "body": part, "more_body": not last}
+
+        async def send(message):
+            answers.append(message)
+
+        headers = {
+            "host": "testserver",
+            "cookie": cookies,
+            "x-csrf-token": client.headers["X-CSRF-Token"],
+            "content-type": "application/json",
+        }
+        scope = {
+            "type": "http",
+            "asgi": {"version": "3.0"},
+            "http_version": "1.1",
+            "method": "PUT",
+            "scheme": "https",
+            "path": path,
+            "raw_path": path.encode(),
+            "query_string": query.encode(),
+            "root_path": "",
+            "headers": [(k.encode(), v.encode()) for k, v in headers.items()],
+            "client": ("192.0.2.1", 1),
+            "server": ("testserver", 443),
+            "state": {},
+        }
+        await app(scope, receive, send)
+
+    asyncio.run(main())
+    return answers[0]["status"]
+
+
+@pytest.mark.parametrize("what", ["revoked", "lowered", "narrowed", "kept"])
+def test_a_share_that_ends_under_a_write_ends_the_write(platform, what):
+    app = platform()
+    ann, bob = _login(app, ANN), _login(app, BOB)
+    doc, share = "/api/desk/store/doc", f"/auth/shares/desk/{BOB}"
+    ann.put(doc, json={"value": "good"})
+    assert ann.put(share, json={"access": "rw"}).status_code == 200
+
+    def during():
+        r = {
+            "revoked": lambda: ann.delete(share),
+            "lowered": lambda: ann.put(share, json={"access": "ro"}),
+            "narrowed": lambda: ann.put(
+                share, json={"access": "rw", "prefixes": ["other"]}
+            ),
+            "kept": lambda: ann.get(doc),
+        }[what]()
+        assert r.status_code == 200
+
+    status = _slow_put(app, bob, doc, during, f"owner={ANN}")
+    kept = what == "kept"
+    assert status == (200 if kept else 404)
+    assert ann.get(doc).json()["value"] == ("late" if kept else "good")
+
+
+@pytest.mark.parametrize("what", ["deleted", "disabled"])
+def test_an_account_that_ends_under_a_write_ends_the_write(platform, what):
+    app = platform()
+    ann, boss = _login(app, ANN), _login(app, BOSS)
+
+    def during():
+        user = f"/_admin/api/users/{ANN}"
+        r = boss.delete(user) if what == "deleted" else boss.post(f"{user}/disable")
+        assert r.status_code == 200
+
+    assert _slow_put(app, ann, "/api/desk/store/doc", during) == 401
+    assert not list(platform.data.rglob("doc"))
+
+
+# ----- an app mounted somewhere else --------------------------------------------
+
+
+def test_the_store_of_an_app_is_for_who_may_open_the_app(platform):
+    app = platform()
+    ann, boss = _login(app, ANN), _login(app, BOSS)
+    nobody = TestClient(app, base_url="https://testserver")
+    assert ann.get("/custom/far/ping").status_code == 403
+    for name in ("vip", "far"):  # wherever it is mounted
+        url = f"/api/{name}/store"
+        assert ann.get(url).status_code == 403
+        assert ann.put(f"{url}/x", json={"value": 1}).status_code == 403
+        assert boss.put(f"{url}/x", json={"value": 1}).status_code == 200
+        assert nobody.get(url).status_code == 401
+    assert ann.put("/api/open/store/x", json={"value": 1}).status_code == 200
+    assert nobody.get("/api/open/store").status_code == 401

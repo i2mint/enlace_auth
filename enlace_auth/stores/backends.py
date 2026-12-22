@@ -10,8 +10,10 @@ stdlib implementation so the core package keeps working.
 
 from __future__ import annotations
 
+import errno
 import json
 import os
+import stat
 import tempfile
 from collections.abc import Iterator, MutableMapping
 from contextlib import suppress
@@ -21,6 +23,39 @@ from typing import Callable
 from enlace_auth.stores.validation import sanitize_key
 
 StoreFactory = Callable[[str], MutableMapping]
+
+#: How the name of a file still being written starts. ``sanitize_key`` refuses ``%00``
+#: in every segment, so no key is ever hidden by it, nor written over.
+_TEMP_PREFIX = "%00"
+
+#: What a filesystem says when a key names a folder, or lies inside a value (``a`` and
+#: ``a/b`` cannot both be stored), or when the whole path is too long.
+_NOT_A_KEY_HERE = (errno.EISDIR, errno.ENOTDIR, errno.EEXIST, errno.ENAMETOOLONG)
+
+
+def is_temp_name(name: str) -> bool:
+    """Whether a file of this name is one still being written, not a stored value.
+
+    >>> is_temp_name("%00k3x1"), is_temp_name("notes.tmp")
+    (True, False)
+    """
+    return name.startswith(_TEMP_PREFIX)
+
+
+def _holds_value(path: Path) -> bool:
+    try:
+        return path.is_file()
+    except OSError as exc:
+        if exc.errno in _NOT_A_KEY_HERE:  # too long in all: pathlib lets that one out
+            return False
+        raise
+
+
+def _remove_empty(folder: Path) -> None:
+    """Remove *folder* and those in it, as far as they hold nothing."""
+    for here, _, _ in os.walk(folder, topdown=False):
+        with suppress(OSError):
+            os.rmdir(here)
 
 
 class _FileDict(MutableMapping):
@@ -65,8 +100,10 @@ class _FileDict(MutableMapping):
             # callers -- surfacing as a 500 under exactly the concurrency those
             # guards were written for.
             raise KeyError(key) from None
-        except IsADirectoryError:
-            raise KeyError(key) from None
+        except OSError as exc:
+            if exc.errno in _NOT_A_KEY_HERE:
+                raise KeyError(key) from None
+            raise
         try:
             return json.loads(raw)
         except ValueError as exc:
@@ -76,24 +113,44 @@ class _FileDict(MutableMapping):
             raise KeyError(f"corrupt record {key!r}: {exc}") from None
 
     def __setitem__(self, key: str, value) -> None:
+        """Store *value*; ``ValueError`` when the filesystem cannot hold *key* here:
+        it is a folder of other keys, or inside a value, or too long in all."""
         p = self._path(key)
-        p.parent.mkdir(parents=True, exist_ok=True)
         data = json.dumps(value).encode("utf-8")
-        # A per-writer temp name, not one derived from the key: with a shared
-        # name two processes writing the same key race, and whichever loses the
-        # os.replace raises FileNotFoundError -- surfacing as a 500 on the token
-        # endpoint exactly during a concurrent refresh.
-        fd, tmp_name = tempfile.mkstemp(
-            dir=p.parent, prefix=p.name + ".", suffix=".tmp"
-        )
         try:
-            with os.fdopen(fd, "wb") as f:
-                f.write(data)
-            os.replace(tmp_name, p)
-        except BaseException:
-            with suppress(OSError):
-                os.unlink(tmp_name)
+            # A per-writer temp name, not one derived from the key: with a shared
+            # name two processes writing the same key race, and whichever loses the
+            # os.replace raises FileNotFoundError -- surfacing as a 500 on the token
+            # endpoint exactly during a concurrent refresh.
+            fd, tmp_name = self._open_temp(p.parent)
+            try:
+                with os.fdopen(fd, "wb") as f:
+                    f.write(data)
+                try:
+                    os.replace(tmp_name, p)
+                except IsADirectoryError:  # perhaps one whose keys are all gone
+                    _remove_empty(p)
+                    os.replace(tmp_name, p)
+            except BaseException:
+                with suppress(OSError):
+                    os.unlink(tmp_name)
+                raise
+        except OSError as exc:
+            if exc.errno in _NOT_A_KEY_HERE:
+                raise ValueError(
+                    f"{key!r} cannot be stored beside the keys there are"
+                ) from None
             raise
+
+    @staticmethod
+    def _open_temp(folder: Path):
+        for tries_left in (2, 1, 0):
+            folder.mkdir(parents=True, exist_ok=True)
+            try:
+                return tempfile.mkstemp(dir=folder, prefix=_TEMP_PREFIX)
+            except FileNotFoundError:  # emptied and removed meanwhile (clear_under)
+                if not tries_left:
+                    raise
 
     def stored(self, key: str) -> bool:
         """Whether a file exists for *key*, readable or not (``in`` says readable).
@@ -102,7 +159,7 @@ class _FileDict(MutableMapping):
         is False for a corrupt record, ``store.stored(key)`` is True.
         """
         try:
-            return self._path(key).is_file()
+            return _holds_value(self._path(key))
         except KeyError:  # an unsafe key names nothing
             return False
 
@@ -110,19 +167,25 @@ class _FileDict(MutableMapping):
         """Bytes on disk for *key*, readable or not; ``None`` when nothing is
         stored there. What a per-user cap credits when a value is replaced."""
         try:
-            return self._path(key).stat().st_size
+            found = self._path(key).stat()
         except (KeyError, OSError):
             return None
+        return found.st_size if stat.S_ISREG(found.st_mode) else None
 
     def __delitem__(self, key: str) -> None:
+        path = self._path(key)
         try:
-            self._path(key).unlink()
+            path.unlink()
         except FileNotFoundError:
             raise KeyError(key) from None
+        except OSError as exc:
+            if exc.errno in _NOT_A_KEY_HERE or path.is_dir():
+                raise KeyError(key) from None
+            raise
 
     def __iter__(self) -> Iterator[str]:
         for p in self._root.rglob("*"):
-            if p.is_file() and not p.name.endswith(".tmp"):
+            if p.is_file() and not is_temp_name(p.name):
                 yield str(p.relative_to(self._root))
 
     def __len__(self) -> int:
@@ -145,7 +208,7 @@ class _FileDict(MutableMapping):
         if not start.is_dir():
             return
         for p in start.rglob("*"):
-            if p.is_file() and not p.name.endswith(".tmp"):
+            if p.is_file() and not is_temp_name(p.name):
                 key = str(p.relative_to(self._root))
                 if key.startswith(prefix):
                     yield key
@@ -171,8 +234,8 @@ class _FileDict(MutableMapping):
                     try:
                         if entry.is_dir(follow_symlinks=False):
                             stack.append(entry.path)
-                        elif entry.is_file(follow_symlinks=False) and not (
-                            entry.name.endswith(".tmp")
+                        elif entry.is_file(follow_symlinks=False) and not is_temp_name(
+                            entry.name
                         ):
                             total += entry.stat(follow_symlinks=False).st_size
                             count += 1
@@ -180,11 +243,29 @@ class _FileDict(MutableMapping):
                         continue  # removed meanwhile
         return count, total
 
+    def clear_under(self, prefix: str) -> int:
+        """Remove every key under ``prefix``, which ends in ``/``; return how many.
+
+        What an interrupted write left there goes too, and so do the folders: their
+        names say as much about a person as the keys did.
+        """
+        if not prefix.endswith("/"):
+            raise ValueError("clear_under takes a directory prefix ending in '/'")
+        start = self._path(prefix.rstrip("/"))
+        gone = 0
+        for here, _, names in os.walk(start):
+            for name in names:
+                with suppress(FileNotFoundError):
+                    os.unlink(os.path.join(here, name))
+                    gone += not is_temp_name(name)
+        _remove_empty(start)
+        return gone
+
     def __contains__(self, key: object) -> bool:
         if not isinstance(key, str):
             return False
         try:
-            return self._path(key).exists()
+            return _holds_value(self._path(key))
         except KeyError:
             # An unsafe key is simply not present. `in` must never raise --
             # callers use it as a predicate, and an exception here turns a

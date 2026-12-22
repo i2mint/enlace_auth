@@ -232,6 +232,7 @@ def make_store_router(
     share_access: Optional[Callable[[str, str, str], Optional[str]]] = None,
     share_scope: Optional[Callable[[str, str, str], Optional[Sequence[str]]]] = None,
     link_access: Optional[Callable[[str, str], Optional[dict]]] = None,
+    account_exists: Optional[Callable[[str], bool]] = None,
     max_items: int = DEFAULT_MAX_ITEMS,
     owner_key: Optional[str] = None,
     max_value_bytes: Optional[int] = DEFAULT_MAX_VALUE_BYTES,
@@ -279,6 +280,9 @@ def make_store_router(
     GET only, from the owner and prefixes the link names (``{"owner", "prefixes"}``),
     signed in or not; a bad, expired or other-app token is 404 ``no_access``, and a
     link never writes. Both seams are optional: without them behaviour is as before.
+
+    A write asks for all of that again once its body has arrived, and with
+    ``account_exists(user_id)`` whether the account is still there (401 if not).
 
     The router assumes ``PlatformAuthMiddleware`` has set ``request.state.user_id``
     (public apps get it too, when the visitor is signed in). CSRF on writes is the
@@ -363,6 +367,15 @@ def make_store_router(
         """404 ``no_access`` for a key outside a scoped share's prefixes."""
         if not in_scope(key, getattr(request.state, "store_scope", None)):
             raise HTTPException(status_code=404, detail=NO_ACCESS)
+
+    def _recheck(request: Request, app_id: str, key: str) -> None:
+        """Ask again right before a write: a body can take its time to arrive, and the
+        share or the account it was let in for may be gone by then."""
+        user_id = getattr(request.state, "user_id", None)
+        if account_exists is not None and not account_exists(str(user_id)):
+            raise HTTPException(status_code=401, detail="Not authenticated")
+        _scoped_store(request, app_id, write=True)
+        _check_scope(request, key)
 
     def _over(limit: str, most: int, message: str) -> HTTPException:
         return HTTPException(
@@ -539,9 +552,13 @@ def make_store_router(
         etag = etag_of(value)
 
         def check_then_write() -> None:
+            _recheck(request, app_id, key)
             _precondition(request, store, key)
             _check_limits(store, key, value)
-            store[key] = value
+            try:
+                store[key] = value
+            except ValueError as e:  # "a/b" beside a value "a", or the reverse
+                raise HTTPException(status_code=400, detail=str(e)) from e
 
         # One unit under the store's lock: no other write to this store can land
         # between the If-Match / cap checks and the write. The lock is awaited in
