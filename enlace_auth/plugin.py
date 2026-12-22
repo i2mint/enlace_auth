@@ -1257,7 +1257,7 @@ def wire(parent: "FastAPI", config) -> None:
     from enlace_auth.auth.middleware import AccessRule, _normalize_path
     from enlace_auth.auth.share_links import ShareLinkStore
     from enlace_auth.auth.share_routes import make_share_router
-    from enlace_auth.auth.shares import ShareStore
+    from enlace_auth.auth.shares import ShareStore, shares_lock
     from enlace_auth.locks import striped_file_locks
     from enlace_auth.stores import (
         StoreInjectionMiddleware,
@@ -1318,6 +1318,7 @@ def wire(parent: "FastAPI", config) -> None:
     share_store = ShareStore(
         platform_factory("shares"),
         root=Path(os.path.expanduser(auth_cfg.stores.path)) / "shares",
+        lock=shares_lock(auth_cfg.stores.path),
         account_exists=lambda email: email in user_backend,
         links=ShareLinkStore(
             platform_factory("share_links"),

@@ -13,6 +13,9 @@ so the platform's double-submit CSRF check covers every write.
   once, by the POST
 - ``DELETE /auth/shares/{app_id}/received/{owner}`` — a grantee leaves a share
 - ``DELETE /auth/shares/{app_id}/{grantee}`` — the owner revokes one
+- ``POST/DELETE /auth/shares/{app_id}/{grantee}/prefixes/{prefix}`` — the owner shares
+  one more prefix, or one less, and the rest of the share stays as it is. The POST's
+  body ``{"access"?}`` makes the share when there is none
 
 See ``misc/docs/decisions/0001-owner-granted-data-shares.md``.
 """
@@ -43,6 +46,20 @@ class _LinkBody(BaseModel):
     label: Optional[str] = None
     # Required: a link always expires (a date or ISO-8601 time, at most 30 days out).
     expires_at: Optional[str] = None
+
+
+class _PrefixBody(BaseModel):
+    # "ro" or "rw", for the share that is made when there is none. One that is there
+    # keeps its own; without this, there must be one.
+    access: Optional[str] = None
+
+
+#: What a refused change of a share answers; any other is a 422.
+_REFUSED = {"no_account": 409, "no_share": 404, "wider": 409}
+
+
+def _refusal(e: ShareError) -> HTTPException:
+    return HTTPException(status_code=_REFUSED.get(e.code, 422), detail=str(e))
 
 
 def make_share_router(
@@ -126,7 +143,7 @@ def make_share_router(
         return {"ok": True}
 
     @router.put("/{app_id}/{grantee}")
-    async def put_share(
+    def put_share(
         app_id: str, grantee: str, body: _ShareBody, request: Request
     ) -> dict[str, Any]:
         me, app_id = _me(request), _app(app_id)
@@ -145,15 +162,14 @@ def make_share_router(
                 granted_by=me,
             )
         except ShareError as e:
-            status = 409 if e.code == "no_account" else 422
-            raise HTTPException(status_code=status, detail=str(e))
+            raise _refusal(e) from None
         except GrantError as e:
             raise HTTPException(status_code=422, detail=str(e))
         return {"ok": True, "share": record}
 
     # Registered before "/{app_id}/{grantee}" so "received" is never read as a grantee.
     @router.delete("/{app_id}/received/{owner}")
-    async def leave_share(app_id: str, owner: str, request: Request) -> dict[str, Any]:
+    def leave_share(app_id: str, owner: str, request: Request) -> dict[str, Any]:
         me, app_id = _me(request), _app(app_id)
         # The owner was typed; "me" is this session's own key, compared exactly.
         removed = share_store.revoke(
@@ -164,9 +180,7 @@ def make_share_router(
         return {"ok": True, "owner": removed[0][0]}
 
     @router.delete("/{app_id}/{grantee}")
-    async def revoke_share(
-        app_id: str, grantee: str, request: Request
-    ) -> dict[str, Any]:
+    def revoke_share(app_id: str, grantee: str, request: Request) -> dict[str, Any]:
         me, app_id = _me(request), _app(app_id)
         # The grantee was typed; "me" is this session's own key, compared exactly.
         removed = share_store.revoke(
@@ -175,5 +189,34 @@ def make_share_router(
         if not removed:
             raise HTTPException(status_code=404, detail="Share not found")
         return {"ok": True, "grantee": removed[0][1]}
+
+    # ``:path``: a prefix has slashes of its own.
+    @router.post("/{app_id}/{grantee}/prefixes/{prefix:path}")
+    def add_prefix(
+        app_id: str,
+        grantee: str,
+        prefix: str,
+        request: Request,
+        body: Optional[_PrefixBody] = None,
+    ) -> dict[str, Any]:
+        me, app_id = _me(request), _app(app_id)
+        access = body.access if body is not None else None
+        try:
+            record = share_store.add_prefix(app_id, me, grantee, prefix, access=access)
+        except ShareError as e:
+            raise _refusal(e) from None
+        return {"ok": True, "share": record}
+
+    @router.delete("/{app_id}/{grantee}/prefixes/{prefix:path}")
+    def remove_prefix(
+        app_id: str, grantee: str, prefix: str, request: Request
+    ) -> dict[str, Any]:
+        """``share`` is null when that was the last prefix: the share is gone."""
+        me, app_id = _me(request), _app(app_id)
+        try:
+            record = share_store.remove_prefix(app_id, me, grantee, prefix)
+        except ShareError as e:
+            raise _refusal(e) from None
+        return {"ok": True, "share": record}
 
     return router

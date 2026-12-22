@@ -644,7 +644,7 @@ def make_admin_router(
         return {"shares": share_store.list_all(), "apps": sorted(store_set)}
 
     @router.post("/shares")
-    async def create_share(body: _CreateShareBody, request: Request) -> dict[str, Any]:
+    def create_share(body: _CreateShareBody, request: Request) -> dict[str, Any]:
         actor = _require_admin(request)
         if share_store is None:
             raise HTTPException(status_code=503, detail="Shares store unavailable")
@@ -673,7 +673,7 @@ def make_admin_router(
         return {"ok": True, "share": record}
 
     @router.delete("/shares/{app_id}/{owner}/{grantee}")
-    async def revoke_share(
+    def revoke_share(
         app_id: str, owner: str, grantee: str, request: Request
     ) -> dict[str, Any]:
         _require_admin(request)

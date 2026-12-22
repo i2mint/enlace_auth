@@ -689,7 +689,7 @@ def _load_share_store(toml_path: Path = Path("platform.toml")):
     import os
 
     from enlace_auth.auth.share_links import ShareLinkStore
-    from enlace_auth.auth.shares import ShareStore
+    from enlace_auth.auth.shares import ShareStore, shares_lock
     from enlace_auth.stores import make_file_store_factory
 
     config = PlatformConfig.from_toml(toml_path)
@@ -700,6 +700,7 @@ def _load_share_store(toml_path: Path = Path("platform.toml")):
     return ShareStore(
         factory("shares"),
         root=root,
+        lock=shares_lock(auth.stores.path),
         account_exists=users.__contains__,
         links=ShareLinkStore(factory("share_links"), account_exists=users.__contains__),
     )

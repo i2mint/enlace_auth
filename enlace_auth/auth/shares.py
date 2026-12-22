@@ -33,11 +33,12 @@ Two rules the store enforces, so no caller can forget them:
 
 from __future__ import annotations
 
+import os
 import time
 from collections.abc import Iterator, MutableMapping, Sequence
 from contextlib import suppress
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Callable, Optional
+from typing import TYPE_CHECKING, Any, Callable, ContextManager, Optional
 
 from enlace_auth.auth.grants import (
     GrantError,
@@ -46,8 +47,9 @@ from enlace_auth.auth.grants import (
     _validate_app_id,
 )
 from enlace_auth.emails import account_spellings, resolve_account
+from enlace_auth.locks import file_lock, thread_lock
 from enlace_auth.stores.backends import every_key, maybe_temp_name
-from enlace_auth.stores.scope import clean_prefixes
+from enlace_auth.stores.scope import clean_prefixes, in_scope
 
 if TYPE_CHECKING:
     from enlace_auth.auth.share_links import ShareLinkStore
@@ -63,8 +65,14 @@ ACCESS_LEVELS = ("rw", "ro")
 MAX_LABEL = 80
 
 
+def shares_lock(store_root) -> Callable[[], ContextManager]:
+    """The lock every process that changes shares under *store_root* holds."""
+    return file_lock(Path(os.path.expanduser(str(store_root))) / "shares", folder=True)
+
+
 class ShareError(ValueError):
-    """An invalid share. ``code`` says which: ``"no_account"`` or ``"invalid"``."""
+    """An invalid share. ``code`` says which: ``"no_account"``, ``"no_share"``,
+    ``"wider"`` (:meth:`ShareStore.remove_prefix`) or ``"invalid"``."""
 
     def __init__(self, message: str, *, code: str = "invalid"):
         super().__init__(message)
@@ -83,6 +91,23 @@ def _app(value: str) -> str:
         return _validate_app_id(value)
     except GrantError as e:
         raise ShareError(str(e).replace("grant", "share")) from None
+
+
+def _prefixes(given: Optional[Sequence[str]]) -> Optional[list[str]]:
+    try:
+        return clean_prefixes(given)
+    except ValueError as e:
+        raise ShareError(str(e)) from None
+
+
+def _scope_of(record: dict) -> Optional[list[str]]:
+    """The prefixes of a share to change; a damaged list is not for us to guess."""
+    scope = record.get("prefixes")
+    if scope is None or (
+        isinstance(scope, list) and all(isinstance(p, str) and p for p in scope)
+    ):
+        return scope
+    raise ShareError("The prefixes of this share are damaged: write all of them again")
 
 
 def _is_complete(rec: object) -> bool:
@@ -119,6 +144,8 @@ class ShareStore:
             ``None`` (a dict backend in tests) falls back to filtering all keys.
         account_exists: ``email -> bool``. When given, :meth:`share` refuses an
             owner or grantee with no account. ``None`` skips the check (tests).
+        lock: held from the read to the write of every change. The default holds in this
+            process only; the platform's is :func:`shares_lock`.
     """
 
     def __init__(
@@ -128,7 +155,9 @@ class ShareStore:
         root: Optional[Path] = None,
         account_exists: Optional[Callable[[str], bool]] = None,
         links: Optional["ShareLinkStore"] = None,
+        lock: Optional[Callable[[], ContextManager]] = None,
     ):
+        self._lock = lock or thread_lock()
         self.links = links  # share links die with their owner's account too
         self._store = backend
         self._root = Path(root) if root is not None else None
@@ -160,6 +189,33 @@ class ShareStore:
         ``expires_at`` is epoch seconds UTC or ``None``; turn a date string into it
         with :func:`enlace_auth.auth.grants.parse_expires_at` first.
         """
+        with self._lock():
+            return self._share(
+                app_id,
+                owner,
+                grantee,
+                access=access,
+                label=label,
+                expires_at=expires_at,
+                granted_by=granted_by,
+                prefixes=prefixes,
+                now=now,
+            )
+
+    def _share(
+        self,
+        app_id: str,
+        owner: str,
+        grantee: str,
+        *,
+        access: str = KEEP,
+        label: Optional[str] = None,
+        expires_at: Optional[float] = None,
+        granted_by: Optional[str] = None,
+        prefixes: Optional[Sequence[str]] = KEEP,
+        now: Optional[float] = None,
+    ) -> dict:
+        """:meth:`share`, for who holds the lock."""
         app_id, owner, grantee = _app(app_id), _email(owner), _email(grantee)
         if self._account_exists is not None:
             # Store the share under the grantee's actual key: an address written
@@ -167,7 +223,7 @@ class ShareStore:
             # reverse). The owner is a session's own key (or an admin's exact
             # pick) and is never resolved; nor is the grantee when a share is
             # read, since there it is a session's own key, compared exactly.
-            grantee = resolve_account(grantee, self._account_exists) or grantee
+            grantee = self._account(grantee)
         if owner == grantee:
             raise ShareError("An owner cannot share with themselves.")
         if access is not KEEP and access not in ACCESS_LEVELS:
@@ -194,10 +250,7 @@ class ShareStore:
         if prefixes is KEEP:
             scope = previous.get("prefixes") if previous else None
         else:
-            try:
-                scope = clean_prefixes(prefixes)
-            except ValueError as e:
-                raise ShareError(str(e)) from None
+            scope = _prefixes(prefixes)
         record = {
             "app_id": app_id,
             "owner": owner,
@@ -218,6 +271,89 @@ class ShareStore:
                 del self._store[key]
             raise
         return record
+
+    def _account(self, typed: str) -> str:
+        """The account a typed address names, as :meth:`share` stores it."""
+        if self._account_exists is None:
+            return typed
+        return resolve_account(typed, self._account_exists) or typed
+
+    def add_prefix(
+        self,
+        app_id: str,
+        owner: str,
+        grantee: str,
+        prefix: str,
+        *,
+        access: Optional[str] = None,
+        now: Optional[float] = None,
+    ) -> dict:
+        """Let the share reach one more prefix; its other fields stay as they are.
+
+        Two at once are both kept. A share of the whole store stays one. Where there is
+        no share, one of this prefix is made with *access*, and without *access* it is a
+        :exc:`ShareError` (``"no_share"``).
+        """
+        app_id, owner, grantee = _app(app_id), _email(owner), _email(grantee)
+        [prefix] = _prefixes([prefix])
+        grantee = self._account(grantee)
+        with self._lock():
+            record = self.get(app_id, owner, grantee)
+            if record is None:
+                if access is None:
+                    raise ShareError("Share not found", code="no_share")
+                return self._share(
+                    app_id,
+                    owner,
+                    grantee,
+                    access=access,
+                    prefixes=[prefix],
+                    granted_by=owner,
+                    now=now,
+                )
+            scope = _scope_of(record)
+            if scope is None or prefix in scope:
+                return record
+            record = {**record, "prefixes": _prefixes([*scope, prefix])}
+            self._store[self._key(app_id, owner, grantee)] = record
+            return record
+
+    def remove_prefix(
+        self, app_id: str, owner: str, grantee: str, prefix: str
+    ) -> Optional[dict]:
+        """Take one prefix out of the share; ``None`` when it was the last: a share of
+        nothing is no share.
+
+        A :exc:`ShareError` when the grantee would reach *prefix* all the same
+        (``"wider"``), and when it is not one of the share's (``"no_share"``).
+        """
+        app_id, owner, grantee = _app(app_id), _email(owner), _email(grantee)
+        [prefix] = _prefixes([prefix])
+        with self._lock():
+            found = (
+                (g, self.get(app_id, owner, g)) for g in account_spellings(grantee)
+            )
+            grantee, record = next((f for f in found if f[1]), (grantee, None))
+            if record is None:
+                raise ShareError("Share not found", code="no_share")
+            scope = _scope_of(record)
+            if scope is None:
+                raise ShareError("The whole store is shared", code="wider")
+            for wider in scope:
+                if wider != prefix and in_scope(prefix, [wider]):
+                    raise ShareError(
+                        f"{wider!r} is shared too, and {prefix!r} is in it",
+                        code="wider",
+                    )
+            if prefix not in scope:
+                raise ShareError(f"{prefix!r} is not shared by itself", code="no_share")
+            key = self._key(app_id, owner, grantee)
+            if left := [p for p in scope if p != prefix]:
+                record = {**record, "prefixes": left}
+                self._store[key] = record
+                return record
+            del self._store[key]
+            return None
 
     def get(self, app_id: str, owner: str, grantee: str) -> Optional[dict]:
         try:
@@ -256,15 +392,16 @@ class ShareStore:
         owners = account_spellings(owner) if widen_owner else (owner,)
         grantees = account_spellings(grantee) if widen_grantee else (grantee,)
         removed = []
-        for o in owners:
-            for g in grantees:
-                try:
-                    del self._store[self._key(app_id, o, g)]
-                except KeyError:
-                    continue
-                removed.append((o, g))
-                if first_only:
-                    return removed
+        with self._lock():
+            for o in owners:
+                for g in grantees:
+                    try:
+                        del self._store[self._key(app_id, o, g)]
+                    except KeyError:
+                        continue
+                    removed.append((o, g))
+                    if first_only:
+                        return removed
         return removed
 
     def access(
@@ -342,6 +479,11 @@ class ShareStore:
         except ShareError:
             return 0
         gone = self.links.remove_account(email) if self.links is not None else 0
+        with self._lock():
+            return gone + self._remove_account(email)
+
+    def _remove_account(self, email: str) -> int:
+        gone = 0
         for key in every_key(self._store):
             parts = key.split("/") if isinstance(key, str) else []
             named = len(parts) == 3 and email in parts[1:]
