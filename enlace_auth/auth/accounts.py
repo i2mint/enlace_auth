@@ -333,9 +333,9 @@ def make_on_recovered(
 
     Its sessions end (*credentials_changed*), and its passkeys go as its external
     sign-ins do (:func:`with_new_password`): whoever knew the old password may have
-    added one. Not when *keeps_passkeys* says that the account signs in only by passkey: the
-    password opens nothing there, and without its passkeys it would. Returns how many
-    were removed.
+    added one. Not when *keeps_passkeys* says that the account signs in only by passkey:
+    the password opens nothing there, and without its passkeys it would. Returns how
+    many were removed.
 
     >>> ended, passkeys = [], {"a@x.io": 2, "b@x.io": 1}
     >>> recovered = make_on_recovered(
