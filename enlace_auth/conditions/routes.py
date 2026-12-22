@@ -224,7 +224,12 @@ def make_conditions_router(
                     subject, **shown.model_dump(), context=asked.app, batch_id=batch
                 )
             for condition in to_decline:
-                answers.decline(subject, condition, context=asked.app)
+                # Accepted since this was asked, in another tab: this no comes after it.
+                taken_back = registry[condition].revocable and answers.has_accepted(
+                    subject, condition
+                )
+                say_no = answers.withdraw if taken_back else answers.decline
+                say_no(subject, condition, context=asked.app)
         except NotAcceptable:
             raise HTTPException(
                 status_code=409, detail="These words have changed: open the page again"

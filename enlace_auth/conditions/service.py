@@ -16,7 +16,9 @@ import json
 import logging
 import os
 import secrets
+from collections import ChainMap
 from dataclasses import dataclass
+from functools import cache
 from hashlib import sha256
 from pathlib import Path
 from typing import Any, Callable, Iterable, Mapping, Optional
@@ -74,7 +76,10 @@ class AppConditions:
         subject_of: Optional[Callable[[str], str]] = None,
         signing_key: str,
         ask_ttl: int = 3600,
+        problem: Optional[str] = None,
     ):
+        #: Why nothing can be read (then ``ledger`` is ``None``).
+        self.problem = problem
         self.registry = registry
         self.ledger = ledger
         self._subject_of = subject_of
@@ -85,6 +90,11 @@ class AppConditions:
             app: None if table is None else make(_rules_of(table))
             for app, table in tables.items()
         }
+        #: What each app's rules ask for or offer.
+        self._named = {
+            app: frozenset(_rules_of(tables[app]).ids if decides else ())
+            for app, decides in self._apps.items()
+        }
         #: To record and to ask about answers, whatever the app.
         self.answers = None if make is None else make(_no_rules)
 
@@ -92,6 +102,10 @@ class AppConditions:
     def apps(self) -> frozenset[str]:
         """The apps that have rules."""
         return frozenset(self._apps)
+
+    def named_by(self, app: str) -> frozenset[str]:
+        """The conditions that *app*'s own rules ask for or offer."""
+        return self._named.get(app, frozenset())
 
     def subject(self, email: str) -> str:
         """The name the ledger knows an account by: a keyed hash, never the address.
@@ -181,27 +195,70 @@ class Accepted:
     It admits an account while what it accepted counts: asked at each request, so
     taking it back turns the feature off from the next one on. Whatever cannot be read
     admits nobody.
+
+    An app may name only what its own rules ask for or offer. Nobody could accept
+    another one there, and an app's own file is not to learn what its visitors
+    accepted somewhere else: the rules are the platform's to write.
     """
 
     def __init__(self, conditions: AppConditions):
         self._conditions = conditions
 
     def __call__(self, condition: str, principal, key: tuple = ()) -> bool:
-        conditions = self._conditions
-        subject = conditions.subject(principal.email)
-        return conditions.answers.has_accepted(subject, condition)
+        return self.once(principal)(condition, principal, key)
 
-    def problem(self, condition: str) -> Optional[str]:
-        """Why *condition* could never admit anybody; ``None`` when it could."""
-        declared = self._conditions.registry.get(condition)
+    def once(self, principal) -> Callable[..., bool]:
+        """This resolver for one request of *principal*: what they accepted is read
+        when it is first asked for, and once, however many features ask."""
+        from enlace_conditions import is_accepted
+
+        conditions, answers = self._conditions, self._conditions.answers
+        subject = conditions.subject(principal.email)
+
+        @cache
+        def standing() -> Mapping[str, Any]:
+            try:
+                return conditions.ledger.standing(subject)
+            except Exception as error:  # noqa: BLE001 - whatever it is, nobody is in
+                _logger.error(
+                    "enlace_auth: what an account accepted cannot be read (%s: %s); "
+                    "its accepted: features are off",
+                    type(error).__name__,
+                    error,
+                )
+                return {}
+
+        def accepted(condition: str, _principal, key: tuple = ()) -> bool:
+            if self.problem(condition, key) is not None:
+                return False
+            return is_accepted(
+                conditions.registry[condition],
+                standing().get(condition),
+                now=answers.now(),
+                restricted=answers.restricted(subject),
+            )
+
+        return accepted
+
+    def problem(self, condition: str, key: tuple = ()) -> Optional[str]:
+        """Why *condition* could never admit anybody to the ``(app, feature)`` of *key*;
+        ``None`` when it could."""
+        conditions = self._conditions
+        if conditions.ledger is None:
+            return f"[auth.conditions] {conditions.problem}"
+        declared = conditions.registry.get(condition)
         if declared is None:
             return f"no condition is declared as {condition}"
         if declared.mode != "once":
             return f"{condition} is asked each time, which a feature cannot do"
+        app = key[0] if key else ""
+        if condition not in conditions.named_by(app):
+            return f"no usable rule of {app!r} asks for {condition} or offers it"
         return None
 
 
-def _ledger_folder(store_root) -> Path:
+def ledger_folder(store_root) -> Path:
+    """Where a platform whose stores are at *store_root* keeps what was accepted."""
     return Path(store_root).expanduser() / "conditions"
 
 
@@ -223,7 +280,7 @@ def make_forgetter(cfg, *, store_root) -> Callable[[str], int]:
     package), it raises, and the deletion says so; ``enlace-auth forget-conditions``
     does it later. A record made with another key cannot be found.
     """
-    folder = _ledger_folder(store_root)
+    folder = ledger_folder(store_root)
 
     def forget(email: str) -> int:
         if not folder.exists():
@@ -297,13 +354,29 @@ def _rules_of(table: Mapping[str, Any]) -> Callable[[str], Any]:
     return of
 
 
+class _Unwritten(ChainMap):
+    """A store as it is, whose changes are kept here and never written to it."""
+
+    def __init__(self, store):
+        super().__init__({}, store)
+
+    def keys_under(self, prefix: str):
+        written, store = self.maps
+        return {
+            *store.keys_under(prefix),
+            *(k for k in written if k.startswith(prefix)),
+        }
+
+
 def load_conditions(
-    cfg, *, app_names, store_root, signing_key: str
+    cfg, *, app_names, store_root, signing_key: str, read_only: bool = False
 ) -> Optional[AppConditions]:
     """What ``[auth.conditions]`` says, or ``None`` when it is off.
 
     It never stops the platform. When something is wrong, the error is logged and every
-    app with rules is shut (503) until it is put right.
+    app with rules is shut (503) until it is put right. With ``read_only`` nothing is
+    written to the ledger's folder, not even what reading it works out: a file made
+    there by another system user could shut the server out.
     """
     if not cfg.enabled:
         return None
@@ -313,36 +386,34 @@ def load_conditions(
             "check the name, or the app it was meant for asks for nothing.",
             app,
         )
-    shut = AppConditions(
-        tables=dict.fromkeys(cfg.rules),
-        signing_key=signing_key,
-        ask_ttl=cfg.ask_ttl_seconds,
-    )
+
+    def shut(problem: object) -> AppConditions:
+        _logger.error(
+            "enlace_auth: [auth.conditions] %s. The apps with rules are shut.", problem
+        )
+        return AppConditions(
+            tables=dict.fromkeys(cfg.rules),
+            signing_key=signing_key,
+            ask_ttl=cfg.ask_ttl_seconds,
+            problem=str(problem),
+        )
+
     try:
         key = _subject_key(cfg)
     except ValueError as error:
-        _logger.error(
-            "enlace_auth: [auth.conditions] %s. The apps with rules are shut.", error
-        )
-        return shut
+        return shut(error)
     try:
         import enlace_conditions as ec
     except ImportError:
-        _logger.error(
-            "enlace_auth: [auth.conditions] is on but enlace_conditions is not "
-            "installed. The apps with rules are shut."
-        )
-        return shut
+        return shut("is on but enlace_conditions is not installed")
     try:
         registry = ec.Registry.from_sources(
             {owner: Path(folder).expanduser() for owner, folder in cfg.sources.items()}
         )
     except Exception as error:  # noqa: BLE001 - whatever a file holds, only these shut
-        _logger.error(
-            "enlace_auth: [auth.conditions] %s. The apps with rules are shut.", error
-        )
-        return shut
-    ledger = ec.Ledger(ec.JsonFolder(_ledger_folder(store_root)))
+        return shut(error)
+    folder = ec.JsonFolder(ledger_folder(store_root))
+    ledger = ec.Ledger(_Unwritten(folder) if read_only else folder)
     return AppConditions(
         tables={
             app: table if _usable(app, table, registry) else None

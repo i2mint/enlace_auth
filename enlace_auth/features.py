@@ -39,8 +39,10 @@ grant): an entry ``kind:value`` (``pct:10``, ``tier:pro``) is decided by
 ``resolvers[kind](value, principal, key)``, where ``key`` is ``(app, feature)`` so a
 canary can hash per feature (each experiment gets its own slice, not the same users
 every time). An entry with no resolver matches nobody, and :func:`parse_features`
-reports it, as it does a value the resolver's own ``problem(value)`` (if it has one)
-finds wrong. The platform's resolvers are assembled in one place,
+reports it, as it does a value that the resolver's own ``problem(value, key)`` (if it
+has one) finds wrong. One that reads something for each answer can have
+``once(principal)`` too: the resolver for one request, which may remember what it read.
+The platform's resolvers are assembled in one place,
 :func:`enlace_auth.plugin.platform_features_of`, which the gate and the CLI share. One
 ships: ``accepted:<condition>``, for who accepted it and has not taken it back
 (:class:`enlace_auth.conditions.service.Accepted`, with ``[auth.conditions]`` on). When
@@ -176,13 +178,15 @@ def parse_features(
     default_ring: Optional[str] = None,
     where: str = "[features]",
     kinds: Iterable[str] = (),
+    app: str = "",
 ) -> tuple[dict[str, tuple[str, ...]], list[str]]:
     """An app's ``[features]`` as ``{feature: audience}``, plus the problems found.
 
     A value is a ring name, a list of entries (ring names, ``@group``, emails,
     ``"*"``, ``kind:value``), ``true`` (the default ring) or ``false`` (nobody).
     A ``kind:value`` whose kind is not in *kinds* is reported. Given as the resolvers
-    wired (``{kind: resolver}``), so is a value its resolver has a ``problem`` with.
+    wired (``{kind: resolver}``), so is a value its resolver has a ``problem`` with,
+    for *app*.
     Never raises on an app's own table: a bad value admits nobody and is reported,
     so one app's typo cannot stop the platform (the ``allowed_users`` rule).
 
@@ -201,6 +205,7 @@ def parse_features(
     if not isinstance(raw, Mapping):
         return {}, [f"{where} must be a table, got {raw!r}; no feature is on"]
     default_ring = default_ring or next(iter(rings), None)
+    kinds = kinds if isinstance(kinds, Mapping) else dict.fromkeys(kinds)
     out: dict[str, tuple[str, ...]] = {}
     for feature, value in raw.items():
         at = f"{where} {feature!r}"
@@ -217,14 +222,21 @@ def parse_features(
         audience: list[str] = []
         for entry in value:
             expanded = _feature_entry(
-                entry, rings, at=at, problems=problems, kinds=kinds
+                entry,
+                rings,
+                at=at,
+                problems=problems,
+                kinds=kinds,
+                key=(app, str(feature)),
             )
             audience.extend(e for e in expanded if e not in audience)
         out[str(feature)] = tuple(audience)
     return out, problems
 
 
-def _feature_entry(entry, rings, *, at: str, problems: list, kinds) -> list[str]:
+def _feature_entry(
+    entry, rings, *, at: str, problems: list, kinds: Mapping, key: tuple
+) -> list[str]:
     """One ``[features]`` list entry as audience entries (a ring expands)."""
     if not isinstance(entry, str) or not entry.strip():
         problems.append(f"{at}: {entry!r} is not a ring, @group, email or '*'")
@@ -235,8 +247,11 @@ def _feature_entry(entry, rings, *, at: str, problems: list, kinds) -> list[str]
         if kind not in kinds:
             wrong = f"no resolver for {kind!r} is wired"
         else:
-            resolver = kinds[kind] if isinstance(kinds, Mapping) else None
-            wrong = getattr(resolver, "problem", lambda _value: None)(value)
+            problem_of = getattr(kinds[kind], "problem", None)
+            try:
+                wrong = problem_of(value, key) if problem_of else None
+            except Exception as e:  # noqa: BLE001 - it is asked again at each request
+                wrong = f"its resolver failed ({type(e).__name__})"
         if wrong:
             problems.append(f"{at}: {entry!r}: {wrong}; it admits nobody")
         return [entry]
@@ -288,8 +303,8 @@ def admits(
                 return True
             continue
         if m := _KIND_RE.match(entry):
-            resolver = resolvers.get(m.group(1))
             try:
+                resolver = resolvers.get(m.group(1))
                 if resolver is not None and resolver(m.group(2), principal, key):
                     return True
             except Exception:  # noqa: BLE001 - fail closed, never break a request
@@ -300,6 +315,22 @@ def admits(
         if any(s.lower() in spellings for s in account_spellings(entry)):
             return True
     return False
+
+
+class _OneReading(dict):
+    """*resolvers* while the features of one request are worked out: one that has
+    ``once(principal)`` is asked for a resolver that may remember what it read."""
+
+    def __init__(self, resolvers: Mapping[str, Resolver], principal: Principal):
+        super().__init__()
+        self._resolvers, self._principal = resolvers, principal
+
+    def get(self, kind, default=None):
+        if kind not in self:
+            resolver = self._resolvers.get(kind, default)
+            once = getattr(resolver, "once", None)
+            self[kind] = once(self._principal) if once else resolver
+        return self[kind]
 
 
 def enabled_features(
@@ -315,6 +346,8 @@ def enabled_features(
     >>> sorted(enabled_features(feats, Principal("a@x.io", frozenset({"family"}))))
     ['cam']
     """
+    if principal.email:
+        resolvers = _OneReading(resolvers, principal)
     return frozenset(
         name
         for name, audience in features.items()

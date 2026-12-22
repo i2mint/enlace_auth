@@ -1038,6 +1038,10 @@ def features(
     before deploying it. Problems in the app's table (an unknown ring) are listed;
     such a feature admits nobody.
 
+    For ``accepted:`` features, run it with the server's ``ENLACE_CONDITIONS_KEY``, and
+    from its folder when ``[auth.stores] path`` is relative: it prints the folder it
+    reads what was accepted from. It writes nothing there.
+
     Args:
         app: The app's name (its directory).
         email: An account to evaluate.
@@ -1046,6 +1050,8 @@ def features(
     """
     from enlace.discover import discover_apps
 
+    from enlace_auth.conditions.service import ledger_folder
+    from enlace_auth.emails import resolve_account
     from enlace_auth.features import Principal, parse_features
     from enlace_auth.plugin import (
         feature_resolvers,
@@ -1061,14 +1067,15 @@ def features(
     by_name = {a.name: a for a in config.apps}
     if app not in by_name:
         raise SystemExit(f"no app named {app!r} (apps: {', '.join(sorted(by_name))})")
-    # Read as the gate reads them; nothing is signed here.
-    conditions = platform_conditions(config, auth, signing_key="")
+    # Read as the gate reads them; nothing is signed here, nor written.
+    conditions = platform_conditions(config, auth, signing_key="", read_only=True)
     table, problems = parse_features(
         getattr(by_name[app], "features", None),
         rings=rings,
         default_ring=auth.resolved_default_ring,
         where=f"app {app!r} [features]",
         kinds=feature_resolvers(conditions),
+        app=app,
     )
     out = {
         "rings": {name: list(audience) for name, audience in rings.items()},
@@ -1076,7 +1083,15 @@ def features(
         "features": {name: list(audience) for name, audience in table.items()},
         "problems": problems,
     }
+    if conditions is not None:
+        out["accepted_in"] = str(ledger_folder(auth.stores.path))
     if email:
+        # Exactly as stored, as the gate has it: what was accepted goes by that name.
+        users = _load_user_store(Path(toml))
+        typed = email.strip()
+        email = resolve_account(typed, users.__contains__) or typed
+        if email not in users:
+            problems.append(f"no account {email!r} here: it accepted nothing")
         groups_of = user_groups_resolver(auth.groups, platform_admin_emails(auth))
         principal = Principal(email, frozenset(groups_of(email)))
         out["email"] = email
@@ -1096,6 +1111,8 @@ def features(
         print(f"  {name}\t{', '.join(audience) or '(nobody)'}")
     for problem in problems:
         print(f"  problem: {problem}")
+    if "accepted_in" in out:
+        print(f"what was accepted\t{out['accepted_in']}")
     if email:
         print(
             f"{email} (groups: {', '.join(out['groups']) or 'none'}) gets: "

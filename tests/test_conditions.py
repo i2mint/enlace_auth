@@ -16,6 +16,7 @@ from tests.conditions_helpers import (  # noqa: F401
     HTML,
     PASSWORD,
     RULES,
+    SHARED,
     make_platform,
     sign_in,
     token,
@@ -569,6 +570,148 @@ def test_a_feature_is_on_while_its_condition_is_accepted(make_platform):  # noqa
     assert r.status_code == 200 and _on(client) == ["album", "either"]
 
 
+def test_a_no_after_a_yes_turns_the_feature_off(make_platform):  # noqa: F811
+    """The same page open in two tabs: yes in one, then no in the other."""
+    make = _with_features(make_platform, tips="accepted:notes.share")
+    client = sign_in(make(_FAMILY_ONLY))
+    _, ask, shown = _asked(client, "/api/notes/family/1")
+    _accept(client, ask, shown["notes.family"][0], shown["notes.share"][0])
+    assert _on(client) == ["tips"]
+    r = _accept(client, ask, declined=["notes.share"])
+    assert r.status_code == 200 and _on(client) == []
+    mine = client.get("/auth/conditions/mine").json()["conditions"]
+    assert {c["condition"]: c["accepted"] for c in mine} == {
+        "notes.family": True,
+        "notes.share": False,
+    }
+    # And back again, while the question is still good.
+    _accept(client, ask, shown["notes.share"][0])
+    assert _on(client) == ["tips"]
+
+
+def test_a_feature_on_a_path_of_its_own_can_be_turned_on_again(
+    make_platform,  # noqa: F811
+):
+    """What the README says to do for a consent."""
+    make = _with_features(make_platform, tips="accepted:notes.share")
+    client = sign_in(make({"rules": {"notes": {"/ai/": ["notes.share"]}}}))
+    for _ in range(2):
+        assert _on(client) == []
+        _, ask, shown = _asked(client, "/api/notes/ai/1")
+        _accept(client, ask, shown["notes.share"][0])
+        assert _on(client) == ["tips"]
+        said = {"condition": "notes.share"}
+        client.post("/auth/conditions/withdraw", json=said, headers=token(client))
+
+
+def test_an_app_is_told_only_of_what_its_own_rules_name(
+    make_platform,  # noqa: F811
+    caplog,
+):
+    make = _with_features(make_platform, album="accepted:notes.family")
+    spy = make.apps / "open" / "app.toml"
+    spy.write_text(f'{spy.read_text()}[features]\nspy = "accepted:notes.family"\n')
+    client = sign_in(make(_FAMILY_ONLY))
+    _, ask, shown = _asked(client, "/api/notes/family/1")
+    _accept(client, ask, shown["notes.family"][0])
+    assert _on(client) == ["album"]
+    assert client.get("/api/open/features").json() == []
+    assert client.get("/auth/whoami?app=open").json()["features"] == []
+    assert "no usable rule of 'open' asks for notes.family or offers it" in caplog.text
+
+
+def test_what_was_accepted_is_read_once_for_a_request(
+    make_platform,  # noqa: F811
+    monkeypatch,
+):
+    import enlace_conditions as ec
+
+    many = {f"f{n}": "accepted:notes.family" for n in range(9)}
+    make = _with_features(make_platform, **many, everybody="everyone")
+    client = sign_in(make(_FAMILY_ONLY))
+    _, ask, shown = _asked(client, "/api/notes/family/1")
+    _accept(client, ask, shown["notes.family"][0])
+    read, standing = [], ec.Ledger.standing
+    monkeypatch.setattr(
+        ec.Ledger, "standing", lambda *a: read.append(1) or standing(*a)
+    )
+    assert len(client.get("/api/notes/features").json()) == 10
+    assert len(read) == 1
+
+
+def test_a_ledger_that_cannot_be_read_is_said(
+    make_platform,  # noqa: F811
+    monkeypatch,
+    caplog,
+):
+    import enlace_conditions as ec
+
+    make = _with_features(make_platform, album="accepted:notes.family", all=["*"])
+    client = sign_in(make(_FAMILY_ONLY))
+
+    def standing(self, subject):
+        raise PermissionError("state")
+
+    monkeypatch.setattr(ec.Ledger, "standing", standing)
+    assert client.get("/api/notes/features").json() == ["all"]
+    assert "what an account accepted cannot be read (PermissionError" in caplog.text
+    assert ANN not in caplog.text
+
+
+def test_an_account_s_key_is_taken_exactly_as_it_is_stored(make_platform):  # noqa: F811
+    from enlace_auth.conditions.service import Accepted, load_conditions
+    from enlace_auth.config import coerce_auth_config
+    from enlace_auth.features import Principal
+
+    said = {"enabled": True, "sources": {"notes": str(make_platform.words)}}
+    cfg = coerce_auth_config({"conditions": {**said, **_FAMILY_ONLY}}).conditions
+    root = make_platform.root / "platform"
+    conditions = load_conditions(
+        cfg, app_names=["notes"], store_root=root, signing_key="k" * 32
+    )
+    words = conditions.registry.show("notes.family", 1, locale="en")
+    told = {k: words[k] for k in ("condition", "version", "locale", "content_hash")}
+    conditions.answers.accept(conditions.subject("ann@example.com"), **told)
+    accepted, key = Accepted(conditions), ("notes", "album")
+    assert accepted("notes.family", Principal("ann@example.com"), key)
+    assert not accepted("notes.family", Principal("Ann@example.com"), key)
+    assert not accepted("notes.family", Principal("ann@example.com"), ("open", "x"))
+    assert not accepted("notes.family", Principal("ann@example.com"))
+
+
+def test_a_new_account_with_the_address_of_a_deleted_one_accepted_nothing(
+    make_platform,  # noqa: F811
+):
+    from enlace_auth.conditions.service import make_forgetter
+    from enlace_auth.config import coerce_auth_config
+
+    make = _with_features(make_platform, album="accepted:notes.family")
+    client = sign_in(make(_FAMILY_ONLY))
+    _, ask, shown = _asked(client, "/api/notes/family/1")
+    _accept(client, ask, shown["notes.family"][0])
+    assert _on(client) == ["album"]
+    said = {"enabled": True, "sources": {"notes": str(make.words)}}
+    cfg = coerce_auth_config({"conditions": said}).conditions
+    assert make_forgetter(cfg, store_root=make.root / "platform")(ANN) == 1
+    assert _on(client) == []
+
+
+def test_nobody_signed_in_accepted_anything(make_platform):  # noqa: F811
+    for app, sign in (("open", None), ("shr", SHARED)):
+        toml = make_platform.apps / app / "app.toml"
+        toml.write_text(f'{toml.read_text()}[features]\nx = "accepted:notes.family"\n')
+        rules = {app: {"/family/": ["notes.family"]}}
+        client = make_platform({"rules": rules})
+        if sign:
+            r = client.post(
+                "/auth/shared-login",
+                json={"app": app, "password": sign},
+                headers=token(client),
+            )
+            assert r.status_code == 200, r.text
+        assert client.get(f"/api/{app}/features").json() == []
+
+
 def test_what_one_accepted_is_no_one_else_s(make_platform):  # noqa: F811
     make = _with_features(make_platform, album="accepted:notes.family")
     toml = make.apps / "notes" / "app.toml"
@@ -610,6 +753,7 @@ def test_a_feature_for_what_nobody_can_accept_is_reported(
     make_platform,  # noqa: F811
     capsys,
     caplog,
+    monkeypatch,
 ):
     from enlace_auth.__main__ import features
 
@@ -628,6 +772,9 @@ def test_a_feature_for_what_nobody_can_accept_is_reported(
     assert _on(client) == ["album"]
 
     # The command says the same as the gate.
+    kept = [p for p in (make.root / "platform" / "conditions").glob("state/*")]
+    for state in kept:
+        state.unlink()
     toml = make.root / "platform.toml"
     toml.write_text(
         '[platform]\napps_dir = "apps"\n[auth]\nenabled = true\n'
@@ -642,14 +789,35 @@ def test_a_feature_for_what_nobody_can_accept_is_reported(
     out = json.loads(capsys.readouterr().out)
     assert out["enabled"] == ["album"]
     assert len(out["problems"]) == 2
+    # It reads what the server wrote, writes nothing, and says where that is.
+    assert kept and not any(state.exists() for state in kept)
+    assert out["accepted_in"] == str(make.root / "platform" / "conditions")
+    features("notes", email=f" {ANN.title()}", toml=str(toml))
+    said = capsys.readouterr().out
+    assert f"{ANN} (groups: none) gets: album" in said
+    assert out["accepted_in"] in said
+    features("notes", email="nobody@example.com", json=True, toml=str(toml))
+    out = json.loads(capsys.readouterr().out)
+    assert out["enabled"] == [] and "no account" in out["problems"][-1]
+    monkeypatch.delenv("ENLACE_CONDITIONS_KEY")
+    features("notes", email=ANN, json=True, toml=str(toml))
+    out = json.loads(capsys.readouterr().out)
+    assert out["enabled"] == [] and "ENLACE_CONDITIONS_KEY" in out["problems"][-1]
 
 
-@pytest.mark.parametrize("auth", [{"conditions": False}, {"key": ""}])
+@pytest.mark.parametrize(
+    "auth, why",
+    [
+        ({"conditions": False}, "no resolver for 'accepted' is wired"),
+        ({"key": ""}, "needs a key of at least 32 characters in ENLACE_CONDITIONS_KEY"),
+    ],
+)
 def test_without_conditions_the_feature_is_off_and_said(
     make_platform,  # noqa: F811
     monkeypatch,
     caplog,
     auth,
+    why,
 ):
     if "key" in auth:
         monkeypatch.setenv("ENLACE_CONDITIONS_KEY", auth["key"])
@@ -657,4 +825,4 @@ def test_without_conditions_the_feature_is_off_and_said(
     elsewhere = {"rules": {"open": {"/": ["notes.terms"]}}}  # notes stays open
     client = sign_in(make(auth.get("conditions", elsewhere)))
     assert _on(client) == []
-    assert "no resolver for 'accepted' is wired; it admits nobody" in caplog.text
+    assert f"{why}; it admits nobody" in caplog.text

@@ -277,3 +277,58 @@ def test_a_kind_with_no_resolver_is_reported():
         kinds={"pct"},
     )
     assert len(problems) == 1 and "teir" in problems[0]
+
+
+def test_a_resolver_that_fails_at_start_is_reported_and_stops_nothing():
+    class Bad:
+        def __call__(self, value, principal, key):
+            return True
+
+        def problem(self, value, key):
+            raise RuntimeError("secret")
+
+    class NoText(Bad):
+        problem = 5
+
+    for kind in (Bad(), NoText()):
+        table, problems = parse_features(
+            {"x": "bad:1", "y": "*"}, rings={}, kinds={"bad": kind}
+        )
+        assert table == {"x": ("bad:1",), "y": ("*",)}
+        assert len(problems) == 1 and "its resolver failed" in problems[0]
+        assert "secret" not in problems[0]
+
+
+def test_a_resolver_without_a_problem_is_never_reported():
+    kinds = {"pct": lambda value, principal, key: True}
+    assert parse_features({"x": "pct:10"}, rings={}, kinds=kinds)[1] == []
+    # Any iterable of kinds will do, for more than one feature.
+    two = {"x": "pct:10", "y": "pct:20"}
+    assert parse_features(two, rings={}, kinds=iter(["pct"]))[1] == []
+
+
+def test_a_resolver_may_read_once_for_all_the_features_of_a_request():
+    asked = []
+
+    class Tier:
+        def __call__(self, value, principal, key):
+            raise AssertionError("once() is asked instead")
+
+        def once(self, principal):
+            asked.append(principal.email)
+            return lambda value, principal, key: value == "pro"
+
+    class Broken(Tier):
+        def once(self, principal):
+            raise RuntimeError
+
+    feats = {"a": ("tier:pro",), "b": ("tier:free",), "c": ("tier:pro",)}
+    on = enabled_features(feats, Principal(ALPHA), app="x", resolvers={"tier": Tier()})
+    assert on == {"a", "c"} and asked == [ALPHA]
+    enabled_features(feats, Principal(), app="x", resolvers={"tier": Tier()})
+    enabled_features({"a": ("*",)}, Principal(ALPHA), resolvers={"tier": Tier()})
+    assert asked == [ALPHA]  # nobody, or no feature that asks: nothing is read
+    broken = {**feats, "d": ("*",)}
+    assert enabled_features(
+        broken, Principal(ALPHA), app="x", resolvers={"tier": Broken()}
+    ) == {"d"}

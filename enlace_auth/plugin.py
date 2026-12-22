@@ -534,6 +534,7 @@ def features_resolver(
             default_ring=default_ring,
             where=f"app {app.name!r} [features]",
             kinds=resolvers,
+            app=app.name,
         )
         for problem in problems:
             _logger.warning("enlace_auth: %s; that feature admits nobody", problem)
@@ -571,15 +572,15 @@ FEATURE_RESOLVERS: Mapping[str, Resolver] = {}
 def feature_resolvers(conditions=None) -> Mapping[str, Resolver]:
     """The audience resolvers of a platform with *conditions*
     (:func:`~enlace_auth.conditions.service.load_conditions`): ``accepted:<condition>``
-    is there only while they can be read."""
-    if conditions is None or conditions.ledger is None:
+    is there while ``[auth.conditions]`` is on, and says why when it cannot be read."""
+    if conditions is None:
         return FEATURE_RESOLVERS
     from enlace_auth.conditions.service import Accepted
 
     return {**FEATURE_RESOLVERS, "accepted": Accepted(conditions)}
 
 
-def platform_conditions(config, auth_cfg, *, signing_key: str):
+def platform_conditions(config, auth_cfg, *, signing_key: str, read_only: bool = False):
     """What ``[auth.conditions]`` says for this platform's apps (``None``: off)."""
     from enlace_auth.conditions.service import load_conditions
 
@@ -588,6 +589,7 @@ def platform_conditions(config, auth_cfg, *, signing_key: str):
         app_names=[app.name for app in getattr(config, "apps", [])],
         store_root=auth_cfg.stores.path,
         signing_key=signing_key,
+        read_only=read_only,
     )
 
 
