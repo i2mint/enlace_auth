@@ -399,7 +399,11 @@ def render_forbidden_page(
     are not signed in", which is false) and offers to switch account.
     """
     title = t(lang, "forbidden_title")
-    who = say_naming(lang, "forbidden_body", email=email or t(lang, "an_account"))
+    who = (
+        say_naming(lang, "forbidden_body", email=email)
+        if email
+        else say_naming(lang, "forbidden_nameless")
+    )
     links = fill_template(
         '<a href="{switch_url}">{other}</a> &middot; <a href="/">{home}</a>',
         switch_url=switch_url,

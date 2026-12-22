@@ -111,7 +111,7 @@ _EN = {
     # signed in, and not let in
     "forbidden_title": "Not available to this account",
     "forbidden_body": "You are signed in as {email}, and this page is not open to that account.",
-    "an_account": "an account",
+    "forbidden_nameless": "This page is not open to the account you are signed in with.",
     "other_account": "Sign in with another account",
     "home": "Home",
     # a connector asks for access: what is approved is the same in every language
@@ -253,20 +253,20 @@ _FR = {
     # signed in, and not let in
     "forbidden_title": "Page non ouverte à ce compte",
     "forbidden_body": "Vous êtes connecté en tant que {email}, et cette page n'est pas ouverte à ce compte.",
-    "an_account": "un compte",
+    "forbidden_nameless": "Cette page n'est pas ouverte au compte avec lequel vous êtes connecté.",
     "other_account": "Se connecter avec un autre compte",
     "home": "Accueil",
     # a connector asks for access: what is approved is the same in every language
     "consent_title": "Autoriser l'accès",
     "consent_named": "{client} demande l'accès à vos données {connector} en tant que {email}.",
     "consent_generic": "{client} demande l'accès à vos données sur cette plateforme en tant que {email}.",
-    "consent_sends": "Autoriser vous envoie, avec un code d'accès, vers {destination}. N'autorisez que si vous avez commencé ceci depuis cette application.",
+    "consent_sends": "Si vous autorisez, vous serez envoyé, avec un code d'accès, vers {destination}. N'autorisez que si vous êtes à l'origine de cette demande, depuis cette application.",
     "consent_yes": "Autoriser",
     "consent_no": "Refuser",
     "consent_refused_title": "Accès refusé",
     "consent_refused": "{email} n'est pas autorisé à utiliser ce connecteur. Adressez-vous au responsable du connecteur si vous pensez que c'est une erreur.",
     "consent_stale_title": "Autorisation expirée",
-    "consent_stale": "Ce formulaire d'autorisation a expiré, a déjà été envoyé, ou a été ouvert sous une autre connexion. Cet envoi n'a rien autorisé. Retournez à l'application et recommencez la connexion.",
+    "consent_stale": "Ce formulaire d'autorisation a expiré, a déjà été envoyé, ou a été ouvert sous une autre connexion. Cet envoi n'a rien autorisé. Retournez à l'application et recommencez depuis le début.",
     "consent_error_title": "Erreur d'autorisation",
     "consent_error": "Application ou adresse de retour inconnue.",
     "unknown_address": "une adresse non reconnue",

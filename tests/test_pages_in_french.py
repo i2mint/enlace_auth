@@ -14,6 +14,7 @@ import json
 import re
 import shutil
 import subprocess
+from html import unescape
 from html.parser import HTMLParser
 from pathlib import Path
 
@@ -69,6 +70,7 @@ PAGES = {
     "consent, not for them": ("Accès refusé", set()),
     "consent, too late": ("Autorisation expirée", set()),
     "consent, unknown app": ("Erreur d'autorisation", set()),
+    "consent, sent to an unknown app": ("Erreur d'autorisation", set()),
 }
 WHERE = {
     "sign in": "/auth/login",
@@ -106,10 +108,10 @@ def _consent(folder, page, headers):
     }
     if page == "consent":  # of a connector that nobody gave a name
         params["resource"] = "https://unnamed.example/mcp"
-    if page == "consent, unknown app":
+    if "unknown app" in page:
         params["client_id"] = "nobody"
     url = "/auth/oauth/authorize"
-    if page == "consent, too late":
+    if page in ("consent, too late", "consent, sent to an unknown app"):
         form = {**params, "csrf": "old", "decision": "approve"}
         r = client.post(url, data=form, headers=headers)
     else:
@@ -276,6 +278,35 @@ def test_consent_says_the_same_in_both_languages(open_page):
         assert set(english) < set(french) and len(english) == len(french) - 1
         assert connector.EMAIL in english and "https://claude.ai" in english
         assert ("jobs" in english) == (page == "consent, named")
+
+
+@pytest.mark.parametrize(
+    "headers, yes, no, asks, sends",
+    [
+        ({}, "Approve", "Deny", "{app} is requesting access to your jobs data as {me}.", "sends you, with an access code, to {to}."),  # noqa: E501
+        (FRENCH, "Autoriser", "Refuser", "{app} demande l'accès à vos données jobs en tant que {me}.", "vous serez envoyé, avec un code d'accès, vers {to}."),  # noqa: E501
+    ],
+)  # fmt: skip
+def test_each_button_and_name_is_in_its_place(open_page, headers, yes, no, asks, sends):
+    """A label on the wrong button, or a name on the wrong side, grants by mistake."""
+    html = open_page("consent, named", headers=headers)
+    buttons = re.findall(r"<button([^>]*)>\s*(.*?)</button>", html, re.S)
+    said = {re.search(r'value="(\w+)"', at)[1]: label for at, label in buttons}
+    assert said == {"approve": yes, "deny": no}
+    app = re.search(r'name="client_id" value="([^"]*)"', html)[1]
+    text = unescape(re.sub(r"\s+", " ", re.sub("<[^>]+>", "", html)))
+    assert asks.format(app=app, me=connector.EMAIL) in text
+    assert sends.format(to="https://claude.ai") in text
+
+
+def test_what_has_no_name_is_said_in_french_too():
+    from enlace_auth.auth.oauth_server import _redirect_destination
+    from enlace_auth.auth.pages import render_forbidden_page
+
+    page = render_forbidden_page(email=None, switch_url="/", lang="fr")
+    assert "Cette page n'est pas ouverte au compte" in unescape(page)
+    assert "signed in" in render_forbidden_page(email=None, switch_url="/")
+    assert _redirect_destination("//[", lang="fr") == "une adresse non reconnue"
 
 
 def test_a_name_on_these_pages_is_never_markup():
