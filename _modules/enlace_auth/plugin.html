@@ -41,7 +41,7 @@
   <link rel="preload" as="script" href="../../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../../_static/documentation_options.js?v=cedd8c5c"></script>
+    <script src="../../_static/documentation_options.js?v=6aa50845"></script>
     <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -411,7 +411,7 @@ window.runMermaid = runMermaid;</script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.1.102" />
+  <meta name="docsearch:version" content="0.1.103" />
   
     
     <script src="../../_static/searchtools.js"></script>
@@ -1251,6 +1251,7 @@ window.runMermaid = runMermaid;</script>
             <span class="n">default_ring</span><span class="o">=</span><span class="n">default_ring</span><span class="p">,</span>
             <span class="n">where</span><span class="o">=</span><span class="sa">f</span><span class="s2">"app </span><span class="si">{</span><span class="n">app</span><span class="o">.</span><span class="n">name</span><span class="si">!r}</span><span class="s2"> [features]"</span><span class="p">,</span>
             <span class="n">kinds</span><span class="o">=</span><span class="n">resolvers</span><span class="p">,</span>
+            <span class="n">app</span><span class="o">=</span><span class="n">app</span><span class="o">.</span><span class="n">name</span><span class="p">,</span>
         <span class="p">)</span>
         <span class="k">for</span> <span class="n">problem</span> <span class="ow">in</span> <span class="n">problems</span><span class="p">:</span>
             <span class="n">_logger</span><span class="o">.</span><span class="n">warning</span><span class="p">(</span><span class="s2">"enlace_auth: </span><span class="si">%s</span><span class="s2">; that feature admits nobody"</span><span class="p">,</span> <span class="n">problem</span><span class="p">)</span>
@@ -1280,13 +1281,36 @@ window.runMermaid = runMermaid;</script>
     <span class="k">return</span> <span class="n">features_of</span>
 
 
-<span class="c1">#: The audience resolvers the platform wires (``kind -&gt; Resolver``, see</span>
-<span class="c1">#: :mod:`enlace_auth.features`). Empty in v1; read only through</span>
-<span class="c1">#: :func:`platform_features_of`, so the gate, ``/auth/whoami`` and the CLI agree.</span>
+<span class="c1">#: The audience resolvers every platform has (``kind -&gt; Resolver``, see</span>
+<span class="c1">#: :mod:`enlace_auth.features`): none. Read only through :func:`feature_resolvers`.</span>
 <span class="n">FEATURE_RESOLVERS</span><span class="p">:</span> <span class="n">Mapping</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Resolver</span><span class="p">]</span> <span class="o">=</span> <span class="p">{}</span>
 
 
-<span class="k">def</span><span class="w"> </span><span class="nf">platform_features_of</span><span class="p">(</span><span class="n">config</span><span class="p">,</span> <span class="n">auth_cfg</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">rules</span><span class="o">=</span><span class="p">(),</span> <span class="n">grants</span><span class="o">=</span><span class="kc">None</span><span class="p">):</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">feature_resolvers</span><span class="p">(</span><span class="n">conditions</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Mapping</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Resolver</span><span class="p">]:</span>
+<span class="w">    </span><span class="sd">"""The audience resolvers of a platform with *conditions*</span>
+<span class="sd">    (:func:`~enlace_auth.conditions.service.load_conditions`): ``accepted:&lt;condition&gt;``</span>
+<span class="sd">    is there while ``[auth.conditions]`` is on, and says why when it cannot be read."""</span>
+    <span class="k">if</span> <span class="n">conditions</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="k">return</span> <span class="n">FEATURE_RESOLVERS</span>
+    <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.conditions.service</span><span class="w"> </span><span class="kn">import</span> <span class="n">Accepted</span>
+
+    <span class="k">return</span> <span class="p">{</span><span class="o">**</span><span class="n">FEATURE_RESOLVERS</span><span class="p">,</span> <span class="s2">"accepted"</span><span class="p">:</span> <span class="n">Accepted</span><span class="p">(</span><span class="n">conditions</span><span class="p">)}</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">platform_conditions</span><span class="p">(</span><span class="n">config</span><span class="p">,</span> <span class="n">auth_cfg</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">signing_key</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">read_only</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""What ``[auth.conditions]`` says for this platform's apps (``None``: off)."""</span>
+    <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.conditions.service</span><span class="w"> </span><span class="kn">import</span> <span class="n">load_conditions</span>
+
+    <span class="k">return</span> <span class="n">load_conditions</span><span class="p">(</span>
+        <span class="n">auth_cfg</span><span class="o">.</span><span class="n">conditions</span><span class="p">,</span>
+        <span class="n">app_names</span><span class="o">=</span><span class="p">[</span><span class="n">app</span><span class="o">.</span><span class="n">name</span> <span class="k">for</span> <span class="n">app</span> <span class="ow">in</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">config</span><span class="p">,</span> <span class="s2">"apps"</span><span class="p">,</span> <span class="p">[])],</span>
+        <span class="n">store_root</span><span class="o">=</span><span class="n">auth_cfg</span><span class="o">.</span><span class="n">stores</span><span class="o">.</span><span class="n">path</span><span class="p">,</span>
+        <span class="n">signing_key</span><span class="o">=</span><span class="n">signing_key</span><span class="p">,</span>
+        <span class="n">read_only</span><span class="o">=</span><span class="n">read_only</span><span class="p">,</span>
+    <span class="p">)</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">platform_features_of</span><span class="p">(</span><span class="n">config</span><span class="p">,</span> <span class="n">auth_cfg</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">rules</span><span class="o">=</span><span class="p">(),</span> <span class="n">grants</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">conditions</span><span class="o">=</span><span class="kc">None</span><span class="p">):</span>
 <span class="w">    </span><span class="sd">"""The platform's one ``features_of``: its apps' ``[features]`` against its rings</span>
 <span class="sd">    and resolvers. Called by :func:`wire` (with the gate's rules and grants) and by</span>
 <span class="sd">    the ``enlace-auth features`` CLI (without), so both answer alike."""</span>
@@ -1296,7 +1320,7 @@ window.runMermaid = runMermaid;</script>
         <span class="n">default_ring</span><span class="o">=</span><span class="n">auth_cfg</span><span class="o">.</span><span class="n">resolved_default_ring</span><span class="p">,</span>
         <span class="n">rules</span><span class="o">=</span><span class="n">rules</span><span class="p">,</span>
         <span class="n">grants</span><span class="o">=</span><span class="n">grants</span><span class="p">,</span>
-        <span class="n">resolvers</span><span class="o">=</span><span class="n">FEATURE_RESOLVERS</span><span class="p">,</span>
+        <span class="n">resolvers</span><span class="o">=</span><span class="n">feature_resolvers</span><span class="p">(</span><span class="n">conditions</span><span class="p">),</span>
     <span class="p">)</span>
 
 
@@ -2113,8 +2137,13 @@ window.runMermaid = runMermaid;</script>
 
     <span class="c1"># request.state.features and /auth/whoami?app=: each app's [features] against</span>
     <span class="c1"># the platform's [auth.rings] (enlace_auth.features).</span>
+    <span class="n">conditions</span> <span class="o">=</span> <span class="n">platform_conditions</span><span class="p">(</span><span class="n">config</span><span class="p">,</span> <span class="n">auth_cfg</span><span class="p">,</span> <span class="n">signing_key</span><span class="o">=</span><span class="n">signing_key</span><span class="p">)</span>
     <span class="n">features_of</span> <span class="o">=</span> <span class="n">platform_features_of</span><span class="p">(</span>
-        <span class="n">config</span><span class="p">,</span> <span class="n">auth_cfg</span><span class="p">,</span> <span class="n">rules</span><span class="o">=</span><span class="n">access_rules</span><span class="p">,</span> <span class="n">grants</span><span class="o">=</span><span class="n">grants_resolver</span>
+        <span class="n">config</span><span class="p">,</span>
+        <span class="n">auth_cfg</span><span class="p">,</span>
+        <span class="n">rules</span><span class="o">=</span><span class="n">access_rules</span><span class="p">,</span>
+        <span class="n">grants</span><span class="o">=</span><span class="n">grants_resolver</span><span class="p">,</span>
+        <span class="n">conditions</span><span class="o">=</span><span class="n">conditions</span><span class="p">,</span>
     <span class="p">)</span>
 
     <span class="c1"># One hook for every path that changes an account's credentials: browser</span>
@@ -2172,14 +2201,8 @@ window.runMermaid = runMermaid;</script>
         <span class="n">max_length</span><span class="o">=</span><span class="n">auth_cfg</span><span class="o">.</span><span class="n">handles</span><span class="o">.</span><span class="n">display_name_max_length</span><span class="p">,</span>
     <span class="p">)</span>
     <span class="n">handles</span> <span class="o">=</span> <span class="n">handles_registry</span> <span class="k">if</span> <span class="n">auth_cfg</span><span class="o">.</span><span class="n">handles</span><span class="o">.</span><span class="n">enabled</span> <span class="k">else</span> <span class="kc">None</span>
-    <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.conditions.service</span><span class="w"> </span><span class="kn">import</span> <span class="n">load_conditions</span><span class="p">,</span> <span class="n">make_forgetter</span>
+    <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.conditions.service</span><span class="w"> </span><span class="kn">import</span> <span class="n">make_forgetter</span>
 
-    <span class="n">conditions</span> <span class="o">=</span> <span class="n">load_conditions</span><span class="p">(</span>
-        <span class="n">auth_cfg</span><span class="o">.</span><span class="n">conditions</span><span class="p">,</span>
-        <span class="n">app_names</span><span class="o">=</span><span class="p">[</span><span class="n">app</span><span class="o">.</span><span class="n">name</span> <span class="k">for</span> <span class="n">app</span> <span class="ow">in</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">config</span><span class="p">,</span> <span class="s2">"apps"</span><span class="p">,</span> <span class="p">[])],</span>
-        <span class="n">store_root</span><span class="o">=</span><span class="n">auth_cfg</span><span class="o">.</span><span class="n">stores</span><span class="o">.</span><span class="n">path</span><span class="p">,</span>
-        <span class="n">signing_key</span><span class="o">=</span><span class="n">signing_key</span><span class="p">,</span>
-    <span class="p">)</span>
     <span class="n">delete_account</span> <span class="o">=</span> <span class="n">make_account_deleter</span><span class="p">(</span>
         <span class="n">user_store</span><span class="o">=</span><span class="n">user_backend</span><span class="p">,</span>
         <span class="n">credentials_changed</span><span class="o">=</span><span class="n">on_credentials_changed</span><span class="p">,</span>

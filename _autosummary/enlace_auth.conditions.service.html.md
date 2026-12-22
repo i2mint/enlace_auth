@@ -17,18 +17,50 @@ asks of this person, here and now (an [`Ask`](#enlace_auth.conditions.service.As
 
 ### Functions
 
-| [`load_conditions`](#enlace_auth.conditions.service.load_conditions)(cfg, \*, app_names, ...)   | What `[auth.conditions]` says, or `None` when it is off.                 |
-|---------------------------------------------------------------------------------------------|--------------------------------------------------------------------------|
-| [`make_forgetter`](#enlace_auth.conditions.service.make_forgetter)(cfg, \*, store_root)        | `forget(email)` for an account that is deleted: how many answers it had. |
+| [`ledger_folder`](#enlace_auth.conditions.service.ledger_folder)(store_root)                       | Where a platform whose stores are at *store_root* keeps what was accepted.   |
+|--------------------------------------------------------------------------------------------------|------------------------------------------------------------------------------|
+| [`load_conditions`](#enlace_auth.conditions.service.load_conditions)(cfg, \*, app_names, ...[, ...]) | What `[auth.conditions]` says, or `None` when it is off.                     |
+| [`make_forgetter`](#enlace_auth.conditions.service.make_forgetter)(cfg, \*, store_root)             | `forget(email)` for an account that is deleted: how many answers it had.     |
 
 ### Classes
 
-| [`AppConditions`](#enlace_auth.conditions.service.AppConditions)(\*, tables[, make, registry, ...])   | The conditions of a platform's apps.                                          |
-|-----------------------------------------------------------------------------------------------------|-------------------------------------------------------------------------------|
-| [`Ask`](#enlace_auth.conditions.service.Ask)(who, app, require[, offer, next])              | What the gate asked of one person: signed, so the page asks that and no more. |
-| [`Refusal`](#enlace_auth.conditions.service.Refusal)(kind[, pending, ask])                      | Why conditions keep a request out.                                            |
+| [`Accepted`](#enlace_auth.conditions.service.Accepted)(conditions)                             | The audience `accepted:<condition>` of an app's `[features]`.                 |
+|---------------------------------------------------------------------------------------------------|-------------------------------------------------------------------------------|
+| [`AppConditions`](#enlace_auth.conditions.service.AppConditions)(\*, tables[, make, registry, ...]) | The conditions of a platform's apps.                                          |
+| [`Ask`](#enlace_auth.conditions.service.Ask)(who, app, require[, offer, next])            | What the gate asked of one person: signed, so the page asks that and no more. |
+| [`Refusal`](#enlace_auth.conditions.service.Refusal)(kind[, pending, ask])                    | Why conditions keep a request out.                                            |
 
-### *class* enlace_auth.conditions.service.AppConditions(`*`, tables, make=None, registry=None, ledger=None, subject_of=None, signing_key, ask_ttl=3600)
+### *class* enlace_auth.conditions.service.Accepted(conditions)
+
+Bases: [`object`](https://docs.python.org/3/builtins/functions.html#object)
+
+The audience `accepted:<condition>` of an app’s `[features]`.
+
+It admits an account while what it accepted counts: asked at each request, so
+taking it back turns the feature off from the next one on. Whatever cannot be read
+admits nobody.
+
+An app may name only what its own rules can show. Nobody could accept another one
+there, and an app’s own file is not to learn what its visitors
+accepted somewhere else: the rules are the platform’s to write.
+
+#### once(principal)
+
+This resolver for one request of *principal*: what they accepted is read
+when it is first asked for, and once, however many features ask.
+
+* **Return type:**
+  [`Callable`](https://docs.python.org/3/library/typing.html#typing.Callable)[[`...`](https://docs.python.org/3/builtins/constants.html#Ellipsis), [`bool`](https://docs.python.org/3/builtins/functions.html#bool)]
+
+#### problem(condition, key=())
+
+Why *condition* could never admit anybody to the `(app, feature)` of *key*;
+`None` when it could.
+
+* **Return type:**
+  [`Optional`](https://docs.python.org/3/library/typing.html#typing.Optional)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str)]
+
+### *class* enlace_auth.conditions.service.AppConditions(`*`, tables, make=None, registry=None, ledger=None, subject_of=None, signing_key, ask_ttl=3600, problem=None, lock=None)
 
 Bases: [`object`](https://docs.python.org/3/builtins/functions.html#object)
 
@@ -52,6 +84,22 @@ not known here, so a rule holds when the path is under it from any of them.
 
 * **Return type:**
   [`Optional`](https://docs.python.org/3/library/typing.html#typing.Optional)[[`Refusal`](#enlace_auth.conditions.service.Refusal)]
+
+#### lock
+
+Held from reading what somebody answered to writing what follows.
+
+#### named_by(app)
+
+The conditions that *app*’s own rules ask for, or offer beside one they ask
+for: an offer alone is never shown.
+
+* **Return type:**
+  [`frozenset`](https://docs.python.org/3/builtins/stdtypes.html#frozenset)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str)]
+
+#### problem
+
+Why nothing can be read (then `ledger` is `None`).
 
 #### seal(ask)
 
@@ -111,12 +159,21 @@ Why conditions keep a request out.
 do it with), `sign_in` (nobody is signed in to accept it), `unclear` (the path
 can be read in two ways) or `unavailable` (what is asked cannot be worked out).
 
-### enlace_auth.conditions.service.load_conditions(cfg, `*`, app_names, store_root, signing_key)
+### enlace_auth.conditions.service.ledger_folder(store_root)
+
+Where a platform whose stores are at *store_root* keeps what was accepted.
+
+* **Return type:**
+  [`Path`](https://docs.python.org/3/library/pathlib.html#pathlib.Path)
+
+### enlace_auth.conditions.service.load_conditions(cfg, `*`, app_names, store_root, signing_key, read_only=False)
 
 What `[auth.conditions]` says, or `None` when it is off.
 
 It never stops the platform. When something is wrong, the error is logged and every
-app with rules is shut (503) until it is put right.
+app with rules is shut (503) until it is put right. With `read_only` nothing is
+written to the ledger’s folder, not even what reading it works out: a file made
+there by another system user could shut the server out.
 
 * **Return type:**
   [`Optional`](https://docs.python.org/3/library/typing.html#typing.Optional)[[`AppConditions`](#enlace_auth.conditions.service.AppConditions)]

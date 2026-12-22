@@ -44,7 +44,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../_static/documentation_options.js?v=cedd8c5c"></script>
+    <script src="../_static/documentation_options.js?v=6aa50845"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -58,7 +58,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.1.102" />
+  <meta name="docsearch:version" content="0.1.103" />
   
     
     <script src="../_static/searchtools.js"></script>
@@ -502,12 +502,18 @@ where an empty list admits every account);</p></li>
 grant): an entry <code class="docutils literal notranslate"><span class="pre">kind:value</span></code> (<code class="docutils literal notranslate"><span class="pre">pct:10</span></code>, <code class="docutils literal notranslate"><span class="pre">tier:pro</span></code>) is decided by
 <code class="docutils literal notranslate"><span class="pre">resolvers[kind](value,</span> <span class="pre">principal,</span> <span class="pre">key)</span></code>, where <code class="docutils literal notranslate"><span class="pre">key</span></code> is <code class="docutils literal notranslate"><span class="pre">(app,</span> <span class="pre">feature)</span></code> so a
 canary can hash per feature (each experiment gets its own slice, not the same users
-every time). No resolver ships in v1; an entry with no resolver matches nobody, and
-<a class="reference internal" href="#enlace_auth.features.parse_features" title="enlace_auth.features.parse_features"><code class="xref py py-func docutils literal notranslate"><span class="pre">parse_features()</span></code></a> reports it. The platform’s resolvers are assembled in one place,
-<code class="xref py py-func docutils literal notranslate"><span class="pre">enlace_auth.plugin.platform_features_of()</span></code>, which the gate and the CLI share; when
-the first one ships (a paid tier needs the host’s billing), it is named there from
-config (<code class="docutils literal notranslate"><span class="pre">[auth.feature_resolvers]</span> <span class="pre">tier</span> <span class="pre">=</span> <span class="pre">&quot;module:callable&quot;</span></code>), not by editing the
-plugin.</p>
+every time). An entry with no resolver matches nobody, and <a class="reference internal" href="#enlace_auth.features.parse_features" title="enlace_auth.features.parse_features"><code class="xref py py-func docutils literal notranslate"><span class="pre">parse_features()</span></code></a>
+reports it, as it does a value that the resolver’s own <code class="docutils literal notranslate"><span class="pre">problem(value,</span> <span class="pre">key)</span></code> (if it
+has one) finds wrong. One that reads something for each answer can have
+<code class="docutils literal notranslate"><span class="pre">once(principal)</span></code> too: the resolver for one request, which may remember what it read.
+The platform’s resolvers are assembled in one place,
+<code class="xref py py-func docutils literal notranslate"><span class="pre">enlace_auth.plugin.feature_resolvers()</span></code>, which the gate and the CLI share. One
+ships: <code class="docutils literal notranslate"><span class="pre">accepted:&lt;condition&gt;</span></code>, for who accepted it and has not taken it back
+(<a class="reference internal" href="enlace_auth.conditions.service.html#enlace_auth.conditions.service.Accepted" title="enlace_auth.conditions.service.Accepted"><code class="xref py py-class docutils literal notranslate"><span class="pre">enlace_auth.conditions.service.Accepted</span></code></a>, with <code class="docutils literal notranslate"><span class="pre">[auth.conditions]</span></code> on). When
+a paid tier comes (it needs the host’s billing), it is named there from config
+(<code class="docutils literal notranslate"><span class="pre">[auth.feature_resolvers]</span> <span class="pre">tier</span> <span class="pre">=</span> <span class="pre">&quot;module:callable&quot;</span></code>), not by editing the plugin.</p>
+<p>The entries of an audience are alternatives: <code class="docutils literal notranslate"><span class="pre">[&quot;family&quot;,</span> <span class="pre">&quot;accepted:notes.ai&quot;]</span></code> is on
+for the family, and for whoever accepted <code class="docutils literal notranslate"><span class="pre">notes.ai</span></code>.</p>
 <p>Pure functions and one dataclass, no web imports, so the config model, the
 middleware, the CLI and the tests read features the same way.</p>
 <p class="rubric">Module Attributes</p>
@@ -642,11 +648,13 @@ principal, <code class="docutils literal notranslate"><span class="pre">*</span>
 
 <dl class="py function">
 <dt class="sig sig-object py" id="enlace_auth.features.parse_features">
-<span class="sig-prename descclassname"><span class="pre">enlace_auth.features.</span></span><span class="sig-name descname"><span class="pre">parse_features</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">raw</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">rings</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">default_ring</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">where</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'[features]'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">kinds</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">()</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/enlace_auth/features.html#parse_features"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#enlace_auth.features.parse_features" title="Link to this definition">#</a></dt>
+<span class="sig-prename descclassname"><span class="pre">enlace_auth.features.</span></span><span class="sig-name descname"><span class="pre">parse_features</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">raw</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">rings</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">default_ring</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">where</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'[features]'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">kinds</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">()</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">app</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">''</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/enlace_auth/features.html#parse_features"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#enlace_auth.features.parse_features" title="Link to this definition">#</a></dt>
 <dd><p>An app’s <code class="docutils literal notranslate"><span class="pre">[features]</span></code> as <code class="docutils literal notranslate"><span class="pre">{feature:</span> <span class="pre">audience}</span></code>, plus the problems found.</p>
 <p>A value is a ring name, a list of entries (ring names, <code class="docutils literal notranslate"><span class="pre">&#64;group</span></code>, emails,
 <code class="docutils literal notranslate"><span class="pre">&quot;*&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">kind:value</span></code>), <code class="docutils literal notranslate"><span class="pre">true</span></code> (the default ring) or <code class="docutils literal notranslate"><span class="pre">false</span></code> (nobody).
-A <code class="docutils literal notranslate"><span class="pre">kind:value</span></code> whose kind is not in <em>kinds</em> (the resolvers wired) is reported.
+A <code class="docutils literal notranslate"><span class="pre">kind:value</span></code> whose kind is not in <em>kinds</em> is reported. Given as the resolvers
+wired (<code class="docutils literal notranslate"><span class="pre">{kind:</span> <span class="pre">resolver}</span></code>), so is a value its resolver has a <code class="docutils literal notranslate"><span class="pre">problem</span></code> with,
+for <em>app</em>.
 Never raises on an app’s own table: a bad value admits nobody and is reported,
 so one app’s typo cannot stop the platform (the <code class="docutils literal notranslate"><span class="pre">allowed_users</span></code> rule).</p>
 <div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="n">rings</span> <span class="o">=</span> <span class="n">parse_rings</span><span class="p">({</span><span class="s2">"owner"</span><span class="p">:</span> <span class="p">[</span><span class="s2">"@admins"</span><span class="p">],</span> <span class="s2">"family"</span><span class="p">:</span> <span class="p">[</span><span class="s2">"@family"</span><span class="p">]},</span>

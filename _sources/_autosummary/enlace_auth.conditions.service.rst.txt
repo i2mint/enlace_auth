@@ -14,6 +14,7 @@ enlace\_auth.conditions.service
 
    .. autosummary::
    
+      ledger_folder
       load_conditions
       make_forgetter
    
@@ -21,6 +22,7 @@ enlace\_auth.conditions.service
 
    .. autosummary::
    
+      Accepted
       AppConditions
       Ask
       Refusal

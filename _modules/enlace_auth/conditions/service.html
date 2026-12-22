@@ -41,7 +41,7 @@
   <link rel="preload" as="script" href="../../../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../../../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../../../_static/documentation_options.js?v=cedd8c5c"></script>
+    <script src="../../../_static/documentation_options.js?v=6aa50845"></script>
     <script src="../../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -411,7 +411,7 @@ window.runMermaid = runMermaid;</script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.1.102" />
+  <meta name="docsearch:version" content="0.1.103" />
   
     
     <script src="../../../_static/searchtools.js"></script>
@@ -730,12 +730,15 @@ window.runMermaid = runMermaid;</script>
 <span class="kn">import</span><span class="w"> </span><span class="nn">logging</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">os</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">secrets</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">collections</span><span class="w"> </span><span class="kn">import</span> <span class="n">ChainMap</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">dataclasses</span><span class="w"> </span><span class="kn">import</span> <span class="n">dataclass</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">functools</span><span class="w"> </span><span class="kn">import</span> <span class="n">cache</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">hashlib</span><span class="w"> </span><span class="kn">import</span> <span class="n">sha256</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">pathlib</span><span class="w"> </span><span class="kn">import</span> <span class="n">Path</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Any</span><span class="p">,</span> <span class="n">Callable</span><span class="p">,</span> <span class="n">Iterable</span><span class="p">,</span> <span class="n">Mapping</span><span class="p">,</span> <span class="n">Optional</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Any</span><span class="p">,</span> <span class="n">Callable</span><span class="p">,</span> <span class="n">ContextManager</span><span class="p">,</span> <span class="n">Iterable</span><span class="p">,</span> <span class="n">Mapping</span><span class="p">,</span> <span class="n">Optional</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.auth.cookies</span><span class="w"> </span><span class="kn">import</span> <span class="n">sign_cookie</span><span class="p">,</span> <span class="n">verify_cookie</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.locks</span><span class="w"> </span><span class="kn">import</span> <span class="n">file_lock</span><span class="p">,</span> <span class="n">thread_lock</span>
 
 <span class="n">_logger</span> <span class="o">=</span> <span class="n">logging</span><span class="o">.</span><span class="n">getLogger</span><span class="p">(</span><span class="s2">"enlace_auth"</span><span class="p">)</span>
 
@@ -796,7 +799,13 @@ window.runMermaid = runMermaid;</script>
         <span class="n">subject_of</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">Callable</span><span class="p">[[</span><span class="nb">str</span><span class="p">],</span> <span class="nb">str</span><span class="p">]]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
         <span class="n">signing_key</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
         <span class="n">ask_ttl</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="mi">3600</span><span class="p">,</span>
+        <span class="n">problem</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+        <span class="n">lock</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">Callable</span><span class="p">[[],</span> <span class="n">ContextManager</span><span class="p">]]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="p">):</span>
+        <span class="c1">#: Held from reading what somebody answered to writing what follows.</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">lock</span> <span class="o">=</span> <span class="n">lock</span> <span class="ow">or</span> <span class="n">thread_lock</span><span class="p">()</span>
+        <span class="c1">#: Why nothing can be read (then ``ledger`` is ``None``).</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">problem</span> <span class="o">=</span> <span class="n">problem</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">registry</span> <span class="o">=</span> <span class="n">registry</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">ledger</span> <span class="o">=</span> <span class="n">ledger</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">_subject_of</span> <span class="o">=</span> <span class="n">subject_of</span>
@@ -807,6 +816,11 @@ window.runMermaid = runMermaid;</script>
             <span class="n">app</span><span class="p">:</span> <span class="kc">None</span> <span class="k">if</span> <span class="n">table</span> <span class="ow">is</span> <span class="kc">None</span> <span class="k">else</span> <span class="n">make</span><span class="p">(</span><span class="n">_rules_of</span><span class="p">(</span><span class="n">table</span><span class="p">))</span>
             <span class="k">for</span> <span class="n">app</span><span class="p">,</span> <span class="n">table</span> <span class="ow">in</span> <span class="n">tables</span><span class="o">.</span><span class="n">items</span><span class="p">()</span>
         <span class="p">}</span>
+        <span class="c1">#: What each app's rules can make somebody accept.</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_named</span> <span class="o">=</span> <span class="p">{</span>
+            <span class="n">app</span><span class="p">:</span> <span class="n">_rules_of</span><span class="p">(</span><span class="n">tables</span><span class="p">[</span><span class="n">app</span><span class="p">])</span><span class="o">.</span><span class="n">shown</span> <span class="k">if</span> <span class="n">decides</span> <span class="k">else</span> <span class="nb">frozenset</span><span class="p">()</span>
+            <span class="k">for</span> <span class="n">app</span><span class="p">,</span> <span class="n">decides</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">_apps</span><span class="o">.</span><span class="n">items</span><span class="p">()</span>
+        <span class="p">}</span>
         <span class="c1">#: To record and to ask about answers, whatever the app.</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">answers</span> <span class="o">=</span> <span class="kc">None</span> <span class="k">if</span> <span class="n">make</span> <span class="ow">is</span> <span class="kc">None</span> <span class="k">else</span> <span class="n">make</span><span class="p">(</span><span class="n">_no_rules</span><span class="p">)</span>
 
@@ -814,6 +828,14 @@ window.runMermaid = runMermaid;</script>
     <span class="k">def</span><span class="w"> </span><span class="nf">apps</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">frozenset</span><span class="p">[</span><span class="nb">str</span><span class="p">]:</span>
 <span class="w">        </span><span class="sd">"""The apps that have rules."""</span>
         <span class="k">return</span> <span class="nb">frozenset</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_apps</span><span class="p">)</span>
+
+<div class="viewcode-block" id="AppConditions.named_by">
+<a class="viewcode-back" href="../../../_autosummary/enlace_auth.conditions.service.html#enlace_auth.conditions.service.AppConditions.named_by">[docs]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">named_by</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">app</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">frozenset</span><span class="p">[</span><span class="nb">str</span><span class="p">]:</span>
+<span class="w">        </span><span class="sd">"""The conditions that *app*'s own rules ask for, or offer beside one they ask</span>
+<span class="sd">        for: an offer alone is never shown."""</span>
+        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_named</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">app</span><span class="p">,</span> <span class="nb">frozenset</span><span class="p">())</span></div>
+
 
 <div class="viewcode-block" id="AppConditions.subject">
 <a class="viewcode-back" href="../../../_autosummary/enlace_auth.conditions.service.html#enlace_auth.conditions.service.AppConditions.subject">[docs]</a>
@@ -913,8 +935,92 @@ window.runMermaid = runMermaid;</script>
 
 
 
-<span class="k">def</span><span class="w"> </span><span class="nf">_ledger_folder</span><span class="p">(</span><span class="n">store_root</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Path</span><span class="p">:</span>
-    <span class="k">return</span> <span class="n">Path</span><span class="p">(</span><span class="n">store_root</span><span class="p">)</span><span class="o">.</span><span class="n">expanduser</span><span class="p">()</span> <span class="o">/</span> <span class="s2">"conditions"</span>
+<div class="viewcode-block" id="Accepted">
+<a class="viewcode-back" href="../../../_autosummary/enlace_auth.conditions.service.html#enlace_auth.conditions.service.Accepted">[docs]</a>
+<span class="k">class</span><span class="w"> </span><span class="nc">Accepted</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""The audience ``accepted:&lt;condition&gt;`` of an app's ``[features]``.</span>
+
+<span class="sd">    It admits an account while what it accepted counts: asked at each request, so</span>
+<span class="sd">    taking it back turns the feature off from the next one on. Whatever cannot be read</span>
+<span class="sd">    admits nobody.</span>
+
+<span class="sd">    An app may name only what its own rules can show. Nobody could accept another one</span>
+<span class="sd">    there, and an app's own file is not to learn what its visitors</span>
+<span class="sd">    accepted somewhere else: the rules are the platform's to write.</span>
+<span class="sd">    """</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">conditions</span><span class="p">:</span> <span class="n">AppConditions</span><span class="p">):</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_conditions</span> <span class="o">=</span> <span class="n">conditions</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="fm">__call__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">condition</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">principal</span><span class="p">,</span> <span class="n">key</span><span class="p">:</span> <span class="nb">tuple</span> <span class="o">=</span> <span class="p">())</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">once</span><span class="p">(</span><span class="n">principal</span><span class="p">)(</span><span class="n">condition</span><span class="p">,</span> <span class="n">principal</span><span class="p">,</span> <span class="n">key</span><span class="p">)</span>
+
+<div class="viewcode-block" id="Accepted.once">
+<a class="viewcode-back" href="../../../_autosummary/enlace_auth.conditions.service.html#enlace_auth.conditions.service.Accepted.once">[docs]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">once</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">principal</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Callable</span><span class="p">[</span><span class="o">...</span><span class="p">,</span> <span class="nb">bool</span><span class="p">]:</span>
+<span class="w">        </span><span class="sd">"""This resolver for one request of *principal*: what they accepted is read</span>
+<span class="sd">        when it is first asked for, and once, however many features ask."""</span>
+        <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_conditions</span><span class="w"> </span><span class="kn">import</span> <span class="n">is_accepted</span>
+
+        <span class="n">conditions</span><span class="p">,</span> <span class="n">answers</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_conditions</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">_conditions</span><span class="o">.</span><span class="n">answers</span>
+        <span class="n">subject</span> <span class="o">=</span> <span class="n">conditions</span><span class="o">.</span><span class="n">subject</span><span class="p">(</span><span class="n">principal</span><span class="o">.</span><span class="n">email</span><span class="p">)</span>
+
+        <span class="nd">@cache</span>
+        <span class="k">def</span><span class="w"> </span><span class="nf">standing</span><span class="p">()</span> <span class="o">-&gt;</span> <span class="n">Mapping</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]:</span>
+            <span class="k">try</span><span class="p">:</span>
+                <span class="k">return</span> <span class="n">conditions</span><span class="o">.</span><span class="n">ledger</span><span class="o">.</span><span class="n">standing</span><span class="p">(</span><span class="n">subject</span><span class="p">)</span>
+            <span class="k">except</span> <span class="ne">Exception</span> <span class="k">as</span> <span class="n">error</span><span class="p">:</span>  <span class="c1"># noqa: BLE001 - whatever it is, nobody is in</span>
+                <span class="n">_logger</span><span class="o">.</span><span class="n">error</span><span class="p">(</span>
+                    <span class="s2">"enlace_auth: what an account accepted cannot be read (</span><span class="si">%s</span><span class="s2">: </span><span class="si">%s</span><span class="s2">); "</span>
+                    <span class="s2">"its accepted: features are off"</span><span class="p">,</span>
+                    <span class="nb">type</span><span class="p">(</span><span class="n">error</span><span class="p">)</span><span class="o">.</span><span class="vm">__name__</span><span class="p">,</span>
+                    <span class="n">error</span><span class="p">,</span>
+                <span class="p">)</span>
+                <span class="k">return</span> <span class="p">{}</span>
+
+        <span class="k">def</span><span class="w"> </span><span class="nf">accepted</span><span class="p">(</span><span class="n">condition</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">_principal</span><span class="p">,</span> <span class="n">key</span><span class="p">:</span> <span class="nb">tuple</span> <span class="o">=</span> <span class="p">())</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+            <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">problem</span><span class="p">(</span><span class="n">condition</span><span class="p">,</span> <span class="n">key</span><span class="p">)</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+                <span class="k">return</span> <span class="kc">False</span>
+            <span class="k">return</span> <span class="n">is_accepted</span><span class="p">(</span>
+                <span class="n">conditions</span><span class="o">.</span><span class="n">registry</span><span class="p">[</span><span class="n">condition</span><span class="p">],</span>
+                <span class="n">standing</span><span class="p">()</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">condition</span><span class="p">),</span>
+                <span class="n">now</span><span class="o">=</span><span class="n">answers</span><span class="o">.</span><span class="n">now</span><span class="p">(),</span>
+                <span class="n">restricted</span><span class="o">=</span><span class="n">answers</span><span class="o">.</span><span class="n">restricted</span><span class="p">(</span><span class="n">subject</span><span class="p">),</span>
+            <span class="p">)</span>
+
+        <span class="k">return</span> <span class="n">accepted</span></div>
+
+
+<div class="viewcode-block" id="Accepted.problem">
+<a class="viewcode-back" href="../../../_autosummary/enlace_auth.conditions.service.html#enlace_auth.conditions.service.Accepted.problem">[docs]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">problem</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">condition</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">key</span><span class="p">:</span> <span class="nb">tuple</span> <span class="o">=</span> <span class="p">())</span> <span class="o">-&gt;</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]:</span>
+<span class="w">        </span><span class="sd">"""Why *condition* could never admit anybody to the ``(app, feature)`` of *key*;</span>
+<span class="sd">        ``None`` when it could."""</span>
+        <span class="n">conditions</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_conditions</span>
+        <span class="k">if</span> <span class="n">conditions</span><span class="o">.</span><span class="n">ledger</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="k">return</span> <span class="sa">f</span><span class="s2">"[auth.conditions] </span><span class="si">{</span><span class="n">conditions</span><span class="o">.</span><span class="n">problem</span><span class="si">}</span><span class="s2">"</span>
+        <span class="n">declared</span> <span class="o">=</span> <span class="n">conditions</span><span class="o">.</span><span class="n">registry</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">condition</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">declared</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="k">return</span> <span class="sa">f</span><span class="s2">"no condition is declared as </span><span class="si">{</span><span class="n">condition</span><span class="si">}</span><span class="s2">"</span>
+        <span class="k">if</span> <span class="n">declared</span><span class="o">.</span><span class="n">mode</span> <span class="o">!=</span> <span class="s2">"once"</span><span class="p">:</span>
+            <span class="k">return</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">condition</span><span class="si">}</span><span class="s2"> is asked each time, which a feature cannot do"</span>
+        <span class="n">app</span> <span class="o">=</span> <span class="n">key</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="k">if</span> <span class="n">key</span> <span class="k">else</span> <span class="s2">""</span>
+        <span class="k">if</span> <span class="n">condition</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">conditions</span><span class="o">.</span><span class="n">named_by</span><span class="p">(</span><span class="n">app</span><span class="p">):</span>
+            <span class="k">return</span> <span class="p">(</span>
+                <span class="sa">f</span><span class="s2">"no usable rule of </span><span class="si">{</span><span class="n">app</span><span class="si">!r}</span><span class="s2"> asks for </span><span class="si">{</span><span class="n">condition</span><span class="si">}</span><span class="s2">, or offers it beside "</span>
+                <span class="s2">"one it asks for"</span>
+            <span class="p">)</span>
+        <span class="k">return</span> <span class="kc">None</span></div>
+</div>
+
+
+
+<div class="viewcode-block" id="ledger_folder">
+<a class="viewcode-back" href="../../../_autosummary/enlace_auth.conditions.service.html#enlace_auth.conditions.service.ledger_folder">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">ledger_folder</span><span class="p">(</span><span class="n">store_root</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Path</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Where a platform whose stores are at *store_root* keeps what was accepted."""</span>
+    <span class="k">return</span> <span class="n">Path</span><span class="p">(</span><span class="n">store_root</span><span class="p">)</span><span class="o">.</span><span class="n">expanduser</span><span class="p">()</span> <span class="o">/</span> <span class="s2">"conditions"</span></div>
+
 
 
 <span class="k">def</span><span class="w"> </span><span class="nf">_subject_key</span><span class="p">(</span><span class="n">cfg</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bytes</span><span class="p">:</span>
@@ -937,7 +1043,7 @@ window.runMermaid = runMermaid;</script>
 <span class="sd">    package), it raises, and the deletion says so; ``enlace-auth forget-conditions``</span>
 <span class="sd">    does it later. A record made with another key cannot be found.</span>
 <span class="sd">    """</span>
-    <span class="n">folder</span> <span class="o">=</span> <span class="n">_ledger_folder</span><span class="p">(</span><span class="n">store_root</span><span class="p">)</span>
+    <span class="n">folder</span> <span class="o">=</span> <span class="n">ledger_folder</span><span class="p">(</span><span class="n">store_root</span><span class="p">)</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">forget</span><span class="p">(</span><span class="n">email</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">int</span><span class="p">:</span>
         <span class="k">if</span> <span class="ow">not</span> <span class="n">folder</span><span class="o">.</span><span class="n">exists</span><span class="p">():</span>
@@ -1009,18 +1115,36 @@ window.runMermaid = runMermaid;</script>
         <span class="p">)</span>
 
     <span class="n">of</span><span class="o">.</span><span class="n">ids</span> <span class="o">=</span> <span class="n">rules</span><span class="o">.</span><span class="n">ids</span><span class="p">()</span>
+    <span class="n">at</span> <span class="o">=</span> <span class="p">[</span><span class="n">rules</span><span class="p">(</span><span class="n">prefix</span><span class="p">)</span> <span class="k">for</span> <span class="n">prefix</span> <span class="ow">in</span> <span class="n">lowered</span><span class="p">]</span>
+    <span class="n">of</span><span class="o">.</span><span class="n">shown</span> <span class="o">=</span> <span class="nb">frozenset</span><span class="p">(</span><span class="n">c</span> <span class="k">for</span> <span class="n">r</span> <span class="ow">in</span> <span class="n">at</span> <span class="k">if</span> <span class="n">r</span><span class="o">.</span><span class="n">require</span> <span class="k">for</span> <span class="n">c</span> <span class="ow">in</span> <span class="p">(</span><span class="o">*</span><span class="n">r</span><span class="o">.</span><span class="n">require</span><span class="p">,</span> <span class="o">*</span><span class="n">r</span><span class="o">.</span><span class="n">offer</span><span class="p">))</span>
     <span class="k">return</span> <span class="n">of</span>
+
+
+<span class="k">class</span><span class="w"> </span><span class="nc">_Unwritten</span><span class="p">(</span><span class="n">ChainMap</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""A store as it is, whose changes are kept here and never written to it."""</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">store</span><span class="p">):</span>
+        <span class="nb">super</span><span class="p">()</span><span class="o">.</span><span class="fm">__init__</span><span class="p">({},</span> <span class="n">store</span><span class="p">)</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">keys_under</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">prefix</span><span class="p">:</span> <span class="nb">str</span><span class="p">):</span>
+        <span class="n">written</span><span class="p">,</span> <span class="n">store</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">maps</span>
+        <span class="k">return</span> <span class="p">{</span>
+            <span class="o">*</span><span class="n">store</span><span class="o">.</span><span class="n">keys_under</span><span class="p">(</span><span class="n">prefix</span><span class="p">),</span>
+            <span class="o">*</span><span class="p">(</span><span class="n">k</span> <span class="k">for</span> <span class="n">k</span> <span class="ow">in</span> <span class="n">written</span> <span class="k">if</span> <span class="n">k</span><span class="o">.</span><span class="n">startswith</span><span class="p">(</span><span class="n">prefix</span><span class="p">)),</span>
+        <span class="p">}</span>
 
 
 <div class="viewcode-block" id="load_conditions">
 <a class="viewcode-back" href="../../../_autosummary/enlace_auth.conditions.service.html#enlace_auth.conditions.service.load_conditions">[docs]</a>
 <span class="k">def</span><span class="w"> </span><span class="nf">load_conditions</span><span class="p">(</span>
-    <span class="n">cfg</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">app_names</span><span class="p">,</span> <span class="n">store_root</span><span class="p">,</span> <span class="n">signing_key</span><span class="p">:</span> <span class="nb">str</span>
+    <span class="n">cfg</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">app_names</span><span class="p">,</span> <span class="n">store_root</span><span class="p">,</span> <span class="n">signing_key</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">read_only</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span>
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Optional</span><span class="p">[</span><span class="n">AppConditions</span><span class="p">]:</span>
 <span class="w">    </span><span class="sd">"""What ``[auth.conditions]`` says, or ``None`` when it is off.</span>
 
 <span class="sd">    It never stops the platform. When something is wrong, the error is logged and every</span>
-<span class="sd">    app with rules is shut (503) until it is put right.</span>
+<span class="sd">    app with rules is shut (503) until it is put right. With ``read_only`` nothing is</span>
+<span class="sd">    written to the ledger's folder, not even what reading it works out: a file made</span>
+<span class="sd">    there by another system user could shut the server out.</span>
 <span class="sd">    """</span>
     <span class="k">if</span> <span class="ow">not</span> <span class="n">cfg</span><span class="o">.</span><span class="n">enabled</span><span class="p">:</span>
         <span class="k">return</span> <span class="kc">None</span>
@@ -1030,36 +1154,34 @@ window.runMermaid = runMermaid;</script>
             <span class="s2">"check the name, or the app it was meant for asks for nothing."</span><span class="p">,</span>
             <span class="n">app</span><span class="p">,</span>
         <span class="p">)</span>
-    <span class="n">shut</span> <span class="o">=</span> <span class="n">AppConditions</span><span class="p">(</span>
-        <span class="n">tables</span><span class="o">=</span><span class="nb">dict</span><span class="o">.</span><span class="n">fromkeys</span><span class="p">(</span><span class="n">cfg</span><span class="o">.</span><span class="n">rules</span><span class="p">),</span>
-        <span class="n">signing_key</span><span class="o">=</span><span class="n">signing_key</span><span class="p">,</span>
-        <span class="n">ask_ttl</span><span class="o">=</span><span class="n">cfg</span><span class="o">.</span><span class="n">ask_ttl_seconds</span><span class="p">,</span>
-    <span class="p">)</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">shut</span><span class="p">(</span><span class="n">problem</span><span class="p">:</span> <span class="nb">object</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">AppConditions</span><span class="p">:</span>
+        <span class="n">_logger</span><span class="o">.</span><span class="n">error</span><span class="p">(</span>
+            <span class="s2">"enlace_auth: [auth.conditions] </span><span class="si">%s</span><span class="s2">. The apps with rules are shut."</span><span class="p">,</span> <span class="n">problem</span>
+        <span class="p">)</span>
+        <span class="k">return</span> <span class="n">AppConditions</span><span class="p">(</span>
+            <span class="n">tables</span><span class="o">=</span><span class="nb">dict</span><span class="o">.</span><span class="n">fromkeys</span><span class="p">(</span><span class="n">cfg</span><span class="o">.</span><span class="n">rules</span><span class="p">),</span>
+            <span class="n">signing_key</span><span class="o">=</span><span class="n">signing_key</span><span class="p">,</span>
+            <span class="n">ask_ttl</span><span class="o">=</span><span class="n">cfg</span><span class="o">.</span><span class="n">ask_ttl_seconds</span><span class="p">,</span>
+            <span class="n">problem</span><span class="o">=</span><span class="nb">str</span><span class="p">(</span><span class="n">problem</span><span class="p">),</span>
+        <span class="p">)</span>
+
     <span class="k">try</span><span class="p">:</span>
         <span class="n">key</span> <span class="o">=</span> <span class="n">_subject_key</span><span class="p">(</span><span class="n">cfg</span><span class="p">)</span>
     <span class="k">except</span> <span class="ne">ValueError</span> <span class="k">as</span> <span class="n">error</span><span class="p">:</span>
-        <span class="n">_logger</span><span class="o">.</span><span class="n">error</span><span class="p">(</span>
-            <span class="s2">"enlace_auth: [auth.conditions] </span><span class="si">%s</span><span class="s2">. The apps with rules are shut."</span><span class="p">,</span> <span class="n">error</span>
-        <span class="p">)</span>
-        <span class="k">return</span> <span class="n">shut</span>
+        <span class="k">return</span> <span class="n">shut</span><span class="p">(</span><span class="n">error</span><span class="p">)</span>
     <span class="k">try</span><span class="p">:</span>
         <span class="kn">import</span><span class="w"> </span><span class="nn">enlace_conditions</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">ec</span>
     <span class="k">except</span> <span class="ne">ImportError</span><span class="p">:</span>
-        <span class="n">_logger</span><span class="o">.</span><span class="n">error</span><span class="p">(</span>
-            <span class="s2">"enlace_auth: [auth.conditions] is on but enlace_conditions is not "</span>
-            <span class="s2">"installed. The apps with rules are shut."</span>
-        <span class="p">)</span>
-        <span class="k">return</span> <span class="n">shut</span>
+        <span class="k">return</span> <span class="n">shut</span><span class="p">(</span><span class="s2">"is on but enlace_conditions is not installed"</span><span class="p">)</span>
     <span class="k">try</span><span class="p">:</span>
         <span class="n">registry</span> <span class="o">=</span> <span class="n">ec</span><span class="o">.</span><span class="n">Registry</span><span class="o">.</span><span class="n">from_sources</span><span class="p">(</span>
             <span class="p">{</span><span class="n">owner</span><span class="p">:</span> <span class="n">Path</span><span class="p">(</span><span class="n">folder</span><span class="p">)</span><span class="o">.</span><span class="n">expanduser</span><span class="p">()</span> <span class="k">for</span> <span class="n">owner</span><span class="p">,</span> <span class="n">folder</span> <span class="ow">in</span> <span class="n">cfg</span><span class="o">.</span><span class="n">sources</span><span class="o">.</span><span class="n">items</span><span class="p">()}</span>
         <span class="p">)</span>
     <span class="k">except</span> <span class="ne">Exception</span> <span class="k">as</span> <span class="n">error</span><span class="p">:</span>  <span class="c1"># noqa: BLE001 - whatever a file holds, only these shut</span>
-        <span class="n">_logger</span><span class="o">.</span><span class="n">error</span><span class="p">(</span>
-            <span class="s2">"enlace_auth: [auth.conditions] </span><span class="si">%s</span><span class="s2">. The apps with rules are shut."</span><span class="p">,</span> <span class="n">error</span>
-        <span class="p">)</span>
-        <span class="k">return</span> <span class="n">shut</span>
-    <span class="n">ledger</span> <span class="o">=</span> <span class="n">ec</span><span class="o">.</span><span class="n">Ledger</span><span class="p">(</span><span class="n">ec</span><span class="o">.</span><span class="n">JsonFolder</span><span class="p">(</span><span class="n">_ledger_folder</span><span class="p">(</span><span class="n">store_root</span><span class="p">)))</span>
+        <span class="k">return</span> <span class="n">shut</span><span class="p">(</span><span class="n">error</span><span class="p">)</span>
+    <span class="n">folder</span> <span class="o">=</span> <span class="n">ec</span><span class="o">.</span><span class="n">JsonFolder</span><span class="p">(</span><span class="n">ledger_folder</span><span class="p">(</span><span class="n">store_root</span><span class="p">))</span>
+    <span class="n">ledger</span> <span class="o">=</span> <span class="n">ec</span><span class="o">.</span><span class="n">Ledger</span><span class="p">(</span><span class="n">_Unwritten</span><span class="p">(</span><span class="n">folder</span><span class="p">)</span> <span class="k">if</span> <span class="n">read_only</span> <span class="k">else</span> <span class="n">folder</span><span class="p">)</span>
     <span class="k">return</span> <span class="n">AppConditions</span><span class="p">(</span>
         <span class="n">tables</span><span class="o">=</span><span class="p">{</span>
             <span class="n">app</span><span class="p">:</span> <span class="n">table</span> <span class="k">if</span> <span class="n">_usable</span><span class="p">(</span><span class="n">app</span><span class="p">,</span> <span class="n">table</span><span class="p">,</span> <span class="n">registry</span><span class="p">)</span> <span class="k">else</span> <span class="kc">None</span>
@@ -1071,6 +1193,7 @@ window.runMermaid = runMermaid;</script>
         <span class="n">subject_of</span><span class="o">=</span><span class="n">ec</span><span class="o">.</span><span class="n">subject_of</span><span class="p">(</span><span class="n">key</span><span class="p">),</span>
         <span class="n">signing_key</span><span class="o">=</span><span class="n">signing_key</span><span class="p">,</span>
         <span class="n">ask_ttl</span><span class="o">=</span><span class="n">cfg</span><span class="o">.</span><span class="n">ask_ttl_seconds</span><span class="p">,</span>
+        <span class="n">lock</span><span class="o">=</span><span class="n">file_lock</span><span class="p">(</span><span class="n">ledger_folder</span><span class="p">(</span><span class="n">store_root</span><span class="p">),</span> <span class="n">folder</span><span class="o">=</span><span class="kc">True</span><span class="p">),</span>
     <span class="p">)</span></div>
 
 

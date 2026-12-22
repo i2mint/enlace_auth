@@ -41,7 +41,7 @@
   <link rel="preload" as="script" href="../../../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../../../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../../../_static/documentation_options.js?v=cedd8c5c"></script>
+    <script src="../../../_static/documentation_options.js?v=6aa50845"></script>
     <script src="../../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -411,7 +411,7 @@ window.runMermaid = runMermaid;</script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.1.102" />
+  <meta name="docsearch:version" content="0.1.103" />
   
     
     <script src="../../../_static/searchtools.js"></script>
@@ -931,23 +931,36 @@ window.runMermaid = runMermaid;</script>
         <span class="k">try</span><span class="p">:</span>
             <span class="k">for</span> <span class="n">shown</span> <span class="ow">in</span> <span class="n">body</span><span class="o">.</span><span class="n">accepted</span><span class="p">:</span>
                 <span class="n">_check</span><span class="p">(</span><span class="n">shown</span><span class="p">)</span>
-            <span class="n">to_decline</span> <span class="o">=</span> <span class="p">[</span><span class="n">c</span> <span class="k">for</span> <span class="n">c</span> <span class="ow">in</span> <span class="n">body</span><span class="o">.</span><span class="n">declined</span> <span class="k">if</span> <span class="ow">not</span> <span class="n">_said_no</span><span class="p">(</span><span class="n">subject</span><span class="p">,</span> <span class="n">c</span><span class="p">)]</span>
-            <span class="n">batch</span> <span class="o">=</span> <span class="n">uuid</span><span class="o">.</span><span class="n">uuid4</span><span class="p">()</span><span class="o">.</span><span class="n">hex</span>
-            <span class="k">for</span> <span class="n">shown</span> <span class="ow">in</span> <span class="n">body</span><span class="o">.</span><span class="n">accepted</span><span class="p">:</span>
-                <span class="k">if</span> <span class="n">answers</span><span class="o">.</span><span class="n">has_accepted</span><span class="p">(</span><span class="n">subject</span><span class="p">,</span> <span class="n">shown</span><span class="o">.</span><span class="n">condition</span><span class="p">):</span>
-                    <span class="k">continue</span>
-                <span class="n">answers</span><span class="o">.</span><span class="n">accept</span><span class="p">(</span>
-                    <span class="n">subject</span><span class="p">,</span> <span class="o">**</span><span class="n">shown</span><span class="o">.</span><span class="n">model_dump</span><span class="p">(),</span> <span class="n">context</span><span class="o">=</span><span class="n">asked</span><span class="o">.</span><span class="n">app</span><span class="p">,</span> <span class="n">batch_id</span><span class="o">=</span><span class="n">batch</span>
-                <span class="p">)</span>
-            <span class="k">for</span> <span class="n">condition</span> <span class="ow">in</span> <span class="n">to_decline</span><span class="p">:</span>
-                <span class="n">answers</span><span class="o">.</span><span class="n">decline</span><span class="p">(</span><span class="n">subject</span><span class="p">,</span> <span class="n">condition</span><span class="p">,</span> <span class="n">context</span><span class="o">=</span><span class="n">asked</span><span class="o">.</span><span class="n">app</span><span class="p">)</span>
+            <span class="k">with</span> <span class="n">conditions</span><span class="o">.</span><span class="n">lock</span><span class="p">():</span>  <span class="c1"># a yes and a no at once: the later sees the first</span>
+                <span class="n">_record</span><span class="p">(</span><span class="n">subject</span><span class="p">,</span> <span class="n">asked</span><span class="o">.</span><span class="n">app</span><span class="p">,</span> <span class="n">body</span><span class="p">)</span>
         <span class="k">except</span> <span class="n">NotAcceptable</span><span class="p">:</span>
             <span class="k">raise</span> <span class="n">HTTPException</span><span class="p">(</span>
                 <span class="n">status_code</span><span class="o">=</span><span class="mi">409</span><span class="p">,</span> <span class="n">detail</span><span class="o">=</span><span class="s2">"These words have changed: open the page again"</span>
             <span class="p">)</span> <span class="kn">from</span><span class="w"> </span><span class="kc">None</span>
         <span class="k">return</span> <span class="p">{</span><span class="s2">"ok"</span><span class="p">:</span> <span class="kc">True</span><span class="p">,</span> <span class="s2">"left"</span><span class="p">:</span> <span class="n">_left</span><span class="p">(</span><span class="n">asked</span><span class="o">.</span><span class="n">require</span><span class="p">,</span> <span class="n">subject</span><span class="p">)}</span>
 
+    <span class="k">def</span><span class="w"> </span><span class="nf">_record</span><span class="p">(</span><span class="n">subject</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">app</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">body</span><span class="p">:</span> <span class="n">_AcceptBody</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="n">to_decline</span> <span class="o">=</span> <span class="p">[</span><span class="n">c</span> <span class="k">for</span> <span class="n">c</span> <span class="ow">in</span> <span class="n">body</span><span class="o">.</span><span class="n">declined</span> <span class="k">if</span> <span class="ow">not</span> <span class="n">_said_no</span><span class="p">(</span><span class="n">subject</span><span class="p">,</span> <span class="n">c</span><span class="p">)]</span>
+        <span class="n">batch</span> <span class="o">=</span> <span class="n">uuid</span><span class="o">.</span><span class="n">uuid4</span><span class="p">()</span><span class="o">.</span><span class="n">hex</span>
+        <span class="k">for</span> <span class="n">shown</span> <span class="ow">in</span> <span class="n">body</span><span class="o">.</span><span class="n">accepted</span><span class="p">:</span>
+            <span class="k">if</span> <span class="ow">not</span> <span class="n">answers</span><span class="o">.</span><span class="n">has_accepted</span><span class="p">(</span><span class="n">subject</span><span class="p">,</span> <span class="n">shown</span><span class="o">.</span><span class="n">condition</span><span class="p">):</span>
+                <span class="n">answers</span><span class="o">.</span><span class="n">accept</span><span class="p">(</span>
+                    <span class="n">subject</span><span class="p">,</span> <span class="o">**</span><span class="n">shown</span><span class="o">.</span><span class="n">model_dump</span><span class="p">(),</span> <span class="n">context</span><span class="o">=</span><span class="n">app</span><span class="p">,</span> <span class="n">batch_id</span><span class="o">=</span><span class="n">batch</span>
+                <span class="p">)</span>
+        <span class="k">for</span> <span class="n">condition</span> <span class="ow">in</span> <span class="n">to_decline</span><span class="p">:</span>
+            <span class="c1"># Accepted since this was asked, in another tab: this no takes it back.</span>
+            <span class="n">back</span> <span class="o">=</span> <span class="n">_to_take_back</span><span class="p">(</span><span class="n">subject</span><span class="p">,</span> <span class="n">condition</span><span class="p">)</span>
+            <span class="n">say_no</span> <span class="o">=</span> <span class="n">answers</span><span class="o">.</span><span class="n">withdraw</span> <span class="k">if</span> <span class="n">back</span> <span class="k">else</span> <span class="n">answers</span><span class="o">.</span><span class="n">decline</span>
+            <span class="n">say_no</span><span class="p">(</span><span class="n">subject</span><span class="p">,</span> <span class="n">condition</span><span class="p">,</span> <span class="n">context</span><span class="o">=</span><span class="n">app</span><span class="p">)</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">_to_take_back</span><span class="p">(</span><span class="n">subject</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">condition</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Whether their yes counts now, and is one that a no ends."""</span>
+        <span class="n">revocable</span> <span class="o">=</span> <span class="n">registry</span><span class="p">[</span><span class="n">condition</span><span class="p">]</span><span class="o">.</span><span class="n">revocable</span>
+        <span class="k">return</span> <span class="n">revocable</span> <span class="ow">and</span> <span class="n">answers</span><span class="o">.</span><span class="n">has_accepted</span><span class="p">(</span><span class="n">subject</span><span class="p">,</span> <span class="n">condition</span><span class="p">)</span>
+
     <span class="k">def</span><span class="w"> </span><span class="nf">_said_no</span><span class="p">(</span><span class="n">subject</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">condition</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+        <span class="k">if</span> <span class="n">_to_take_back</span><span class="p">(</span><span class="n">subject</span><span class="p">,</span> <span class="n">condition</span><span class="p">):</span>
+            <span class="k">return</span> <span class="kc">False</span>
         <span class="n">stands</span> <span class="o">=</span> <span class="n">_standing</span><span class="p">(</span><span class="n">subject</span><span class="p">)</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">condition</span><span class="p">)</span>
         <span class="n">current</span> <span class="o">=</span> <span class="n">registry</span><span class="p">[</span><span class="n">condition</span><span class="p">]</span><span class="o">.</span><span class="n">current</span><span class="p">(</span><span class="n">answers</span><span class="o">.</span><span class="n">now</span><span class="p">())</span>
         <span class="k">if</span> <span class="n">stands</span> <span class="ow">is</span> <span class="kc">None</span> <span class="ow">or</span> <span class="n">stands</span><span class="o">.</span><span class="n">refused</span> <span class="ow">is</span> <span class="kc">None</span> <span class="ow">or</span> <span class="n">current</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
@@ -972,7 +985,8 @@ window.runMermaid = runMermaid;</script>
         <span class="n">subject</span> <span class="o">=</span> <span class="n">_me</span><span class="p">(</span><span class="n">request</span><span class="p">)</span>
         <span class="n">_limit</span><span class="p">(</span><span class="n">subject</span><span class="p">)</span>
         <span class="k">try</span><span class="p">:</span>
-            <span class="n">fact</span> <span class="o">=</span> <span class="n">answers</span><span class="o">.</span><span class="n">withdraw</span><span class="p">(</span><span class="n">subject</span><span class="p">,</span> <span class="n">body</span><span class="o">.</span><span class="n">condition</span><span class="p">)</span>
+            <span class="k">with</span> <span class="n">conditions</span><span class="o">.</span><span class="n">lock</span><span class="p">():</span>
+                <span class="n">fact</span> <span class="o">=</span> <span class="n">answers</span><span class="o">.</span><span class="n">withdraw</span><span class="p">(</span><span class="n">subject</span><span class="p">,</span> <span class="n">body</span><span class="o">.</span><span class="n">condition</span><span class="p">)</span>
         <span class="k">except</span> <span class="n">NotAcceptable</span><span class="p">:</span>
             <span class="n">fact</span> <span class="o">=</span> <span class="kc">None</span>
         <span class="k">if</span> <span class="n">fact</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>

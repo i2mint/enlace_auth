@@ -44,7 +44,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../_static/documentation_options.js?v=cedd8c5c"></script>
+    <script src="../_static/documentation_options.js?v=6aa50845"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -58,7 +58,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.1.102" />
+  <meta name="docsearch:version" content="0.1.103" />
   
     
     <script src="../_static/searchtools.js"></script>
@@ -486,10 +486,13 @@ asks of this person, here and now (an <a class="reference internal" href="#enlac
 <p class="rubric">Functions</p>
 <div class="pst-scrollable-table-container"><table class="autosummary longtable table">
 <tbody>
-<tr class="row-odd"><td><p><a class="reference internal" href="#enlace_auth.conditions.service.load_conditions" title="enlace_auth.conditions.service.load_conditions"><code class="xref py py-obj docutils literal notranslate"><span class="pre">load_conditions</span></code></a>(cfg, *, app_names, ...)</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#enlace_auth.conditions.service.ledger_folder" title="enlace_auth.conditions.service.ledger_folder"><code class="xref py py-obj docutils literal notranslate"><span class="pre">ledger_folder</span></code></a>(store_root)</p></td>
+<td><p>Where a platform whose stores are at <em>store_root</em> keeps what was accepted.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#enlace_auth.conditions.service.load_conditions" title="enlace_auth.conditions.service.load_conditions"><code class="xref py py-obj docutils literal notranslate"><span class="pre">load_conditions</span></code></a>(cfg, *, app_names, ...[, ...])</p></td>
 <td><p>What <code class="docutils literal notranslate"><span class="pre">[auth.conditions]</span></code> says, or <code class="docutils literal notranslate"><span class="pre">None</span></code> when it is off.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#enlace_auth.conditions.service.make_forgetter" title="enlace_auth.conditions.service.make_forgetter"><code class="xref py py-obj docutils literal notranslate"><span class="pre">make_forgetter</span></code></a>(cfg, *, store_root)</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#enlace_auth.conditions.service.make_forgetter" title="enlace_auth.conditions.service.make_forgetter"><code class="xref py py-obj docutils literal notranslate"><span class="pre">make_forgetter</span></code></a>(cfg, *, store_root)</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">forget(email)</span></code> for an account that is deleted: how many answers it had.</p></td>
 </tr>
 </tbody>
@@ -498,21 +501,63 @@ asks of this person, here and now (an <a class="reference internal" href="#enlac
 <p class="rubric">Classes</p>
 <div class="pst-scrollable-table-container"><table class="autosummary longtable table">
 <tbody>
-<tr class="row-odd"><td><p><a class="reference internal" href="#enlace_auth.conditions.service.AppConditions" title="enlace_auth.conditions.service.AppConditions"><code class="xref py py-obj docutils literal notranslate"><span class="pre">AppConditions</span></code></a>(*, tables[, make, registry, ...])</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#enlace_auth.conditions.service.Accepted" title="enlace_auth.conditions.service.Accepted"><code class="xref py py-obj docutils literal notranslate"><span class="pre">Accepted</span></code></a>(conditions)</p></td>
+<td><p>The audience <code class="docutils literal notranslate"><span class="pre">accepted:&lt;condition&gt;</span></code> of an app's <code class="docutils literal notranslate"><span class="pre">[features]</span></code>.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#enlace_auth.conditions.service.AppConditions" title="enlace_auth.conditions.service.AppConditions"><code class="xref py py-obj docutils literal notranslate"><span class="pre">AppConditions</span></code></a>(*, tables[, make, registry, ...])</p></td>
 <td><p>The conditions of a platform's apps.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#enlace_auth.conditions.service.Ask" title="enlace_auth.conditions.service.Ask"><code class="xref py py-obj docutils literal notranslate"><span class="pre">Ask</span></code></a>(who, app, require[, offer, next])</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#enlace_auth.conditions.service.Ask" title="enlace_auth.conditions.service.Ask"><code class="xref py py-obj docutils literal notranslate"><span class="pre">Ask</span></code></a>(who, app, require[, offer, next])</p></td>
 <td><p>What the gate asked of one person: signed, so the page asks that and no more.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#enlace_auth.conditions.service.Refusal" title="enlace_auth.conditions.service.Refusal"><code class="xref py py-obj docutils literal notranslate"><span class="pre">Refusal</span></code></a>(kind[, pending, ask])</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#enlace_auth.conditions.service.Refusal" title="enlace_auth.conditions.service.Refusal"><code class="xref py py-obj docutils literal notranslate"><span class="pre">Refusal</span></code></a>(kind[, pending, ask])</p></td>
 <td><p>Why conditions keep a request out.</p></td>
 </tr>
 </tbody>
 </table>
 </div>
 <dl class="py class">
+<dt class="sig sig-object py" id="enlace_auth.conditions.service.Accepted">
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">enlace_auth.conditions.service.</span></span><span class="sig-name descname"><span class="pre">Accepted</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">conditions</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/enlace_auth/conditions/service.html#Accepted"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#enlace_auth.conditions.service.Accepted" title="Link to this definition">#</a></dt>
+<dd><p>Bases: <a class="reference external" href="https://docs.python.org/3/builtins/functions.html#object" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">object</span></code></a></p>
+<p>The audience <code class="docutils literal notranslate"><span class="pre">accepted:&lt;condition&gt;</span></code> of an app’s <code class="docutils literal notranslate"><span class="pre">[features]</span></code>.</p>
+<p>It admits an account while what it accepted counts: asked at each request, so
+taking it back turns the feature off from the next one on. Whatever cannot be read
+admits nobody.</p>
+<p>An app may name only what its own rules can show. Nobody could accept another one
+there, and an app’s own file is not to learn what its visitors
+accepted somewhere else: the rules are the platform’s to write.</p>
+<dl class="field-list simple">
+</dl>
+<dl class="py method">
+<dt class="sig sig-object py" id="enlace_auth.conditions.service.Accepted.once">
+<span class="sig-name descname"><span class="pre">once</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">principal</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/enlace_auth/conditions/service.html#Accepted.once"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#enlace_auth.conditions.service.Accepted.once" title="Link to this definition">#</a></dt>
+<dd><p>This resolver for one request of <em>principal</em>: what they accepted is read
+when it is first asked for, and once, however many features ask.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Callable" title="(in Python v3.15)"><code class="xref py py-data docutils literal notranslate"><span class="pre">Callable</span></code></a>[<a class="reference external" href="https://docs.python.org/3/builtins/constants.html#Ellipsis" title="(in Python v3.15)"><code class="xref py py-data docutils literal notranslate"><span class="pre">...</span></code></a>, <a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">bool</span></code></a>]</span></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="enlace_auth.conditions.service.Accepted.problem">
+<span class="sig-name descname"><span class="pre">problem</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">condition</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">key</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">()</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/enlace_auth/conditions/service.html#Accepted.problem"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#enlace_auth.conditions.service.Accepted.problem" title="Link to this definition">#</a></dt>
+<dd><p>Why <em>condition</em> could never admit anybody to the <code class="docutils literal notranslate"><span class="pre">(app,</span> <span class="pre">feature)</span></code> of <em>key</em>;
+<code class="docutils literal notranslate"><span class="pre">None</span></code> when it could.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Optional" title="(in Python v3.15)"><code class="xref py py-data docutils literal notranslate"><span class="pre">Optional</span></code></a>[<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">str</span></code></a>]</span></p>
+</dd>
+</dl>
+</dd></dl>
+
+</dd></dl>
+
+<dl class="py class">
 <dt class="sig sig-object py" id="enlace_auth.conditions.service.AppConditions">
-<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">enlace_auth.conditions.service.</span></span><span class="sig-name descname"><span class="pre">AppConditions</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">tables</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">make</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">registry</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">ledger</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">subject_of</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">signing_key</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">ask_ttl</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">3600</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/enlace_auth/conditions/service.html#AppConditions"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#enlace_auth.conditions.service.AppConditions" title="Link to this definition">#</a></dt>
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">enlace_auth.conditions.service.</span></span><span class="sig-name descname"><span class="pre">AppConditions</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">tables</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">make</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">registry</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">ledger</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">subject_of</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">signing_key</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">ask_ttl</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">3600</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">problem</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">lock</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/enlace_auth/conditions/service.html#AppConditions"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#enlace_auth.conditions.service.AppConditions" title="Link to this definition">#</a></dt>
 <dd><p>Bases: <a class="reference external" href="https://docs.python.org/3/builtins/functions.html#object" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">object</span></code></a></p>
 <p>The conditions of a platform’s apps. Built by <a class="reference internal" href="#enlace_auth.conditions.service.load_conditions" title="enlace_auth.conditions.service.load_conditions"><code class="xref py py-func docutils literal notranslate"><span class="pre">load_conditions()</span></code></a>.</p>
 <dl class="field-list simple">
@@ -541,6 +586,30 @@ not known here, so a rule holds when the path is under it from any of them.</p>
 <dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Optional" title="(in Python v3.15)"><code class="xref py py-data docutils literal notranslate"><span class="pre">Optional</span></code></a>[<a class="reference internal" href="#enlace_auth.conditions.service.Refusal" title="enlace_auth.conditions.service.Refusal"><code class="xref py py-class docutils literal notranslate"><span class="pre">Refusal</span></code></a>]</span></p>
 </dd>
 </dl>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="enlace_auth.conditions.service.AppConditions.lock">
+<span class="sig-name descname"><span class="pre">lock</span></span><a class="headerlink" href="#enlace_auth.conditions.service.AppConditions.lock" title="Link to this definition">#</a></dt>
+<dd><p>Held from reading what somebody answered to writing what follows.</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="enlace_auth.conditions.service.AppConditions.named_by">
+<span class="sig-name descname"><span class="pre">named_by</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">app</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/enlace_auth/conditions/service.html#AppConditions.named_by"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#enlace_auth.conditions.service.AppConditions.named_by" title="Link to this definition">#</a></dt>
+<dd><p>The conditions that <em>app</em>’s own rules ask for, or offer beside one they ask
+for: an offer alone is never shown.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#frozenset" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">frozenset</span></code></a>[<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">str</span></code></a>]</span></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="enlace_auth.conditions.service.AppConditions.problem">
+<span class="sig-name descname"><span class="pre">problem</span></span><a class="headerlink" href="#enlace_auth.conditions.service.AppConditions.problem" title="Link to this definition">#</a></dt>
+<dd><p>Why nothing can be read (then <code class="docutils literal notranslate"><span class="pre">ledger</span></code> is <code class="docutils literal notranslate"><span class="pre">None</span></code>).</p>
 </dd></dl>
 
 <dl class="py method">
@@ -627,11 +696,24 @@ can be read in two ways) or <code class="docutils literal notranslate"><span cla
 </dd></dl>
 
 <dl class="py function">
+<dt class="sig sig-object py" id="enlace_auth.conditions.service.ledger_folder">
+<span class="sig-prename descclassname"><span class="pre">enlace_auth.conditions.service.</span></span><span class="sig-name descname"><span class="pre">ledger_folder</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">store_root</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/enlace_auth/conditions/service.html#ledger_folder"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#enlace_auth.conditions.service.ledger_folder" title="Link to this definition">#</a></dt>
+<dd><p>Where a platform whose stores are at <em>store_root</em> keeps what was accepted.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/library/pathlib.html#pathlib.Path" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">Path</span></code></a></span></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
 <dt class="sig sig-object py" id="enlace_auth.conditions.service.load_conditions">
-<span class="sig-prename descclassname"><span class="pre">enlace_auth.conditions.service.</span></span><span class="sig-name descname"><span class="pre">load_conditions</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">cfg</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">app_names</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">store_root</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">signing_key</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/enlace_auth/conditions/service.html#load_conditions"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#enlace_auth.conditions.service.load_conditions" title="Link to this definition">#</a></dt>
+<span class="sig-prename descclassname"><span class="pre">enlace_auth.conditions.service.</span></span><span class="sig-name descname"><span class="pre">load_conditions</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">cfg</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">app_names</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">store_root</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">signing_key</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">read_only</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/enlace_auth/conditions/service.html#load_conditions"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#enlace_auth.conditions.service.load_conditions" title="Link to this definition">#</a></dt>
 <dd><p>What <code class="docutils literal notranslate"><span class="pre">[auth.conditions]</span></code> says, or <code class="docutils literal notranslate"><span class="pre">None</span></code> when it is off.</p>
 <p>It never stops the platform. When something is wrong, the error is logged and every
-app with rules is shut (503) until it is put right.</p>
+app with rules is shut (503) until it is put right. With <code class="docutils literal notranslate"><span class="pre">read_only</span></code> nothing is
+written to the ledger’s folder, not even what reading it works out: a file made
+there by another system user could shut the server out.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Return type<span class="colon">:</span></dt>
 <dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Optional" title="(in Python v3.15)"><code class="xref py py-data docutils literal notranslate"><span class="pre">Optional</span></code></a>[<a class="reference internal" href="#enlace_auth.conditions.service.AppConditions" title="enlace_auth.conditions.service.AppConditions"><code class="xref py py-class docutils literal notranslate"><span class="pre">AppConditions</span></code></a>]</span></p>
@@ -703,10 +785,18 @@ does it later. A record made with another key cannot be found.</p>
   </div>
   <nav id="pst-page-toc-nav" class="page-toc" aria-labelledby="pst-page-navigation-heading-2">
     <ul class="pst-show_toc_level nav section-nav flex-column">
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.conditions.service.Accepted"><code class="docutils literal notranslate"><span class="pre">Accepted</span></code></a><ul class="nav section-nav flex-column">
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.conditions.service.Accepted.once"><code class="docutils literal notranslate"><span class="pre">Accepted.once()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.conditions.service.Accepted.problem"><code class="docutils literal notranslate"><span class="pre">Accepted.problem()</span></code></a></li>
+</ul>
+</li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.conditions.service.AppConditions"><code class="docutils literal notranslate"><span class="pre">AppConditions</span></code></a><ul class="nav section-nav flex-column">
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.conditions.service.AppConditions.answers"><code class="docutils literal notranslate"><span class="pre">AppConditions.answers</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.conditions.service.AppConditions.apps"><code class="docutils literal notranslate"><span class="pre">AppConditions.apps</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.conditions.service.AppConditions.check"><code class="docutils literal notranslate"><span class="pre">AppConditions.check()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.conditions.service.AppConditions.lock"><code class="docutils literal notranslate"><span class="pre">AppConditions.lock</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.conditions.service.AppConditions.named_by"><code class="docutils literal notranslate"><span class="pre">AppConditions.named_by()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.conditions.service.AppConditions.problem"><code class="docutils literal notranslate"><span class="pre">AppConditions.problem</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.conditions.service.AppConditions.seal"><code class="docutils literal notranslate"><span class="pre">AppConditions.seal()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.conditions.service.AppConditions.subject"><code class="docutils literal notranslate"><span class="pre">AppConditions.subject()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.conditions.service.AppConditions.unseal"><code class="docutils literal notranslate"><span class="pre">AppConditions.unseal()</span></code></a></li>
@@ -719,6 +809,7 @@ does it later. A record made with another key cannot be found.</p>
 </li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.conditions.service.LONGEST_ASK"><code class="docutils literal notranslate"><span class="pre">LONGEST_ASK</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.conditions.service.Refusal"><code class="docutils literal notranslate"><span class="pre">Refusal</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.conditions.service.ledger_folder"><code class="docutils literal notranslate"><span class="pre">ledger_folder()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.conditions.service.load_conditions"><code class="docutils literal notranslate"><span class="pre">load_conditions()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.conditions.service.make_forgetter"><code class="docutils literal notranslate"><span class="pre">make_forgetter()</span></code></a></li>
 </ul>
