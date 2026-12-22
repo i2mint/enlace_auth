@@ -232,6 +232,7 @@ def make_store_router(
     share_access: Optional[Callable[[str, str, str], Optional[str]]] = None,
     share_scope: Optional[Callable[[str, str, str], Optional[Sequence[str]]]] = None,
     link_access: Optional[Callable[[str, str], Optional[dict]]] = None,
+    account_active: Optional[Callable[[str], bool]] = None,
     account_exists: Optional[Callable[[str], bool]] = None,
     max_items: int = DEFAULT_MAX_ITEMS,
     owner_key: Optional[str] = None,
@@ -281,8 +282,10 @@ def make_store_router(
     signed in or not; a bad, expired or other-app token is 404 ``no_access``, and a
     link never writes. Both seams are optional: without them behaviour is as before.
 
-    A write asks for all of that again once its body has arrived, and with
-    ``account_exists(user_id)`` whether the account is still there (401 if not).
+    A write asks for the share again once its body has arrived, and
+    ``account_active(user_id)`` whether that account may still be used (401 if not).
+    ``account_exists(owner)`` is asked right after it: a value written while its owner's
+    account was being deleted is taken out again.
 
     The router assumes ``PlatformAuthMiddleware`` has set ``request.state.user_id``
     (public apps get it too, when the visitor is signed in). CSRF on writes is the
@@ -337,6 +340,7 @@ def make_store_router(
                 request.state.store_scope = None if scope is None else list(scope)
             else:
                 whose = me
+        request.state.store_owner = whose
         base = base_store_getter()
         try:
             prefix = user_store_prefix(whose, app_id)
@@ -372,7 +376,7 @@ def make_store_router(
         """Ask again right before a write: a body can take its time to arrive, and the
         share or the account it was let in for may be gone by then."""
         user_id = getattr(request.state, "user_id", None)
-        if account_exists is not None and not account_exists(str(user_id)):
+        if account_active is not None and not account_active(str(user_id)):
             raise HTTPException(status_code=401, detail="Not authenticated")
         _scoped_store(request, app_id, write=True)
         _check_scope(request, key)
@@ -557,8 +561,13 @@ def make_store_router(
             _check_limits(store, key, value)
             try:
                 store[key] = value
-            except ValueError as e:  # "a/b" beside a value "a", or the reverse
+            except (KeyError, ValueError) as e:
+                # "a/b" beside a value "a", or the reverse; or too long in all.
                 raise HTTPException(status_code=400, detail=str(e)) from e
+            owner = request.state.store_owner
+            if account_exists is not None and not account_exists(owner):
+                store.pop(key, None)  # deleted meanwhile, perhaps cleared already
+                raise HTTPException(status_code=401, detail="Not authenticated")
 
         # One unit under the store's lock: no other write to this store can land
         # between the If-Match / cap checks and the write. The lock is awaited in

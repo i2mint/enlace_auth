@@ -7,9 +7,11 @@ use the store of an app that is mounted somewhere else.
 from __future__ import annotations
 
 import asyncio
+import errno
 import json
 import os
 import textwrap
+import threading
 
 import pytest
 from enlace.base import PlatformConfig
@@ -19,6 +21,7 @@ from starlette.testclient import TestClient
 
 from enlace_auth import plugin as auth_plugin
 from enlace_auth.stores import make_file_store_factory
+from enlace_auth.stores.backends import _FileDict
 from enlace_auth.stores.validation import sanitize_key
 from tests.test_admin import _seed_account
 
@@ -45,11 +48,17 @@ def platform(tmp_path, monkeypatch):
         "vip": only_boss,
         "far": only_boss + 'route = "/custom/far"\n',
         "open": 'route = "/custom/open"\n',
+        "wide": only_boss + 'route = "/"\n',
+        "api": 'access = "public"\n',
+        "pass": 'access = "protected:shared"\nuser_store = true\n'
+        'route = "/custom/pass"\n',
     }.items():
         folder = tmp_path / "apps" / name
         folder.mkdir(parents=True)
         (folder / "server.py").write_text(APP)
-        (folder / "app.toml").write_text('access = "protected:user"\n' + toml)
+        if "access" not in toml:
+            toml = 'access = "protected:user"\n' + toml
+        (folder / "app.toml").write_text(toml)
     root = tmp_path / "platform"
     for who in (BOSS, ANN, BOB):
         _seed_account(root, who, PW)
@@ -67,7 +76,7 @@ def platform(tmp_path, monkeypatch):
         )
         return build_backend(discover_apps(config), plugins=[auth_plugin])
 
-    make.data = tmp_path / "data"
+    make.data, make.root = tmp_path / "data", root
     return make
 
 
@@ -85,25 +94,27 @@ def _login(app, email):
 def test_a_key_that_ends_in_tmp_is_a_key_like_any_other(platform):
     app = platform(user_store_limits={"max_keys": 3})
     ann, boss = _login(app, ANN), _login(app, BOSS)
-    put = [ann.put(f"/api/desk/store/k{n}.tmp", json={"value": n}) for n in range(4)]
+    names = ["a.k3x1ab_9.tmp", "k1.tmp", "k2.tmp", "k3.tmp"]
+    put = [ann.put(f"/api/desk/store/{n}", json={"value": n}) for n in names]
     assert [r.status_code for r in put] == [200, 200, 200, 413]
-    assert list(ann.get("/api/desk/store").json()["items"]) == [
-        "k0.tmp",
-        "k1.tmp",
-        "k2.tmp",
-    ]
+    assert list(ann.get("/api/desk/store").json()["items"]) == names[:3]
     r = boss.delete(f"/_admin/api/users/{ANN}")
     assert r.json()["removed"]["user data"] == 3
     assert not list(platform.data.rglob("*ann*"))  # nor a folder with their address
 
 
-def test_what_an_interrupted_write_left_is_no_key_and_goes_with_the_account(tmp_path):
+def test_what_an_interrupted_write_left_is_no_key_and_goes_with_the_account(
+    tmp_path, monkeypatch
+):
     store = make_file_store_factory(str(tmp_path))("s")
     store["ann/app/a"] = 1
     [real] = [p for p in (tmp_path / "s").rglob("*") if p.is_file()]
-    fd, left = store._open_temp(real.parent)
-    os.close(fd)
-    name = os.path.basename(left)
+    monkeypatch.setattr(os, "replace", lambda *_: (_ for _ in ()).throw(MemoryError))
+    monkeypatch.setattr(os, "unlink", lambda *_: None)
+    with pytest.raises(MemoryError):  # killed between the write and the rename
+        store["ann/app/b"] = 1
+    monkeypatch.undo()
+    [name] = [p.name for p in real.parent.iterdir() if p != real]
     for key in (name, f"ann/app/{name}"):
         with pytest.raises(ValueError):
             sanitize_key(key)
@@ -115,6 +126,70 @@ def test_what_an_interrupted_write_left_is_no_key_and_goes_with_the_account(tmp_
     assert store.clear_under("ann/") == 0
     with pytest.raises(ValueError):
         store.clear_under("bob")
+
+
+def test_what_an_interrupted_write_left_does_not_bring_back_a_grant(platform):
+    app = platform()
+    ann, boss = _login(app, ANN), _login(app, BOSS)
+    grant, ping = f"/_admin/api/grants/vip/{ANN}", "/api/vip/ping"
+    given = boss.post("/_admin/api/grants", json={"app_id": "vip", "email": ANN})
+    assert given.status_code == 200, given.text
+    assert ann.get(ping).status_code == 200
+    [kept] = [p for p in platform.root.rglob(f"grants/**/{ANN}*") if p.is_file()]
+    for left in (f"{kept.name}.k3x1ab_9.tmp", "%00k3x1ab_9"):
+        kept.with_name(left).write_bytes(kept.read_bytes())
+    assert boss.delete(grant).status_code == 200
+    assert ann.get(ping).status_code == 403
+    for name in ("users", "sessions", "shares", "invites"):
+        folder = platform.root / name
+        folder.mkdir(exist_ok=True)
+        (folder / "zed@example.com.k3x1ab_9.tmp").write_text("{}")
+        store = make_file_store_factory(str(platform.root))(name)
+        assert not [k for k in store if "zed" in k]
+        assert not list(store.keys_under("zed"))
+
+
+def test_an_erasure_that_could_not_look_everywhere_says_so(platform, monkeypatch):
+    app = platform()
+    ann, boss = _login(app, ANN), _login(app, BOSS)
+    assert ann.put("/api/desk/store/d/x", json={"value": 1}).status_code == 200
+    look = os.scandir
+
+    def scandir(path):
+        if str(path).endswith("/d"):
+            raise OSError(errno.EMFILE, "Too many open files")
+        return look(path)
+
+    monkeypatch.setattr(os, "scandir", scandir)
+    r = boss.delete(f"/_admin/api/users/{ANN}")
+    assert r.json()["removed"]["user data"] is None  # this step failed
+
+
+def test_a_listing_does_not_fail_when_others_are_removed_meanwhile(tmp_path):
+    store = make_file_store_factory(str(tmp_path), any_key=True)("s")
+    done, failed = threading.Event(), []
+
+    def come_and_go():
+        while not done.is_set():
+            store["bob/app/d/e"] = 1
+            store.clear_under("bob/")
+
+    def look():
+        for _ in range(300):
+            try:
+                assert "ann/app/a" in list(store)
+                assert list(store.keys_under("ann/")) == ["ann/app/a"]
+                store.usage_under("bob/"), list(store.keys_under("bob/"))
+            except Exception as e:  # noqa: BLE001
+                failed.append(repr(e))
+
+    store["ann/app/a"] = 1
+    other = threading.Thread(target=come_and_go)
+    other.start()
+    look()
+    done.set()
+    other.join()
+    assert not failed
 
 
 # ----- keys the filesystem cannot hold ------------------------------------------
@@ -138,6 +213,10 @@ def test_a_key_the_filesystem_cannot_hold_is_refused_not_an_error(platform):
     assert ann.get(url + "d/e/f").json()["value"] == 1
     assert ann.put(url + "n" * 255, json={"value": 1}).status_code == 200
     assert ann.get(url + "n" * 255).json()["value"] == 1
+    whole = "/".join(["k" * 200] * 5)  # a key by itself, but not under its owner's name
+    assert answers(whole) == [404, 404, 400]
+    r = ann.get("/api/desk/store", params={"prefix": "\u4e2d" * 1000})
+    assert r.status_code in (200, 400), r.text
     # Once nothing is in it, the folder is in nobody's way.
     assert ann.delete(url + "d/e/f").status_code == 200
     assert ann.put(url + "d", json={"value": 2}).status_code == 200
@@ -253,6 +332,31 @@ def test_an_account_that_ends_under_a_write_ends_the_write(platform, what):
     assert not list(platform.data.rglob("doc"))
 
 
+@pytest.mark.parametrize("before", [None, "good"])
+def test_a_value_written_while_its_owner_is_deleted_does_not_stay(
+    platform, monkeypatch, before
+):
+    app = platform()
+    ann, bob, boss = (_login(app, who) for who in (ANN, BOB, BOSS))
+    doc = "/api/desk/store/doc"
+    if before:
+        assert ann.put(doc, json={"value": before}).status_code == 200
+    r = ann.put(f"/auth/shares/desk/{BOB}", json={"access": "rw"})
+    assert r.status_code == 200
+    write, once = _FileDict.__setitem__, []
+
+    def written(self, key, value):
+        if key.endswith("/doc") and not once:
+            once.append(key)
+            assert boss.delete(f"/_admin/api/users/{ANN}").status_code == 200
+        write(self, key, value)
+
+    monkeypatch.setattr(_FileDict, "__setitem__", written)
+    r = bob.put(doc, params={"owner": ANN}, json={"value": "late"})
+    assert once and r.status_code == 401
+    assert not list(platform.data.rglob("doc"))
+
+
 # ----- an app mounted somewhere else --------------------------------------------
 
 
@@ -261,11 +365,15 @@ def test_the_store_of_an_app_is_for_who_may_open_the_app(platform):
     ann, boss = _login(app, ANN), _login(app, BOSS)
     nobody = TestClient(app, base_url="https://testserver")
     assert ann.get("/custom/far/ping").status_code == 403
-    for name in ("vip", "far"):  # wherever it is mounted
+    for name in ("vip", "far", "wide"):  # wherever it is mounted
         url = f"/api/{name}/store"
         assert ann.get(url).status_code == 403
+        assert ann.get(f"{url}%0A").status_code == 400
         assert ann.put(f"{url}/x", json={"value": 1}).status_code == 403
         assert boss.put(f"{url}/x", json={"value": 1}).status_code == 200
         assert nobody.get(url).status_code == 401
     assert ann.put("/api/open/store/x", json={"value": 1}).status_code == 200
     assert nobody.get("/api/open/store").status_code == 401
+    r = ann.get("/api/pass/store")  # signed in, but without its password
+    assert r.status_code == 401
+    assert ann.get("/api/api/ping").status_code == 200

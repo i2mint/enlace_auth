@@ -45,7 +45,7 @@ from enlace_auth.auth.grants import (
     _validate_app_id,
 )
 from enlace_auth.emails import account_spellings, resolve_account
-from enlace_auth.stores.backends import is_temp_name
+from enlace_auth.stores.backends import maybe_temp_name
 from enlace_auth.stores.scope import clean_prefixes
 
 if TYPE_CHECKING:
@@ -373,7 +373,7 @@ class ShareStore:
                 if not owner_dir.is_dir():
                     continue
                 for child in owner_dir.iterdir():
-                    if child.is_file() and not is_temp_name(child.name):
+                    if child.is_file() and not maybe_temp_name(child.name):
                         yield f"{app_id}/{owner_dir.name}/{child.name}"
             return
         prefix = f"{app_id}/"

@@ -1199,7 +1199,7 @@ def wire(parent: "FastAPI", config) -> None:
     user_data_cfg = stores_map.get("user_data")
     user_data_backend: Optional[object] = None
     if user_data_cfg is not None:
-        user_data_factory = make_file_store_factory(user_data_cfg.path)
+        user_data_factory = make_file_store_factory(user_data_cfg.path, any_key=True)
         user_data_backend = user_data_factory("user_data")
 
     invites = platform_factory("invites")
@@ -1288,19 +1288,17 @@ def wire(parent: "FastAPI", config) -> None:
                 )
             )
 
-        # Its per-user store is always served there, wherever the app itself is.
-        store_prefix = f"/api/{app.name}/store"
-        if app.access == "protected:user" and not store_prefix.startswith(
-            app.route_prefix.rstrip("/") + "/"
-        ):
-            access_rules.append(
-                AccessRule(
-                    prefix=store_prefix,
-                    level=app.access,
-                    app_id=app.name,
-                    allowed_users=allowed,
-                )
+        # Its per-user store is served there wherever the app itself is, and whichever
+        # app has ``/api``. The same rule twice, for an app at its usual place, is one.
+        access_rules.append(
+            AccessRule(
+                prefix=f"/api/{app.name}/store",
+                level=app.access,
+                app_id=app.name,
+                shared_password_hash=h,
+                allowed_users=allowed,
             )
+        )
 
     # /_admin/* is admin-only when admin_emails is non-empty.
     if admin_emails:
@@ -1582,7 +1580,8 @@ def wire(parent: "FastAPI", config) -> None:
         link_access=lambda app_id, token: (
             lambda rec: rec if rec and rec["owner"] in user_backend else None
         )(share_store.links.resolve(app_id, token)),
-        account_exists=_make_is_active(user_backend),
+        account_active=_make_is_active(user_backend),
+        account_exists=lambda email: email in user_backend,
         owner_key=signing_key,
         **auth_cfg.user_store_limits.as_router_kwargs(),
     )
