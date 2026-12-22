@@ -28,7 +28,7 @@ def test_sign_out_in_the_browser(gateway):  # noqa: F811
         page.goto(f"{gateway}/auth/account?next=/auth/whoami")
         page.get_by_role("link", name="Your username").click()
         page.locator("#go:not([aria-disabled=true])").click()
-        page.wait_for_url("**/auth/account?next=/auth/whoami")
+        page.wait_for_url("**/auth/account?next=%2Fauth%2Fwhoami")
         session = page.context.cookies()
 
         page.route("**/auth/logout", lambda r: r.fulfill(status=503, json={}))
