@@ -1,34 +1,34 @@
 {
   "schema_version": 1,
-  "built_at": "2026-12-22T01:21:44Z",
+  "built_at": "2026-12-22T01:35:36Z",
   "package": {
     "name": "enlace_auth",
-    "version": "0.1.95",
+    "version": "0.1.96",
     "display_name": "enlace_auth",
     "source": "pyproject.toml"
   },
   "git": {
     "available": true,
-    "commit": "e67f9a6287ac35ca70d3857ca4872bf26c370ea0",
-    "short_commit": "e67f9a6",
+    "commit": "0b559660ca7cf2727145ce4e0eb90ce48e3f1116",
+    "short_commit": "0b55966",
     "branch": "main",
     "tags": [
-      "0.1.95"
+      "0.1.96"
     ],
     "dirty": false,
     "remote_url": "https://github.com/i2mint/enlace_auth",
-    "commit_url": "https://github.com/i2mint/enlace_auth/commit/e67f9a6287ac35ca70d3857ca4872bf26c370ea0",
+    "commit_url": "https://github.com/i2mint/enlace_auth/commit/0b559660ca7cf2727145ce4e0eb90ce48e3f1116",
     "error": null
   },
   "ci": {
     "provider": "github",
     "repository": "i2mint/enlace_auth",
-    "sha": "f3fd3e3e59bbccec684a942ddae042e92fd27f57",
+    "sha": "a05c872e1fe893f4761991e099e4d4b11c4c12b0",
     "sha_in_history": true,
     "ref": "refs/heads/main",
     "ref_name": "main",
-    "run_id": "50943180120",
-    "run_url": "https://github.com/i2mint/enlace_auth/actions/runs/50943180120",
+    "run_id": "50945303464",
+    "run_url": "https://github.com/i2mint/enlace_auth/actions/runs/50945303464",
     "server_url": "https://github.com"
   },
   "tools": {
@@ -63,13 +63,15 @@
   "pypi": {
     "checked": true,
     "latest": "0.1.95",
-    "relation": "same",
+    "relation": "ahead",
     "error": null
   },
-  "reproduce": "git clone https://github.com/i2mint/enlace_auth && cd enlace_auth\ngit checkout e67f9a6287ac35ca70d3857ca4872bf26c370ea0\npip install \"epythet==0.2.26\"\nepythet quickstart . --ignore tests/ scrap/ examples/",
+  "reproduce": "git clone https://github.com/i2mint/enlace_auth && cd enlace_auth\ngit checkout 0b559660ca7cf2727145ce4e0eb90ce48e3f1116\npip install \"epythet==0.2.26\"\nepythet quickstart . --ignore tests/ scrap/ examples/",
   "warnings": [],
   "alignment": {
-    "aligned": true,
-    "notes": []
+    "aligned": false,
+    "notes": [
+      "The documented version (0.1.96) is ahead of the latest release on PyPI (0.1.95): these docs describe unreleased code."
+    ]
   }
 }
