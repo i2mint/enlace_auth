@@ -16,6 +16,7 @@
 - [enlace_auth.auth.cookies](_autosummary/enlace_auth.auth.cookies.html.md): Signed cookie helpers built on itsdangerous.
 - [enlace_auth.auth.email](_autosummary/enlace_auth.auth.email.html.md): Outbound email for enlace_auth — used by the password-recovery flow.
 - [enlace_auth.auth.grants](_autosummary/enlace_auth.auth.grants.html.md): Runtime per-app access grants, with optional UTC expiry.
+- [enlace_auth.auth.link_previews](_autosummary/enlace_auth.auth.link_previews.html.md): Link previews of gated pages: what the sign-in page says about the page asked for.
 - [enlace_auth.auth.middleware](_autosummary/enlace_auth.auth.middleware.html.md): Platform auth middleware (pure ASGI).
 - [enlace_auth.auth.oauth](_autosummary/enlace_auth.auth.oauth.html.md): OAuth2/OIDC login via Authlib.
 - [enlace_auth.auth.oauth_server](_autosummary/enlace_auth.auth.oauth_server.html.md): OAuth 2.1 authorization server — issue tokens for MCP custom connectors.
@@ -72,7 +73,7 @@
 - [enlace_auth.stores.scope](_autosummary/enlace_auth.stores.scope.html.md): Which keys of a per-user store a scoped share reaches.
 - [enlace_auth.stores.validation](_autosummary/enlace_auth.stores.validation.html.md): Key sanitization for user-supplied store keys.
 - [For AI agents](ai-agents.html.md): enlace_auth ships artifacts for coding agents alongside its code. This page lists
-- [About this build](about-this-build.html.md): This documentation was built on 2026-12-22 15:09 UTC from commit b009d03 on branch main, for enlace&#95;...
+- [About this build](about-this-build.html.md): This documentation was built on 2026-12-22 19:12 UTC from commit a1dbb7e on branch main, for enlace&#95;...
 
 ## Optional
 

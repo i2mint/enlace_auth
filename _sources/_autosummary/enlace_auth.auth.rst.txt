@@ -44,6 +44,7 @@ enlace\_auth.auth
    cookies
    email
    grants
+   link_previews
    middleware
    oauth
    oauth_server

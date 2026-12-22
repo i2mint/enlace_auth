@@ -139,7 +139,7 @@ Render the “request a password-reset link” form.
 * **Return type:**
   [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)
 
-### enlace_auth.auth.pages.render_login_page(`*`, next_url='/', error=None, show_register_hint=True, email_section='', password_summary=None, lang='en', passkey_section='')
+### enlace_auth.auth.pages.render_login_page(`*`, next_url='/', error=None, show_register_hint=True, email_section='', password_summary=None, lang='en', passkey_section='', head='')
 
 Render the sign-in form.
 
@@ -155,6 +155,8 @@ Render the sign-in form.
   * **lang** ([`str`](https://docs.python.org/3/builtins/stdtypes.html#str)) – the page’s language ([`enlace_auth.signup.texts`](enlace_auth.signup.texts.html.md#module-enlace_auth.signup.texts)).
   * **passkey_section** ([`str`](https://docs.python.org/3/builtins/stdtypes.html#str)) – trusted markup shown first (the passkey button and
     autofill from [`enlace_auth.passkeys.pages`](enlace_auth.passkeys.pages.html.md#module-enlace_auth.passkeys.pages)).
+  * **head** ([`str`](https://docs.python.org/3/builtins/stdtypes.html#str)) – trusted markup for the `<head>` (the link preview of the page
+    asked for, from [`enlace_auth.auth.link_previews`](enlace_auth.auth.link_previews.html.md#module-enlace_auth.auth.link_previews)).
 * **Return type:**
   [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)
 

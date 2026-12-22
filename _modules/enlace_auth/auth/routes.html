@@ -41,7 +41,7 @@
   <link rel="preload" as="script" href="../../../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../../../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../../../_static/documentation_options.js?v=32ac96fb"></script>
+    <script src="../../../_static/documentation_options.js?v=96d412e2"></script>
     <script src="../../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -411,7 +411,7 @@ window.runMermaid = runMermaid;</script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.1.106" />
+  <meta name="docsearch:version" content="0.1.107" />
   
     
     <script src="../../../_static/searchtools.js"></script>
@@ -762,6 +762,7 @@ window.runMermaid = runMermaid;</script>
 <span class="p">)</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.auth.cookies</span><span class="w"> </span><span class="kn">import</span> <span class="n">sign_cookie</span><span class="p">,</span> <span class="n">verify_cookie</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.auth.email</span><span class="w"> </span><span class="kn">import</span> <span class="n">EmailSender</span><span class="p">,</span> <span class="n">make_console_sender</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.auth.link_previews</span><span class="w"> </span><span class="kn">import</span> <span class="n">LinkPreviews</span><span class="p">,</span> <span class="n">head_tags</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.auth.passwords</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
     <span class="n">hash_password</span><span class="p">,</span>
     <span class="n">password_length_problem</span><span class="p">,</span>
@@ -838,6 +839,7 @@ window.runMermaid = runMermaid;</script>
     <span class="n">count_passkeys</span><span class="p">:</span> <span class="n">Callable</span><span class="p">[[</span><span class="nb">str</span><span class="p">],</span> <span class="nb">int</span><span class="p">]</span> <span class="o">=</span> <span class="k">lambda</span> <span class="n">_email</span><span class="p">:</span> <span class="mi">0</span><span class="p">,</span>
     <span class="n">reset_allowed</span><span class="p">:</span> <span class="n">Callable</span><span class="p">[[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Request</span><span class="p">],</span> <span class="nb">bool</span><span class="p">]</span> <span class="o">=</span> <span class="k">lambda</span> <span class="n">_email</span><span class="p">,</span> <span class="n">_request</span><span class="p">:</span> <span class="kc">True</span><span class="p">,</span>
     <span class="n">login_page_extras</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">Callable</span><span class="p">[[</span><span class="n">Request</span><span class="p">,</span> <span class="nb">str</span><span class="p">],</span> <span class="nb">dict</span><span class="p">]]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="n">link_previews</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">LinkPreviews</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="n">account_page_extras</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">Callable</span><span class="p">[[</span><span class="n">Request</span><span class="p">,</span> <span class="nb">str</span><span class="p">],</span> <span class="nb">dict</span><span class="p">]]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="n">features_of</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">Callable</span><span class="p">[</span><span class="o">...</span><span class="p">,</span> <span class="nb">frozenset</span><span class="p">]]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">APIRouter</span><span class="p">:</span>
@@ -879,6 +881,8 @@ window.runMermaid = runMermaid;</script>
 <span class="sd">        login_page_extras / account_page_extras: ``(request, next_url or</span>
 <span class="sd">            email) -&gt; kwargs`` added to the sign-in and account pages (the</span>
 <span class="sd">            sign-up router's "continue with email" step and deletion card).</span>
+<span class="sd">        link_previews: the gated pages whose title, line and picture the sign-in</span>
+<span class="sd">            page may carry (:mod:`enlace_auth.auth.link_previews`). None: no page.</span>
 <span class="sd">        features_of: ``(app_id, principal, *, gate) -&gt; frozenset``</span>
 <span class="sd">            (:func:`enlace_auth.plugin.features_resolver`); ``/auth/whoami?app=``</span>
 <span class="sd">            returns its answer as ``features``, for an app in its ``declared``</span>
@@ -894,6 +898,7 @@ window.runMermaid = runMermaid;</script>
     <span class="n">email_sender</span><span class="p">:</span> <span class="n">EmailSender</span> <span class="o">=</span> <span class="n">send_email</span> <span class="ow">or</span> <span class="n">make_console_sender</span><span class="p">()</span>
 
     <span class="n">cookies</span> <span class="o">=</span> <span class="n">CookiePolicy</span><span class="p">(</span><span class="n">secure</span><span class="o">=</span><span class="n">secure_cookies</span><span class="p">,</span> <span class="n">domain</span><span class="o">=</span><span class="n">cookie_domain</span><span class="p">)</span>
+    <span class="n">previews</span> <span class="o">=</span> <span class="n">link_previews</span> <span class="ow">or</span> <span class="n">LinkPreviews</span><span class="p">()</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">_set_session_cookie</span><span class="p">(</span>
         <span class="n">request</span><span class="p">:</span> <span class="n">Request</span><span class="p">,</span> <span class="n">response</span><span class="p">:</span> <span class="n">Response</span><span class="p">,</span> <span class="n">session_id</span><span class="p">:</span> <span class="nb">str</span>
@@ -1105,8 +1110,29 @@ window.runMermaid = runMermaid;</script>
         <span class="n">extras</span> <span class="o">=</span> <span class="n">login_page_extras</span><span class="p">(</span><span class="n">request</span><span class="p">,</span> <span class="n">next_url</span><span class="p">)</span> <span class="k">if</span> <span class="n">login_page_extras</span> <span class="k">else</span> <span class="p">{}</span>
         <span class="n">extras</span> <span class="o">=</span> <span class="p">{</span><span class="s2">"lang"</span><span class="p">:</span> <span class="n">_lang</span><span class="p">(</span><span class="n">request</span><span class="p">),</span> <span class="o">**</span><span class="n">extras</span><span class="p">}</span>
         <span class="k">return</span> <span class="n">HTMLResponse</span><span class="p">(</span>
-            <span class="n">pages</span><span class="o">.</span><span class="n">render_login_page</span><span class="p">(</span><span class="n">next_url</span><span class="o">=</span><span class="n">next_url</span><span class="p">,</span> <span class="o">**</span><span class="n">extras</span><span class="p">),</span>
+            <span class="n">pages</span><span class="o">.</span><span class="n">render_login_page</span><span class="p">(</span>
+                <span class="n">next_url</span><span class="o">=</span><span class="n">next_url</span><span class="p">,</span>
+                <span class="n">head</span><span class="o">=</span><span class="n">head_tags</span><span class="p">(</span><span class="n">previews</span><span class="o">.</span><span class="n">for_next</span><span class="p">(</span><span class="n">next_url</span><span class="p">),</span> <span class="n">base_url</span><span class="o">=</span><span class="n">public_base_url</span><span class="p">),</span>
+                <span class="o">**</span><span class="n">extras</span><span class="p">,</span>
+            <span class="p">),</span>
             <span class="n">headers</span><span class="o">=</span><span class="n">_BY_LANGUAGE</span><span class="p">,</span>
+        <span class="p">)</span>
+
+    <span class="nd">@router</span><span class="o">.</span><span class="n">api_route</span><span class="p">(</span>
+        <span class="s2">"/link-previews/</span><span class="si">{name}</span><span class="s2">"</span><span class="p">,</span> <span class="n">methods</span><span class="o">=</span><span class="p">[</span><span class="s2">"GET"</span><span class="p">,</span> <span class="s2">"HEAD"</span><span class="p">],</span> <span class="n">include_in_schema</span><span class="o">=</span><span class="kc">False</span>
+    <span class="p">)</span>
+    <span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">link_preview_image</span><span class="p">(</span><span class="n">name</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Response</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""A picture an app listed for its link previews: a lookup, never a path."""</span>
+        <span class="n">image</span> <span class="o">=</span> <span class="n">previews</span><span class="o">.</span><span class="n">images</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">name</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">image</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="k">return</span> <span class="n">Response</span><span class="p">(</span><span class="n">status_code</span><span class="o">=</span><span class="mi">404</span><span class="p">)</span>
+        <span class="k">return</span> <span class="n">Response</span><span class="p">(</span>
+            <span class="n">image</span><span class="o">.</span><span class="n">body</span><span class="p">,</span>
+            <span class="n">media_type</span><span class="o">=</span><span class="n">image</span><span class="o">.</span><span class="n">media_type</span><span class="p">,</span>
+            <span class="n">headers</span><span class="o">=</span><span class="p">{</span>
+                <span class="s2">"Cache-Control"</span><span class="p">:</span> <span class="s2">"public, max-age=86400"</span><span class="p">,</span>
+                <span class="s2">"X-Content-Type-Options"</span><span class="p">:</span> <span class="s2">"nosniff"</span><span class="p">,</span>
+            <span class="p">},</span>
         <span class="p">)</span>
 
     <span class="nd">@router</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"/account"</span><span class="p">,</span> <span class="n">response_class</span><span class="o">=</span><span class="n">HTMLResponse</span><span class="p">,</span> <span class="n">include_in_schema</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span>

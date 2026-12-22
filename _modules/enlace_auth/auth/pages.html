@@ -41,7 +41,7 @@
   <link rel="preload" as="script" href="../../../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../../../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../../../_static/documentation_options.js?v=32ac96fb"></script>
+    <script src="../../../_static/documentation_options.js?v=96d412e2"></script>
     <script src="../../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -411,7 +411,7 @@ window.runMermaid = runMermaid;</script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.1.106" />
+  <meta name="docsearch:version" content="0.1.107" />
   
     
     <script src="../../../_static/searchtools.js"></script>
@@ -730,6 +730,7 @@ window.runMermaid = runMermaid;</script>
 <span class="kn">from</span><span class="w"> </span><span class="nn">__future__</span><span class="w"> </span><span class="kn">import</span> <span class="n">annotations</span>
 
 <span class="kn">import</span><span class="w"> </span><span class="nn">json</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">re</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">html</span><span class="w"> </span><span class="kn">import</span> <span class="n">escape</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Mapping</span><span class="p">,</span> <span class="n">Optional</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">urllib.parse</span><span class="w"> </span><span class="kn">import</span> <span class="n">quote</span>
@@ -847,6 +848,7 @@ window.runMermaid = runMermaid;</script>
     <span class="s1">'&lt;html lang="en"&gt;&lt;head&gt;&lt;meta charset="utf-8"&gt;</span><span class="se">\n</span><span class="s1">'</span>
     <span class="s1">'&lt;meta name="viewport" content="width=device-width,initial-scale=1"&gt;</span><span class="se">\n</span><span class="s1">'</span>
     <span class="s2">"&lt;title&gt;__TITLE__&lt;/title&gt;</span><span class="se">\n</span><span class="s2">"</span>
+    <span class="s2">"__HEAD__"</span>
     <span class="s2">"&lt;style&gt;__CSS__&lt;/style&gt;&lt;/head&gt;&lt;body&gt;</span><span class="se">\n</span><span class="s2">"</span>
     <span class="s2">"__BODY__</span><span class="se">\n</span><span class="s2">"</span>
     <span class="s2">"&lt;/body&gt;&lt;/html&gt;"</span>
@@ -1030,19 +1032,23 @@ window.runMermaid = runMermaid;</script>
 
 
 
-<span class="k">def</span><span class="w"> </span><span class="nf">_page</span><span class="p">(</span><span class="n">title</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">body</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">lang</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">"en"</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">_page</span><span class="p">(</span><span class="n">title</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">body</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">lang</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">"en"</span><span class="p">,</span> <span class="n">head</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">""</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Wrap ``body`` HTML in the shared shell with ``title``.</span>
 
 <span class="sd">    ``body`` is inserted **verbatim** — it is expected to be markup the caller</span>
 <span class="sd">    assembled, so any dynamic value in it must already have gone through</span>
-<span class="sd">    :func:`fill_template`.</span>
+<span class="sd">    :func:`fill_template`. So is ``head``, extra markup for the ``&lt;head&gt;``.</span>
+
+<span class="sd">    The marks are filled in one pass, so a value that contains one stays text.</span>
 <span class="sd">    """</span>
-    <span class="k">return</span> <span class="p">(</span>
-        <span class="n">_SHELL</span><span class="o">.</span><span class="n">replace</span><span class="p">(</span><span class="s1">'&lt;html lang="en"&gt;'</span><span class="p">,</span> <span class="sa">f</span><span class="s1">'&lt;html lang="</span><span class="si">{</span><span class="n">escape</span><span class="p">(</span><span class="n">lang</span><span class="p">)</span><span class="si">}</span><span class="s1">"&gt;'</span><span class="p">)</span>
-        <span class="o">.</span><span class="n">replace</span><span class="p">(</span><span class="s2">"__TITLE__"</span><span class="p">,</span> <span class="n">escape</span><span class="p">(</span><span class="n">title</span><span class="p">))</span>
-        <span class="o">.</span><span class="n">replace</span><span class="p">(</span><span class="s2">"__CSS__"</span><span class="p">,</span> <span class="n">_CSS</span><span class="p">)</span>
-        <span class="o">.</span><span class="n">replace</span><span class="p">(</span><span class="s2">"__BODY__"</span><span class="p">,</span> <span class="n">body</span><span class="p">)</span>
-    <span class="p">)</span>
+    <span class="n">parts</span> <span class="o">=</span> <span class="p">{</span>
+        <span class="s2">"TITLE"</span><span class="p">:</span> <span class="n">escape</span><span class="p">(</span><span class="n">title</span><span class="p">),</span>
+        <span class="s2">"HEAD"</span><span class="p">:</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">head</span><span class="si">}</span><span class="se">\n</span><span class="s2">"</span> <span class="k">if</span> <span class="n">head</span> <span class="k">else</span> <span class="s2">""</span><span class="p">,</span>
+        <span class="s2">"CSS"</span><span class="p">:</span> <span class="n">_CSS</span><span class="p">,</span>
+        <span class="s2">"BODY"</span><span class="p">:</span> <span class="n">body</span><span class="p">,</span>
+    <span class="p">}</span>
+    <span class="n">shell</span> <span class="o">=</span> <span class="n">_SHELL</span><span class="o">.</span><span class="n">replace</span><span class="p">(</span><span class="s1">'&lt;html lang="en"&gt;'</span><span class="p">,</span> <span class="sa">f</span><span class="s1">'&lt;html lang="</span><span class="si">{</span><span class="n">escape</span><span class="p">(</span><span class="n">lang</span><span class="p">)</span><span class="si">}</span><span class="s1">"&gt;'</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">re</span><span class="o">.</span><span class="n">sub</span><span class="p">(</span><span class="s2">"__(TITLE|HEAD|CSS|BODY)__"</span><span class="p">,</span> <span class="k">lambda</span> <span class="n">m</span><span class="p">:</span> <span class="n">parts</span><span class="p">[</span><span class="n">m</span><span class="p">[</span><span class="mi">1</span><span class="p">]],</span> <span class="n">shell</span><span class="p">)</span>
 
 
 <span class="k">def</span><span class="w"> </span><span class="nf">_msg_div</span><span class="p">(</span><span class="n">error</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
@@ -1129,6 +1135,7 @@ window.runMermaid = runMermaid;</script>
     <span class="n">password_summary</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="n">lang</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">"en"</span><span class="p">,</span>
     <span class="n">passkey_section</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">""</span><span class="p">,</span>
+    <span class="n">head</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">""</span><span class="p">,</span>
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Render the sign-in form.</span>
 
@@ -1144,6 +1151,8 @@ window.runMermaid = runMermaid;</script>
 <span class="sd">        lang: the page's language (:mod:`enlace_auth.signup.texts`).</span>
 <span class="sd">        passkey_section: trusted markup shown first (the passkey button and</span>
 <span class="sd">            autofill from :mod:`enlace_auth.passkeys.pages`).</span>
+<span class="sd">        head: trusted markup for the ``&lt;head&gt;`` (the link preview of the page</span>
+<span class="sd">            asked for, from :mod:`enlace_auth.auth.link_previews`).</span>
 <span class="sd">    """</span>
     <span class="n">next_js</span> <span class="o">=</span> <span class="n">_js_string</span><span class="p">(</span><span class="n">next_url</span><span class="p">)</span>
 
@@ -1209,7 +1218,7 @@ window.runMermaid = runMermaid;</script>
 <span class="s2">  submit.disabled = false; submit.textContent = T.verify;</span>
 <span class="se">}}</span><span class="s2">);</span>
 <span class="s2">&lt;/script&gt;"""</span>
-    <span class="k">return</span> <span class="n">_page</span><span class="p">(</span><span class="n">t</span><span class="p">(</span><span class="n">lang</span><span class="p">,</span> <span class="s2">"sign_in_title"</span><span class="p">),</span> <span class="n">body</span><span class="p">,</span> <span class="n">lang</span><span class="o">=</span><span class="n">lang</span><span class="p">)</span></div>
+    <span class="k">return</span> <span class="n">_page</span><span class="p">(</span><span class="n">t</span><span class="p">(</span><span class="n">lang</span><span class="p">,</span> <span class="s2">"sign_in_title"</span><span class="p">),</span> <span class="n">body</span><span class="p">,</span> <span class="n">lang</span><span class="o">=</span><span class="n">lang</span><span class="p">,</span> <span class="n">head</span><span class="o">=</span><span class="n">head</span><span class="p">)</span></div>
 
 
 

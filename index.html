@@ -44,7 +44,7 @@
   <link rel="preload" as="script" href="_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="_static/documentation_options.js?v=32ac96fb"></script>
+    <script src="_static/documentation_options.js?v=96d412e2"></script>
     <script src="_static/doctools.js?v=fd6eb6e6"></script>
     <script src="_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="_static/clipboard.min.js?v=a7894cd8"></script>
@@ -57,7 +57,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.1.106" />
+  <meta name="docsearch:version" content="0.1.107" />
   
     
     <script src="_static/searchtools.js"></script>
@@ -739,6 +739,20 @@ rejected — it would have no additive effect and would unintentionally restrict
 open app. To remove a user listed in <code class="docutils literal notranslate"><span class="pre">allowed_users</span></code>, edit <code class="docutils literal notranslate"><span class="pre">app.toml</span></code> (that layer
 is intentionally code-managed); the admin panel manages the runtime layer.</p>
 </section>
+<section id="link-previews-of-gated-pages">
+<h2>Link previews of gated pages<a class="headerlink" href="#link-previews-of-gated-pages" title="Link to this heading">#</a></h2>
+<p>A chat app that is sent a link to a gated app fetches it with no session, is redirected to the sign-in page, and shows “Sign in”. An app may name the pages whose title, one line and picture <strong>anyone</strong> may see. The sign-in page then carries those (Open Graph tags) when one of them is the page asked for:</p>
+<div class="highlight-toml notranslate"><div class="highlight"><pre><span></span><span class="c1"># app.toml, before any [table]: a file of the app's frontend folder</span>
+<span class="n">link_previews</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"link-previews.json"</span>
+</pre></div>
+</div>
+<div class="highlight-json notranslate"><div class="highlight"><pre><span></span><span class="p">{</span><span class="nt">"site_name"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Demo"</span><span class="p">,</span>
+<span class="w"> </span><span class="nt">"pages"</span><span class="p">:</span><span class="w"> </span><span class="p">[{</span><span class="nt">"path"</span><span class="p">:</span><span class="w"> </span><span class="s2">"play/one.html"</span><span class="p">,</span><span class="w"> </span><span class="nt">"title"</span><span class="p">:</span><span class="w"> </span><span class="s2">"One"</span><span class="p">,</span><span class="w"> </span><span class="nt">"description"</span><span class="p">:</span><span class="w"> </span><span class="s2">"A game."</span><span class="p">,</span><span class="w"> </span><span class="nt">"image"</span><span class="p">:</span><span class="w"> </span><span class="s2">"previews/one.png"</span><span class="p">}]}</span>
+</pre></div>
+</div>
+<p><code class="docutils literal notranslate"><span class="pre">path</span></code> is relative to the app, <code class="docutils literal notranslate"><span class="pre">image</span></code> to the file. The page itself stays behind the gate: it is never read, and who may open it does not change. A page that is not listed gets the usual sign-in page, so nothing says whether it exists. The list and its pictures (PNG, JPEG or WebP, up to 600 kB, inside the frontend folder) are read once, at startup, so restart after changing them. A bad entry is logged and left out. All pictures together are held to 40 MB; past that a card has no picture. The pictures need the platform’s public address (<code class="docutils literal notranslate"><span class="pre">domain</span></code>, or the OAuth issuer).</p>
+<p>An app can only list pages the gate takes to be its own, at <code class="docutils literal notranslate"><span class="pre">/{app</span> <span class="pre">name}/...</span></code>, in a <code class="docutils literal notranslate"><span class="pre">protected:user</span></code> app with a <code class="docutils literal notranslate"><span class="pre">frontend_dir</span></code>. <code class="docutils literal notranslate"><span class="pre">&quot;&quot;</span></code> is the app’s home with its final slash. On a host of its own under <code class="docutils literal notranslate"><span class="pre">cookie_domain</span></code>, an app’s pages get no card.</p>
+</section>
 <section id="owner-granted-data-shares">
 <h2>Owner-granted data shares<a class="headerlink" href="#owner-granted-data-shares" title="Link to this heading">#</a></h2>
 <p>Grants say who may <em>open</em> an app. A <strong>share</strong> says who may act on <em>someone else’s</em> data in it: in app <code class="docutils literal notranslate"><span class="pre">A</span></code>, the owner’s per-user store is readable (and, by default, writable) by a named grantee, signed in as themselves. Use it for data that belongs to one person and is looked after by others — a child’s practice log kept by her parents.</p>
@@ -789,7 +803,7 @@ python<span class="w"> </span>-m<span class="w"> </span>pytest<span class="w"> <
 </section>
 </section>
 
-<p class="epythet-provenance" style="font-size:.8em;opacity:.65;margin-top:2.5em;text-align:right">built 2026-12-22 15:09 UTC from <a href="https://github.com/i2mint/enlace_auth/commit/b009d03b3cf4be094e34108ec71b2a244cf9e2b0">b009d03</a> (main) · enlace_auth 0.1.106 · <a href="about-this-build.html">about this build</a></p>
+<p class="epythet-provenance" style="font-size:.8em;opacity:.65;margin-top:2.5em;text-align:right">built 2026-12-22 19:12 UTC from <a href="https://github.com/i2mint/enlace_auth/commit/a1dbb7ee799547baebd60980ee3febf551252682">a1dbb7e</a> (main) · enlace_auth 0.1.107 · <a href="about-this-build.html">about this build</a></p>
 
                 </article>
               
@@ -846,6 +860,7 @@ python<span class="w"> </span>-m<span class="w"> </span>pytest<span class="w"> <
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#csrf">CSRF</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#passwords">Passwords</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#per-app-access-runtime-grants">Per-app access &amp; runtime grants</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#link-previews-of-gated-pages">Link previews of gated pages</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#owner-granted-data-shares">Owner-granted data shares</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#doctor-checks">Doctor checks</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#for-the-free-range-hand-coded-developer">For the free-range, hand-coded developer</a></li>

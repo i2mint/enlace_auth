@@ -41,7 +41,7 @@
   <link rel="preload" as="script" href="../../../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../../../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../../../_static/documentation_options.js?v=32ac96fb"></script>
+    <script src="../../../_static/documentation_options.js?v=96d412e2"></script>
     <script src="../../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -411,7 +411,7 @@ window.runMermaid = runMermaid;</script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.1.106" />
+  <meta name="docsearch:version" content="0.1.107" />
   
     
     <script src="../../../_static/searchtools.js"></script>
@@ -960,6 +960,25 @@ window.runMermaid = runMermaid;</script>
     <span class="k">return</span> <span class="kc">False</span>
 
 
+<span class="k">def</span><span class="w"> </span><span class="nf">_fetches_a_page</span><span class="p">(</span><span class="n">scope</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""True if a request that names no type may be after a page: a crawler's.</span>
+
+<span class="sd">    Many link-preview crawlers send ``Accept: */*`` or none. A script's request is</span>
+<span class="sd">    told apart by what browsers add to it, by a cookie (a crawler has none) or by asking</span>
+<span class="sd">    for JSON, and keeps its JSON 401. Asked only of the pages an app lists for link</span>
+<span class="sd">    previews.</span>
+<span class="sd">    """</span>
+    <span class="k">if</span> <span class="n">scope</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"method"</span><span class="p">,</span> <span class="s2">"GET"</span><span class="p">)</span><span class="o">.</span><span class="n">upper</span><span class="p">()</span> <span class="ow">not</span> <span class="ow">in</span> <span class="p">(</span><span class="s2">"GET"</span><span class="p">,</span> <span class="s2">"HEAD"</span><span class="p">):</span>
+        <span class="k">return</span> <span class="kc">False</span>
+    <span class="n">headers</span> <span class="o">=</span> <span class="p">{</span><span class="n">k</span><span class="o">.</span><span class="n">lower</span><span class="p">():</span> <span class="n">v</span><span class="o">.</span><span class="n">lower</span><span class="p">()</span> <span class="k">for</span> <span class="n">k</span><span class="p">,</span> <span class="n">v</span> <span class="ow">in</span> <span class="n">scope</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"headers"</span><span class="p">,</span> <span class="p">[])}</span>
+    <span class="k">if</span> <span class="sa">b</span><span class="s2">"x-requested-with"</span> <span class="ow">in</span> <span class="n">headers</span> <span class="ow">or</span> <span class="sa">b</span><span class="s2">"cookie"</span> <span class="ow">in</span> <span class="n">headers</span><span class="p">:</span>
+        <span class="k">return</span> <span class="kc">False</span>
+    <span class="k">if</span> <span class="n">headers</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="sa">b</span><span class="s2">"sec-fetch-mode"</span><span class="p">,</span> <span class="sa">b</span><span class="s2">"navigate"</span><span class="p">)</span> <span class="o">!=</span> <span class="sa">b</span><span class="s2">"navigate"</span><span class="p">:</span>
+        <span class="k">return</span> <span class="kc">False</span>
+    <span class="n">accept</span> <span class="o">=</span> <span class="n">headers</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="sa">b</span><span class="s2">"accept"</span><span class="p">,</span> <span class="sa">b</span><span class="s2">"*/*"</span><span class="p">)</span>
+    <span class="k">return</span> <span class="sa">b</span><span class="s2">"*/*"</span> <span class="ow">in</span> <span class="n">accept</span> <span class="ow">and</span> <span class="sa">b</span><span class="s2">"json"</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">accept</span>
+
+
 <span class="k">def</span><span class="w"> </span><span class="nf">_original_target</span><span class="p">(</span><span class="n">scope</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""The path (and query string) the denied request asked for."""</span>
     <span class="n">raw_path</span> <span class="o">=</span> <span class="n">scope</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"path"</span><span class="p">,</span> <span class="s2">"/"</span><span class="p">)</span> <span class="ow">or</span> <span class="s2">"/"</span>
@@ -1084,6 +1103,7 @@ window.runMermaid = runMermaid;</script>
         <span class="n">groups_of</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">Callable</span><span class="p">[[</span><span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]],</span> <span class="nb">frozenset</span><span class="p">[</span><span class="nb">str</span><span class="p">]]]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
         <span class="n">features_of</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">Callable</span><span class="p">[</span><span class="o">...</span><span class="p">,</span> <span class="nb">frozenset</span><span class="p">]]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
         <span class="n">conditions</span><span class="p">:</span> <span class="n">Any</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+        <span class="n">has_link_preview</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">Callable</span><span class="p">[[</span><span class="nb">str</span><span class="p">],</span> <span class="nb">bool</span><span class="p">]]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="p">):</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">app</span> <span class="o">=</span> <span class="n">app</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">_rules</span> <span class="o">=</span> <span class="nb">list</span><span class="p">(</span><span class="n">access_rules</span><span class="p">)</span>
@@ -1115,6 +1135,9 @@ window.runMermaid = runMermaid;</script>
         <span class="c1"># What else must hold once an app's gate said yes: a condition to accept</span>
         <span class="c1"># (enlace_auth.conditions.service.AppConditions). None means nothing.</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">_conditions</span> <span class="o">=</span> <span class="n">conditions</span>
+        <span class="c1"># ``path -&gt; bool``: a page the sign-in page has a link preview for, so a</span>
+        <span class="c1"># signed-out crawler is sent there too (enlace_auth.auth.link_previews).</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_has_link_preview</span> <span class="o">=</span> <span class="n">has_link_preview</span> <span class="ow">or</span> <span class="p">(</span><span class="k">lambda</span> <span class="n">path</span><span class="p">:</span> <span class="kc">False</span><span class="p">)</span>
         <span class="c1"># Every prefix each app may be served at: an app at "/" also has a rule for</span>
         <span class="c1"># "/{app}", and what is under that may be a path of its own.</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">_mounts</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">set</span><span class="p">[</span><span class="nb">str</span><span class="p">]]</span> <span class="o">=</span> <span class="p">{}</span>
@@ -1392,7 +1415,11 @@ window.runMermaid = runMermaid;</script>
                 <span class="n">send</span><span class="p">,</span> <span class="mi">403</span><span class="p">,</span> <span class="p">{</span><span class="s2">"detail"</span><span class="p">:</span> <span class="s2">"Not allowed for this account"</span><span class="p">,</span> <span class="s2">"auth"</span><span class="p">:</span> <span class="n">kind</span><span class="p">}</span>
             <span class="p">)</span>
             <span class="k">return</span>
-        <span class="k">if</span> <span class="n">_wants_html</span><span class="p">(</span><span class="n">scope</span><span class="p">):</span>
+        <span class="k">if</span> <span class="n">_wants_html</span><span class="p">(</span><span class="n">scope</span><span class="p">)</span> <span class="ow">or</span> <span class="p">(</span>
+            <span class="n">kind</span> <span class="o">==</span> <span class="s2">"user"</span>
+            <span class="ow">and</span> <span class="bp">self</span><span class="o">.</span><span class="n">_has_link_preview</span><span class="p">(</span><span class="n">scope</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"path"</span><span class="p">,</span> <span class="s2">"/"</span><span class="p">))</span>
+            <span class="ow">and</span> <span class="n">_fetches_a_page</span><span class="p">(</span><span class="n">scope</span><span class="p">)</span>
+        <span class="p">):</span>
             <span class="k">if</span> <span class="n">kind</span> <span class="o">==</span> <span class="s2">"shared"</span> <span class="ow">and</span> <span class="n">app_id</span><span class="p">:</span>
                 <span class="n">target</span> <span class="o">=</span> <span class="n">_shared_redirect_target</span><span class="p">(</span>
                     <span class="n">scope</span><span class="p">,</span>
@@ -1541,6 +1568,7 @@ window.runMermaid = runMermaid;</script>
         <span class="p">),</span>
         <span class="n">enforce_prefixes</span><span class="p">:</span> <span class="n">Iterable</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="p">(),</span>
         <span class="n">mint_prefixes</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">Iterable</span><span class="p">[</span><span class="nb">str</span><span class="p">]]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+        <span class="n">mint_never</span><span class="p">:</span> <span class="n">Iterable</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="p">(),</span>
         <span class="n">secure</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span>
     <span class="p">):</span>
 <span class="w">        </span><span class="sd">"""``enforce_prefixes`` are checked even under an exempt prefix: the per-user</span>
@@ -1553,7 +1581,8 @@ window.runMermaid = runMermaid;</script>
 
 <span class="sd">        ``mint_prefixes``: path prefixes (whole segments: ``/auth`` matches</span>
 <span class="sd">        ``/auth`` and ``/auth/x``, not ``/authors``) where the cookie may be</span>
-<span class="sd">        set. ``None`` means everywhere.</span>
+<span class="sd">        set. ``None`` means everywhere. ``mint_never``: prefixes inside those</span>
+<span class="sd">        where it is not, for answers a shared cache may keep.</span>
 
 <span class="sd">        ``secure`` marks the cookie ``Secure`` (the plugin passes ``[auth]</span>
 <span class="sd">        secure_cookies``); it is marked so on any HTTPS request regardless (#78).</span>
@@ -1571,6 +1600,7 @@ window.runMermaid = runMermaid;</script>
             <span class="p">)</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">_header</span> <span class="o">=</span> <span class="n">header_name</span><span class="o">.</span><span class="n">lower</span><span class="p">()</span><span class="o">.</span><span class="n">encode</span><span class="p">(</span><span class="s2">"latin-1"</span><span class="p">)</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">_exempt</span> <span class="o">=</span> <span class="nb">tuple</span><span class="p">(</span><span class="n">exempt_prefixes</span><span class="p">)</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_mint_never</span> <span class="o">=</span> <span class="nb">tuple</span><span class="p">(</span><span class="n">p</span><span class="o">.</span><span class="n">rstrip</span><span class="p">(</span><span class="s2">"/"</span><span class="p">)</span> <span class="k">for</span> <span class="n">p</span> <span class="ow">in</span> <span class="n">mint_never</span><span class="p">)</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">_mint</span> <span class="o">=</span> <span class="p">(</span>
             <span class="kc">None</span>
             <span class="k">if</span> <span class="n">mint_prefixes</span> <span class="ow">is</span> <span class="kc">None</span>
@@ -1578,6 +1608,8 @@ window.runMermaid = runMermaid;</script>
         <span class="p">)</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">_may_mint</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">path</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+        <span class="k">if</span> <span class="nb">any</span><span class="p">(</span><span class="n">path</span> <span class="o">==</span> <span class="n">p</span> <span class="ow">or</span> <span class="n">path</span><span class="o">.</span><span class="n">startswith</span><span class="p">(</span><span class="n">p</span> <span class="o">+</span> <span class="s2">"/"</span><span class="p">)</span> <span class="k">for</span> <span class="n">p</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">_mint_never</span><span class="p">):</span>
+            <span class="k">return</span> <span class="kc">False</span>
         <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">_mint</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
             <span class="k">return</span> <span class="kc">True</span>
         <span class="k">return</span> <span class="nb">any</span><span class="p">(</span><span class="n">path</span> <span class="o">==</span> <span class="n">p</span> <span class="ow">or</span> <span class="n">path</span><span class="o">.</span><span class="n">startswith</span><span class="p">(</span><span class="n">p</span> <span class="o">+</span> <span class="s2">"/"</span><span class="p">)</span> <span class="k">for</span> <span class="n">p</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">_mint</span><span class="p">)</span>

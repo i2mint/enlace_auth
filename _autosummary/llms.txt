@@ -14,6 +14,7 @@
 - [enlace_auth.auth.cookies](enlace_auth.auth.cookies.html.md): Signed cookie helpers built on itsdangerous.
 - [enlace_auth.auth.email](enlace_auth.auth.email.html.md): Outbound email for enlace_auth — used by the password-recovery flow.
 - [enlace_auth.auth.grants](enlace_auth.auth.grants.html.md): Runtime per-app access grants, with optional UTC expiry.
+- [enlace_auth.auth.link_previews](enlace_auth.auth.link_previews.html.md): Link previews of gated pages: what the sign-in page says about the page asked for.
 - [enlace_auth.auth.middleware](enlace_auth.auth.middleware.html.md): Platform auth middleware (pure ASGI).
 - [enlace_auth.auth.oauth](enlace_auth.auth.oauth.html.md): OAuth2/OIDC login via Authlib.
 - [enlace_auth.auth.oauth_server](enlace_auth.auth.oauth_server.html.md): OAuth 2.1 authorization server — issue tokens for MCP custom connectors.
