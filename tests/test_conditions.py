@@ -146,8 +146,10 @@ def test_only_what_was_asked_of_this_account_can_be_answered(
     bob = sign_in(make_platform(rules_for_all()), BOB)
     assert _accept(bob, ask, box).status_code == 409
     r = bob.get(f"/auth/conditions?ask={ask}")
-    # A link, not a redirect: the gate could send them straight back.
+    # Links, not a redirect: the gate could send them straight back.
     assert r.status_code == 409 and 'href="/api/notes/x"' in r.text
+    assert "another account" in r.text and 'href="/auth/account"' in r.text
+    assert ANN not in r.text and "out of date" not in r.text
     assert bob.get("/api/open/x").status_code == 403
 
 
@@ -346,6 +348,33 @@ def test_a_no_is_not_an_older_yes(make_platform):  # noqa: F811
     assert "changed since" not in _asked(client)[0]
 
 
+@pytest.mark.parametrize("gone", ["removed", "not in force"])
+def test_an_ask_that_outlives_its_condition(make_platform, gone):  # noqa: F811
+    client = sign_in(make_platform())
+    _, ask, shown = _asked(client, "/api/notes/family/1")
+    terms, family = shown["notes.terms"][0], shown["notes.family"][0]
+    for name, rule in (("family", True), ("share", False)):
+        kept = (make_platform.words / f"{name}.toml").read_text()
+        if gone == "removed":
+            (make_platform.words / f"{name}.toml").unlink()
+        else:
+            later = kept.replace(
+                "version = 1", 'version = 1\neffective_from = "2999-01-01T00:00:00Z"'
+            )
+            assert later != kept
+            (make_platform.words / f"{name}.toml").write_text(later)
+        rules = {"notes": {"/": ["notes.terms"]}}
+        again = sign_in(make_platform({"rules": rules}))
+        page = again.get(f"/auth/conditions?ask={ask}")
+        assert page.status_code == 409 and "out of date" in page.text, name
+        for boxes in ([terms], [terms, family] if rule else [terms]):
+            r = _accept(again, ask, *boxes)
+            assert r.status_code == 409, (name, r.text)
+        assert _accept(again, ask, terms, declined=["notes.share"]).status_code == 409
+        assert not _facts(make_platform)
+        (make_platform.words / f"{name}.toml").write_text(kept)
+
+
 def test_all_is_checked_before_any_is_recorded(make_platform):  # noqa: F811
     client = sign_in(make_platform())
     _, ask, shown = _asked(client, "/api/notes/family/1")
@@ -369,8 +398,9 @@ def test_a_record_that_cannot_be_read(make_platform):  # noqa: F811
     assert client.get("/api/notes/x").status_code == 503
     for page in (url, "/auth/conditions", "/auth/conditions/mine"):
         assert client.get(page).status_code == 503
-    r = _accept(client, ask, shown["notes.family"][0], declined=["notes.share"])
-    assert r.status_code == 503 and _facts(make_platform) == [fact]
+    for declined in (["notes.share"], []):
+        r = _accept(client, ask, shown["notes.family"][0], declined=declined)
+        assert r.status_code == 503 and _facts(make_platform) == [fact]
     boss = make_platform()
     _seed_account(make_platform.root / "platform", "boss@example.com", PASSWORD)
     sign_in(boss, "boss@example.com")
@@ -445,10 +475,50 @@ def test_what_a_deletion_left_can_be_forgotten_later(
             with pytest.raises(SystemExit):
                 command(ANN, toml=toml)
     assert _facts(make_platform)
-    forget_conditions("someone@example.com", toml=toml)
-    assert "Nothing is recorded" in capsys.readouterr().out and _facts(make_platform)
+    capsys.readouterr()
+    with pytest.raises(SystemExit) as nothing:
+        forget_conditions("someone@example.com", toml=toml)
+    said = capsys.readouterr().err
+    assert nothing.value.code == 1 and "Nothing is recorded" in said
+    assert str(make_platform.root / "platform" / "conditions") in said
+    assert _facts(make_platform)
     forget_conditions(ANN, toml=toml)
     assert not _facts(make_platform)
+
+
+def test_a_ledger_the_process_may_not_read_or_write(
+    make_platform,  # noqa: F811
+    monkeypatch,
+):
+    """As with a damaged record: said plainly on every way in, never a 500."""
+    from enlace_conditions import Ledger
+
+    client = sign_in(make_platform())
+    url = client.get("/api/notes/x", headers=HTML).headers["location"]
+    _, ask, shown = _asked(client)
+    box = shown["notes.terms"][0]
+
+    def refused(*_, **__):
+        raise PermissionError("not yours")
+
+    with monkeypatch.context() as other_user:
+        other_user.setattr(Ledger, "standing", refused)
+        for page in ("/api/notes/x", url, "/auth/conditions", "/auth/conditions/mine"):
+            assert client.get(page).status_code == 503, page
+        assert _accept(client, ask, box).status_code == 503
+        assert _withdraw(client, "notes.share").status_code == 503
+    with monkeypatch.context() as read_only:
+        read_only.setattr(Ledger, "write", refused)
+        assert _accept(client, ask, box).status_code == 503
+    assert client.get("/api/notes/x").status_code == 403
+
+
+def _withdraw(client, condition):
+    return client.post(
+        "/auth/conditions/withdraw",
+        json={"condition": condition},
+        headers=token(client),
+    )
 
 
 def _toml(make_platform):  # noqa: F811
@@ -474,7 +544,7 @@ def test_nobody_is_sent_elsewhere(make_platform, where, going):  # noqa: F811
         params={"ask": _seal_for_nobody(next=where)},
     )
     assert r.status_code == 409
-    assert re.findall(r'<a [^>]*href="([^"]*)"', r.text) == [going]
+    assert re.findall(r'<a [^>]*href="([^"]*)"', r.text) == [going, "/auth/account"]
 
 
 def _seal_for_nobody(**given):
