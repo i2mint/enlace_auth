@@ -29,6 +29,7 @@ CI installs the `dev` extra (`[tool.wads.ci.install]`): without `httpx` and `aut
 - Fail closed. An unknown access level, an unlisted connector resource, an app with no shared password all deny.
 - `enlace.access.is_user_allowed` is the one predicate for "may this user open this app". The gate and the launcher both call it. Do not fork it.
 - Every state-changing request needs the `X-CSRF-Token` header from `GET /auth/csrf`. The CSRF cookie is minted only on `/auth`, `/_admin` and `protected:*` app prefixes (`mint_prefixes`), never on public pages (#31). A test that needs a token calls `/auth/csrf`, not an arbitrary GET.
+- An account record is written only through `add_account`, `revise_account` and `set_disabled` (`auth/accounts.py`), which hold the store's lock (`locks.py`): never write back a copy read earlier. Do what is slow first, and re-check in the change what was decided before it. A sign-in that proved something tells `open_session` how to check it again (`still=`).
 - A credential change must end sessions and connector refresh families together: route it through `on_credentials_changed` (`auth/revocation.py`).
 - Tests build a real platform: write apps into `tmp_path`, `discover_apps`, `build_backend(config, plugins=[auth_plugin])`, `TestClient`. Copy a nearby test (`tests/test_csrf_scope.py` is the smallest) rather than mocking the middleware.
 - A bug fix lands with a test that fails first. Security-relevant changes also get a test for the unchanged denial path.

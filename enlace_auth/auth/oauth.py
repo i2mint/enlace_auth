@@ -44,7 +44,13 @@ from typing import Any, Callable, Iterable, Optional
 from fastapi import APIRouter, HTTPException, Request, Response
 from fastapi.responses import JSONResponse, RedirectResponse
 
-from enlace_auth.auth.accounts import DISABLED_DETAIL, is_disabled, open_session
+from enlace_auth.auth.accounts import (
+    DISABLED_DETAIL,
+    add_account,
+    is_disabled,
+    open_session,
+    revise_account,
+)
 from enlace_auth.auth.cookie_policy import CookiePolicy, request_host
 from enlace_auth.auth.cookies import sign_cookie, verify_cookie
 from enlace_auth.auth.pages import safe_next
@@ -571,10 +577,13 @@ def make_oauth_router(
                     terms_version=terms_version,
                     terms_accepted_at=time.time(),
                 )
-            user_store[email] = created
-            if on_created is not None:
+            if not add_account(user_store, email, created):
+                # Made meanwhile, by this same sign-in sent twice or by somebody
+                # else: checked below like any account there is.
+                record = user_store.get(email)
+            elif on_created is not None:
                 on_created(email)  # uses up an invitation, as email sign-up does
-        else:
+        if record is not None:
             refusal = _login_refusal(record, provider, subject)
             if (
                 refusal is None
@@ -599,17 +608,27 @@ def make_oauth_router(
             if subject and provider not in links:
                 # A legacy account this provider created: bind it to the
                 # subject now, so the email alone never opens it again.
-                # Re-read so a password change racing this login is not
-                # overwritten with the copy read above.
-                current = user_store.get(email, record)
-                user_store[email] = {
-                    **current,
-                    "oauth_links": {
-                        **(current.get("oauth_links") or {}),
-                        provider: subject,
-                    },
-                }
-        session_id = open_session(session_store, user_store, email, method="oauth")
+                def bind(now: dict) -> dict:
+                    again = _login_refusal(now, provider, subject)
+                    if again or is_disabled(now):
+                        raise HTTPException(403, detail=again or DISABLED_DETAIL)
+                    links = {**(now.get("oauth_links") or {}), provider: subject}
+                    return {**now, "oauth_links": links}
+
+                try:
+                    revise_account(user_store, email, bind)
+                except KeyError:
+                    raise HTTPException(
+                        status_code=401, detail="Invalid credentials"
+                    ) from None
+        session_id = open_session(
+            session_store,
+            user_store,
+            email,
+            method="oauth",
+            # A reset meanwhile unlinks external sign-ins, this one too.
+            still=lambda now: _login_refusal(now, provider, subject) is None,
+        )
         if wanted:
             resp = RedirectResponse(wanted, status_code=303)
         else:
