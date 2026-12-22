@@ -233,6 +233,8 @@ class AppConditions:
             return f"{condition}, and no condition is declared by that name"
         if declared.mode != "once":
             return f"{condition}, which is asked each time: that cannot be required yet"
+        if declared.current(self.answers.now()) is None:
+            return f"{condition}, and none of its versions is in force yet"
         return None
 
     def _not_for(self, app: str, condition: str, *, kind: Optional[str]):

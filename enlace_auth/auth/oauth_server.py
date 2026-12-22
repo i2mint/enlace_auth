@@ -638,6 +638,14 @@ def make_oauth_server_router(
             return JSONResponse({"error": "invalid_grant"}, status_code=400)
         return _cannot_tell()
 
+    def _cannot_ask(lang: str) -> HTMLResponse:
+        """What a person sees where a client gets :func:`_cannot_tell`."""
+        return HTMLResponse(
+            _note_page(lang, "consent_unavailable_title", "consent_unavailable"),
+            status_code=503,
+            headers=_NO_FRAMING,
+        )
+
     def _cannot_tell() -> JSONResponse:
         return JSONResponse(
             {
@@ -862,7 +870,7 @@ def make_oauth_server_router(
 
         if refusal := _unaccepted(email, auth.resource):
             if refusal.kind != "pending":
-                return _cannot_tell()
+                return _cannot_ask(lang)
             here = f"{request.url.path}?{request.url.query}"
             return RedirectResponse(conditions.page(refusal, here), status_code=303)
 
@@ -928,6 +936,25 @@ def make_oauth_server_router(
             token.encode(), expected.encode()
         ):
             return stale
+        # Asked before the click is spent: once what was missing is accepted, or can be
+        # read again, the same request can still be approved.
+        refused = _consent_refusal(email, resource, sid)
+        if decision == "approve" and not refused:
+            if refusal := _unaccepted(email, resource):  # since the page was shown
+                if refusal.kind != "pending":
+                    return _cannot_ask(lang)
+                going = {
+                    "response_type": "code",
+                    "client_id": client_id,
+                    "redirect_uri": redirect_uri,
+                    "code_challenge": code_challenge,
+                    "code_challenge_method": "S256",
+                    "state": state,
+                    "scope": auth.scope,
+                    "resource": resource,
+                }
+                here = _with_query(request.url.path, going)
+                return RedirectResponse(conditions.page(refusal, here), status_code=303)
         # One click, one code (#55): the first submit for this binding spends it,
         # whatever the decision, so a double-click or a replay within consent_ttl
         # is stale rather than a second code for the same PKCE challenge.
@@ -938,12 +965,10 @@ def make_oauth_server_router(
         )
         if err is not None:
             return err
-        if _consent_refusal(email, resource, sid):
+        if refused:
             return _redirect_error(redirect_uri, "access_denied", state)
         if decision != "approve":
             return _redirect_error(redirect_uri, "access_denied", state)
-        if _unaccepted(email, resource):  # taken back since the page was shown
-            return stale
         code = _issue_code(auth, email, issued_at=session_read_at, binding=_kept(sid))
         return RedirectResponse(
             _with_query(redirect_uri, {"code": code, "state": state}),
@@ -1053,9 +1078,23 @@ def make_oauth_server_router(
         except ValueError:
             return JSONResponse({"error": "invalid_grant"}, status_code=400)
         data = code_store.get(code)
-        # One-time use, whatever the outcome. The claim says who used it: two requests
-        # at once may both read the code before either has removed it. Whoever holds the
-        # claim removes it; not there any more, it was used under an older claim.
+
+        def presented_rightly() -> bool:
+            return (
+                data["exp"] >= now
+                and data["client_id"] == client_id
+                and data["redirect_uri"] == redirect_uri
+                and _verify_pkce_s256(code_verifier, data["code_challenge"])
+            )
+
+        if data is not None and presented_rightly():
+            refusal = _unaccepted(data["email"], data["resource"])
+            if refusal is not None and refusal.kind != "pending":
+                return _cannot_tell()  # the code is kept, for the client to retry
+        # One-time use, whatever the outcome but that one. The claim says who used it:
+        # two requests at once may both read the code before either has removed it.
+        # Whoever holds the claim removes it; not there any more, it was used under an
+        # older claim.
         if data is not None:
             try:
                 if _spend("code", code):
@@ -1064,13 +1103,7 @@ def make_oauth_server_router(
                     data = None
             except KeyError:
                 data = None
-        if (
-            data is None
-            or data["exp"] < now
-            or data["client_id"] != client_id
-            or data["redirect_uri"] != redirect_uri
-            or not _verify_pkce_s256(code_verifier, data["code_challenge"])
-        ):
+        if data is None or not presented_rightly():
             return JSONResponse({"error": "invalid_grant"}, status_code=400)
         # Issued before the account's credentials changed: dead, even if the
         # revocation's scan could not see it (i2mint/enlace_auth#26).

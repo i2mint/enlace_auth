@@ -279,6 +279,8 @@ refresh_family_max_lifetime_seconds = 7776000
 # [auth.conditions]), keyed by the SAME resource URL. Asked before the consent screen
 # and checked at every refresh, so something taken back, or new terms, stops the
 # connector when its access token ends, and accepting lets it go on.
+# Every connector here must be in resource_allowlist: without one, a client that spells
+# the resource in another way would be asked nothing.
 [auth.oauth_server.resource_conditions]
 "https://apps.example.com/connector-a-mcp" = ["notes.terms"]
 ```

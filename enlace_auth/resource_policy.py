@@ -224,8 +224,10 @@ def parse_resource_conditions(
 ) -> dict[str, tuple[str, ...]]:
     """Validate *raw* and return ``{normalized resource: condition ids}``.
 
-    A key that names no connector of *listed* (the parsed allowlist, when there is one)
-    is an error: the connector it was meant for would ask for nothing.
+    A key that names no connector of *listed* (the parsed allowlist) is an error: the
+    connector it was meant for would ask for nothing. So is any key when nothing is
+    listed: a client that spells the resource in another way, or leaves it out, would
+    then get a token that nobody was asked for. ``None`` checks neither.
 
     >>> parse_resource_conditions({"https://a.example/api/x/mcp/": ["x.terms"]})
     {'https://a.example/api/x/mcp': ('x.terms',)}
@@ -242,10 +244,11 @@ def parse_resource_conditions(
                 f"{field}[{resource!r}] must be a list of condition ids, at least "
                 f"one, got {ids!r}"
             )
-        if listed and resource not in listed:
+        if listed is not None and resource not in listed:
             raise ValueError(
                 f"{field}[{resource!r}] names a connector that resource_allowlist "
-                "does not list: write the same URL in both"
+                "does not list: write the same URL in both (without an allowlist, "
+                "another spelling of it would ask for nothing)"
             )
         out[resource] = tuple(dict.fromkeys(ids))
     return out

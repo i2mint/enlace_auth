@@ -14,7 +14,8 @@ import pytest
 
 pytest.importorskip("authlib")
 
-from enlace_auth.conditions.service import Refusal  # noqa: E402
+from enlace_auth.conditions.connectors import ConnectorConditions  # noqa: E402
+from enlace_auth.conditions.service import Ask, Refusal  # noqa: E402
 from enlace_auth.config import AuthConfig  # noqa: E402
 from enlace_auth.resource_policy import parse_resource_conditions  # noqa: E402
 from tests.conditions_helpers import (  # noqa: E402, F401
@@ -83,7 +84,7 @@ def test_the_browser_goes_to_the_page_that_asks(connector):
     assert 'name="csrf"' in client.get(going).text  # and then comes back to consent
 
 
-def test_what_was_taken_back_gives_no_code_and_no_token(connector, monkeypatch):
+def test_what_was_taken_back_gives_no_token(connector):
     client, cookie, cid, conditions = connector
     verifier, challenge = _pkce()
     location = _approve(client, cookie, cid=cid, challenge=challenge).headers[
@@ -93,16 +94,76 @@ def test_what_was_taken_back_gives_no_code_and_no_token(connector, monkeypatch):
     r = _exchange(client, cid, location, verifier)
     assert (r.status_code, r.json()) == (400, {"error": "invalid_grant"})
 
-    asked = []  # once for the page, then for its form
 
-    def then_taken_back(email, resource):
-        asked.append(email)
-        return Refusal("pending") if len(asked) > 1 else None
+def _shown(client, cookie, cid, challenge):
+    """The consent form, as the person sees it before they click."""
+    _sign_in(client, cookie)
+    params = _authorize_params(cid, challenge)
+    page = client.get("/auth/oauth/authorize", params=params).text
+    form = {
+        k: v
+        for k, v in params.items()
+        if k not in ("response_type", "code_challenge_method")
+    }
+    return {**form, "csrf": re.search(r'name="csrf" value="([^"]+)"', page).group(1)}
 
-    monkeypatch.setattr(conditions, "refusal", then_taken_back)
-    _, challenge = _pkce()
-    r = _approve(client, cookie, cid=cid, challenge=challenge)
-    assert r.status_code == 403 and "location" not in r.headers
+
+def _click(client, form, decision="approve"):
+    return client.post(
+        "/auth/oauth/authorize",
+        data={**form, "decision": decision},
+        follow_redirects=False,
+    )
+
+
+def test_what_changes_while_the_consent_page_is_open_does_not_spend_the_click(
+    connector,
+):
+    client, cookie, cid, conditions = connector
+    verifier, challenge = _pkce()
+    form = _shown(client, cookie, cid, challenge)
+    conditions.kind = "unavailable"
+    r = _click(client, form)
+    assert r.status_code == 503 and "location" not in r.headers
+    conditions.kind = "pending"
+    r = _click(client, form)
+    going = r.headers["location"].partition("going=")[2]
+    assert r.status_code == 303 and going.startswith("/auth/oauth/authorize?")
+    conditions.kind = None
+    assert 'name="csrf"' in client.get(going).text  # the same request, asked again
+    r = _click(client, form)
+    assert _exchange(client, cid, r.headers["location"], verifier).status_code == 200
+    assert _click(client, form).status_code == 403  # one click, one code
+
+
+def test_whoever_refuses_the_connector_is_asked_nothing(connector):
+    client, cookie, cid, conditions = connector
+    form = _shown(client, cookie, cid, _pkce()[1])
+    conditions.kind = "pending"
+    r = _click(client, form, "deny")
+    assert "error=access_denied" in r.headers["location"]
+
+
+def test_a_code_is_kept_while_nobody_can_tell_and_no_longer(connector):
+    client, cookie, cid, conditions = connector
+    verifier, challenge = _pkce()
+    location = _approve(client, cookie, cid=cid, challenge=challenge).headers[
+        "location"
+    ]
+    conditions.kind = "unavailable"
+    assert _exchange(client, cid, location, verifier).status_code == 503
+    conditions.kind = None
+    assert _exchange(client, cid, location, verifier).status_code == 200
+    assert _exchange(client, cid, location, verifier).status_code == 400
+
+    verifier, challenge = _pkce()  # one click, one code: another request
+    location = _approve(client, cookie, cid=cid, challenge=challenge).headers[
+        "location"
+    ]
+    conditions.kind = "unavailable"  # a wrong guess spends it all the same
+    assert _exchange(client, cid, location, "x" * 43).status_code == 400
+    conditions.kind = None
+    assert _exchange(client, cid, location, verifier).status_code == 400
 
 
 @pytest.mark.parametrize(
@@ -129,6 +190,55 @@ def test_what_cannot_be_read_shows_no_consent_page(connector):
     params = _authorize_params(cid, _pkce()[1])
     r = client.get("/auth/oauth/authorize", params=params, follow_redirects=False)
     assert r.status_code == 503 and "csrf" not in r.text
+    assert "cannot be read at the moment" in r.text
+    r = client.get(
+        "/auth/oauth/authorize",
+        params=params,
+        headers={"Accept-Language": "fr"},
+        follow_redirects=False,
+    )
+    assert r.status_code == 503 and "Rien n&#x27;a été autorisé" in r.text
+
+
+class _Asks:
+    """As ``AppConditions``, for the names it is asked about."""
+
+    def __init__(self, answer=None):
+        self.asked, self.answer = [], answer
+
+    def why_not_asked(self, condition):
+        return None
+
+    def missing_of(self, asking, conditions, *, email):
+        self.asked.append((asking, conditions))
+        if isinstance(self.answer, Exception):
+            raise self.answer
+        return self.answer
+
+    def seal(self, ask):
+        return "x" * (9_000 if ask.next else 10)
+
+
+def test_a_last_slash_does_not_get_round_the_conditions():
+    asks = _Asks(Refusal("pending"))
+    conditions = ConnectorConditions(asks, {RESOURCE: ["x.terms"]})
+    for spelling in (RESOURCE, f"{RESOURCE}/"):
+        assert conditions.refusal(EMAIL, spelling).kind == "pending"
+    assert asks.asked == [(RESOURCE, ("x.terms",))] * 2
+    assert conditions.refusal(EMAIL, "https://a.example/other") is None
+
+
+def test_an_error_lets_nobody_in():
+    asks = _Asks(OSError("the disk went away"))
+    conditions = ConnectorConditions(asks, {RESOURCE: ["x.terms"]})
+    assert conditions.refusal(EMAIL, RESOURCE).kind == "unavailable"
+
+
+def test_a_way_back_too_long_for_an_address_is_left_out():
+    ask = Ask(who="w", app="a", require=("x.terms",), offer=())
+    conditions = ConnectorConditions(_Asks(), {})
+    page = conditions.page(Refusal("pending", ask=ask), "/auth/oauth/authorize?a=b")
+    assert page.endswith("ask=" + "x" * 10)
 
 
 _ON = {"conditions": {"enabled": True}}
@@ -150,6 +260,17 @@ def test_a_table_that_would_ask_nothing_is_refused(table, more, wrong):
     }
     with pytest.raises(ValueError, match=wrong):
         AuthConfig(oauth_server=server, **more)
+
+
+def test_conditions_need_an_allowlist():
+    """Without one, a client that spells the resource otherwise is asked nothing."""
+    server = {
+        "enabled": True,
+        "allow_unlisted_resources": True,
+        "resource_conditions": {"https://a.example/x/mcp": ["x.terms"]},
+    }
+    with pytest.raises(ValueError, match="does not list"):
+        AuthConfig(oauth_server=server, **_ON)
 
 
 def test_a_resource_is_named_once_whatever_its_last_slash():
@@ -218,6 +339,21 @@ def test_a_connector_waits_for_what_is_accepted(make_platform):  # noqa: F811
     assert (r.status_code, r.json()) == (400, {"error": "invalid_grant"})
     assert _connect(client, cid)[0] == ["notes.share"]
     assert _refresh(client, tokens["refresh_token"], cid).status_code == 200
+
+
+def test_a_condition_not_in_force_yet_is_said_at_the_start(
+    make_platform,  # noqa: F811
+    caplog,
+):
+    pytest.importorskip("enlace_conditions")
+    terms = make_platform.words / "terms.toml"
+    dated = 'version = 1\neffective_from = "2999-01-01T00:00:00Z"'
+    terms.write_text(terms.read_text().replace("version = 1", dated, 1))
+    with caplog.at_level(logging.ERROR):
+        client = sign_in(_platform(make_platform, "notes.terms"))
+    assert "in force yet. It is shut" in caplog.text
+    params = _authorize_params(_register(client), _pkce()[1])
+    assert client.get("/auth/oauth/authorize", params=params).status_code == 503
 
 
 def test_a_condition_nobody_declared_shuts_the_connector(
