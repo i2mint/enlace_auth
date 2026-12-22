@@ -323,7 +323,9 @@ def test_a_change_whose_session_ended_while_its_body_came_is_refused(
     kid = _signed_in(platform, KID)
     _signed_in(platform, MUM)
     soon = datetime.now(timezone.utc) + timedelta(hours=1)
-    body = {"access": "rw", "expires_at": soon.isoformat()}
+    body = {"access": "rw"}
+    if "/prefixes/" not in path:  # which takes no end date
+        body["expires_at"] = soon.isoformat()
     let_in, get = [], SessionStore.get
 
     def ends_after_the_gate(self, session_id):
@@ -363,7 +365,7 @@ def test_a_prefix_is_not_taken_out_by_a_session_that_ended(platform, monkeypatch
     assert [s["prefixes"] for s in shares] == [["lists/a"]]
 
 
-def test_what_one_prefix_cannot_say_is_refused(platform):  # noqa: F811
+def test_what_one_prefix_cannot_say_is_refused(platform, tmp_path):  # noqa: F811
     """An end date that nobody reads would make a share that never ends."""
     kid = _signed_in(platform, KID)
     _signed_in(platform, MUM)
@@ -371,7 +373,10 @@ def test_what_one_prefix_cannot_say_is_refused(platform):  # noqa: F811
     body = {"access": "ro", "expires_at": "2027-01-01"}
     assert kid.post(path, json=body).status_code == 422
     assert kid.get("/auth/shares/practice").json()["granted"] == []
-    assert kid.put(URL, json={"expires_at": "2020-01-01"}).status_code == 200
+    assert kid.post(path, json={"access": "ro"}).status_code == 200
+    shares = make_file_store_factory(str(tmp_path / "platform_store"))("shares")
+    (key,) = shares
+    shares[key] = {**shares[key], "expires_at": time.time() - 1}
     r = kid.post(path)
     assert r.status_code == 409 and "expired" in r.json()["detail"]
 
