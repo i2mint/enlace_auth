@@ -3,8 +3,10 @@ them can no longer be stored. The browser's half is ``js/tests/keeper.test.ts``.
 
 from __future__ import annotations
 
+import asyncio
 import json
 import threading
+from contextlib import contextmanager
 
 import pytest
 from fastapi import FastAPI
@@ -248,13 +250,96 @@ def test_nothing_is_said_of_a_key_one_may_not_open(base, by):
     _put(client, 1, ONE, url="/api/chord/store/open/k")
     who = {"X-Test-User": BEN} if by == "share" else {"X-Share-Token": "t"}
     opened = client.get(f"/api/chord/store/open/k?owner={ANN}", headers=who)
-    assert _saves(opened) == ["0", ONE]
+    assert opened.json()["value"] == 1
+    if by == "share":
+        assert _saves(opened) == ["0", ONE]
+    else:
+        assert "x-saves" not in opened.headers  # it writes nothing, so needs none
     for method in ("GET", "PUT", "DELETE"):
         headers = {**who, "X-Save-Id": TWO, "X-Save-After": "0"}
         refused = client.request(method, f"{K}?owner={ANN}", headers=headers, json=1)
         assert refused.status_code == 404
         assert refused.json()["detail"] == "no_access"
         assert "x-saves" not in refused.headers
+
+
+def test_who_may_open_a_part_is_not_told_of_deletions_elsewhere(base):
+    ben, others = {"X-Test-User": BEN}, "/api/chord/store/open/{}?owner=" + ANN
+    allowed = ["rw"]
+    client = _client(
+        base,
+        share_access=lambda app, owner, caller: allowed[0],
+        share_scope=lambda app, owner, caller: ["open"],
+    )
+    said = []
+    for n in range(2):
+        said.append(_saves(client.get(others.format("none"), headers=ben)))
+        said.append(_saves(_put(client, 1, ONE, url=others.format(n), **ben)))
+        _put(client, "private", ONE)
+        client.delete(K)
+    assert said == [[], [ONE]] * 2
+    # They can still save, and be told what became of it.
+    put = _put(client, 2, TWO, after=ONE, url=others.format(1), **ben)
+    assert _saves(put) == [ONE, TWO]
+    allowed[0] = "ro"
+    read = client.get(others.format(1), headers=ben)
+    assert read.json()["value"] == 2 and "x-saves" not in read.headers
+
+
+@pytest.mark.parametrize("written_with", [ONE, None])
+def test_deleting_under_a_deleted_account_leaves_nothing(base, written_with):
+    users = {ANN: {}}
+    erase = make_account_deleter(
+        user_store=users, credentials_changed=lambda email: None, user_data=base
+    )
+
+    class Erased(SaveLog):  # the account goes while the new start is being written
+        def _restart(self):
+            erase(ANN)
+            super()._restart()
+
+    client = _client(base, account_exists=lambda owner: owner in users)
+    _put(client, 1, written_with)
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr("enlace_auth.stores.middleware.SaveLog", Erased)
+        assert client.delete(K).status_code in (200, 404)
+    assert not list(base)
+
+
+def test_a_deletion_that_waited_until_the_account_was_gone_is_refused(base):
+    users = {ANN: {}}
+
+    @contextmanager
+    def lock(name):
+        users.clear()  # the account goes first, its data last
+        yield
+
+    there = users.__contains__
+    client = _client(base, account_exists=there, account_active=there, lock=lock)
+    base[f"{ANN}/chord/k"] = 1
+    assert client.delete(K).status_code == 401
+    assert list(base) == [f"{ANN}/chord/k"]
+
+
+def test_nor_does_writing_when_other_records_are_dropped(base):
+    users = {ANN: {}}
+    client = _client(base, max_keys=1, account_exists=lambda owner: owner in users)
+    for n in range(3):
+        _put(client, n, ONE, url=f"/api/chord/store/job-{n}")
+        del base[f"{ANN}/chord/job-{n}"]
+
+    class Erased(SaveLog):
+        def _restart(self):
+            users.clear()
+            base_keys = [k for k in base if k.startswith(ANN)]
+            for key in base_keys:
+                del base[key]
+            super()._restart()
+
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr("enlace_auth.stores.middleware.SaveLog", Erased)
+        assert _put(client, 1, TWO).status_code == 401
+    assert not list(base)
 
 
 @pytest.mark.parametrize("first", ["put", "delete"])
@@ -339,6 +424,102 @@ def test_a_write_that_fails_is_never_said_to_be_stored(bad, error, status):
     assert read.json()["value"] == 1 and _saves(read) == ["0", ONE]
 
 
+@pytest.mark.parametrize("save_id, then", [(ONE, []), (None, ["0"])])
+def test_a_full_disk_keeps_nobody_from_deleting(save_id, then):
+    base = _Failing("nothing yet", OSError("disk full"))
+    client = _client(base)
+    _put(client, 1, save_id)
+    base.bad = "/"
+    assert client.delete(K).status_code == 200
+    read = client.get(K)
+    assert read.status_code == 404 and _saves(read) == then  # never a wrong no
+    base.bad = "nothing any more"
+    assert _saves(_put(client, 2, TWO)) == [*then, TWO]
+
+
+@pytest.mark.parametrize("before", [None, 1, 2])
+def test_a_store_that_fails_after_it_stored_is_not_said_to_have_nothing(before):
+    """A remote store whose answer never came: the value may be there."""
+
+    class Late(dict):
+        late = False
+
+        def __setitem__(self, key, value):
+            super().__setitem__(key, value)
+            if self.late and key.endswith("/chord/k"):
+                raise TimeoutError
+
+    base = Late()
+    client = _client(base)
+    if before is not None:
+        _put(client, before, ONE)
+    base.late = True
+    assert _put(client, 2, TWO).status_code == 500
+    read = client.get(K)
+    assert read.json()["value"] == 2
+    known = _saves(read)
+    # Its id is there, or nothing is: never a list that says it was not stored.
+    assert known == {None: ["0", TWO], 1: ["0", ONE, TWO], 2: []}[before]
+
+
+class _StopsAfter(dict):
+    """A store whose process is killed at the change after *left* more."""
+
+    left = None
+
+    def _change(self):
+        if self.left is not None:
+            if self.left == 0:
+                raise KeyboardInterrupt
+            self.left -= 1
+
+    def __setitem__(self, key, value):
+        self._change()
+        super().__setitem__(key, value)
+
+    def __delitem__(self, key):
+        self._change()
+        super().__delitem__(key)
+
+
+def _changes(work, records) -> list[dict]:
+    """The records after each change *work* makes: what a page may read meanwhile, or
+    a crash leave."""
+    seen = []
+    for left in range(10):
+        store = _StopsAfter(records)
+        store.left = left
+        try:
+            work(store)
+        except KeyboardInterrupt:
+            seen.append(dict(store))
+        else:
+            return [*seen, dict(store)]
+    raise AssertionError("it never ends")
+
+
+def test_a_record_never_goes_before_the_new_start():
+    """Read at any moment, a deleted key is "not known", never back at the old start."""
+    records: dict = {}
+    with SaveLog(records).saving("k", ONE, before=lambda: None, etag="A"):
+        pass
+
+    def delete(store):
+        value = {"k": "A"}
+        with SaveLog(store).deleting("k"):
+            store["value is gone"] = value.pop("k")
+
+    def drop(store):
+        with SaveLog(store, most=0).saving("n", TWO, before=lambda: None, etag="B"):
+            pass
+
+    for work in (delete, drop):
+        states = _changes(work, records)
+        assert len(states) >= 4
+        for state in states:
+            assert "0" not in SaveLog(state).ids("k", None)
+
+
 def test_a_crash_between_the_two_is_not_known_rather_than_no():
     records: dict = {}
     log = SaveLog(records)
@@ -350,6 +531,64 @@ def test_a_crash_between_the_two_is_not_known_rather_than_no():
     assert log.ids("k", "A") == ()  # the record was written, the value was not
     records.update(record)
     assert log.ids("k", "A") == ("0", ONE)
+
+
+def test_a_store_that_cannot_decode_a_record_does_not_lose_the_key():
+    class Decoding(dict):
+        damaged = False
+
+        def __getitem__(self, key):
+            if self.damaged and "/_saves/" in key:
+                raise json.JSONDecodeError("damaged", "{", 1)
+            return super().__getitem__(key)
+
+    base = Decoding()
+    client = _client(base)
+    _put(client, 1, ONE)
+    base.damaged = True
+    assert _saves(client.get(K)) == []
+    assert _put(client, 2, TWO).status_code == 200
+    base.damaged = False
+    assert _saves(client.get(K)) == [TWO]
+
+
+def test_the_checks_of_a_deletion_are_made_in_its_turn(base):
+    """Another write that ends while a deletion waits is seen by it."""
+    late = []
+
+    @contextmanager
+    def lock(name):
+        for write in late[:]:
+            late.clear()
+            write()
+        yield
+
+    client = _client(base, lock=lock)
+    _put(client, 1, ONE)
+    late.append(lambda: base.__setitem__(f"{ANN}/chord/k", "newer"))
+    assert client.delete(K, headers={"X-Save-After": ONE}).status_code == 412
+    assert client.get(K).json()["value"] == "newer"
+
+
+def test_waiting_for_another_process_does_not_stop_this_one(base):
+    where = []
+
+    @contextmanager
+    def lock(name):
+        with pytest.raises(RuntimeError):
+            asyncio.get_running_loop()  # there is none in a thread of the pool
+        where.append(name)
+        yield
+
+    client = _client(base, lock=lock)
+    assert _put(client, 1).status_code == client.delete(K).status_code == 200
+    assert len(where) == 2
+
+
+def test_a_store_has_the_same_lock_in_every_process(tmp_path):
+    with striped_file_locks(tmp_path)(f"{ANN}/chord/"):
+        pass
+    assert [p.name for p in tmp_path.iterdir()] == ["21.lock"]
 
 
 def test_a_damaged_record_is_not_known_and_is_written_over(tmp_path):

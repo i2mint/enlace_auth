@@ -127,7 +127,7 @@ export interface KeeperState {
   where: PersonalDocState<unknown>["where"];
   /** The saved document is on screen. Until then only edits that add something survive. */
   ready: boolean;
-  /** Edits are waiting for their save, or it is on its way. */
+  /** Edits are waiting for their save, or a save is on its way. */
   saving: boolean;
   problem: KeeperProblem | null;
   /** The words that came with `problem`, when there were any (English; for a detail line). */
@@ -269,7 +269,7 @@ interface Flight<T> {
   to: T;
   /** The document it last made: the write that sends this very object is its write. */
   made: T | null;
-  /** How its last write was sent; `null`: it never was. */
+  /** How its last write was sent, or was about to be; `null`: it never got that far. */
   sent: Sent | null;
   saved: boolean;
   /** Why its last write failed. */
@@ -442,6 +442,9 @@ export function createKeeper<T, S>(options: KeeperOptions<T, S>): Keeper<T> {
   const ajar = () => at !== "device" && doubts.some(({ sent }) => mayCome(sent));
   const due = () => unsaved() || (ajar() && Date.now() >= rest);
 
+  /** An edit that is not on screen may be stored, and no read has told yet. */
+  const undone = () => doubts.some((doubt) => !doubt.settled && !sameJson(doubt.to, now()));
+
   /** Remember a save that may have been stored, though nobody said so. */
   function wonder({ counted: from, to, made, sent, why }: Flight<T>) {
     if (made === null || sent === null || (isStoreError(why) && why.status < 500)) return;
@@ -587,12 +590,15 @@ export function createKeeper<T, S>(options: KeeperOptions<T, S>): Keeper<T> {
     flight = null;
     if (saved) doubts = [];
     else wonder(mine);
+    // Saved is saved, though a read is under way and may find that nobody is signed in.
+    if (saved) base = mine.to;
     const { value, error, readOnly } = doc.get();
     if (value === null) {
       if (isOwnerChanged(mine.why)) blank(); // nobody could say whose document this is now
       return failed("failed", messageOf(mine.why));
     }
     if (readOnly) return publish(); // a newer page's document is there now: this one stays as it is
+    const more = !sameJson(mine.to, now()); // edited while it ran: that was not tried
     const next = rebase(value, saved ? mine.to : start(value, mine.from), now());
     levelled(value);
     if (saved) {
@@ -600,22 +606,32 @@ export function createKeeper<T, S>(options: KeeperOptions<T, S>): Keeper<T> {
       if (!unreached()) clearTimeout(retry);
     }
     show(next);
-    if (saved && closed) return void save(); // what was edited while it ran
+    if (saved && closed) return void (publish(), save()); // what was edited while it ran
     if (saved) return schedule();
-    if (sameJson(mine.from, mine.to)) return notShut();
+    if (sameJson(mine.from, mine.to)) return notShut(mine.why);
     if (isStoreError(mine.why) && mine.why.status === 413) failed("too-large", mine.why.message);
     else if (mine.why === null) failed("refused", error);
     else failed("failed", messageOf(mine.why));
+    if (more && closed) return void save();
+    if (more && trouble?.problem !== "failed") {
+      stuck = null; // what was refused is not what is there now
+      schedule();
+    }
   }
 
-  /** A save that held no edit failed: nothing is unsaved, so there is nothing to say. */
-  function notShut() {
-    trouble = stuck = null;
+  /**
+   * A save that held no edit failed. Nothing is unsaved, but an edit taken back may be in
+   * the account all the same, until a read says that it is not.
+   */
+  function notShut(why: unknown) {
+    trouble = undone() ? { problem: "failed", reason: messageOf(why) } : null;
+    stuck = null;
     shutting += 1;
     // A request that late no longer comes: after so many, an edit's save shuts it out or none.
     rest = shutting < MOST_SHUTTING ? Date.now() + retryMs * 2 ** (shutting - 1) : Infinity;
     clearTimeout(retry);
-    if (!closed) askAgain();
+    if (closed) return void (publish(), save()); // what was edited while it ran
+    askAgain();
     schedule();
   }
 
@@ -756,9 +772,7 @@ export function createKeeper<T, S>(options: KeeperOptions<T, S>): Keeper<T> {
       if (held || doubts.some((doubt) => !doubt.settled)) await refresh();
       await save();
     },
-    wouldLose: () =>
-      at !== "device" &&
-      (unsaved() || early() || doubts.some((doubt) => !doubt.settled && !sameJson(doubt.to, now()))),
+    wouldLose: () => at !== "device" && (unsaved() || early() || undone()),
     async left() {
       // The account leaves the screen first, whatever comes next.
       if (at !== "device") blank();

@@ -132,8 +132,10 @@ export function fakeEnlace(options: FakeEnlaceOptions = {}) {
     if (!user || user === "shared") return json(401, { detail: "Not authenticated" });
     const owner = (url.searchParams.get("owner") ?? "").trim().toLowerCase();
     let whose = user;
+    let mayWrite = true; // who may not is not told the ids
     if (owner && owner !== user) {
       const granted = shares[owner]?.[user];
+      mayWrite = granted === "rw";
       if (!granted || (write && granted !== "rw")) return json(404, { detail: "no_access" });
       whose = owner;
     }
@@ -171,7 +173,7 @@ export function fakeEnlace(options: FakeEnlaceOptions = {}) {
     const exists = data.has(here);
     const current = exists ? data.get(here) : null;
     const currentTag = exists ? etagOf(current) : null;
-    const said = () => (ids ? { "X-Saves": savesOf(here).join(" ") } : ({} as Record<string, string>));
+    const said = () => (ids && mayWrite ? { "X-Saves": savesOf(here).join(" ") } : ({} as Record<string, string>));
     if (method === "GET") {
       return exists
         ? reply(200, { value: current, etag: currentTag }, { ETag: currentTag!, ...said() })

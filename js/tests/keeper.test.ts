@@ -1924,6 +1924,28 @@ describe("createKeeper, the copy on this device", () => {
     expect([seen.indexOf(false), keeper.get().offer]).toEqual([seen.length - 1, false]); // once, at the end
   });
 
+  it("is added once, though the request came twice and another device saved in between", async () => {
+    const server = fakeEnlace({ user: ANN });
+    server.write("stars", doc(["a"]));
+    const device = fakeDevice(KEY);
+    device.put(doc(["d"]));
+    let sent = 0;
+    const fetch: FetchLike = async (url, init) => {
+      if (init?.method === "PUT" && ++sent === 1) {
+        await server.fetch(url, init);
+        server.write("stars", doc(["a", "d", "phone"]));
+      }
+      return server.fetch(url, init);
+    };
+    const { keeper, store, stars } = openTab({ server, device }, { fetch });
+    await keeper.open();
+    expect(await keeper.addDeviceCopy()).toBe("added");
+    expect([stars(), device.value(), keeper.get().offer]).toEqual([["a", "d", "phone"], undefined, false]);
+    store.setState({ stars: ["a", "phone"] });
+    await pass(SAVE);
+    expect([held(server), keeper.get().offer]).toEqual([["a", "phone"], false]);
+  });
+
   it("a good one is not taken away by starting again", async () => {
     const { keeper, device } = await setup({ account: doc(["a"]), held: doc(["d"]) });
     expect([keeper.startAgain(), device.value()]).toEqual([null, doc(["d"])]);
@@ -2225,8 +2247,11 @@ describe("createKeeper, an edit taken back while the server cannot write", () =>
     return { server, down, tried: () => tried, ...tab };
   }
 
-  it("is no problem, and the save that shuts it out is not tried for ever", async () => {
+  it("is no problem once a read has shown it, and is not shut out for ever", async () => {
     const { keeper, store, tried } = await takenBack();
+    // Nobody knows yet whether it was stored.
+    expect(keeper.get()).toMatchObject({ problem: "failed", saving: false });
+    await pass(RETRY);
     expect(keeper.get()).toMatchObject({ problem: null, saving: false });
     for (let i = 0; i < 1_000; i++) {
       store.setState({ tab: `${i}` }); // something that is no part of the document
@@ -2265,6 +2290,56 @@ describe("createKeeper, an edit taken back while the server cannot write", () =>
     expect(keeper.get()).toMatchObject({ problem: null, saving: false });
   });
 
+  it("may be in the account until a read says no, and that is said", async () => {
+    const server = fakeEnlace({ user: ANN });
+    server.write("stars", doc(["a"]));
+    let sent = 0;
+    const fetch: FetchLike = async (url, init) => {
+      if (init?.method !== "PUT") return server.fetch(url, init);
+      sent += 1;
+      if (sent !== 2) await server.fetch(url, init);
+      throw new TypeError(sent === 2 ? "never sent" : "answer lost");
+    };
+    const { keeper, star, store, stars } = openTab({ server, device: fakeDevice(KEY) }, { fetch });
+    await keeper.open();
+    star("x");
+    await pass(SAVE);
+    store.setState({ stars: ["a"] });
+    await pass(SAVE);
+    expect(held(server)).toEqual(["a", "x"]);
+    expect(keeper.get()).toMatchObject({ problem: "failed", saving: false });
+    await pass(RETRY + SAVE);
+    await pass(RETRY);
+    expect([held(server), stars()]).toEqual([["a"], ["a"]]);
+    expect(keeper.get()).toMatchObject({ problem: null, saving: false });
+  });
+
+  it.each([
+    ["a save that shuts one out", ["a"], ["a", "y"]],
+    ["a save of an edit", ["a", "x", "z"], ["a", "x", "z", "y"]],
+  ])("what is typed during %s is still saved by a page that closes", async (_, first, then) => {
+    const server = fakeEnlace({ user: ANN });
+    server.write("stars", doc(["a"]));
+    let sent = 0;
+    const fetch: FetchLike = async (url, init) => {
+      if (init?.method !== "PUT" || ++sent > 2) return server.fetch(url, init);
+      if (sent === 2) await wait(3_000);
+      return new Response("{}", { status: 503 });
+    };
+    const { keeper, star, store } = openTab({ server, device: fakeDevice(KEY) }, { fetch });
+    await keeper.open();
+    star("x");
+    await pass(SAVE);
+    store.setState({ stars: first });
+    await pass(SAVE);
+    expect(sent).toBe(2);
+    store.setState({ stars: then });
+    keeper.close();
+    await pass(5_000);
+    expect([sent, held(server)]).toEqual([3, then]);
+    expect(keeper.get()).toMatchObject({ problem: null, saving: false });
+  });
+
   it("right after a good save, is shut out before the document is read again", async () => {
     const server = fakeEnlace({ user: ANN });
     server.write("stars", doc(["a"]));
@@ -2288,6 +2363,73 @@ describe("createKeeper, an edit taken back while the server cannot write", () =>
     await pass(SAVE);
     expect(puts(server)).toHaveLength(2);
     expect(server.requests.filter((r) => r.method === "GET")).toHaveLength(reads);
+  });
+});
+
+withAndWithoutIds("createKeeper, edits made while a save or a read runs", () => {
+  /** The server, with reads that take `slow.ms` and saves that take three seconds to answer. */
+  async function slowly(options: Partial<KeeperOptions<Doc, State>> = {}, answer = 0) {
+    const server = fakeEnlace({ user: ANN });
+    server.write("stars", doc(["a"]));
+    const slow = { ms: 0 };
+    const fetch: FetchLike = async (url, init) => {
+      const reply = await server.fetch(url, init);
+      await wait(init?.method === "PUT" ? answer : url.includes("/store") ? slow.ms : 0);
+      return reply;
+    };
+    const tab = openTab({ server, device: fakeDevice(KEY) }, { fetch, ...options });
+    void tab.keeper.open();
+    await pass(100);
+    return { server, slow, ...tab };
+  }
+
+  it("a save answered while a read finds the sign-in ended is not in doubt", async () => {
+    const { server, slow, star, stars, store, keeper } = await slowly({}, 3_000);
+    star("x");
+    await pass(SAVE + 100); // stored, and answered three seconds later
+    star("z"); // still to be saved when the sign-in ends, so it all stays on screen
+    slow.ms = 2_000;
+    server.signIn(null);
+    void keeper.refresh();
+    await pass(6_000);
+    expect([keeper.get().problem, stars()]).toEqual(["signed-out", ["a", "x", "z"]]);
+    store.setState({ stars: ["a", "z"] });
+    await pass(1_000);
+    slow.ms = 0;
+    server.signIn(ANN);
+    void keeper.refresh();
+    await pass(60_000);
+    expect([held(server), stars()]).toEqual([["a", "z"], ["a", "z"]]);
+  });
+
+  it("nor is its edit kept on screen as unsaved", async () => {
+    const { server, slow, star, stars, keeper } = await slowly({}, 3_000);
+    star("x");
+    await pass(SAVE + 100);
+    slow.ms = 2_000;
+    server.signIn(null);
+    void keeper.refresh();
+    await pass(6_000);
+    expect([keeper.get().where, keeper.get().problem, stars()]).toEqual(["device", null, []]);
+    expect(held(server)).toEqual(["a", "x"]);
+  });
+
+  it.each([
+    ["too large", { note: "x".repeat(600) }],
+    ["refused", { note: 5 as unknown as string }],
+  ])("an edit that is %s does not hold up the one that mends it", async (_, bad) => {
+    const { server, slow, store, keeper } = await slowly({ maxBytes: 500 });
+    store.setState(bad);
+    await pass(1_000);
+    slow.ms = 5_000;
+    void keeper.refresh(); // its save waits for this
+    await pass(1_500);
+    store.setState({ stars: ["a", "y"], note: "short" });
+    await pass(4_000);
+    slow.ms = 0;
+    await pass(30_000);
+    expect(server.value("stars")).toEqual(doc(["a", "y"], "short"));
+    expect(keeper.get()).toMatchObject({ problem: null, saving: false });
   });
 });
 

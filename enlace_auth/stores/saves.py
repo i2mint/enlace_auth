@@ -18,10 +18,13 @@ taken for a no.
 A key that has no record has seen nothing since the store's *start*: ``"0"``, or a new
 mark once a key was deleted. So what was read before a deletion is "not known" after it,
 and a write made on it is refused, for every key of that store (it is then read again).
+Whoever may open only a part of the store is not told the start: it changes with what
+they may not open.
 
-What this cannot see are writes without an id on a key that has no record, and a backend
-that changes a value and changes it back: a write made before those is let through when
-its other conditions hold, as if nothing had happened in between.
+What this cannot see are writes without an id on a key that has no record (its deletion
+too, on a disk too full to keep a new start), and a backend that changes a value and
+changes it back: a write made before those is let through when its other conditions
+hold, as if nothing had happened in between.
 
 Whoever writes or deletes holds a lock around the log and the value; reads need none.
 """
@@ -65,7 +68,7 @@ class SaveLog:
 
     A record outlives its value when the backend deletes the value itself. With *keys*
     (what the store holds now) and *most*, those are dropped once there are more than
-    *most* records.
+    *most* records. *whole* is false for somebody who may open only a part of the store.
 
     >>> log = SaveLog({})
     >>> log.ids("prefs", None)  # nothing was ever written with an id
@@ -91,8 +94,10 @@ class SaveLog:
         *,
         keys: Callable[[], Iterable[str]] = tuple,
         most: Optional[int] = None,
+        whole: bool = True,
     ):
         self._records, self._keys, self._most = records, keys, most
+        self._whole = whole
 
     @staticmethod
     def _name(key: str) -> str:
@@ -107,6 +112,8 @@ class SaveLog:
             if name not in self._records:
                 return None
             record = None  # there, and unreadable
+        except ValueError:  # so say other stores
+            record = None
         saves = record.get("saves") if isinstance(record, dict) else None
         ok = isinstance(saves, list) and all(
             isinstance(x, str) and (x == START or is_save_id(x)) for x in saves
@@ -117,6 +124,8 @@ class SaveLog:
         return self._read(self._name(key))
 
     def _ids(self, record: Optional[dict], etag: Optional[str]) -> tuple[str, ...]:
+        if record is None and not self._whole:
+            return ()
         if record is None:
             start = self._read(_START_NAME)
             return (START,) if start is None else tuple(start["saves"])
@@ -145,7 +154,8 @@ class SaveLog:
         if save_id is None and old is None:
             yield None
             return
-        known = self._ids(old, before() if old else None)
+        was = before()
+        known = self._ids(old, was)
         saves = (*known, save_id or _new_id())[-MOST_SAVES:]
         name = self._name(key)
         if old is None:
@@ -154,10 +164,14 @@ class SaveLog:
         try:
             yield saves
         except BaseException:
-            with suppress(Exception):  # the record is then about no value: "not known"
-                if old is None:
+            # A store may fail once it has the value (an answer that never came). Left
+            # as it is, the record says so if that is the value, else "not known".
+            with suppress(Exception):
+                if was == etag:  # which of the two it is now, nobody can tell
+                    self._records[name] = {"etag": None, "saves": []}
+                elif before() == was and old is None:
                     del self._records[name]
-                else:
+                elif before() == was:
                     self._records[name] = old
             raise
 
@@ -168,17 +182,32 @@ class SaveLog:
         alive = {_START_NAME, *map(self._name, self._keys())}
         orphans = [name for name in names() if name not in alive]
         if orphans:
-            self.restart()
+            self._restart()
         for name in orphans:
             with suppress(KeyError):
                 del self._records[name]
 
-    def restart(self) -> None:
+    def _restart(self) -> None:
         """What was read of a key without a record says nothing of it from now on.
         Called before a record goes, so that no page takes its absence for a no."""
         self._records[_START_NAME] = {"saves": [_new_id()]}
 
-    def forget(self, key: str) -> None:
-        """*key*'s value is gone, and what was known of it (see :meth:`restart`)."""
-        with suppress(KeyError):
-            del self._records[self._name(key)]
+    @contextmanager
+    def deleting(self, key: str) -> Iterator[None]:
+        """Around the deletion of *key*'s value, which is there. Its record goes too, or
+        stays, about no value, when there is no room for a new start: a full disk keeps
+        nobody from deleting."""
+        restarted = False
+        with suppress(Exception):
+            self._restart()
+            restarted = True
+        yield
+        if restarted:
+            with suppress(KeyError):
+                del self._records[self._name(key)]
+
+    def erase(self, key: str) -> None:
+        """Keep nothing of *key*, nor of the store's start: the account is gone."""
+        for name in (self._name(key), _START_NAME):
+            with suppress(KeyError):
+                del self._records[name]

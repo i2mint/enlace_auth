@@ -366,11 +366,11 @@ def make_store_router(
     signed in or not; a bad, expired or other-app token is 404 ``no_access``, and a
     link never writes. Both seams are optional: without them behaviour is as before.
 
-    A write asks for the share again once its body has arrived, and
+    A write asks for the share again once its body and its turn have come, and
     ``account_active(user_id)`` whether that account may still be used (401 if not).
     ``account_exists(owner)`` (the owner in lower case) is asked right before and right
-    after it: a value written while its owner's account was being deleted is taken out
-    again.
+    after it: what a write or a deletion leaves while its owner's account is being
+    deleted is taken out again.
 
     ``lock(name)`` is held around each check and write of one user's store in one app:
     give :func:`enlace_auth.locks.striped_file_locks` when several processes share the
@@ -392,6 +392,7 @@ def make_store_router(
             )
         token = request.headers.get(SHARE_TOKEN_HEADER.lower())
         request.state.store_scope = None
+        request.state.store_says_saves = True
         if token is not None:
             link = link_access(app_id, token.strip()) if link_access else None
             if write or not link or not link.get("owner"):
@@ -402,6 +403,7 @@ def make_store_router(
             if base_store_getter() is None:
                 raise HTTPException(status_code=503, detail="User data store disabled")
             me, whose = "link", link["owner"]
+            request.state.store_says_saves = False
             scope = link.get("prefixes")
             if scope is not None and not (
                 isinstance(scope, list) and all(isinstance(x, str) and x for x in scope)
@@ -425,6 +427,7 @@ def make_store_router(
                     # past here.
                     raise HTTPException(status_code=404, detail=NO_ACCESS)
                 whose = owner
+                request.state.store_says_saves = granted == "rw"
                 scope = share_scope(app_id, owner, me) if share_scope else None
                 request.state.store_scope = None if scope is None else list(scope)
             else:
@@ -453,6 +456,7 @@ def make_store_router(
             PrefixedStore(base, saves_prefix(whose, app_id)),
             keys=store.keys_under,
             most=max_keys,
+            whole=request.state.store_scope is None,
         )
         return store
 
@@ -468,8 +472,8 @@ def make_store_router(
             raise HTTPException(status_code=404, detail=NO_ACCESS)
 
     def _recheck(request: Request, app_id: str, key: str) -> None:
-        """Ask again right before a write: a body can take its time to arrive, and the
-        share or the account it was let in for may be gone by then."""
+        """Ask again right before a write: its body or its turn can take a while, and
+        the share or the account it was let in for may be gone by then."""
         user_id = getattr(request.state, "user_id", None)
         if account_active is not None and not account_active(str(user_id)):
             raise HTTPException(status_code=401, detail="Not authenticated")
@@ -482,6 +486,17 @@ def make_store_router(
         except HTTPException:
             return False
         return True
+
+    def _gone_meanwhile(request: Request, app_id: str, there: bool) -> bool:
+        """Whether the owner's account was deleted while this request ran, and its data
+        perhaps cleared already. The account goes first, its shares next and its data
+        last: when it was gone from the start (not *there*), a share that is gone too by
+        now says that it was being deleted."""
+        owner = request.state.store_owner
+        if account_exists is None or account_exists(owner):
+            return False
+        shared = owner != str(request.state.user_id).lower()
+        return there or (shared and not _is_shared_still(request, app_id))
 
     def _over(limit: str, most: int, message: str) -> HTTPException:
         return HTTPException(
@@ -565,9 +580,10 @@ def make_store_router(
         return value, etag_of(value)
 
     def _look(request: Request, store: PrefixedStore, key: str):
-        """:func:`_current`, and the answer will say its last saves."""
+        """:func:`_current`; the answer will say its last saves, to who may write."""
         value, etag = _current(store, key)
-        request.state.store_saves = request.state.store_log.ids(key, etag)
+        if request.state.store_says_saves:
+            request.state.store_saves = request.state.store_log.ids(key, etag)
         return value, etag
 
     # Striped locks: a store's writes serialise on one of a fixed set, so memory
@@ -693,17 +709,11 @@ def make_store_router(
             except (KeyError, ValueError) as e:
                 # "a/b" beside a value "a", or the reverse; or too long in all.
                 raise HTTPException(status_code=400, detail=str(e)) from e
-            if account_exists is None or account_exists(owner):
-                return
-            # Deleted meanwhile, and perhaps cleared already. The account goes first,
-            # its shares next and its data last: when it was gone from the start, a
-            # share that is gone too by now says that it was being deleted.
-            shared = owner != str(request.state.user_id).lower()
-            if there or (shared and not _is_shared_still(request, app_id)):
+            if _gone_meanwhile(request, app_id, there):
                 request.state.store_saves = None  # said of a value that is gone
                 store.pop(key, None)
-                log.forget(key)
-                if shared:
+                log.erase(key)
+                if owner != str(request.state.user_id).lower():
                     raise HTTPException(status_code=404, detail=NO_ACCESS)
                 raise HTTPException(status_code=401, detail="Not authenticated")
 
@@ -714,20 +724,26 @@ def make_store_router(
     @router.delete("/api/{app_id}/store/{key:path}")
     async def delete_value(app_id: str, key: str, request: Request):
         store = _scoped_store(request, app_id, write=True)
+        owner = request.state.store_owner
+        there = account_exists is not None and account_exists(owner)
         _check_key(key)
         _check_scope(request, key)
 
         def check_then_delete() -> None:
+            _recheck(request, app_id, key)
             _precondition(request, store, key)
             request.state.store_saves = None  # said of the value that is going
             log = request.state.store_log
-            if key in store:
-                log.restart()
+            if key not in store:
+                raise HTTPException(status_code=404, detail=NO_KEY)
             try:
-                del store[key]
+                with log.deleting(key):
+                    del store[key]
             except KeyError:
                 raise HTTPException(status_code=404, detail=NO_KEY)
-            log.forget(key)
+            finally:
+                if _gone_meanwhile(request, app_id, there):
+                    log.erase(key)
 
         await _alone(store, check_then_delete)
         return {"ok": True}
