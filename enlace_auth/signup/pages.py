@@ -244,7 +244,7 @@ go.addEventListener('click', async () => {{
     if (r.ok) {{ window.location.assign(b.next || '/'); return; }}
     msg.textContent = r.status === 403 ? refused({{...b, status: 403}}, T.link_bad) : T.link_bad;
     msg.className = 'msg err';
-  }} catch (err) {{ msg.textContent = why(err); msg.className = 'msg err'; }}
+  }} catch (err) {{ msg.textContent = why(err); msg.className = 'msg err'; go.disabled = false; }}
 }});
 </script>"""
     return _page(t(lang, "link_title"), body + script, lang=lang)
@@ -272,7 +272,7 @@ def render_delete_section(*, lang: str, email: str) -> str:
         code_label=t(lang, "code"),
         confirm=t(lang, "delete_confirm"),
     )
-    keys = ("wrong_code", "too_many", "deleted", "deleted_partly")
+    keys = ("wrong_code", "too_many", "deleted", "deleted_partly", "delete_no_answer")
     strings = {**{k: t(lang, k) for k in keys}, "failed": _failed(lang)}
     texts = _said_js(lang, strings, "email")
     script = f"""<script>
@@ -294,7 +294,7 @@ df.addEventListener('submit', async (e) => {{
   e.preventDefault(); say('');
   let res;
   try {{ res = await postJSON('/auth/account/delete', {{code: document.getElementById('d-code').value}}); }}
-  catch (err) {{ say(why(err), 'err'); return; }}
+  catch (err) {{ say(err instanceof TypeError ? T.delete_no_answer : why(err), 'err'); return; }}
   if (res.ok && (res.body.failed || []).length) {{ df.hidden = true; say(T.deleted_partly, 'err'); return; }}
   if (res.ok) {{ df.hidden = true; say(T.deleted, 'ok'); setTimeout(() => window.location.assign('/'), 1500); return; }}
   say(res.status === 429 ? T.too_many : res.status === 400 ? T.wrong_code : refused(res, T.failed), 'err');

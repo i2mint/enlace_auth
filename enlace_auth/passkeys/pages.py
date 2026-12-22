@@ -24,22 +24,19 @@ _CSS = """<style>
 </style>"""
 
 
-# Why a passkey call did not work: the system's refusals come as a DOMException, in the
-# system's words; every other error is the server's, or ours.
+# Why a passkey call did not work: a plain Error is the server's or passkeys.js's, in
+# words we know; any other kind is the browser's or the device's, in words of its own.
 _WHY_JS = """
 function whyNot(e){
   if (e.name === 'NotAllowedError') return T.cancelled;
-  if (e.name === 'InvalidStateError') return T.already;
-  if (typeof DOMException === 'function' && e instanceof DOMException)
-    return fill(T.device_failed, {name: e.name});
-  return why(e);
+  return e.name === 'Error' ? said(e.message) : fill(T.device_failed, {name: e.name});
 }
 """
 
 
 def _script_texts(lang: str, *keys: str) -> str:
     """The script's sentences (``T``), and :data:`_WHY_JS`."""
-    texts = texts_for(lang, ("cancelled", "already", "device_failed", *keys))
+    texts = texts_for(lang, ("cancelled", "device_failed", *keys))
     return _said_js(lang, texts, "passkeys") + _WHY_JS
 
 
@@ -109,6 +106,7 @@ def render_account_section(*, lang: str) -> str:
         "removed",
         "confirm_remove",
         "unsupported",
+        "already",
         "required_note",
         "enforced_note",
         "created",
@@ -149,7 +147,7 @@ function guessName() {{
   return '';
 }}
 function failed(e) {{
-  say(whyNot(e), 'err');
+  say(e.name === 'InvalidStateError' ? T.already : whyNot(e), 'err');
   if (e.name !== 'NotAllowedError' && e.name !== 'InvalidStateError') reauth.hidden = !e.reauth;
 }}
 async function refresh() {{
@@ -166,12 +164,12 @@ async function refresh() {{
     meta.textContent = T.created + ' ' + when(pk.created_at) + ' · ' +
       (pk.last_used_at ? T.last_used + ' ' + when(pk.last_used_at) : T.never_used) +
       (pk.synced ? ' · ' + T.synced : '') +
-      (pk.purpose ? ' · ' + T.for_purpose.replace('{{purpose}}', pk.purpose) : '');
+      (pk.purpose ? ' · ' + fill(T.for_purpose, {{purpose: pk.purpose}}) : '');
     label.appendChild(meta);
     const rm = document.createElement('button'); rm.type = 'button'; rm.className = 'danger';
     rm.textContent = T.remove;
     rm.addEventListener('click', async () => {{
-      if (!window.confirm(T.confirm_remove.replace('{{name}}', pk.name))) return;
+      if (!window.confirm(fill(T.confirm_remove, {{name: pk.name}}))) return;
       try {{ await P.remove(pk.id); say(T.removed, 'ok'); refresh(); }} catch (e) {{ failed(e); }}
     }});
     li.appendChild(label); li.appendChild(rm); list.appendChild(li);

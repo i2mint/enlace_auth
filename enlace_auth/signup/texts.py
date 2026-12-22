@@ -48,6 +48,7 @@ _EN = {
     "delete_confirm": "Delete my account for good",
     "delete_sent": "We sent a 6-digit code to {email}. Enter it to confirm.",
     "deleted": "Your account is deleted.",
+    "delete_no_answer": "No answer came back, so your account may have been deleted. Reload the page to see.",
     "deleted_partly": "Your account is deleted, but some of its data could not be removed. Please tell the owner of this site.",
     # the sign-in page's password form, and the account page's own card
     "sign_in_title": "Sign in",
@@ -171,6 +172,7 @@ _FR = {
     "delete_confirm": "Supprimer définitivement mon compte",
     "delete_sent": "Nous avons envoyé un code à 6 chiffres à {email}. Saisissez-le pour confirmer.",
     "deleted": "Votre compte est supprimé.",
+    "delete_no_answer": "Aucune réponse n'est revenue : votre compte a peut-être été supprimé. Rechargez la page pour le savoir.",
     "deleted_partly": "Votre compte est supprimé, mais une partie de ses données n'a pas pu l'être. Prévenez le responsable de ce site.",
     "sign_in_title": "Connexion",
     "sign_in_sub": "Accédez à vos applications sur cette plateforme.",
@@ -226,12 +228,13 @@ _FR = {
     "shared_title": "Saisissez le mot de passe",
     "shared_sub": "est protégée par un mot de passe partagé.",
     "shared_none_title": "Application introuvable",
-    "shared_none": "Aucune application partagée ici",
+    "shared_none": "Cette application partagée n'existe pas",
     "shared_none_body": "Ce lien mène à une application qui n'existe pas ou qui n'est pas protégée par un mot de passe partagé.",
     "mail_reset": (
         "Une demande de nouveau mot de passe a été faite pour votre compte sur "
         "{site}.\n\n"
-        "Ouvrez ce lien dans les {minutes} minutes pour en choisir un :\n\n"
+        "Ouvrez ce lien dans les {minutes} minutes pour choisir un nouveau mot de "
+        "passe :\n\n"
         "  {link}\n\n"
         "Si vous n'avez rien demandé, ignorez cet e-mail : votre mot de passe "
         "reste le même."
@@ -288,6 +291,8 @@ _SERVER_FR_ABOUT = {
         "This reset link is invalid, expired, or already used.": "Ce lien est invalide, a expiré, ou a déjà servi.",
         "Password must be at least {} characters.": _LONG_ENOUGH,
         "Invalid password": "Mot de passe incorrect.",
+        "User not found": "Ce compte n'existe plus.",
+        "Corrupt user record": "Ce compte est illisible. Prévenez l'administrateur.",
         "Unknown app '{}'": "Application inconnue : {}.",
     },
     "email": {
@@ -325,7 +330,7 @@ _SERVER_FR_ABOUT = {
         "This confirmation is for another account.": "Cette confirmation est pour un autre compte.",
         "This confirmation request was already used.": "Cette demande de confirmation a déjà servi.",
         "This confirmation request has expired.": "Cette demande de confirmation a expiré.",
-        "Not a step-up request.": "Cette demande de confirmation n'est pas valable.",
+        "Not a step-up {}.": "Cette demande de confirmation n'est pas valable.",
     },
     "handles": {
         "Too many requests; slow down.": _SLOW_DOWN,

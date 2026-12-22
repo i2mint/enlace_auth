@@ -824,7 +824,7 @@ def render_account_page(
     keys = ("sign_out_failed", "sign_out_not_sent", "sign_out_no_answer", "mismatch")
     keys += ("too_short", "changing", "changed", "change", "change_failed")
     keys += ("change_no_answer",)
-    texts = _texts_js(lang, *keys, min=MIN_PASSWORD_LEN)
+    texts = _texts_js(lang, *keys, about=("passwords",), min=MIN_PASSWORD_LEN)
     body = f"""<div class="card">
 <h1>{say("account_title")}</h1>
 {who}
