@@ -2,7 +2,8 @@
 
 Off unless ``[auth.conditions] enabled``. The gate says yes, no, or "yes, once you
 accept these". What a condition is, who accepted what and which are still to accept is
-the ``enlace_conditions`` package (imported on first use, and only when this is on); this package is what a platform adds: the settings, who is asking, and the pages.
+the ``enlace_conditions`` package (imported on first use, and only when this is on);
+this package is what a platform adds: the settings, who is asking, and the pages.
 
 - :mod:`enlace_auth.conditions.service`: from ``[auth.conditions]`` to the check that
   the gate makes, and the signed question it sends a visitor to the page with;
