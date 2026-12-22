@@ -7,6 +7,7 @@ platform and reads the code out of the mail the platform sent.
 
 from __future__ import annotations
 
+import asyncio
 import importlib
 import re
 import textwrap
@@ -476,6 +477,24 @@ def test_delete_says_what_could_not_be_removed(platform, outbox, monkeypatch):
     r = client.post("/auth/account/delete", json={"code": code}, headers=headers)
     assert r.json()["failed"] == ["conditions"]
     assert "a@example.com" not in _users(platform)
+
+
+def test_delete_leaves_the_loop_free(platform, outbox, monkeypatch):
+    """It can wait for its turn, and every app of the process answers from that loop."""
+    on_a_loop = []
+
+    def forget(email):
+        on_a_loop.append(asyncio._get_running_loop() is not None)
+
+    monkeypatch.setattr(
+        "enlace_auth.conditions.service.make_forgetter", lambda *_, **__: forget
+    )
+    client = _signed_in(platform, outbox)
+    headers = _csrf(client)
+    client.post("/auth/account/delete/start", headers=headers)
+    code = re.search(r"\b(\d{6})\b", outbox.to("a@example.com")[-1][1]).group(1)
+    r = client.post("/auth/account/delete", json={"code": code}, headers=headers)
+    assert r.json()["failed"] == [] and on_a_loop == [False]
 
 
 def test_delete_ends_every_session_of_the_account(platform, outbox):

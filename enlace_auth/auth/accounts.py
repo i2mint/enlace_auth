@@ -487,6 +487,8 @@ def make_account_deleter(
         del user_store[email]
         credentials_changed(email)
         steps = [
+            # first: until then, an account made again with the address has its answers
+            ("conditions", forget_conditions),
             ("shares", share_store is not None and share_store.remove_account),
             ("grants", grant_store is not None and _remove_grants),
             ("user data", user_data is not None and _remove_user_data),
@@ -497,7 +499,6 @@ def make_account_deleter(
                 "display name",
                 display_names is not None and display_names.release_account,
             ),
-            ("conditions", forget_conditions),
         ]
         removed: dict = {}
         for what, step in steps:

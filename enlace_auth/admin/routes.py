@@ -54,6 +54,7 @@ from typing import Annotated, Any, Optional
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import HTMLResponse
 from pydantic import BaseModel, BeforeValidator, EmailStr, Field
+from starlette.concurrency import run_in_threadpool
 
 from enlace_auth.auth.accounts import (
     DISABLED_KEY,
@@ -367,7 +368,8 @@ def make_admin_router(
         if target not in user_store:
             raise HTTPException(status_code=404, detail="User not found")
         try:
-            removed = dict(delete_account(target) or {})
+            # In a thread: it can wait, and every app answers from this loop.
+            removed = dict(await run_in_threadpool(delete_account, target) or {})
         except KeyError:  # somebody else's deletion came first
             raise HTTPException(status_code=404, detail="User not found") from None
         failed = sorted(what for what, n in removed.items() if n is None)

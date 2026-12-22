@@ -504,7 +504,8 @@ def make_signup_router(
         if codes.check(email, body.code, purpose="delete") is None:
             raise _wrong_code()
         try:
-            removed = delete_account(email) or {}
+            # In a thread: it can wait, and every app answers from this loop.
+            removed = await run_in_threadpool(delete_account, email) or {}
         except KeyError:
             raise HTTPException(status_code=404, detail="User not found") from None
         session_cookies.clear_cookie(response, cookie_name)

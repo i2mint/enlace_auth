@@ -57,6 +57,21 @@ if TYPE_CHECKING:
 _logger = logging.getLogger("enlace_auth")
 
 
+def _make_signed_in(session_store, *, cookie_name, signing_key, max_age):
+    """Return ``signed_in(request)``: whether the session that the gate let this request
+    in with is there now. A store that cannot be read raises: it is no yes."""
+    from enlace_auth.auth.cookies import verify_cookie
+
+    def signed_in(request) -> bool:
+        cookie = request.cookies.get(cookie_name) or ""
+        session_id = verify_cookie(cookie, signing_key, max_age=max_age, salt="session")
+        session = session_store.get(session_id) if session_id else None
+        email = getattr(request.state, "user_email", None)
+        return bool(email) and (session or {}).get("email") == email
+
+    return signed_in
+
+
 def _make_is_active(user_backend):
     """Return ``is_active(email)`` that fails OPEN on a store error.
 
@@ -1514,7 +1529,9 @@ def wire(parent: "FastAPI", config) -> None:
         handles=handles_registry,
         display_names=display_names,
         forget_conditions=make_forgetter(
-            auth_cfg.conditions, store_root=auth_cfg.stores.path
+            auth_cfg.conditions,
+            store_root=auth_cfg.stores.path,
+            lock=conditions and conditions.ledger and conditions.lock,
         ),
     )
     if conditions and conditions.ledger:
@@ -1524,7 +1541,12 @@ def wire(parent: "FastAPI", config) -> None:
         parent.include_router(
             make_conditions_router(
                 conditions,
-                account_active=_make_is_active(user_backend),
+                signed_in=_make_signed_in(
+                    session_store,
+                    cookie_name=auth_cfg.session_cookie_name,
+                    signing_key=signing_key,
+                    max_age=auth_cfg.session_max_age_seconds,
+                ),
                 cookie_domain=auth_cfg.cookie_domain,
                 rate_limiter=SlidingWindowLimiter(platform_factory("rate_limits")),
             )

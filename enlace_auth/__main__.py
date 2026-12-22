@@ -1063,6 +1063,7 @@ def features(
     from enlace_auth.conditions.service import ledger_folder
     from enlace_auth.features import Principal, parse_features
     from enlace_auth.plugin import (
+        _require_user_gate_for_admins_alias,
         feature_resolvers,
         no_person_problem,
         platform_admin_emails,
@@ -1077,6 +1078,7 @@ def features(
     by_name = {a.name: a for a in config.apps}
     if app not in by_name:
         raise SystemExit(f"no app named {app!r} (apps: {', '.join(sorted(by_name))})")
+    _require_user_gate_for_admins_alias(by_name[app])  # as the server does at start
     # Read as the gate reads them; nothing is signed here, nor written.
     conditions = platform_conditions(config, auth, signing_key="", read_only=True)
     table, problems = parse_features(
