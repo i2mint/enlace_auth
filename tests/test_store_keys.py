@@ -10,6 +10,7 @@ import asyncio
 import errno
 import json
 import os
+import tempfile
 import textwrap
 import threading
 
@@ -20,6 +21,7 @@ from enlace.discover import discover_apps
 from starlette.testclient import TestClient
 
 from enlace_auth import plugin as auth_plugin
+from enlace_auth.auth.passwords import hash_password
 from enlace_auth.stores import make_file_store_factory
 from enlace_auth.stores.backends import _FileDict
 from enlace_auth.stores.validation import sanitize_key
@@ -42,6 +44,7 @@ APP = textwrap.dedent(
 def platform(tmp_path, monkeypatch):
     monkeypatch.setenv("ENLACE_SIGNING_KEY", "store-keys-key-32bytes-minimum!!")
     monkeypatch.setenv("ENLACE_ADMIN_EMAILS", BOSS)
+    monkeypatch.setenv("PASS_HASH", hash_password(PW))
     only_boss = f'allowed_users = ["{BOSS}"]\n'
     for name, toml in {
         "desk": "",
@@ -51,6 +54,7 @@ def platform(tmp_path, monkeypatch):
         "wide": only_boss + 'route = "/"\n',
         "api": 'access = "public"\n',
         "pass": 'access = "protected:shared"\nuser_store = true\n'
+        'shared_password_env = "PASS_HASH"\n'
         'route = "/custom/pass"\n',
     }.items():
         folder = tmp_path / "apps" / name
@@ -163,6 +167,23 @@ def test_an_erasure_that_could_not_look_everywhere_says_so(platform, monkeypatch
     monkeypatch.setattr(os, "scandir", scandir)
     r = boss.delete(f"/_admin/api/users/{ANN}")
     assert r.json()["removed"]["user data"] is None  # this step failed
+
+
+def test_a_write_makes_its_folder_again_when_it_was_removed_meanwhile(
+    tmp_path, monkeypatch
+):
+    store = make_file_store_factory(str(tmp_path))("s")
+    make, once = tempfile.mkstemp, []
+
+    def mkstemp(*args, **kw):
+        if not once:
+            once.append(1)
+            store.clear_under("ann/")
+        return make(*args, **kw)
+
+    monkeypatch.setattr(tempfile, "mkstemp", mkstemp)
+    store["ann/app/a"] = 1
+    assert once and store["ann/app/a"] == 1
 
 
 def test_a_listing_does_not_fail_when_others_are_removed_meanwhile(tmp_path):
@@ -374,6 +395,11 @@ def test_the_store_of_an_app_is_for_who_may_open_the_app(platform):
         assert nobody.get(url).status_code == 401
     assert ann.put("/api/open/store/x", json={"value": 1}).status_code == 200
     assert nobody.get("/api/open/store").status_code == 401
-    r = ann.get("/api/pass/store")  # signed in, but without its password
-    assert r.status_code == 401
+    # Whoever has its password is the one user "shared", who has no store of their own:
+    # as for such an app at its usual place.
+    assert ann.get("/api/pass/store").status_code == 401
+    shared = {"app": "pass", "password": PW}
+    assert ann.post("/auth/shared-login", json=shared).status_code == 200
+    assert ann.get("/custom/pass/ping").status_code == 200
+    assert ann.get("/api/pass/store").status_code == 401
     assert ann.get("/api/api/ping").status_code == 200
