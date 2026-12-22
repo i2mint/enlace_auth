@@ -9,6 +9,7 @@ from __future__ import annotations
 import contextlib
 import os
 import threading
+import zlib
 from collections.abc import Callable
 from pathlib import Path
 from typing import ContextManager
@@ -18,7 +19,7 @@ try:
 except ImportError:  # Windows
     fcntl = None  # type: ignore[assignment]
 
-__all__ = ["file_lock", "thread_lock"]
+__all__ = ["file_lock", "striped_file_locks", "thread_lock"]
 
 
 def file_lock(path, *, folder: bool = False) -> Callable[[], ContextManager]:
@@ -54,6 +55,22 @@ def file_lock(path, *, folder: bool = False) -> Callable[[], ContextManager]:
                 os.close(fd)  # releases the flock
 
     return hold
+
+
+def striped_file_locks(folder, *, stripes: int = 64) -> Callable[[str], ContextManager]:
+    """``lock(name)``, a :func:`file_lock` for *name* out of a fixed set in *folder*.
+
+    Two names may share one, so never hold two at once.
+
+    >>> import tempfile
+    >>> lock = striped_file_locks(tempfile.mkdtemp())
+    >>> with lock("ann@example.com/notes/"):
+    ...     pass
+    """
+    folder = Path(folder)
+    locks = [file_lock(folder / f"{n:02}.lock") for n in range(stripes)]
+    # crc32, not hash(): the same in every process
+    return lambda name: locks[zlib.crc32(name.encode()) % stripes]()
 
 
 def thread_lock() -> Callable[[], ContextManager]:

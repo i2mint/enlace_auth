@@ -27,6 +27,7 @@ from enlace_auth.stores import (
     server_store_prefix,
 )
 from enlace_auth.stores.backends import make_file_store_factory
+from enlace_auth.stores.middleware import SAVES_SEGMENT
 from tests.test_shares import DAD, KEY, KID, MUM, _signed_in
 
 # --- the middleware and the router, alone -------------------------------------------
@@ -207,7 +208,10 @@ def test_deleting_the_account_deletes_the_server_store(platform):
     assert list(data.keys_under(f"{KID}/")) == []
 
 
-def test_an_app_named_like_the_segment_gets_no_store(tmp_path, monkeypatch, caplog):
+@pytest.mark.parametrize("seg", [SERVER_STORE_SEGMENT, SAVES_SEGMENT])
+def test_an_app_named_like_the_segment_gets_no_store(
+    tmp_path, monkeypatch, caplog, seg
+):
     """Discovery skips ``_``-names; a config built by hand could still carry one."""
     app_dir = tmp_path / "apps" / "practice"
     app_dir.mkdir(parents=True)
@@ -228,7 +232,6 @@ def test_an_app_named_like_the_segment_gets_no_store(tmp_path, monkeypatch, capl
             },
         )
     )
-    seg = SERVER_STORE_SEGMENT
     config.apps = [
         a.model_copy(update={"name": seg, "route_prefix": f"/api/{seg}"})
         for a in config.apps

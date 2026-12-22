@@ -51,8 +51,12 @@ import {
   isOwnerChanged,
   isPreconditionFailed,
   isStoreError,
+  lastOf,
+  newSaveId,
   NO_ACCESS,
+  type Saves,
   type StoreClient,
+  wasStored,
 } from "./client.js";
 
 /**
@@ -142,6 +146,8 @@ export interface UserDoc<T> {
 interface Confirmed<T> {
   value: T;
   etag: string | null;
+  /** The last writes of it, when the server says them. */
+  saves?: Saves;
 }
 
 export const DEFAULT_READ_ONLY_MESSAGE =
@@ -285,19 +291,26 @@ export function createUserDoc<T>(options: UserDocOptions<T>): UserDoc<T> {
       // unreadable copy must not write over it either.
       if (readOnly) throw new Error(readOnlyMessage);
       const next = apply(change, base.value);
+      const saveId = newSaveId();
+      const after = base.saves && lastOf(base.saves);
       try {
         const etag = await client.put(key, next, {
           ...(base.etag === null ? { ifNoneMatch: "*" as const } : { ifMatch: base.etag }),
           ...(owner !== null ? { owner } : {}),
+          // Only to a server that says them: another may refuse a header it does not know.
+          ...(base.saves ? { saveId } : {}),
+          ...(after !== undefined ? { after } : {}),
         });
         if (gen !== generation) return false;
-        confirmed = { value: next, etag };
+        confirmed = { value: next, etag, ...(base.saves ? { saves: [saveId] } : {}) };
         return true;
       } catch (e) {
-        if (!isPreconditionFailed(e) || attempt >= maxRebases) throw e;
+        if (!isPreconditionFailed(e) || (attempt >= maxRebases && !wasStored(e, saveId))) throw e;
         if (gen !== generation) return false;
         // Someone (another tab, the phone) saved first: adopt their copy and
         // re-apply this change to it, rather than overwrite what they did.
+        // (It is in theirs already when the request came twice, and they saved in between:
+        // made again, it would undo what they did to it.)
         const theirs = e.current.etag === null ? schema.parse({}) : parse(e.current.value);
         if (theirs === null) {
           // Their copy is from a newer page this one cannot read: never overwrite it.
@@ -306,9 +319,10 @@ export function createUserDoc<T>(options: UserDocOptions<T>): UserDoc<T> {
           pending = []; // every queued change is now unsaveable: drop them all from view
           throw new Error(readOnlyMessage);
         }
-        base = { value: theirs, etag: e.current.etag };
+        base = { value: theirs, etag: e.current.etag, saves: e.current.saves };
         confirmed = base;
         moved = true;
+        if (wasStored(e, saveId)) return true;
       }
     }
   }
@@ -360,11 +374,11 @@ export function createUserDoc<T>(options: UserDocOptions<T>): UserDoc<T> {
     const stored = read.stored;
     if (stored === null) {
       readOnly = false;
-      confirmed = { value: schema.parse({}), etag: null };
+      confirmed = { value: schema.parse({}), etag: null, saves: read.saves };
     } else {
       const value = parse(stored.value);
       readOnly = value === null;
-      confirmed = { value: value ?? schema.parse({}), etag: stored.etag };
+      confirmed = { value: value ?? schema.parse({}), etag: stored.etag, saves: read.saves };
     }
     moved = true;
     if (readOnly) pending = [];

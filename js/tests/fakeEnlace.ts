@@ -58,6 +58,8 @@ export interface FakeEnlaceOptions {
   /** `owner -> {grantee: "rw" | "ro"}`. */
   shares?: Record<string, Record<string, "rw" | "ro">>;
   maxItems?: number;
+  /** `false`: a server from before writes had ids (`X-Saves`). */
+  ids?: boolean;
 }
 
 export function fakeEnlace(options: FakeEnlaceOptions = {}) {
@@ -65,6 +67,30 @@ export function fakeEnlace(options: FakeEnlaceOptions = {}) {
   const shares = options.shares ?? {};
   const maxItems = options.maxItems ?? 5000;
   const data = new Map<string, Json>(); // `${owner}\n${app}\n${key}` -> value
+  /** As `enlace_auth/stores/saves.py`: the ids of a value's last writes, and its ETag then. */
+  const log = new Map<string, { etag: string; saves: string[] }>();
+  const ids = options.ids ?? true;
+  let minted = 0;
+  /** What a key without a record says, by account and app: new once a key is deleted. */
+  const starts = new Map<string, string>();
+  const storeOf = (here: string) => here.slice(0, here.lastIndexOf("\n"));
+  function drop(here: string) {
+    if (data.has(here)) starts.set(storeOf(here), `start-${++minted}`);
+    data.delete(here);
+    log.delete(here);
+  }
+  const savesOf = (here: string): string[] => {
+    const record = log.get(here);
+    if (!record) return [starts.get(storeOf(here)) ?? "0"];
+    return data.has(here) && etagOf(data.get(here)) === record.etag ? record.saves : [];
+  };
+  function store(here: string, value: Json, id: string | null) {
+    if (ids && (id !== null || log.has(here))) {
+      const saves = [...savesOf(here), id ?? `minted-${++minted}`].slice(-32);
+      log.set(here, { etag: etagOf(value), saves });
+    }
+    data.set(here, value);
+  }
   let user: string | null =
     options.user === undefined ? "ann@example.com" : (options.user?.toLowerCase() ?? null);
   let csrf = "token-1";
@@ -106,8 +132,10 @@ export function fakeEnlace(options: FakeEnlaceOptions = {}) {
     if (!user || user === "shared") return json(401, { detail: "Not authenticated" });
     const owner = (url.searchParams.get("owner") ?? "").trim().toLowerCase();
     let whose = user;
+    let mayWrite = true; // who may not is not told the ids
     if (owner && owner !== user) {
       const granted = shares[owner]?.[user];
+      mayWrite = granted === "rw";
       if (!granted || (write && granted !== "rw")) return json(404, { detail: "no_access" });
       whose = owner;
     }
@@ -145,30 +173,34 @@ export function fakeEnlace(options: FakeEnlaceOptions = {}) {
     const exists = data.has(here);
     const current = exists ? data.get(here) : null;
     const currentTag = exists ? etagOf(current) : null;
+    const said = () => (ids && mayWrite ? { "X-Saves": savesOf(here).join(" ") } : ({} as Record<string, string>));
     if (method === "GET") {
       return exists
-        ? reply(200, { value: current, etag: currentTag }, { ETag: currentTag! })
-        : reply(404, { detail: "no_key" });
+        ? reply(200, { value: current, etag: currentTag }, { ETag: currentTag!, ...said() })
+        : reply(404, { detail: "no_key" }, said());
     }
+    const [saveId, after] = ids ? [headers.get("X-Save-Id"), headers.get("X-Save-After")] : [null, null];
     const ifMatch = headers.get("If-Match");
     const ifNoneMatch = headers.get("If-None-Match");
     const failed =
       (ifNoneMatch?.trim() === "*" && currentTag !== null) ||
       (ifMatch !== null &&
-        (currentTag === null || (ifMatch.trim() !== "*" && ifMatch.trim() !== currentTag)));
-    if (failed) return reply(412, { detail: { value: current, etag: currentTag } });
+        (currentTag === null || (ifMatch.trim() !== "*" && ifMatch.trim() !== currentTag))) ||
+      (after !== null && savesOf(here).slice(-1)[0] !== after) ||
+      (saveId !== null && savesOf(here).includes(saveId));
+    if (failed) return reply(412, { detail: { value: current, etag: currentTag } }, said());
     if (method === "PUT") {
       const value =
         body !== null && typeof body === "object" && !Array.isArray(body) && "value" in body
           ? (body as { value: Json }).value
           : body;
-      data.set(here, value);
+      store(here, value, saveId);
       const etag = etagOf(value);
-      return reply(200, { ok: true, etag }, { ETag: etag });
+      return reply(200, { ok: true, etag }, { ETag: etag, ...said() });
     }
     if (method === "DELETE") {
       if (!exists) return reply(404, { detail: "no_key" });
-      data.delete(here);
+      drop(here);
       return reply(200, { ok: true });
     }
     return reply(405, { detail: "Method Not Allowed" });
@@ -186,10 +218,14 @@ export function fakeEnlace(options: FakeEnlaceOptions = {}) {
     },
     /** Another device writes behind the client's back. */
     write(key: string, value: Json, { app = "notes", owner = user ?? "" } = {}) {
+      store(slot(owner, app, key), value, null);
+    },
+    /** The app's own backend writes: past the routes, so past the ids. */
+    writeBeside(key: string, value: Json, { app = "notes", owner = user ?? "" } = {}) {
       data.set(slot(owner, app, key), value);
     },
     remove(key: string, { app = "notes", owner = user ?? "" } = {}) {
-      data.delete(slot(owner, app, key));
+      drop(slot(owner, app, key));
     },
     signIn(email: string | null) {
       user = email?.toLowerCase() ?? null;

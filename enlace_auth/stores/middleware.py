@@ -26,7 +26,8 @@ import hashlib
 import hmac
 import json
 from collections.abc import Iterable, MutableMapping, Sequence
-from typing import Any, Callable, Optional, Union
+from contextlib import nullcontext, suppress
+from typing import Any, Callable, ContextManager, Optional, Union
 
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import JSONResponse
@@ -35,6 +36,7 @@ from starlette.concurrency import run_in_threadpool
 from starlette.routing import BaseRoute, Match, NoMatchFound
 
 from enlace_auth.stores.prefixed import PrefixedStore, json_size
+from enlace_auth.stores.saves import SaveLog, is_save_id
 from enlace_auth.stores.scope import in_scope
 from enlace_auth.stores.validation import sanitize_key
 
@@ -44,12 +46,27 @@ from enlace_auth.stores.validation import sanitize_key
 #: with a segment named like it, in any case), so no route that builds its prefix
 #: with :func:`user_store_prefix` can reach these keys.
 SERVER_STORE_SEGMENT = "_server"
+#: The path segment beside it for what the store routes keep about the values
+#: themselves (:mod:`enlace_auth.stores.saves`): ``{user}/_saves/{app}/``.
+SAVES_SEGMENT = "_saves"
+#: No app may be named like one of these, and no user id may hold one, in any case.
+RESERVED_SEGMENTS = frozenset({SERVER_STORE_SEGMENT, SAVES_SEGMENT})
+
+
+def is_reserved_segment(name: str) -> bool:
+    """Whether *name* is a segment of the store's own (so no app may have it).
+
+    >>> is_reserved_segment("_Server"), is_reserved_segment("notes")
+    (True, False)
+    """
+    return name.casefold() in RESERVED_SEGMENTS
 
 
 def _user_part(user_id: str) -> str:
     user = sanitize_key(str(user_id))
-    if any(part.casefold() == SERVER_STORE_SEGMENT for part in user.split("/")):
-        raise ValueError(f"user id has a reserved {SERVER_STORE_SEGMENT!r} segment")
+    for part in user.split("/"):
+        if is_reserved_segment(part):
+            raise ValueError(f"user id has a reserved {part.casefold()!r} segment")
     return user
 
 
@@ -57,7 +74,7 @@ def _app_part(app_id: str) -> str:
     app = sanitize_key(app_id)
     if "/" in app:
         raise ValueError("app id must be a single path segment")
-    if app.casefold() == SERVER_STORE_SEGMENT:
+    if is_reserved_segment(app):
         raise ValueError(f"app id {app!r} is reserved")
     return app
 
@@ -85,6 +102,15 @@ def server_store_prefix(user_id: str, app_id: str) -> str:
     'ann@example.com/_server/notes/'
     """
     return f"{_user_part(user_id)}/{SERVER_STORE_SEGMENT}/{_app_part(app_id)}/"
+
+
+def saves_prefix(user_id: str, app_id: str) -> str:
+    """The key prefix of what is kept about *user_id*'s values in *app_id*.
+
+    >>> saves_prefix("ann@example.com", "notes")
+    'ann@example.com/_saves/notes/'
+    """
+    return f"{_user_part(user_id)}/{SAVES_SEGMENT}/{_app_part(app_id)}/"
 
 
 class StoreInjectionMiddleware:
@@ -146,8 +172,8 @@ OVER_LIMIT = "over_limit"
 #: (A 412 carries the stored value, and a 404 says whether a key exists.)
 PRIVATE_HEADERS = {
     "Cache-Control": "no-store, private",
-    # A page on another origin (CORS) may read the version and the owner too.
-    "Access-Control-Expose-Headers": "ETag, X-Store-Owner",
+    # A page on another origin (CORS) may read the version, the owner and the saves too.
+    "Access-Control-Expose-Headers": "ETag, X-Store-Owner, X-Saves",
 }
 
 
@@ -160,6 +186,16 @@ SHARE_TOKEN_HEADER = "X-Share-Token"
 
 EXPECT_OWNER_HEADER = "X-Expect-Owner"
 OWNER_CHANGED = "owner_changed"
+
+#: Response header: the ids of the last saves of this value, oldest first
+#: (:class:`enlace_auth.stores.saves.SaveLog`).
+SAVES_HEADER = "X-Saves"
+#: Request header: the id this write is to be known by, new for each write.
+SAVE_ID_HEADER = "X-Save-Id"
+#: Request header: the last id ``X-Saves`` said when the value was read. The write is
+#: refused (412) when another one was stored since, also if the value is the same again
+#: (:mod:`enlace_auth.stores.saves` says which writes it cannot see).
+SAVE_AFTER_HEADER = "X-Save-After"
 
 
 def owner_tag(
@@ -192,15 +228,21 @@ def owner_tag(
 
 
 class _PrivateRoute(APIRoute):
-    """A store route: every response and refusal carries ``PRIVATE_HEADERS``, and
-    ``X-Store-Owner`` once the request's store is known."""
+    """A store route: every response and refusal carries ``PRIVATE_HEADERS``,
+    ``X-Store-Owner`` once the request's store is known, and ``X-Saves`` once its
+    value was looked at."""
 
     def get_route_handler(self) -> Callable:
         handler = super().get_route_handler()
 
         def extra(request: Request) -> dict:
             tag = getattr(request.state, "store_owner_tag", None)
-            return {**PRIVATE_HEADERS, **({OWNER_HEADER: tag} if tag else {})}
+            saves = getattr(request.state, "store_saves", None)
+            return {
+                **PRIVATE_HEADERS,
+                **({OWNER_HEADER: tag} if tag else {}),
+                **({SAVES_HEADER: " ".join(saves)} if saves is not None else {}),
+            }
 
         async def private(request: Request):
             try:
@@ -268,6 +310,7 @@ def make_store_router(
     account_exists: Optional[Callable[[str], bool]] = None,
     max_items: int = DEFAULT_MAX_ITEMS,
     owner_key: Optional[str] = None,
+    lock: Optional[Callable[[str], ContextManager]] = None,
     max_value_bytes: Optional[int] = DEFAULT_MAX_VALUE_BYTES,
     max_keys: Optional[int] = DEFAULT_MAX_KEYS,
     max_total_bytes: Optional[int] = DEFAULT_MAX_TOTAL_BYTES,
@@ -290,6 +333,15 @@ def make_store_router(
     names whose store answered in ``X-Store-Owner`` (:func:`owner_tag`). A write
     carrying ``X-Expect-Owner`` that no longer matches is **409** ``owner_changed``;
     ``owner_key`` (the platform's signing key) makes that tag an HMAC.
+
+    An ETag says what a value is, not which write made it: a request that arrives long
+    after its page gave it up finds the ETag it asks for again once the value is back
+    to what it was. So a write may carry an id (``X-Save-Id``, new for each write), and
+    every read of one key, and every answer to a write with an id, says the last ids in
+    ``X-Saves``, oldest first
+    (:class:`enlace_auth.stores.saves.SaveLog` says how to read it). A write whose
+    ``X-Save-After`` is not the last of them, or whose id is one of them, is **412**.
+    All three are optional, and a listing does not say them.
 
     A write past ``max_value_bytes`` (one value, as JSON), ``max_keys`` or
     ``max_total_bytes`` (per user and app) is **413** with ``detail``
@@ -314,11 +366,15 @@ def make_store_router(
     signed in or not; a bad, expired or other-app token is 404 ``no_access``, and a
     link never writes. Both seams are optional: without them behaviour is as before.
 
-    A write asks for the share again once its body has arrived, and
+    A write asks for the share again once its body and its turn have come, and
     ``account_active(user_id)`` whether that account may still be used (401 if not).
     ``account_exists(owner)`` (the owner in lower case) is asked right before and right
-    after it: a value written while its owner's account was being deleted is taken out
-    again.
+    after it: what a write or a deletion leaves while its owner's account is being
+    deleted is taken out again.
+
+    ``lock(name)`` is held around each check and write of one user's store in one app:
+    give :func:`enlace_auth.locks.striped_file_locks` when several processes share the
+    data. Without it a write is one unit within this process only.
 
     The router assumes ``PlatformAuthMiddleware`` has set ``request.state.user_id``
     (public apps get it too, when the visitor is signed in). CSRF on writes is the
@@ -336,6 +392,7 @@ def make_store_router(
             )
         token = request.headers.get(SHARE_TOKEN_HEADER.lower())
         request.state.store_scope = None
+        request.state.store_says_saves = True
         if token is not None:
             link = link_access(app_id, token.strip()) if link_access else None
             if write or not link or not link.get("owner"):
@@ -346,6 +403,7 @@ def make_store_router(
             if base_store_getter() is None:
                 raise HTTPException(status_code=503, detail="User data store disabled")
             me, whose = "link", link["owner"]
+            request.state.store_says_saves = False
             scope = link.get("prefixes")
             if scope is not None and not (
                 isinstance(scope, list) and all(isinstance(x, str) and x for x in scope)
@@ -369,6 +427,7 @@ def make_store_router(
                     # past here.
                     raise HTTPException(status_code=404, detail=NO_ACCESS)
                 whose = owner
+                request.state.store_says_saves = granted == "rw"
                 scope = share_scope(app_id, owner, me) if share_scope else None
                 request.state.store_scope = None if scope is None else list(scope)
             else:
@@ -392,7 +451,14 @@ def make_store_router(
                     "message": "Signed in as someone else since this page loaded",
                 },
             )
-        return PrefixedStore(base, prefix)
+        store = PrefixedStore(base, prefix)
+        request.state.store_log = SaveLog(
+            PrefixedStore(base, saves_prefix(whose, app_id)),
+            keys=store.keys_under,
+            most=max_keys,
+            whole=request.state.store_scope is None,
+        )
+        return store
 
     def _check_key(key: str, *, prefix: bool = False) -> None:
         try:
@@ -405,9 +471,20 @@ def make_store_router(
         if not in_scope(key, getattr(request.state, "store_scope", None)):
             raise HTTPException(status_code=404, detail=NO_ACCESS)
 
+    def _leave_nothing(request: Request, store: PrefixedStore, key: str) -> None:
+        """Take back what this request wrote for an account that is gone, and the
+        folders it made: their names say whose they were."""
+        request.state.store_saves = None  # said of a value that is gone
+        with suppress(KeyError):
+            del store[key]
+        request.state.store_log.erase(key)
+        prune = getattr(base_store_getter(), "prune_under", None)
+        if prune is not None:
+            prune(f"{request.state.store_owner}/")
+
     def _recheck(request: Request, app_id: str, key: str) -> None:
-        """Ask again right before a write: a body can take its time to arrive, and the
-        share or the account it was let in for may be gone by then."""
+        """Ask again right before a write: its body or its turn can take a while, and
+        the share or the account it was let in for may be gone by then."""
         user_id = getattr(request.state, "user_id", None)
         if account_active is not None and not account_active(str(user_id)):
             raise HTTPException(status_code=401, detail="Not authenticated")
@@ -420,6 +497,17 @@ def make_store_router(
         except HTTPException:
             return False
         return True
+
+    def _gone_meanwhile(request: Request, app_id: str, there: bool) -> bool:
+        """Whether the owner's account was deleted while this request ran, and its data
+        perhaps cleared already. The account goes first, its shares next and its data
+        last: when it was gone from the start (not *there*), a share that is gone too by
+        now says that it was being deleted."""
+        owner = request.state.store_owner
+        if account_exists is None or account_exists(owner):
+            return False
+        shared = owner != str(request.state.user_id).lower()
+        return there or (shared and not _is_shared_still(request, app_id))
 
     def _over(limit: str, most: int, message: str) -> HTTPException:
         return HTTPException(
@@ -502,33 +590,50 @@ def make_store_router(
             return None, None
         return value, etag_of(value)
 
+    def _look(request: Request, store: PrefixedStore, key: str):
+        """:func:`_current`; the answer will say its last saves, to who may write."""
+        value, etag = _current(store, key)
+        if request.state.store_says_saves:
+            request.state.store_saves = request.state.store_log.ids(key, etag)
+        return value, etag
+
     # Striped locks: a store's writes serialise on one of a fixed set, so memory
-    # stays bounded however many users write. Per process: across workers the
-    # overshoot is at most one value per extra worker.
+    # stays bounded however many users write.
     locks = [asyncio.Lock() for _ in range(_LOCK_STRIPES)]
 
-    def _lock_for(store: PrefixedStore) -> asyncio.Lock:
-        return locks[hash(store.prefix) % _LOCK_STRIPES]
+    async def _alone(store: PrefixedStore, unit: Callable[[], None]) -> None:
+        """Run *unit* while no other write to this store does: here (awaited in the
+        event loop, so a queue of writers holds no threads), then in other processes.
+        In a thread, because counting walks the user's files."""
+
+        def held() -> None:
+            with lock(store.prefix) if lock is not None else nullcontext():
+                unit()
+
+        async with locks[hash(store.prefix) % _LOCK_STRIPES]:
+            await run_in_threadpool(held)
 
     def _precondition(request: Request, store: PrefixedStore, key: str) -> None:
-        """Raise 412 when ``If-Match`` / ``If-None-Match: *`` no longer hold."""
+        """Raise 412 when ``If-Match`` / ``If-None-Match: *`` / ``X-Save-After`` no
+        longer hold, or when this very write (``X-Save-Id``) was stored already."""
         if_match = request.headers.get("if-match")
         if_none_match = request.headers.get("if-none-match")
-        if if_match is None and if_none_match is None:
+        after = request.headers.get(SAVE_AFTER_HEADER)
+        save_id = request.headers.get(SAVE_ID_HEADER)
+        if all(h is None for h in (if_match, if_none_match, after, save_id)):
             return
-        value, etag = _current(store, key)
+        value, etag = _look(request, store, key)
+        saves = request.state.store_saves
         failed = (
             if_none_match is not None
             and if_none_match.strip() == "*"
             and etag is not None
         )
+        failed = failed or (after is not None and saves[-1:] != (after.strip(),))
+        failed = failed or save_id in saves
         if if_match is not None:
             wanted = if_match.strip()
             failed = failed or etag is None or (wanted != "*" and wanted != etag)
-        # No await between this check and the write, so within one worker the pair is
-        # atomic. Across workers two writers can still interleave in the window of one
-        # file write; the conditional write narrows the lost-update race, it does not
-        # serialise it. # seam candidate: a per-key lock on the base store.
         if failed:
             raise HTTPException(status_code=412, detail={"value": value, "etag": etag})
 
@@ -563,7 +668,7 @@ def make_store_router(
         store = _scoped_store(request, app_id, write=False)
         _check_key(key)
         _check_scope(request, key)
-        value, etag = _current(store, key)
+        value, etag = _look(request, store, key)
         if etag is None:
             raise HTTPException(status_code=404, detail=NO_KEY)
         # The etag in the body too: a compressing proxy may rewrite the ETag header
@@ -578,6 +683,9 @@ def make_store_router(
         there = account_exists is not None and account_exists(owner)
         _check_key(key)
         _check_scope(request, key)
+        save_id = request.headers.get(SAVE_ID_HEADER)
+        if save_id is not None and not is_save_id(save_id):
+            raise HTTPException(status_code=400, detail=f"Not an id: {SAVE_ID_HEADER}")
         try:
             raw = await _bounded_body(request)
             body = json.loads(raw, parse_constant=_refuse_constant)
@@ -602,46 +710,52 @@ def make_store_router(
             _recheck(request, app_id, key)
             _precondition(request, store, key)
             _check_limits(store, key, value)
+            log = request.state.store_log
             try:
-                store[key] = value
+                with log.saving(
+                    key, save_id, before=lambda: _current(store, key)[1], etag=etag
+                ) as saves:
+                    store[key] = value
+                request.state.store_saves = saves
             except (KeyError, ValueError) as e:
                 # "a/b" beside a value "a", or the reverse; or too long in all.
                 raise HTTPException(status_code=400, detail=str(e)) from e
-            if account_exists is None or account_exists(owner):
-                return
-            # Deleted meanwhile, and perhaps cleared already. The account goes first,
-            # its shares next and its data last: when it was gone from the start, a
-            # share that is gone too by now says that it was being deleted.
-            shared = owner != str(request.state.user_id).lower()
-            if there or (shared and not _is_shared_still(request, app_id)):
-                store.pop(key, None)
-                if shared:
-                    raise HTTPException(status_code=404, detail=NO_ACCESS)
-                raise HTTPException(status_code=401, detail="Not authenticated")
+            finally:  # also when it failed: a store may fail once it has the value
+                if _gone_meanwhile(request, app_id, there):
+                    _leave_nothing(request, store, key)
+                    if owner != str(request.state.user_id).lower():
+                        raise HTTPException(status_code=404, detail=NO_ACCESS)
+                    raise HTTPException(status_code=401, detail="Not authenticated")
 
-        # One unit under the store's lock: no other write to this store can land
-        # between the If-Match / cap checks and the write. The lock is awaited in
-        # the event loop, so a queue of writers holds no threads; the unit runs
-        # in a thread because counting walks the user's files.
-        async with _lock_for(store):
-            await run_in_threadpool(check_then_write)
+        # No other write to this store can land between the checks and the write.
+        await _alone(store, check_then_write)
         return JSONResponse({"ok": True, "etag": etag}, headers={"ETag": etag})
 
     @router.delete("/api/{app_id}/store/{key:path}")
     async def delete_value(app_id: str, key: str, request: Request):
         store = _scoped_store(request, app_id, write=True)
+        owner = request.state.store_owner
+        there = account_exists is not None and account_exists(owner)
         _check_key(key)
         _check_scope(request, key)
 
         def check_then_delete() -> None:
+            _recheck(request, app_id, key)
             _precondition(request, store, key)
+            request.state.store_saves = None  # said of the value that is going
+            log = request.state.store_log
+            if key not in store:
+                raise HTTPException(status_code=404, detail=NO_KEY)
             try:
-                del store[key]
+                with log.deleting(key):
+                    del store[key]
             except KeyError:
                 raise HTTPException(status_code=404, detail=NO_KEY)
+            finally:
+                if _gone_meanwhile(request, app_id, there):
+                    _leave_nothing(request, store, key)
 
-        async with _lock_for(store):  # one unit with writes (see put_value)
-            await run_in_threadpool(check_then_delete)
+        await _alone(store, check_then_delete)
         return {"ok": True}
 
     return router

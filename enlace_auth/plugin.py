@@ -1185,12 +1185,16 @@ def wire(parent: "FastAPI", config) -> None:
     from enlace_auth.auth.share_links import ShareLinkStore
     from enlace_auth.auth.share_routes import make_share_router
     from enlace_auth.auth.shares import ShareStore
+    from enlace_auth.locks import striped_file_locks
     from enlace_auth.stores import (
-        SERVER_STORE_SEGMENT,
         StoreInjectionMiddleware,
         make_file_store_factory,
     )
-    from enlace_auth.stores.middleware import StoreAndNothingElse, make_store_router
+    from enlace_auth.stores.middleware import (
+        StoreAndNothingElse,
+        is_reserved_segment,
+        make_store_router,
+    )
 
     platform_factory = make_file_store_factory(auth_cfg.stores.path)
     session_backend = platform_factory("sessions")
@@ -1250,9 +1254,15 @@ def wire(parent: "FastAPI", config) -> None:
     stores_map = coerce_stores_map(getattr(config, "stores", None))
     user_data_cfg = stores_map.get("user_data")
     user_data_backend: Optional[object] = None
+    user_data_lock = None
     if user_data_cfg is not None:
         user_data_factory = make_file_store_factory(user_data_cfg.path, any_key=True)
         user_data_backend = user_data_factory("user_data")
+        # With the platform's own state, which every process of it shares, and not
+        # among people's data.
+        user_data_lock = striped_file_locks(
+            Path(os.path.expanduser(auth_cfg.stores.path)) / "user_data_locks"
+        )
 
     invites = platform_factory("invites")
     from enlace_auth.signup.invite_tokens import InviteTokenStore
@@ -1298,13 +1308,14 @@ def wire(parent: "FastAPI", config) -> None:
                 shared_hashes[app.name] = h
         if app.access == "protected:user":
             protected_user_apps.add(app.name)
-        if app.name.casefold() == SERVER_STORE_SEGMENT:
-            # Its store prefix would be every app's server-store prefix. Fail
+        if is_reserved_segment(app.name):
+            # Its store prefix would be every app's server-store prefix (or that of
+            # what the store routes keep). Fail
             # closed for this one app (no store, no store routes) rather than
             # refuse to start and take every other app down with it.
             _logger.error(
-                "enlace_auth: app %r is named like the server-store segment; it "
-                "gets no per-user store. Rename it.",
+                "enlace_auth: app %r is named like the server-store segment, or the "
+                "one of the saves; it gets no per-user store. Rename it.",
                 app.name,
             )
         elif (
@@ -1676,6 +1687,7 @@ def wire(parent: "FastAPI", config) -> None:
         account_active=_make_is_active(user_backend),
         account_exists=lambda email: email in user_backend,
         owner_key=signing_key,
+        lock=user_data_lock,
         **auth_cfg.user_store_limits.as_router_kwargs(),
     )
     parent.include_router(store_router)

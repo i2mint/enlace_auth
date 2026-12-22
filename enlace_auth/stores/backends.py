@@ -287,6 +287,10 @@ class _FileDict(MutableMapping):
             raise failed[0]
         return gone
 
+    def prune_under(self, prefix: str) -> None:
+        """Remove the folders at ``prefix`` (it ends in ``/``) that hold nothing."""
+        _remove_empty(self._path(prefix.rstrip("/")))
+
     def __contains__(self, key: object) -> bool:
         if not isinstance(key, str):
             return False

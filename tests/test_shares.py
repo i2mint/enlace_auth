@@ -396,6 +396,12 @@ def test_public_app_store_shares_and_csrf(platform):
     assert kid.get("/auth/shares/practice").json()["granted"] == []
 
 
+def test_the_platform_s_processes_take_turns_writing_a_store(platform, tmp_path):
+    kid = _signed_in(platform, KID)
+    assert kid.put("/api/practice/store/k", json={"value": 1}).status_code == 200
+    assert len(list((tmp_path / "platform_store" / "user_data_locks").iterdir())) == 1
+
+
 def test_deleting_an_account_removes_its_shares(platform):
     kid, mum, dad = (
         _signed_in(platform, KID),

@@ -34,10 +34,12 @@
  */
 import {
   createStoreClient,
+  isPreconditionFailed,
   isStoreError,
   NO_ACCESS,
   type StoreClient,
   StoreError,
+  wasStored,
 } from "./client.js";
 import { sameJson } from "./json.js";
 import {
@@ -204,9 +206,15 @@ export function createPersonalDoc<T>(options: PersonalDocOptions<T>): PersonalDo
 
     async put(k, value, conditions) {
       const adopting = adoption?.merged === value ? adoption : null;
-      const etag = await client.put(k, value, conditions);
-      if (adopting) adopting.saved = true;
-      return etag;
+      try {
+        const etag = await client.put(k, value, conditions);
+        if (adopting) adopting.saved = true;
+        return etag;
+      } catch (e) {
+        // The request came twice, and this is the answer to the second.
+        if (adopting && isPreconditionFailed(e) && wasStored(e, conditions?.saveId)) adopting.saved = true;
+        throw e;
+      }
     },
   };
 
