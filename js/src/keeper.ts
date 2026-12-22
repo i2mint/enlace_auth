@@ -141,7 +141,10 @@ export interface KeeperState {
 export type SignedOut = "done" | "unsaved" | "failed";
 
 export interface Keeper<T> {
-  /** Read the document, then keep every edit. After a `close()` it starts again. */
+  /**
+   * Read the document, then keep every edit. After a `close()` it starts again, and puts
+   * the document back into the store, whatever the app did with that part meanwhile.
+   */
   open(): Promise<void>;
   /**
    * Stop listening to the store and the page. What is waiting is still saved, once: a save
@@ -247,6 +250,8 @@ const peers = new Set<Peer>();
 interface Flight<T> {
   /** The edits it saves: from here… */
   from: T;
+  /** The same, with what a save in doubt turned out to have stored (`start`). */
+  counted: T;
   /** …to here. */
   to: T;
   /** The document it last made: the write that sends this very object is its write. */
@@ -316,7 +321,10 @@ export function createKeeper<T, S>(options: KeeperOptions<T, S>): Keeper<T> {
 
   // --- The two sides, and what is between them ---
 
-  const now = () => read(store.getState());
+  const live = () => read(store.getState());
+  /** What a closed keeper goes by: the app may do as it likes with a part nobody keeps. */
+  let last: T | null = null;
+  const now = () => last ?? live();
   /** `d` as the store would give it back: without the fields `read` does not know. */
   const level = (d: T) => read({ ...store.getState(), ...write(d) });
   const empty = () => schema.parse({}) as T;
@@ -351,7 +359,8 @@ export function createKeeper<T, S>(options: KeeperOptions<T, S>): Keeper<T> {
 
   /** Put `next` in the store. `base` is set before, since the store tells `schedule`. */
   function show(next: T) {
-    if (!sameJson(now(), level(next))) store.setState(write(next));
+    if (last !== null) last = level(next);
+    else if (!sameJson(live(), level(next))) store.setState(write(next));
     if (!unsaved() && base !== null) base = now(); // the very same objects compare at once
   }
 
@@ -371,7 +380,7 @@ export function createKeeper<T, S>(options: KeeperOptions<T, S>): Keeper<T> {
   }
 
   /** Remember a save that may have been stored, though nobody said so. */
-  function wonder({ from, to, made, why }: Flight<T>) {
+  function wonder({ counted: from, to, made, why }: Flight<T>) {
     if (made === null || (isStoreError(why) && why.status < 500)) return;
     doubts.push({ from, to, made, settled: false, until: Date.now() + timeoutMs });
     if (doubts.length > MOST_DOUBTS) doubts.splice(1, 1);
@@ -416,6 +425,7 @@ export function createKeeper<T, S>(options: KeeperOptions<T, S>): Keeper<T> {
     held = false;
     clearTimeout(timer);
     clearTimeout(retry);
+    if (last !== null) store.setState(write((last = empty()))); // nobody looks, and still
   }
 
   /** Nothing on screen, until it is known whose document comes next. */
@@ -496,9 +506,9 @@ export function createKeeper<T, S>(options: KeeperOptions<T, S>): Keeper<T> {
       publish();
       return Promise.resolve();
     }
-    const mine: Flight<T> = { from, to, made: null, saved: false, why: null, done: Promise.resolve() };
+    const mine: Flight<T> = { from, counted: from, to, made: null, saved: false, why: null, done: Promise.resolve() };
     flight = mine;
-    const sent = doc.change((d) => (mine.made = rebase(d, start(d, from), to)));
+    const sent = doc.change((d) => (mine.made = rebase(d, (mine.counted = start(d, from)), to)));
     // A device has it by now, or refused: no need to wait to say which.
     if (at === "device") land(mine, doc.get().error === null);
     else mine.done = sent.then(() => land(mine, mine.saved));
@@ -655,7 +665,7 @@ export function createKeeper<T, S>(options: KeeperOptions<T, S>): Keeper<T> {
   /** This keeper, when somebody signs out of the page. */
   const peer: Peer = {
     async settle() {
-      if (early() && asking) await asking; // typed before the read on its way: not saved before it
+      if (early()) await (asking ?? refresh()); // typed before the first read: not saved before it
       // The save on its way, what nobody knows the end of, then what was typed since.
       await save();
       if (held || doubts.some((doubt) => !doubt.settled)) await refresh();
@@ -677,6 +687,11 @@ export function createKeeper<T, S>(options: KeeperOptions<T, S>): Keeper<T> {
       if (opened && !closed) return refresh();
       opened = true;
       closed = false;
+      if (last !== null) {
+        const next = last;
+        last = null;
+        show(next);
+      }
       bringOver();
       peers.add(peer);
       stops.push(store.subscribe(schedule));
@@ -690,6 +705,7 @@ export function createKeeper<T, S>(options: KeeperOptions<T, S>): Keeper<T> {
     },
     close() {
       void save();
+      if (opened && !closed) last = live();
       closed = true;
       clearTimeout(timer);
       clearTimeout(retry);
@@ -705,12 +721,12 @@ export function createKeeper<T, S>(options: KeeperOptions<T, S>): Keeper<T> {
     save,
     undoable(edit) {
       if (base === null || doc.get().readOnly) return null;
-      const [before, mine] = [now(), visit];
+      const [before, mine] = [live(), visit];
       edit();
-      const after = now();
+      const after = live();
       return () => {
         if (mine !== visit || base === null) return false;
-        show(rebase(now(), after, before));
+        store.setState(write(rebase(live(), after, before)));
         return true;
       };
     },

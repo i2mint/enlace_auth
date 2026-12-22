@@ -604,6 +604,27 @@ describe("createKeeper, a save that was stored though its answer never came", ()
     expect(held(server)).toEqual(["a", "x"]);
   });
 
+  it("a removal in doubt that was undone stays undone, however late it arrives", async () => {
+    const server = fakeEnlace({ user: ANN });
+    server.write("stars", doc(["a"]));
+    let sent = 0;
+    const fetch: FetchLike = async (u, i) => {
+      if (i?.method !== "PUT" || ++sent > 2) return server.fetch(u, i);
+      if (sent === 1) await server.fetch(u, i); // stored, its answer lost
+      else setTimeout(() => void server.fetch(u, i), 3_000); // given up, and stored later
+      throw new TypeError("lost");
+    };
+    const { keeper, store, star, stars } = openTab({ server, device: fakeDevice(KEY) }, { fetch });
+    await keeper.open();
+    star("x");
+    await pass(SAVE);
+    const undo = keeper.undoable(() => store.setState({ stars: ["a"] }))!;
+    await pass(SAVE);
+    undo();
+    await pass(60_000);
+    expect([stars(), held(server)]).toEqual([["a", "x"], ["a", "x"]]);
+  });
+
   it("a request that arrives after a read is still known for what it is", async () => {
     const server = fakeEnlace({ user: ANN });
     server.write("stars", doc(["a"]));
@@ -930,13 +951,53 @@ describe("createKeeper, the page goes away", () => {
     expect(held(server)).toEqual(["a", "x", "y"]);
   });
 
-  it("closed and opened again, it keeps edits, those made meanwhile too", async () => {
+  it.each([
+    ["emptied", doc()],
+    ["filled with something else", doc(["other"], "text")],
+  ])("closed, its part of the state is the app's: %s, none of it is saved, and the document comes back", async (_, put) => {
+    for (const how of ["opened again", "signed out"]) {
+      const server = fakeEnlace({ user: ANN });
+      server.write("stars", doc(["a", "b"], "a long text"));
+      const device = fakeDevice(KEY);
+      const [route, bar] = [openTab({ server, device }), openTab({ server, device }, { key: "other" })];
+      await Promise.all([route.keeper.open(), bar.keeper.open()]);
+      route.star("last");
+      route.keeper.close();
+      route.store.setState(put);
+      await pass(RETRY);
+      const all = doc(["a", "b", "last"], "a long text");
+      if (how === "signed out") {
+        expect(await bar.keeper.signOut()).toBe("done");
+        expect(route.stars()).toEqual([]);
+      } else {
+        await route.keeper.open();
+        expect(route.store.getState()).toMatchObject(all);
+      }
+      await pass(RETRY);
+      expect([server.value("stars", { owner: ANN }), device.value()]).toEqual([all, undefined]);
+    }
+  });
+
+  it("closed for a visitor, it takes nothing to the device that came after somebody signed in", async () => {
+    const { server, device, star, keeper } = await setup({ user: null });
+    const bar = openTab({ server, device }, { key: "other" });
+    await bar.keeper.open();
+    star("visitor's");
+    keeper.close();
+    server.signIn(ANN);
+    await bar.keeper.refresh();
+    star("late");
+    expect(await bar.keeper.signOut()).toBe("done");
+    await pass(RETRY);
+    expect((device.value() as Doc).stars).toEqual(["visitor's"]);
+  });
+
+  it("closed and opened again, it keeps edits", async () => {
     const { server, star, keeper } = await setup({ account: doc(["a"]) });
     keeper.close();
-    star("x");
     await pass(RETRY);
-    expect(held(server)).toEqual(["a"]);
     void keeper.open();
+    star("x");
     keeper.close();
     await keeper.open();
     star("y");
@@ -1400,6 +1461,17 @@ describe("createKeeper, signOut", () => {
       await pass(1_000);
       net.down = false;
       expect([await signOut(), held(server), route.stars()]).toEqual(["done", ["a", "mine"], []]);
+    });
+
+    it("saves it, when it was typed before a first read that failed", async () => {
+      const { server, route, signOut } = await two();
+      server.fail(500, 500, 500);
+      void route.keeper.open();
+      route.star("mine");
+      await pass(100);
+      route.keeper.close();
+      server.fail();
+      expect([await signOut(), held(server)]).toEqual(["done", ["a", "mine"]]);
     });
 
     it("saves it, when it was typed before the first read, or under a save", async () => {
