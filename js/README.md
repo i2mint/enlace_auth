@@ -80,6 +80,8 @@ Listing reads the whole prefix in one request and filters, searches, sorts and p
 
 Writes name the account whose store the view last listed. When another account signs in (in another tab, say), a write from a form drawn for the old one, or a `getOne` that finds the new account's store, is refused with `OwnerChanged` (exported from `enlace-store/zodal`) instead of touching the new account's data. To recover, call `getList()` again: writes then follow the new account. List before the first write: a write made before any listing is not guarded.
 
+`notes.owner()` is the store the view is working on: the server's opaque tag, one per account and app, never an address, and `null` until a first read has answered (`await notes.ownerReady()` asks). Use it as the key of anything the page keeps per account on the device, such as which local items were already copied up, so that the next person to sign in on that browser is not given the previous one's record.
+
 ## The routes themselves
 
 `createStoreClient({ app })` is the layer both build on: `get(key)`, `put(key, value, { ifMatch | ifNoneMatch: "*" })`, `remove(key)` and `list(prefix)`. A lost conditional write rejects with `PreconditionFailed`, whose `current` holds the server's `{value, etag}`. Any other refusal rejects with `StoreError`, which carries the `status` and the server's `detail`. Test for them with `isPreconditionFailed` and `isStoreError`, which also recognise errors from the CommonJS build of the other entry point.

@@ -25,7 +25,8 @@
  * store, and so is a `getOne` or `getVersioned` that finds the new account's
  * store. To recover, call `getList` again: it reads the new
  * account's store, and writes follow it. A write made before any read is not
- * guarded: list first.
+ * guarded: list first. `owner()` says which store that is, for a page that keeps
+ * a record per account beside it.
  *
  * A listing the server cut short (more than its item cap under the prefix) is
  * reported on the console and through `onTruncated`; `total` then counts only
@@ -111,10 +112,31 @@ export class ItemNotFound extends Error {
   }
 }
 
+/** The zodal provider, and whose store it works on. */
+export interface UserStoreProvider<T> extends DataProvider<T> {
+  /**
+   * The store the page is working on: the server's opaque tag (`X-Store-Owner`), one
+   * per signed-in account and app, never an address. Use it as the key of a record kept
+   * per account on the device. `null` until a read has answered. It changes only when
+   * `getList` finds another account's store: until then a write is for the old one, and
+   * is refused with {@link OwnerChanged}.
+   */
+  owner(): string | null;
+  /**
+   * The same, asking the server when no read has answered yet; it then counts as the
+   * page's first read, so writes are guarded from there on. `null` when the server does
+   * not say whose store it is. Rejects when nobody is signed in, as every read does.
+   */
+  ownerReady(): Promise<string | null>;
+}
+
+/** The key `ownerReady` reads under the prefix: any would do, since every reply names the store. */
+const PROBE_ID = "owner-probe";
+
 // zodal's own constraint (createInMemoryProvider's), so interface types fit too.
 export function createUserStoreProvider<T extends Record<string, any>>(
   options: UserStoreProviderOptions<T>,
-): DataProvider<T> {
+): UserStoreProvider<T> {
   const { prefix, idField = "id", schema, searchFields, maxRebases = 3 } = options;
   const client =
     options.client ??
@@ -382,5 +404,12 @@ export function createUserStoreProvider<T extends Record<string, any>>(
     },
 
     getCapabilities: () => capabilities,
+
+    owner: () => owner,
+
+    async ownerReady() {
+      if (owner === null) expectSame((await client.read(keyOf(PROBE_ID))).owner);
+      return owner;
+    },
   };
 }

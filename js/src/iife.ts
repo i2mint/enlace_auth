@@ -9,4 +9,4 @@
  */
 export * from "./index.js";
 export { createUserStoreProvider, ItemNotFound, newId } from "./zodal.js";
-export type { UserStoreProviderOptions } from "./zodal.js";
+export type { UserStoreProvider, UserStoreProviderOptions } from "./zodal.js";

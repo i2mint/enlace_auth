@@ -200,3 +200,46 @@ describe("writes name the store the page last read", () => {
     expect(server.value("note/c")).toEqual({ id: "c", text: "bob's" });
   });
 });
+
+describe("whose store it is", () => {
+  it("is not known before the first read, then the server's tag, never an address", async () => {
+    const { server, notes } = setup();
+    expect(notes.owner()).toBeNull();
+    await notes.getList({});
+    const ann = notes.owner();
+    expect(ann).toEqual(expect.any(String));
+    expect(ann).not.toContain("ann");
+    server.signIn("bob@example.com"); // in another tab: nothing here has seen it yet
+    expect(notes.owner()).toBe(ann);
+    await expect(notes.getOne("a")).rejects.toThrow();
+    expect(notes.owner()).toBe(ann); // refused, and still the store writes name
+    await notes.getList({});
+    expect(notes.owner()).not.toBe(ann);
+    server.signIn("ann@example.com");
+    await notes.getList({});
+    expect(notes.owner()).toBe(ann); // the same account, the same key
+  });
+
+  it("ownerReady asks once, and guards the writes that follow", async () => {
+    const { server, notes } = setup();
+    const ann = await notes.ownerReady();
+    expect(ann).toEqual(expect.any(String));
+    expect(notes.owner()).toBe(ann);
+    const asked = server.calls().length;
+    expect(await notes.ownerReady()).toBe(ann);
+    expect(server.calls()).toHaveLength(asked);
+    server.signIn("bob@example.com");
+    await expect(notes.create({ title: "typed as ann" } as never)).rejects.toThrow(
+      /someone else/i,
+    );
+  });
+
+  it("ownerReady rejects for a visitor, and answers after the sign-in", async () => {
+    const { server, notes } = setup();
+    server.signIn(null);
+    await expect(notes.ownerReady()).rejects.toThrow();
+    expect(notes.owner()).toBeNull();
+    server.signIn("ann@example.com");
+    expect(await notes.ownerReady()).toEqual(expect.any(String));
+  });
+});

@@ -167,6 +167,12 @@ export function createUserDoc<T>(options: UserDocOptions<T>): UserDoc<T> {
   interface Pending {
     fn: Change<T>;
     gen: number;
+    /**
+     * What it gave (`to`), and the document it was applied to (`from`). Running it and
+     * checking its result cost a pass over the whole document, so a redraw does that
+     * again only when what is under the change is another document.
+     */
+    done?: { from: T; to: T };
   }
 
   let confirmed: Confirmed<T> | null = null;
@@ -197,8 +203,11 @@ export function createUserDoc<T>(options: UserDocOptions<T>): UserDoc<T> {
     return null;
   }
 
-  /** `change` applied to `doc`; throws when it does, or when the result could not be read back. */
-  const apply = (change: Change<T>, doc: T) => checkReadable(schema, change(doc));
+  /** `p` applied to `doc`; throws when it does, or when the result could not be read back. */
+  function apply(p: Pending, doc: T): T {
+    if (p.done?.from !== doc) p.done = { from: doc, to: checkReadable(schema, p.fn(doc)) };
+    return p.done.to;
+  }
 
   // What `error` says: up to three sentences, each with its own lifetime.
   /**
@@ -217,7 +226,7 @@ export function createUserDoc<T>(options: UserDocOptions<T>): UserDoc<T> {
       value = confirmed.value;
       for (const p of pending) {
         try {
-          value = apply(p.fn, value);
+          value = apply(p, value);
         } catch (e) {
           // Never leave a throwing change pending: it would throw on every render.
           pending = pending.filter((q) => q !== p);
@@ -249,14 +258,16 @@ export function createUserDoc<T>(options: UserDocOptions<T>): UserDoc<T> {
    * Resolves `false` when the identity changed meanwhile: the result then
    * belongs to nobody on screen and is not adopted.
    */
-  async function save(change: Change<T>, gen: number): Promise<boolean> {
+  async function save(change: Pending): Promise<boolean> {
+    const { gen } = change;
     if (gen !== generation || !confirmed) return false;
     let base = confirmed;
     for (let attempt = 0; ; attempt++) {
       // Checked before every write: a change queued behind the one that found an
       // unreadable copy must not write over it either.
       if (readOnly) throw new Error(readOnlyMessage);
-      const next = apply(change, base.value);
+      // Checked again as it is sent: a page may have modified in place what it was shown.
+      const next = checkReadable(schema, apply(change, base.value));
       try {
         const etag = await client.put(key, next, {
           ...(base.etag === null ? { ifNoneMatch: "*" as const } : { ifMatch: base.etag }),
@@ -364,8 +375,13 @@ export function createUserDoc<T>(options: UserDocOptions<T>): UserDoc<T> {
     change(change) {
       // The user acts on what is on screen now: what was lost before was seen. (Not
       // while a load is settling: nothing has been shown yet.)
+      const said = notice ?? lost;
       if (state.loaded) notice = lost = null;
-      if (!confirmed) return Promise.resolve(); // signed out, or not loaded yet
+      if (!confirmed) {
+        // Signed out, or not loaded yet: ignored, but what was said is seen now.
+        if (state.loaded && said !== null) publish();
+        return Promise.resolve();
+      }
       if (readOnly) {
         trouble = readOnlyMessage;
         publish();
@@ -382,7 +398,8 @@ export function createUserDoc<T>(options: UserDocOptions<T>): UserDoc<T> {
         .then(async () => {
           if (!pending.includes(entry)) return; // dropped meanwhile (identity change, read-only)
           try {
-            if (!(await save(change, gen))) return; // the identity changed meanwhile
+            if (!(await save(entry))) return; // the identity changed meanwhile
+            trouble = null; // a save that works, not one that fails
           } catch (e) {
             if (gen !== generation) return;
             const signedOut = isStoreError(e) && e.status === 401;
@@ -401,7 +418,6 @@ export function createUserDoc<T>(options: UserDocOptions<T>): UserDoc<T> {
             lost = (e as Error).message;
           }
           if (gen !== generation) return;
-          trouble = null;
           pending = pending.filter((p) => p !== entry);
           publish();
         })

@@ -173,6 +173,87 @@ describe("createUserDoc", () => {
     expect(doc.get()).toMatchObject({ value: { n: 1 }, error: null });
   });
 
+  it("a load's failure is NOT cleared by a save that fails", async () => {
+    const { server, doc } = setup({ n: 0, tags: [] });
+    await doc.load();
+    server.fail(503);
+    await expect(doc.load()).rejects.toThrow(/503/);
+    server.fail(500);
+    await doc.change((d) => ({ ...d, n: 1 }));
+    expect(doc.get().error).toMatch(/500/);
+    expect(doc.get().error).toMatch(/503/);
+  });
+
+  it("a change made while signed out clears the notice of what was lost, and says so", async () => {
+    const { server, doc } = setup({ n: 5, tags: [] });
+    await doc.load();
+    server.signIn(null);
+    await doc.change((d) => ({ ...d, n: 6 }));
+    expect(doc.get().error).toBe("Signed out: one unsaved change was not saved.");
+    let told = 0;
+    doc.subscribe(() => told++);
+    await doc.change((d) => ({ ...d, n: 7 }));
+    expect(doc.get()).toMatchObject({ loaded: true, value: null, error: null });
+    expect(told).toBe(1);
+    await doc.change((d) => ({ ...d, n: 8 })); // nothing more to clear: no redraw
+    expect(told).toBe(1);
+  });
+
+  describe("how often a change is run and checked", () => {
+    /** A schema counting its checks, and a document of its own. */
+    function counting(initial: unknown) {
+      const server = fakeEnlace();
+      server.write("prefs", initial);
+      const count = { checks: 0, runs: 0 };
+      const schema = {
+        parse: (raw: unknown) => Schema.parse(raw),
+        safeParse: (raw: unknown) => {
+          count.checks++;
+          return Schema.safeParse(raw);
+        },
+      };
+      const doc = createUserDoc({ app: "notes", key: "prefs", schema, fetch: server.fetch });
+      const add = (tag: string) =>
+        doc.change((d) => {
+          count.runs++;
+          return { ...d, tags: [...d.tags, tag] };
+        });
+      return { server, doc, count, add };
+    }
+
+    it("once when made and once when sent, however many are waiting", async () => {
+      const { server, doc, count, add } = counting({ n: 0, tags: [] });
+      await doc.load();
+      count.checks = 0;
+      const N = 20;
+      const saved = Array.from({ length: N }, (_, i) => add(`t${i}`));
+      expect(count).toEqual({ checks: N, runs: N });
+      await Promise.all(saved);
+      expect(count).toEqual({ checks: 2 * N, runs: N });
+      expect((server.value("prefs") as Doc).tags).toHaveLength(N);
+      expect(doc.get().value).toEqual(server.value("prefs"));
+    });
+
+    it("again on the newer copy after a 412, and none is lost", async () => {
+      const { server, doc, add } = counting({ n: 0, tags: [] });
+      await doc.load();
+      server.write("prefs", { n: 7, tags: ["theirs"] });
+      await Promise.all([add("a"), add("b"), add("c")]);
+      expect(server.value("prefs")).toEqual({ n: 7, tags: ["theirs", "a", "b", "c"] });
+      expect(doc.get()).toMatchObject({ value: server.value("prefs"), error: null });
+    });
+
+    it("a page that modifies the shown document in place cannot save an unreadable one", async () => {
+      const { server, doc } = setup({ n: 0, tags: [] });
+      await doc.load();
+      const saved = doc.change((d) => ({ ...d, n: 1 }));
+      (doc.get().value as { n: unknown }).n = "one";
+      await saved;
+      expect(puts(server)).toHaveLength(0);
+      expect(doc.get().error).toMatch(/cannot read/);
+    });
+  });
+
   it("a save refused with 401 (signed out in another tab) takes the document off the screen", async () => {
     const { server, doc } = setup({ n: 5, tags: ["private"] });
     await doc.load();
