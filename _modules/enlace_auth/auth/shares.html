@@ -41,7 +41,7 @@
   <link rel="preload" as="script" href="../../../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../../../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../../../_static/documentation_options.js?v=09f5639d"></script>
+    <script src="../../../_static/documentation_options.js?v=ad8de784"></script>
     <script src="../../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -411,7 +411,7 @@ window.runMermaid = runMermaid;</script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.1.98" />
+  <meta name="docsearch:version" content="0.1.99" />
   
     
     <script src="../../../_static/searchtools.js"></script>
@@ -864,7 +864,7 @@ window.runMermaid = runMermaid;</script>
         <span class="n">owner</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
         <span class="n">grantee</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
         <span class="o">*</span><span class="p">,</span>
-        <span class="n">access</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">"rw"</span><span class="p">,</span>
+        <span class="n">access</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">KEEP</span><span class="p">,</span>
         <span class="n">label</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
         <span class="n">expires_at</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">float</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
         <span class="n">granted_by</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
@@ -872,6 +872,10 @@ window.runMermaid = runMermaid;</script>
         <span class="n">now</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">float</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">:</span>
 <span class="w">        </span><span class="sd">"""Create or replace the share ``owner`` → ``grantee`` in ``app_id``.</span>
+
+<span class="sd">        ``access`` and ``prefixes`` left out are those of the share that is there: it</span>
+<span class="sd">        is never widened by leaving something out. A new share is ``"rw"``, on the</span>
+<span class="sd">        whole store.</span>
 
 <span class="sd">        ``expires_at`` is epoch seconds UTC or ``None``; turn a date string into it</span>
 <span class="sd">        with :func:`enlace_auth.auth.grants.parse_expires_at` first.</span>
@@ -886,7 +890,7 @@ window.runMermaid = runMermaid;</script>
             <span class="n">grantee</span> <span class="o">=</span> <span class="n">resolve_account</span><span class="p">(</span><span class="n">grantee</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">_account_exists</span><span class="p">)</span> <span class="ow">or</span> <span class="n">grantee</span>
         <span class="k">if</span> <span class="n">owner</span> <span class="o">==</span> <span class="n">grantee</span><span class="p">:</span>
             <span class="k">raise</span> <span class="n">ShareError</span><span class="p">(</span><span class="s2">"An owner cannot share with themselves."</span><span class="p">)</span>
-        <span class="k">if</span> <span class="n">access</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">ACCESS_LEVELS</span><span class="p">:</span>
+        <span class="k">if</span> <span class="n">access</span> <span class="ow">is</span> <span class="ow">not</span> <span class="n">KEEP</span> <span class="ow">and</span> <span class="n">access</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">ACCESS_LEVELS</span><span class="p">:</span>
             <span class="k">raise</span> <span class="n">ShareError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"access must be one of </span><span class="si">{</span><span class="n">ACCESS_LEVELS</span><span class="si">}</span><span class="s2">, not </span><span class="si">{</span><span class="n">access</span><span class="si">!r}</span><span class="s2">"</span><span class="p">)</span>
         <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">_account_exists</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
             <span class="n">missing</span> <span class="o">=</span> <span class="p">[</span><span class="n">e</span> <span class="k">for</span> <span class="n">e</span> <span class="ow">in</span> <span class="p">(</span><span class="n">owner</span><span class="p">,</span> <span class="n">grantee</span><span class="p">)</span> <span class="k">if</span> <span class="ow">not</span> <span class="bp">self</span><span class="o">.</span><span class="n">_account_exists</span><span class="p">(</span><span class="n">e</span><span class="p">)]</span>
@@ -899,9 +903,12 @@ window.runMermaid = runMermaid;</script>
         <span class="n">label</span> <span class="o">=</span> <span class="p">(</span><span class="n">label</span> <span class="ow">or</span> <span class="s2">""</span><span class="p">)</span><span class="o">.</span><span class="n">strip</span><span class="p">()</span> <span class="ow">or</span> <span class="kc">None</span>
         <span class="k">if</span> <span class="n">label</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="nb">len</span><span class="p">(</span><span class="n">label</span><span class="p">)</span> <span class="o">&gt;</span> <span class="n">MAX_LABEL</span><span class="p">:</span>
             <span class="k">raise</span> <span class="n">ShareError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"label is longer than </span><span class="si">{</span><span class="n">MAX_LABEL</span><span class="si">}</span><span class="s2"> characters"</span><span class="p">)</span>
+        <span class="n">previous</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">app_id</span><span class="p">,</span> <span class="n">owner</span><span class="p">,</span> <span class="n">grantee</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">access</span> <span class="ow">is</span> <span class="n">KEEP</span><span class="p">:</span>
+            <span class="n">access</span> <span class="o">=</span> <span class="s2">"rw"</span> <span class="k">if</span> <span class="n">previous</span> <span class="ow">is</span> <span class="kc">None</span> <span class="k">else</span> <span class="n">previous</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"access"</span><span class="p">)</span>
+            <span class="k">if</span> <span class="n">access</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">ACCESS_LEVELS</span><span class="p">:</span>  <span class="c1"># a damaged record: not for us to guess</span>
+                <span class="k">raise</span> <span class="n">ShareError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"say the access: one of </span><span class="si">{</span><span class="n">ACCESS_LEVELS</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
         <span class="k">if</span> <span class="n">prefixes</span> <span class="ow">is</span> <span class="n">KEEP</span><span class="p">:</span>
-            <span class="c1"># Re-sharing without saying keeps the scope: never widen by omission.</span>
-            <span class="n">previous</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">app_id</span><span class="p">,</span> <span class="n">owner</span><span class="p">,</span> <span class="n">grantee</span><span class="p">)</span>
             <span class="n">scope</span> <span class="o">=</span> <span class="n">previous</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"prefixes"</span><span class="p">)</span> <span class="k">if</span> <span class="n">previous</span> <span class="k">else</span> <span class="kc">None</span>
         <span class="k">else</span><span class="p">:</span>
             <span class="k">try</span><span class="p">:</span>

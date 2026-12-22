@@ -140,7 +140,8 @@ client, redirect URI, PKCE challenge, state, scope and resource — and nothing
 after it expires (see `_consent_binding()`). It must be positive. It is
 also **one-shot**: its first submit (approve or deny) spends it, through
 *consent_claim_once*, so a double-click or a replayed POST gets the stale-form
-page instead of a second code (#55). Like *claim_once* it must be atomic across
+page instead of a second code (#55). So is the code it leads to, spent through the
+same claim when it is exchanged. Like *claim_once* it must be atomic across
 processes. The key is the request’s binding, and a page reload re-mints a token
 for the same binding, so it must remember a claim for as long as the session
 can live (the platform uses `max(consent_ttl, session_max_age)`); when it is

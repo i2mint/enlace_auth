@@ -1,17 +1,15 @@
 # About this build
 
-This documentation was built on **2026-12-22 04:30 UTC** from commit 5dbf8f8 on branch main, for **enlace_auth 0.1.98** (from pyproject.toml).
+This documentation was built on **2026-12-22 05:04 UTC** from commit b386684 on branch main, for **enlace_auth 0.1.99** (from pyproject.toml).
 
-#### WARNING
-The documentation and the package may be misaligned:
-
-- The documented version (0.1.98) is behind the latest release on PyPI (0.1.99): `pip install enlace_auth` gives newer code than these docs describe.
+#### NOTE
+Nothing suggests a mismatch: the tree was clean at the commit above, and the documented version is the one on PyPI.
 
 ## Source
 
 |                     |                                          |
 |---------------------|------------------------------------------|
-| Commit              | 5dbf8f833be1d8d9c494239eac796b6a2e221405 |
+| Commit              | b38668445b974096c436cf82969bc7ed6caf9d8d |
 | Branch              | main                                     |
 | Tags at this commit | none                                     |
 | Working tree        | clean                                    |
@@ -22,9 +20,9 @@ The documentation and the package may be misaligned:
 |              |                                                                               |
 |--------------|-------------------------------------------------------------------------------|
 | Repository   | i2mint/enlace_auth                                                            |
-| Run          | 50971823519                                                                   |
+| Run          | 50976863153                                                                   |
 | Ref          | refs/heads/main                                                               |
-| Event commit | 5dbf8f833be1d8d9c494239eac796b6a2e221405 (in the history of the built commit) |
+| Event commit | b38668445b974096c436cf82969bc7ed6caf9d8d (in the history of the built commit) |
 
 ## Tools
 
@@ -49,13 +47,13 @@ The documentation and the package may be misaligned:
 
 ## Package on PyPI
 
-Latest release: 0.1.99, newer than the documented version (0.1.98).
+Latest release: 0.1.99, the same as the documented version.
 
 ## Reproduce
 
 ```bash
 git clone https://github.com/i2mint/enlace_auth && cd enlace_auth
-git checkout 5dbf8f833be1d8d9c494239eac796b6a2e221405
+git checkout b38668445b974096c436cf82969bc7ed6caf9d8d
 pip install "epythet==0.2.26"
 epythet quickstart . --ignore tests/ scrap/ examples/
 ```

@@ -41,7 +41,7 @@
   <link rel="preload" as="script" href="../../../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../../../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../../../_static/documentation_options.js?v=09f5639d"></script>
+    <script src="../../../_static/documentation_options.js?v=ad8de784"></script>
     <script src="../../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -411,7 +411,7 @@ window.runMermaid = runMermaid;</script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.1.98" />
+  <meta name="docsearch:version" content="0.1.99" />
   
     
     <script src="../../../_static/searchtools.js"></script>
@@ -744,7 +744,7 @@ window.runMermaid = runMermaid;</script>
 
 <span class="kn">import</span><span class="w"> </span><span class="nn">secrets</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">time</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">collections.abc</span><span class="w"> </span><span class="kn">import</span> <span class="n">Iterable</span><span class="p">,</span> <span class="n">MutableMapping</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">collections.abc</span><span class="w"> </span><span class="kn">import</span> <span class="n">Callable</span><span class="p">,</span> <span class="n">Iterable</span><span class="p">,</span> <span class="n">MutableMapping</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Optional</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.auth.share_links</span><span class="w"> </span><span class="kn">import</span> <span class="n">hash_token</span>
@@ -760,10 +760,22 @@ window.runMermaid = runMermaid;</script>
 <div class="viewcode-block" id="InviteTokenStore">
 <a class="viewcode-back" href="../../../_autosummary/enlace_auth.signup.invite_tokens.html#enlace_auth.signup.invite_tokens.InviteTokenStore">[docs]</a>
 <span class="k">class</span><span class="w"> </span><span class="nc">InviteTokenStore</span><span class="p">:</span>
-<span class="w">    </span><span class="sd">"""Invitation-link semantics over a ``MutableMapping`` (``backend``)."""</span>
+<span class="w">    </span><span class="sd">"""Invitation-link semantics over a ``MutableMapping`` (``backend``).</span>
 
-    <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">backend</span><span class="p">:</span> <span class="n">MutableMapping</span><span class="p">):</span>
+<span class="sd">    ``claim_once(sha256 hex) -&gt; bool`` is true for the first caller only, also between</span>
+<span class="sd">    processes: a link is used by whoever has it. Without one it is used by whoever</span>
+<span class="sd">    deletes its record, which is not one caller on macOS: there, several that unlink a</span>
+<span class="sd">    file at once are all told that they did.</span>
+<span class="sd">    """</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span>
+        <span class="bp">self</span><span class="p">,</span>
+        <span class="n">backend</span><span class="p">:</span> <span class="n">MutableMapping</span><span class="p">,</span>
+        <span class="o">*</span><span class="p">,</span>
+        <span class="n">claim_once</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">Callable</span><span class="p">[[</span><span class="nb">str</span><span class="p">],</span> <span class="nb">bool</span><span class="p">]]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="p">):</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">_store</span> <span class="o">=</span> <span class="n">backend</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_claim</span> <span class="o">=</span> <span class="n">claim_once</span> <span class="ow">or</span> <span class="p">(</span><span class="k">lambda</span> <span class="n">_key</span><span class="p">:</span> <span class="kc">True</span><span class="p">)</span>
 
 <div class="viewcode-block" id="InviteTokenStore.create">
 <a class="viewcode-back" href="../../../_autosummary/enlace_auth.signup.invite_tokens.html#enlace_auth.signup.invite_tokens.InviteTokenStore.create">[docs]</a>
@@ -847,10 +859,18 @@ window.runMermaid = runMermaid;</script>
 <span class="w">        </span><span class="sd">""":meth:`redeem` for a token's hash."""</span>
         <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">resolve_key</span><span class="p">(</span><span class="n">app</span><span class="p">,</span> <span class="n">key</span><span class="p">,</span> <span class="n">now</span><span class="o">=</span><span class="n">now</span><span class="p">)</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
             <span class="k">return</span> <span class="kc">False</span>
+        <span class="n">claim</span> <span class="o">=</span> <span class="n">hash_token</span><span class="p">(</span><span class="sa">f</span><span class="s2">"invite:</span><span class="si">{</span><span class="n">key</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="bp">self</span><span class="o">.</span><span class="n">_claim</span><span class="p">(</span><span class="n">claim</span><span class="p">):</span>
+            <span class="k">return</span> <span class="kc">False</span>
         <span class="k">try</span><span class="p">:</span>
             <span class="k">del</span> <span class="bp">self</span><span class="o">.</span><span class="n">_store</span><span class="p">[</span><span class="n">key</span><span class="p">]</span>
         <span class="k">except</span> <span class="ne">KeyError</span><span class="p">:</span>
             <span class="k">return</span> <span class="kc">False</span>  <span class="c1"># another request spent it first</span>
+        <span class="k">except</span> <span class="ne">Exception</span><span class="p">:</span>
+            <span class="c1"># Still there, so not used: the next request may try again.</span>
+            <span class="k">if</span> <span class="n">release</span> <span class="o">:=</span> <span class="nb">getattr</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_claim</span><span class="p">,</span> <span class="s2">"release"</span><span class="p">,</span> <span class="kc">None</span><span class="p">):</span>
+                <span class="n">release</span><span class="p">(</span><span class="n">claim</span><span class="p">)</span>
+            <span class="k">raise</span>
         <span class="k">return</span> <span class="kc">True</span></div>
 
 

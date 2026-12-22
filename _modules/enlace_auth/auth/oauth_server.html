@@ -41,7 +41,7 @@
   <link rel="preload" as="script" href="../../../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../../../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../../../_static/documentation_options.js?v=09f5639d"></script>
+    <script src="../../../_static/documentation_options.js?v=ad8de784"></script>
     <script src="../../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -411,7 +411,7 @@ window.runMermaid = runMermaid;</script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.1.98" />
+  <meta name="docsearch:version" content="0.1.99" />
   
     
     <script src="../../../_static/searchtools.js"></script>
@@ -1000,7 +1000,8 @@ window.runMermaid = runMermaid;</script>
 <span class="sd">    after it expires (see :func:`_consent_binding`). It must be positive. It is</span>
 <span class="sd">    also **one-shot**: its first submit (approve or deny) spends it, through</span>
 <span class="sd">    *consent_claim_once*, so a double-click or a replayed POST gets the stale-form</span>
-<span class="sd">    page instead of a second code (#55). Like *claim_once* it must be atomic across</span>
+<span class="sd">    page instead of a second code (#55). So is the code it leads to, spent through the</span>
+<span class="sd">    same claim when it is exchanged. Like *claim_once* it must be atomic across</span>
 <span class="sd">    processes. The key is the request's binding, and a page reload re-mints a token</span>
 <span class="sd">    for the same binding, so it must remember a claim for as long as the session</span>
 <span class="sd">    can live (the platform uses ``max(consent_ttl, session_max_age)``); when it is</span>
@@ -1216,9 +1217,9 @@ window.runMermaid = runMermaid;</script>
             <span class="n">_local_claims</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">key</span><span class="p">)</span>
             <span class="k">return</span> <span class="kc">True</span>
 
-    <span class="k">def</span><span class="w"> </span><span class="nf">_claim_consent</span><span class="p">(</span><span class="n">binding</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
-<span class="w">        </span><span class="sd">"""Spend the consent approval for *binding*, exactly once (#55)."""</span>
-        <span class="n">key</span> <span class="o">=</span> <span class="n">hashlib</span><span class="o">.</span><span class="n">sha256</span><span class="p">(</span><span class="sa">f</span><span class="s2">"consent:</span><span class="si">{</span><span class="n">binding</span><span class="si">}</span><span class="s2">"</span><span class="o">.</span><span class="n">encode</span><span class="p">())</span><span class="o">.</span><span class="n">hexdigest</span><span class="p">()</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">_spend</span><span class="p">(</span><span class="n">kind</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">value</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Spend a consent approval (#55) or an authorization code, exactly once."""</span>
+        <span class="n">key</span> <span class="o">=</span> <span class="n">hashlib</span><span class="o">.</span><span class="n">sha256</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">kind</span><span class="si">}</span><span class="s2">:</span><span class="si">{</span><span class="n">value</span><span class="si">}</span><span class="s2">"</span><span class="o">.</span><span class="n">encode</span><span class="p">())</span><span class="o">.</span><span class="n">hexdigest</span><span class="p">()</span>
         <span class="k">if</span> <span class="n">consent_claim_once</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
             <span class="k">return</span> <span class="n">consent_claim_once</span><span class="p">(</span><span class="n">key</span><span class="p">)</span>
         <span class="c1"># Not *claim_once*: that one is the refresh grant's, with a window sized</span>
@@ -1594,7 +1595,7 @@ window.runMermaid = runMermaid;</script>
         <span class="c1"># One click, one code (#55): the first submit for this binding spends it,</span>
         <span class="c1"># whatever the decision, so a double-click or a replay within consent_ttl</span>
         <span class="c1"># is stale rather than a second code for the same PKCE challenge.</span>
-        <span class="k">if</span> <span class="ow">not</span> <span class="n">_claim_consent</span><span class="p">(</span><span class="n">expected</span><span class="p">):</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="n">_spend</span><span class="p">(</span><span class="s2">"consent"</span><span class="p">,</span> <span class="n">expected</span><span class="p">):</span>
             <span class="k">return</span> <span class="n">stale</span>
         <span class="n">_</span><span class="p">,</span> <span class="n">err</span> <span class="o">=</span> <span class="n">_validate_authorize</span><span class="p">(</span>
             <span class="p">{</span><span class="s2">"client_id"</span><span class="p">:</span> <span class="n">client_id</span><span class="p">,</span> <span class="s2">"redirect_uri"</span><span class="p">:</span> <span class="n">redirect_uri</span><span class="p">}</span>
@@ -1714,12 +1715,17 @@ window.runMermaid = runMermaid;</script>
         <span class="k">except</span> <span class="ne">ValueError</span><span class="p">:</span>
             <span class="k">return</span> <span class="n">JSONResponse</span><span class="p">({</span><span class="s2">"error"</span><span class="p">:</span> <span class="s2">"invalid_grant"</span><span class="p">},</span> <span class="n">status_code</span><span class="o">=</span><span class="mi">400</span><span class="p">)</span>
         <span class="n">data</span> <span class="o">=</span> <span class="n">code_store</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">code</span><span class="p">)</span>
-        <span class="c1"># One-time use: remove regardless of outcome.</span>
+        <span class="c1"># One-time use, whatever the outcome. The claim says who used it: two requests</span>
+        <span class="c1"># at once may both read the code before either has removed it. Whoever holds the</span>
+        <span class="c1"># claim removes it; not there any more, it was used under an older claim.</span>
         <span class="k">if</span> <span class="n">data</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
             <span class="k">try</span><span class="p">:</span>
-                <span class="k">del</span> <span class="n">code_store</span><span class="p">[</span><span class="n">code</span><span class="p">]</span>
+                <span class="k">if</span> <span class="n">_spend</span><span class="p">(</span><span class="s2">"code"</span><span class="p">,</span> <span class="n">code</span><span class="p">):</span>
+                    <span class="k">del</span> <span class="n">code_store</span><span class="p">[</span><span class="n">code</span><span class="p">]</span>
+                <span class="k">else</span><span class="p">:</span>
+                    <span class="n">data</span> <span class="o">=</span> <span class="kc">None</span>
             <span class="k">except</span> <span class="ne">KeyError</span><span class="p">:</span>
-                <span class="k">pass</span>
+                <span class="n">data</span> <span class="o">=</span> <span class="kc">None</span>
         <span class="k">if</span> <span class="p">(</span>
             <span class="n">data</span> <span class="ow">is</span> <span class="kc">None</span>
             <span class="ow">or</span> <span class="n">data</span><span class="p">[</span><span class="s2">"exp"</span><span class="p">]</span> <span class="o">&lt;</span> <span class="n">now</span>

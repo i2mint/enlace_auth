@@ -42,7 +42,7 @@ True
 | [`PendingCodes`](#enlace_auth.signup.codes.PendingCodes)(store, \*, signing_key[, ttl, ...])   | Issue and check one-time codes.   |
 |-----------------------------------------------------------------------------------------------------|-----------------------------------|
 
-### *class* enlace_auth.signup.codes.PendingCodes(store, \*, signing_key, ttl=600, max_attempts=3, clock=<built-in function time>)
+### *class* enlace_auth.signup.codes.PendingCodes(store, \*, signing_key, ttl=600, max_attempts=3, clock=<built-in function time>, claim_once=None)
 
 Bases: [`object`](https://docs.python.org/3/builtins/functions.html#object)
 

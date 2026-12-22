@@ -330,9 +330,13 @@ a list is those prefixes only. A malformed `prefixes` field reaches nothing
 * **Return type:**
   [`Optional`](https://docs.python.org/3/library/typing.html#typing.Optional)[[`list`](https://docs.python.org/3/builtins/stdtypes.html#list)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str)]]
 
-#### share(app_id, owner, grantee, \*, access='rw', label=None, expires_at=None, granted_by=None, prefixes=<object object>, now=None)
+#### share(app_id, owner, grantee, \*, access=<object object>, label=None, expires_at=None, granted_by=None, prefixes=<object object>, now=None)
 
 Create or replace the share `owner` → `grantee` in `app_id`.
+
+`access` and `prefixes` left out are those of the share that is there: it
+is never widened by leaving something out. A new share is `"rw"`, on the
+whole store.
 
 `expires_at` is epoch seconds UTC or `None`; turn a date string into it
 with [`enlace_auth.auth.grants.parse_expires_at()`](enlace_auth.auth.grants.html.md#enlace_auth.auth.grants.parse_expires_at) first.
@@ -347,7 +351,7 @@ Return an argon2id hash string for `password`.
 * **Return type:**
   [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)
 
-### enlace_auth.auth.make_auth_router(\*, session_store, user_store, signing_key, cookie_name='enlace_session', session_max_age=86400, secure_cookies=True, cookie_domain=None, shared_password_for=<function <lambda>>, send_email=None, reset_token_max_age=1800, public_base_url=None, on_credentials_changed=None, reset_allowed=<function <lambda>>, login_page_extras=None, account_page_extras=None, features_of=None)
+### enlace_auth.auth.make_auth_router(\*, session_store, user_store, signing_key, cookie_name='enlace_session', session_max_age=86400, secure_cookies=True, cookie_domain=None, shared_password_for=<function <lambda>>, send_email=None, reset_token_max_age=1800, public_base_url=None, on_credentials_changed=None, count_passkeys=<function <lambda>>, reset_allowed=<function <lambda>>, login_page_extras=None, account_page_extras=None, features_of=None)
 
 Build a FastAPI router exposing `/auth/*` endpoints.
 
@@ -379,6 +383,9 @@ Build a FastAPI router exposing `/auth/*` endpoints.
     browser sessions only; the plugin injects one that also revokes the
     account’s OAuth connector refresh families (see
     `enlace_auth.auth.revocation`).
+  * **count_passkeys** ([`Callable`](https://docs.python.org/3/library/typing.html#typing.Callable)[[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str)], [`int`](https://docs.python.org/3/builtins/functions.html#int)]) – `count(email) -> int`. A reset keeps the account’s
+    passkeys (whoever reads its mail must not swap them for their own),
+    so its answer says how many are still registered, as `passkeys_kept`.
   * **reset_allowed** ([`Callable`](https://docs.python.org/3/library/typing.html#typing.Callable)[[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), `Request`], [`bool`](https://docs.python.org/3/builtins/functions.html#bool)]) – `allowed(email, request)`, the rate limit on
     password-reset mail; False answers 429.
   * **account_page_extras** ([`Optional`](https://docs.python.org/3/library/typing.html#typing.Optional)[[`Callable`](https://docs.python.org/3/library/typing.html#typing.Callable)[[`Request`, [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)], [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)]]) – `(request, next_url or

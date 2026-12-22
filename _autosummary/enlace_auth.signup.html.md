@@ -24,7 +24,7 @@ research: `misc/docs/research/self-signup-synthesis.md`.
 | [`SignupPolicy`](#enlace_auth.signup.SignupPolicy)(\*[, default, apps, allowlist, ...])  | The per-app sign-up policy of `[auth.signup]`.     |
 | [`TimedHoneypot`](#enlace_auth.signup.TimedHoneypot)(signing_key, \*[, min_seconds, ...]) | Honeypot field plus a signed time-to-submit token. |
 
-### *class* enlace_auth.signup.PendingCodes(store, \*, signing_key, ttl=600, max_attempts=3, clock=<built-in function time>)
+### *class* enlace_auth.signup.PendingCodes(store, \*, signing_key, ttl=600, max_attempts=3, clock=<built-in function time>, claim_once=None)
 
 Bases: [`object`](https://docs.python.org/3/builtins/functions.html#object)
 

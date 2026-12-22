@@ -41,7 +41,7 @@
   <link rel="preload" as="script" href="../../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../../_static/documentation_options.js?v=09f5639d"></script>
+    <script src="../../_static/documentation_options.js?v=ad8de784"></script>
     <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -411,7 +411,7 @@ window.runMermaid = runMermaid;</script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.1.98" />
+  <meta name="docsearch:version" content="0.1.99" />
   
     
     <script src="../../_static/searchtools.js"></script>
@@ -1554,6 +1554,7 @@ window.runMermaid = runMermaid;</script>
     <span class="n">policy</span><span class="p">,</span>
     <span class="n">admin_emails</span><span class="p">:</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="o">...</span><span class="p">],</span>
     <span class="n">delete_account</span><span class="p">,</span>
+    <span class="n">single_use</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">Callable</span><span class="p">[[</span><span class="nb">str</span><span class="p">],</span> <span class="nb">bool</span><span class="p">]]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Build the sign-up router and the hooks it adds to the auth pages.</span>
 
@@ -1613,6 +1614,7 @@ window.runMermaid = runMermaid;</script>
     <span class="n">bot_check</span> <span class="o">=</span> <span class="n">TimedHoneypot</span><span class="p">(</span><span class="n">signing_key</span><span class="p">,</span> <span class="n">min_seconds</span><span class="o">=</span><span class="n">cfg</span><span class="o">.</span><span class="n">bot_min_seconds</span><span class="p">)</span>
     <span class="n">codes</span> <span class="o">=</span> <span class="n">PendingCodes</span><span class="p">(</span>
         <span class="n">platform_factory</span><span class="p">(</span><span class="s2">"signin_codes"</span><span class="p">),</span>
+        <span class="n">claim_once</span><span class="o">=</span><span class="n">single_use</span><span class="p">,</span>
         <span class="n">signing_key</span><span class="o">=</span><span class="n">signing_key</span><span class="p">,</span>
         <span class="n">ttl</span><span class="o">=</span><span class="n">cfg</span><span class="o">.</span><span class="n">code_ttl_seconds</span><span class="p">,</span>
         <span class="n">max_attempts</span><span class="o">=</span><span class="n">cfg</span><span class="o">.</span><span class="n">max_attempts</span><span class="p">,</span>
@@ -1773,6 +1775,18 @@ window.runMermaid = runMermaid;</script>
     <span class="k">return</span> <span class="n">out</span>
 
 
+<span class="k">def</span><span class="w"> </span><span class="nf">_passkey_records</span><span class="p">(</span><span class="o">*</span><span class="p">,</span> <span class="n">platform_factory</span><span class="p">,</span> <span class="n">signing_key</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""The passkeys accounts have while ``[auth.passkeys]`` is off, to remove them with</span>
+<span class="sd">    their account: one left behind would sign in again once the feature is back."""</span>
+    <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.passkeys.core</span><span class="w"> </span><span class="kn">import</span> <span class="n">PasskeyService</span>
+
+    <span class="k">return</span> <span class="n">PasskeyService</span><span class="p">(</span>
+        <span class="n">platform_factory</span><span class="p">(</span><span class="s2">"passkeys"</span><span class="p">),</span>
+        <span class="n">signing_key</span><span class="o">=</span><span class="n">signing_key</span><span class="p">,</span>
+        <span class="n">usage</span><span class="o">=</span><span class="n">platform_factory</span><span class="p">(</span><span class="s2">"passkey_usage"</span><span class="p">),</span>
+    <span class="p">)</span>
+
+
 <span class="k">def</span><span class="w"> </span><span class="nf">_passkey_page_extras</span><span class="p">(</span><span class="n">passkeys</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">dict</span><span class="p">],</span> <span class="n">signup</span><span class="p">:</span> <span class="nb">dict</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""The sign-in and account page hooks, with the passkey markup added.</span>
 
@@ -1892,6 +1906,19 @@ window.runMermaid = runMermaid;</script>
         <span class="n">admin_emails</span><span class="o">=</span><span class="n">admin_emails</span><span class="p">,</span>
         <span class="n">signing_key</span><span class="o">=</span><span class="n">signing_key</span><span class="p">,</span>
     <span class="p">)</span>
+    <span class="n">passkey_records</span> <span class="o">=</span> <span class="p">(</span>
+        <span class="n">passkeys</span><span class="p">[</span><span class="s2">"service"</span><span class="p">]</span>
+        <span class="k">if</span> <span class="n">passkeys</span>
+        <span class="k">else</span> <span class="n">_passkey_records</span><span class="p">(</span>
+            <span class="n">platform_factory</span><span class="o">=</span><span class="n">platform_factory</span><span class="p">,</span> <span class="n">signing_key</span><span class="o">=</span><span class="n">signing_key</span>
+        <span class="p">)</span>
+    <span class="p">)</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">count_passkeys</span><span class="p">(</span><span class="n">email</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">int</span><span class="p">:</span>
+        <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.passkeys.core</span><span class="w"> </span><span class="kn">import</span> <span class="n">ANY_PURPOSE</span>
+
+        <span class="k">return</span> <span class="n">passkey_records</span><span class="o">.</span><span class="n">count</span><span class="p">(</span><span class="n">email</span><span class="p">,</span> <span class="n">purpose</span><span class="o">=</span><span class="n">ANY_PURPOSE</span><span class="p">)</span>
+
     <span class="n">session_store</span> <span class="o">=</span> <span class="n">SessionStore</span><span class="p">(</span>
         <span class="n">session_backend</span><span class="p">,</span>
         <span class="n">max_age</span><span class="o">=</span><span class="n">auth_cfg</span><span class="o">.</span><span class="n">session_max_age_seconds</span><span class="p">,</span>
@@ -1930,11 +1957,17 @@ window.runMermaid = runMermaid;</script>
     <span class="n">invites</span> <span class="o">=</span> <span class="n">platform_factory</span><span class="p">(</span><span class="s2">"invites"</span><span class="p">)</span>
     <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.signup.invite_tokens</span><span class="w"> </span><span class="kn">import</span> <span class="n">InviteTokenStore</span>
 
+    <span class="c1"># What says that a code or an invitation is used by this request and no other.</span>
+    <span class="n">single_use</span> <span class="o">=</span> <span class="n">_make_file_claim</span><span class="p">(</span>
+        <span class="n">Path</span><span class="p">(</span><span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">expanduser</span><span class="p">(</span><span class="n">auth_cfg</span><span class="o">.</span><span class="n">stores</span><span class="o">.</span><span class="n">path</span><span class="p">))</span> <span class="o">/</span> <span class="s2">"signup_claims"</span>
+    <span class="p">)</span>
     <span class="n">signup_policy</span> <span class="o">=</span> <span class="n">_build_signup_policy</span><span class="p">(</span>
         <span class="n">auth_cfg</span><span class="p">,</span>
         <span class="n">admin_emails</span><span class="p">,</span>
         <span class="n">invites</span><span class="o">=</span><span class="n">invites</span><span class="p">,</span>
-        <span class="n">tokens</span><span class="o">=</span><span class="n">InviteTokenStore</span><span class="p">(</span><span class="n">platform_factory</span><span class="p">(</span><span class="s2">"invite_tokens"</span><span class="p">)),</span>
+        <span class="n">tokens</span><span class="o">=</span><span class="n">InviteTokenStore</span><span class="p">(</span>
+            <span class="n">platform_factory</span><span class="p">(</span><span class="s2">"invite_tokens"</span><span class="p">),</span> <span class="n">claim_once</span><span class="o">=</span><span class="n">single_use</span>
+        <span class="p">),</span>
     <span class="p">)</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">can_register</span><span class="p">(</span><span class="n">email</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
@@ -2116,7 +2149,7 @@ window.runMermaid = runMermaid;</script>
         <span class="n">grant_store</span><span class="o">=</span><span class="n">grant_store</span><span class="p">,</span>
         <span class="n">user_data</span><span class="o">=</span><span class="n">user_data_backend</span><span class="p">,</span>
         <span class="n">sign_ins</span><span class="o">=</span><span class="n">platform_factory</span><span class="p">(</span><span class="s2">"sign_ins"</span><span class="p">),</span>
-        <span class="n">passkeys</span><span class="o">=</span><span class="n">passkeys</span><span class="p">[</span><span class="s2">"service"</span><span class="p">]</span> <span class="k">if</span> <span class="n">passkeys</span> <span class="k">else</span> <span class="kc">None</span><span class="p">,</span>
+        <span class="n">passkeys</span><span class="o">=</span><span class="n">passkey_records</span><span class="p">,</span>
         <span class="n">handles</span><span class="o">=</span><span class="n">handles_registry</span><span class="p">,</span>
         <span class="n">display_names</span><span class="o">=</span><span class="n">display_names</span><span class="p">,</span>
     <span class="p">)</span>
@@ -2146,6 +2179,7 @@ window.runMermaid = runMermaid;</script>
         <span class="n">policy</span><span class="o">=</span><span class="n">signup_policy</span><span class="p">,</span>
         <span class="n">admin_emails</span><span class="o">=</span><span class="n">admin_emails</span><span class="p">,</span>
         <span class="n">delete_account</span><span class="o">=</span><span class="n">delete_account</span><span class="p">,</span>
+        <span class="n">single_use</span><span class="o">=</span><span class="n">single_use</span><span class="p">,</span>
     <span class="p">)</span>
     <span class="n">passkey_pages</span> <span class="o">=</span> <span class="n">_passkey_page_extras</span><span class="p">(</span><span class="n">passkeys</span><span class="p">,</span> <span class="n">signup</span><span class="p">)</span>
 
@@ -2161,6 +2195,7 @@ window.runMermaid = runMermaid;</script>
         <span class="n">send_email</span><span class="o">=</span><span class="n">email_sender</span><span class="p">,</span>
         <span class="n">public_base_url</span><span class="o">=</span><span class="n">_public_base_url</span><span class="p">(</span><span class="n">config</span><span class="p">,</span> <span class="n">auth_cfg</span><span class="p">),</span>
         <span class="n">on_credentials_changed</span><span class="o">=</span><span class="n">on_credentials_changed</span><span class="p">,</span>
+        <span class="n">count_passkeys</span><span class="o">=</span><span class="n">count_passkeys</span><span class="p">,</span>
         <span class="n">reset_allowed</span><span class="o">=</span><span class="n">signup</span><span class="p">[</span><span class="s2">"reset_allowed"</span><span class="p">],</span>
         <span class="n">login_page_extras</span><span class="o">=</span><span class="n">passkey_pages</span><span class="p">[</span><span class="s2">"login_page_extras"</span><span class="p">],</span>
         <span class="n">account_page_extras</span><span class="o">=</span><span class="n">_with_username_link</span><span class="p">(</span>
@@ -2382,6 +2417,7 @@ window.runMermaid = runMermaid;</script>
         <span class="n">oauth_server_enabled</span><span class="o">=</span><span class="n">auth_cfg</span><span class="o">.</span><span class="n">oauth_server</span><span class="o">.</span><span class="n">enabled</span><span class="p">,</span>
         <span class="n">public_base_url</span><span class="o">=</span><span class="n">_public_base_url</span><span class="p">(</span><span class="n">config</span><span class="p">,</span> <span class="n">auth_cfg</span><span class="p">),</span>
         <span class="n">on_credentials_changed</span><span class="o">=</span><span class="n">on_credentials_changed</span><span class="p">,</span>
+        <span class="n">count_passkeys</span><span class="o">=</span><span class="n">count_passkeys</span><span class="p">,</span>
         <span class="n">delete_account</span><span class="o">=</span><span class="n">delete_account</span><span class="p">,</span>
         <span class="n">handles</span><span class="o">=</span><span class="n">handles</span><span class="p">,</span>
     <span class="p">)</span>

@@ -41,7 +41,7 @@
   <link rel="preload" as="script" href="../../../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../../../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../../../_static/documentation_options.js?v=09f5639d"></script>
+    <script src="../../../_static/documentation_options.js?v=ad8de784"></script>
     <script src="../../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -411,7 +411,7 @@ window.runMermaid = runMermaid;</script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.1.98" />
+  <meta name="docsearch:version" content="0.1.99" />
   
     
     <script src="../../../_static/searchtools.js"></script>
@@ -869,7 +869,8 @@ window.runMermaid = runMermaid;</script>
 <span class="s2">  });</span>
 <span class="s2">  let body = </span><span class="si">{}</span><span class="s2">;</span>
 <span class="s2">  try { body = await r.json(); } catch(e) </span><span class="si">{}</span>
-<span class="s2">  return {ok:r.ok, status:r.status, detail:(body &amp;&amp; body.detail) || ''};</span>
+<span class="s2">  body = body || </span><span class="si">{}</span><span class="s2">;</span>
+<span class="s2">  return {ok:r.ok, status:r.status, detail:body.detail || '', body:body};</span>
 <span class="s2">}</span>
 <span class="s2">"""</span>
 
@@ -1320,6 +1321,12 @@ window.runMermaid = runMermaid;</script>
 <span class="s2">  &lt;button id="submit" type="submit"&gt;Set new password&lt;/button&gt;</span>
 <span class="s2">&lt;/form&gt;</span>
 <span class="si">{</span><span class="n">_msg_div</span><span class="p">(</span><span class="n">error</span><span class="p">)</span><span class="si">}</span>
+<span class="s2">&lt;div id="kept" hidden&gt;</span>
+<span class="s2">  &lt;p&gt;Passkeys still registered on this account: &lt;strong id="kept-n"&gt;&lt;/strong&gt;. A new</span>
+<span class="s2">  password does not remove them. If one of them may not be yours, tell the people who</span>
+<span class="s2">  run this site.&lt;/p&gt;</span>
+<span class="s2">  &lt;div class="actions"&gt;&lt;a class="btn" href="/"&gt;Continue&lt;/a&gt;&lt;/div&gt;</span>
+<span class="s2">&lt;/div&gt;</span>
 <span class="s2">&lt;div class="nav"&gt;</span>
 <span class="s2">  &lt;a href="/auth/login"&gt;Back to sign in&lt;/a&gt;</span>
 <span class="s2">&lt;/div&gt;</span>
@@ -1353,7 +1360,12 @@ window.runMermaid = runMermaid;</script>
 <span class="s2">      msg.textContent = "Password updated — you're now signed in.";</span>
 <span class="s2">      msg.className = 'msg ok';</span>
 <span class="s2">      f.style.display = 'none';</span>
-<span class="s2">      setTimeout(() =&gt; window.location.assign('/'), 1200);</span>
+<span class="s2">      // A new password removes no passkey: say so, and give time to read it.</span>
+<span class="s2">      const kept = res.body.passkeys_kept || 0;</span>
+<span class="s2">      if (kept) </span><span class="se">{{</span>
+<span class="s2">        document.getElementById('kept-n').textContent = kept;</span>
+<span class="s2">        document.getElementById('kept').hidden = false;</span>
+<span class="s2">      </span><span class="se">}}</span><span class="s2"> else setTimeout(() =&gt; window.location.assign('/'), 1200);</span>
 <span class="s2">    </span><span class="se">}}</span><span class="s2"> else </span><span class="se">{{</span>
 <span class="s2">      msg.textContent = res.detail || ('Reset failed (' + res.status + ').');</span>
 <span class="s2">      msg.className = 'msg err';</span>

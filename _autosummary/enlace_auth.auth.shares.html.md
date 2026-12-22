@@ -159,9 +159,13 @@ a list is those prefixes only. A malformed `prefixes` field reaches nothing
 * **Return type:**
   [`Optional`](https://docs.python.org/3/library/typing.html#typing.Optional)[[`list`](https://docs.python.org/3/builtins/stdtypes.html#list)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str)]]
 
-#### share(app_id, owner, grantee, \*, access='rw', label=None, expires_at=None, granted_by=None, prefixes=<object object>, now=None)
+#### share(app_id, owner, grantee, \*, access=<object object>, label=None, expires_at=None, granted_by=None, prefixes=<object object>, now=None)
 
 Create or replace the share `owner` → `grantee` in `app_id`.
+
+`access` and `prefixes` left out are those of the share that is there: it
+is never widened by leaving something out. A new share is `"rw"`, on the
+whole store.
 
 `expires_at` is epoch seconds UTC or `None`; turn a date string into it
 with [`enlace_auth.auth.grants.parse_expires_at()`](enlace_auth.auth.grants.html.md#enlace_auth.auth.grants.parse_expires_at) first.

@@ -40,18 +40,23 @@ True
 
 ### Classes
 
-| [`InviteTokenStore`](#enlace_auth.signup.invite_tokens.InviteTokenStore)(backend)   | Invitation-link semantics over a `MutableMapping` (`backend`).   |
-|------------------------------------------------------------------------------|------------------------------------------------------------------|
+| [`InviteTokenStore`](#enlace_auth.signup.invite_tokens.InviteTokenStore)(backend, \*[, claim_once])   | Invitation-link semantics over a `MutableMapping` (`backend`).   |
+|------------------------------------------------------------------------------------------------|------------------------------------------------------------------|
 
 ### enlace_auth.signup.invite_tokens.ALL_APPS *= '\*'*
 
 `apps` entry meaning every app (as for an address invitation).
 
-### *class* enlace_auth.signup.invite_tokens.InviteTokenStore(backend)
+### *class* enlace_auth.signup.invite_tokens.InviteTokenStore(backend, `*`, claim_once=None)
 
 Bases: [`object`](https://docs.python.org/3/builtins/functions.html#object)
 
 Invitation-link semantics over a `MutableMapping` (`backend`).
+
+`claim_once(sha256 hex) -> bool` is true for the first caller only, also between
+processes: a link is used by whoever has it. Without one it is used by whoever
+deletes its record, which is not one caller on macOS: there, several that unlink a
+file at once are all told that they did.
 
 #### create(apps=('\*',), `*`, ttl, invited_by=None, now=None)
 

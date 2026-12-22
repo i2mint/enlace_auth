@@ -41,7 +41,7 @@
   <link rel="preload" as="script" href="../../../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../../../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../../../_static/documentation_options.js?v=09f5639d"></script>
+    <script src="../../../_static/documentation_options.js?v=ad8de784"></script>
     <script src="../../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -411,7 +411,7 @@ window.runMermaid = runMermaid;</script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.1.98" />
+  <meta name="docsearch:version" content="0.1.99" />
   
     
     <script src="../../../_static/searchtools.js"></script>
@@ -743,6 +743,7 @@ window.runMermaid = runMermaid;</script>
 
 
 <span class="k">class</span><span class="w"> </span><span class="nc">_ShareBody</span><span class="p">(</span><span class="n">BaseModel</span><span class="p">):</span>
+    <span class="c1"># "ro" or "rw". Left out: what the share has already, "rw" for a new one.</span>
     <span class="n">access</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">"rw"</span>
     <span class="n">label</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span>
     <span class="c1"># Key prefixes the share reaches (``playlists/&lt;id&gt;``); null = the whole store.</span>
@@ -850,9 +851,12 @@ window.runMermaid = runMermaid;</script>
                 <span class="n">app_id</span><span class="p">,</span>
                 <span class="n">me</span><span class="p">,</span>
                 <span class="n">grantee</span><span class="p">,</span>
-                <span class="n">access</span><span class="o">=</span><span class="n">body</span><span class="o">.</span><span class="n">access</span><span class="p">,</span>
                 <span class="n">label</span><span class="o">=</span><span class="n">body</span><span class="o">.</span><span class="n">label</span><span class="p">,</span>
-                <span class="n">prefixes</span><span class="o">=</span><span class="n">body</span><span class="o">.</span><span class="n">prefixes</span><span class="p">,</span>
+                <span class="c1"># Left out, a share keeps the access and prefixes it has: it is never</span>
+                <span class="c1"># made wider by omission. Null is the whole store, and is said.</span>
+                <span class="o">**</span><span class="n">body</span><span class="o">.</span><span class="n">model_dump</span><span class="p">(</span>
+                    <span class="n">include</span><span class="o">=</span><span class="p">{</span><span class="s2">"access"</span><span class="p">,</span> <span class="s2">"prefixes"</span><span class="p">}</span> <span class="o">&amp;</span> <span class="n">body</span><span class="o">.</span><span class="n">model_fields_set</span>
+                <span class="p">),</span>
                 <span class="n">expires_at</span><span class="o">=</span><span class="n">parse_expires_at</span><span class="p">(</span><span class="n">body</span><span class="o">.</span><span class="n">expires_at</span><span class="p">),</span>
                 <span class="n">granted_by</span><span class="o">=</span><span class="n">me</span><span class="p">,</span>
             <span class="p">)</span>

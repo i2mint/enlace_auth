@@ -41,7 +41,7 @@
   <link rel="preload" as="script" href="../../../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../../../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../../../_static/documentation_options.js?v=09f5639d"></script>
+    <script src="../../../_static/documentation_options.js?v=ad8de784"></script>
     <script src="../../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -411,7 +411,7 @@ window.runMermaid = runMermaid;</script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.1.98" />
+  <meta name="docsearch:version" content="0.1.99" />
   
     
     <script src="../../../_static/searchtools.js"></script>
@@ -831,6 +831,7 @@ window.runMermaid = runMermaid;</script>
     <span class="n">reset_token_max_age</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="n">DEFAULT_EMAIL_TTL</span><span class="p">,</span>
     <span class="n">public_base_url</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="n">on_credentials_changed</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">CredentialsChanged</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="n">count_passkeys</span><span class="p">:</span> <span class="n">Callable</span><span class="p">[[</span><span class="nb">str</span><span class="p">],</span> <span class="nb">int</span><span class="p">]</span> <span class="o">=</span> <span class="k">lambda</span> <span class="n">_email</span><span class="p">:</span> <span class="mi">0</span><span class="p">,</span>
     <span class="n">reset_allowed</span><span class="p">:</span> <span class="n">Callable</span><span class="p">[[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Request</span><span class="p">],</span> <span class="nb">bool</span><span class="p">]</span> <span class="o">=</span> <span class="k">lambda</span> <span class="n">_email</span><span class="p">,</span> <span class="n">_request</span><span class="p">:</span> <span class="kc">True</span><span class="p">,</span>
     <span class="n">login_page_extras</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">Callable</span><span class="p">[[</span><span class="n">Request</span><span class="p">,</span> <span class="nb">str</span><span class="p">],</span> <span class="nb">dict</span><span class="p">]]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="n">account_page_extras</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">Callable</span><span class="p">[[</span><span class="n">Request</span><span class="p">,</span> <span class="nb">str</span><span class="p">],</span> <span class="nb">dict</span><span class="p">]]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
@@ -866,6 +867,9 @@ window.runMermaid = runMermaid;</script>
 <span class="sd">            browser sessions only; the plugin injects one that also revokes the</span>
 <span class="sd">            account's OAuth connector refresh families (see</span>
 <span class="sd">            ``enlace_auth.auth.revocation``).</span>
+<span class="sd">        count_passkeys: ``count(email) -&gt; int``. A reset keeps the account's</span>
+<span class="sd">            passkeys (whoever reads its mail must not swap them for their own),</span>
+<span class="sd">            so its answer says how many are still registered, as ``passkeys_kept``.</span>
 <span class="sd">        reset_allowed: ``allowed(email, request)``, the rate limit on</span>
 <span class="sd">            password-reset mail; False answers 429.</span>
 <span class="sd">        login_page_extras / account_page_extras: ``(request, next_url or</span>
@@ -1258,7 +1262,12 @@ window.runMermaid = runMermaid;</script>
             <span class="n">still</span><span class="o">=</span><span class="k">lambda</span> <span class="n">now</span><span class="p">:</span> <span class="n">now</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"password_hash"</span><span class="p">)</span> <span class="o">==</span> <span class="n">password_hash</span><span class="p">,</span>
         <span class="p">)</span>
         <span class="n">_set_session_cookie</span><span class="p">(</span><span class="n">request</span><span class="p">,</span> <span class="n">response</span><span class="p">,</span> <span class="n">session_id</span><span class="p">)</span>
-        <span class="k">return</span> <span class="p">{</span><span class="s2">"ok"</span><span class="p">:</span> <span class="kc">True</span><span class="p">,</span> <span class="s2">"email"</span><span class="p">:</span> <span class="n">email</span><span class="p">}</span>
+        <span class="n">kept</span> <span class="o">=</span> <span class="n">count_passkeys</span><span class="p">(</span><span class="n">email</span><span class="p">)</span>
+        <span class="k">return</span> <span class="p">{</span>
+            <span class="s2">"ok"</span><span class="p">:</span> <span class="kc">True</span><span class="p">,</span>
+            <span class="s2">"email"</span><span class="p">:</span> <span class="n">email</span><span class="p">,</span>
+            <span class="o">**</span><span class="p">({</span><span class="s2">"passkeys_kept"</span><span class="p">:</span> <span class="n">kept</span><span class="p">}</span> <span class="k">if</span> <span class="n">kept</span> <span class="k">else</span> <span class="p">{}),</span>
+        <span class="p">}</span>
 
     <span class="nd">@router</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"/csrf"</span><span class="p">)</span>
     <span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">csrf</span><span class="p">(</span><span class="n">request</span><span class="p">:</span> <span class="n">Request</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]:</span>
