@@ -123,6 +123,30 @@ class AppConditions:
         """
         return self._subject_of(email)
 
+    def in_force(self, condition: str) -> str:
+        """*condition* with its version in force now, as an account keeps the terms it
+        was made under: ``platform.terms@3``.
+
+        Without a version that can be told, the name alone, and the log says why. The
+        account's date still tells which one it was, once the condition can be read.
+        """
+        declared = None if self.registry is None else self.registry.get(condition)
+        version = None if declared is None else declared.current(self.answers.now())
+        if version is not None:
+            return f"{condition}@{version.version}"
+        if self.registry is None:
+            why = f"[auth.conditions] {self.problem}"
+        elif declared is None:
+            why = "no condition is declared by that name"
+        else:
+            why = "none of its versions is in force yet"
+        _logger.error(
+            "enlace_auth: the version of %r, the terms of sign-up, is not known: %s",
+            condition,
+            why,
+        )
+        return condition
+
     # --- the gate
 
     def check(

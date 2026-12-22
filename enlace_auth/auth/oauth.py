@@ -39,7 +39,7 @@ import logging
 import os
 import secrets
 import time
-from typing import Any, Callable, Iterable, Optional
+from typing import Any, Callable, Iterable, Optional, Union
 
 from fastapi import APIRouter, HTTPException, Request, Response
 from fastapi.responses import JSONResponse, RedirectResponse
@@ -284,7 +284,7 @@ def make_oauth_router(
     can_register_for_app: Optional[Callable[[str, Optional[str]], bool]] = None,
     known_apps: Iterable[str] = (),
     on_created: Optional[Callable[[str], None]] = None,
-    terms_version: Optional[str] = None,
+    terms_version: Union[str, Callable[[], str], None] = None,
     admin_emails: Iterable[str] = (),
     state_cookie_name: str = "enlace_oauth_state",
     state_max_age: int = 600,
@@ -308,6 +308,9 @@ def make_oauth_router(
     ``next`` answers a 303 to it (passed through :func:`safe_next` again);
     without one it answers the JSON it always did. The provider-verified-email
     requirement is unchanged.
+
+    *terms_version* is stored on an account made from an app, as the terms it accepted;
+    or it is called to say which they are, when the account is made.
 
     *admin_emails* may create their account by a first sign-in, whatever
     *can_register* says, but only when the provider itself verified the address
@@ -576,7 +579,9 @@ def make_oauth_router(
                 # Like the email-code sign-up: where, and which terms, it came from.
                 created.update(
                     signup_app=app,
-                    terms_version=terms_version,
+                    terms_version=(
+                        terms_version() if callable(terms_version) else terms_version
+                    ),
                     terms_accepted_at=time.time(),
                 )
             try:

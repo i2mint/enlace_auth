@@ -33,8 +33,9 @@ except ImportError:  # pragma: no cover - Windows
     fcntl = None
 from contextlib import contextmanager, suppress
 from contextvars import ContextVar
+from functools import partial
 from pathlib import Path
-from typing import TYPE_CHECKING, Callable, Iterable, Mapping, Optional
+from typing import TYPE_CHECKING, Callable, Iterable, Mapping, Optional, Union
 
 from enlace.access import GRANTS_STATE_ATTR
 
@@ -905,6 +906,7 @@ def _wire_signup(
     admin_emails: tuple[str, ...],
     delete_account,
     single_use: Optional[Callable[[str], bool]] = None,
+    terms_version: Union[str, Callable[[], str], None] = None,
 ) -> dict:
     """Build the sign-up router and the hooks it adds to the auth pages.
 
@@ -989,7 +991,7 @@ def _wire_signup(
         secure_cookies=auth_cfg.secure_cookies,
         cookie_domain=auth_cfg.cookie_domain,
         public_base_url=_public_base_url(config, auth_cfg),
-        terms_version=cfg.terms_version,
+        terms_version=terms_version,
     )
     offered = cfg.email_code is True or email_sender is not None
     providers = [
@@ -1589,6 +1591,10 @@ def wire(parent: "FastAPI", config) -> None:
                 signing_key=signing_key,
             )
         )
+    terms_version = auth_cfg.signup.terms_version
+    if (terms := auth_cfg.signup.terms_condition) is not None:
+        terms_version = partial(conditions.in_force, terms)
+        terms_version()  # what is wrong with it is said at the start, too
     signup = _wire_signup(
         config,
         auth_cfg,
@@ -1601,6 +1607,7 @@ def wire(parent: "FastAPI", config) -> None:
         admin_emails=admin_emails,
         delete_account=delete_account,
         single_use=single_use,
+        terms_version=terms_version,
     )
     passkey_pages = _passkey_page_extras(passkeys, signup)
     if conditions and conditions.ledger:
@@ -1679,7 +1686,7 @@ def wire(parent: "FastAPI", config) -> None:
                 can_register_for_app=can_register_for_app,
                 known_apps=[a.name for a in getattr(config, "apps", [])],
                 on_created=signup_policy.on_created,
-                terms_version=auth_cfg.signup.terms_version,
+                terms_version=terms_version,
                 admin_emails=admin_emails,
             )
             if oauth_router is not None:
