@@ -221,7 +221,7 @@ describe("createUserDoc", () => {
       return { server, doc, count, add };
     }
 
-    it("once when made and once when sent, however many are waiting", async () => {
+    it("once each, however many are waiting", async () => {
       const { server, doc, count, add } = counting({ n: 0, tags: [] });
       await doc.load();
       count.checks = 0;
@@ -229,7 +229,7 @@ describe("createUserDoc", () => {
       const saved = Array.from({ length: N }, (_, i) => add(`t${i}`));
       expect(count).toEqual({ checks: N, runs: N });
       await Promise.all(saved);
-      expect(count).toEqual({ checks: 2 * N, runs: N });
+      expect(count).toEqual({ checks: N, runs: N });
       expect((server.value("prefs") as Doc).tags).toHaveLength(N);
       expect(doc.get().value).toEqual(server.value("prefs"));
     });
@@ -243,14 +243,16 @@ describe("createUserDoc", () => {
       expect(doc.get()).toMatchObject({ value: server.value("prefs"), error: null });
     });
 
-    it("a page that modifies the shown document in place cannot save an unreadable one", async () => {
-      const { server, doc } = setup({ n: 0, tags: [] });
+    it("what a page does in place to the shown document is not saved, and loses no change", async () => {
+      const { server, doc, add } = counting({ n: 0, tags: ["c", "a"] });
       await doc.load();
-      const saved = doc.change((d) => ({ ...d, n: 1 }));
-      (doc.get().value as { n: unknown }).n = "one";
-      await saved;
-      expect(puts(server)).toHaveLength(0);
-      expect(doc.get().error).toMatch(/cannot read/);
+      const saved = [add("b"), add("0")];
+      doc.get().value!.tags.sort(); // for display
+      saved.push(doc.change((d) => ({ ...d, n: 1 })));
+      (doc.get().value as { n: unknown }).n = "one"; // not even readable
+      await Promise.all(saved);
+      expect(server.value("prefs")).toEqual({ n: 1, tags: ["c", "a", "b", "0"] });
+      expect(doc.get()).toMatchObject({ value: server.value("prefs"), error: null });
     });
   });
 

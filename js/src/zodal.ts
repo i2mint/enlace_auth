@@ -25,8 +25,8 @@
  * store, and so is a `getOne` or `getVersioned` that finds the new account's
  * store. To recover, call `getList` again: it reads the new
  * account's store, and writes follow it. A write made before any read is not
- * guarded: list first. `owner()` says which store that is, for a page that keeps
- * a record per account beside it.
+ * guarded: list first. `ownerReady()` says which store that is, for a page that
+ * keeps a record per account beside it.
  *
  * A listing the server cut short (more than its item cap under the prefix) is
  * reported on the console and through `onTruncated`; `total` then counts only
@@ -115,22 +115,34 @@ export class ItemNotFound extends Error {
 /** The zodal provider, and whose store it works on. */
 export interface UserStoreProvider<T> extends DataProvider<T> {
   /**
-   * The store the page is working on: the server's opaque tag (`X-Store-Owner`), one
-   * per signed-in account and app, never an address. Use it as the key of a record kept
-   * per account on the device. `null` until a read has answered. It changes only when
-   * `getList` finds another account's store: until then a write is for the old one, and
-   * is refused with {@link OwnerChanged}.
+   * The store writes are for now, as the last read said: the server's opaque tag
+   * (`X-Store-Owner`), never an address. `null` until a read has answered.
+   *
+   * It is what the PAGE last saw, not who is signed in: it stays the previous account's
+   * after a sign-in elsewhere, or a sign-out, until `getList` answers. To open a record
+   * kept per account, use {@link ownerReady}. Use this one to stop work begun for one
+   * account: `owner() !== who` right before each write, since a `getList` made meanwhile
+   * (a refresh on focus) moves the page, and its writes, to the new account's store.
    */
   owner(): string | null;
   /**
-   * The same, asking the server when no read has answered yet; it then counts as the
-   * page's first read, so writes are guarded from there on. `null` when the server does
-   * not say whose store it is. Rejects when nobody is signed in, as every read does.
+   * Ask the server whose store this is, now: the key for a record kept per account on
+   * the device. One tag per account, app and store (one shared with you has its own); it
+   * changes if the server's signing key does, so what the record guards must be safe to
+   * do twice. `null` when the reply does not name the store (a proxy dropped the
+   * header): keep no record then, since every account would share it.
+   *
+   * Rejects with {@link OwnerChanged} when another account signed in since the page's
+   * last `getList` (call that, then ask again), and as any read does when nobody is
+   * signed in or the share was revoked. As a first read, it guards the writes after it.
    */
   ownerReady(): Promise<string | null>;
 }
 
-/** The key `ownerReady` reads under the prefix: any would do, since every reply names the store. */
+/**
+ * Where `ownerReady` looks under the prefix. It LISTS there (nothing, as a rule): a
+ * listing answers, with the tag, whatever part of the store was shared.
+ */
 const PROBE_ID = "owner-probe";
 
 // zodal's own constraint (createInMemoryProvider's), so interface types fit too.
@@ -178,22 +190,25 @@ export function createUserStoreProvider<T extends Record<string, any>>(
   }
 
   /**
-   * Whose store the page last listed (the server's tag). Only `getList` moves
-   * it, the view's reload; a single-item read compares (a save flow reads the
-   * item, then writes it), and a read made inside a write never looks.
+   * Whose store the page last read (the server's tag). The first read sets it, and
+   * from then on only `getList` moves it, the view's reload; any other read compares
+   * (a save flow reads the item, then writes it).
    */
   let owner: string | null = null;
   const adopt = (seen: string | null | undefined) => {
     if (seen != null) owner = seen;
   };
-  /** A read inside a write: never adopts, and a different store is `OwnerChanged`. */
-  const sameStore = (seen: string | null | undefined) => {
-    if (owner !== null && seen != null && seen !== owner) throw new OwnerChanged(seen);
-  };
-  /** The stored value at `id`, read inside a write (see `sameStore`). */
-  async function getForWrite(id: string) {
+  /**
+   * The store a write is for: the page's when the write was CALLED. A write that reads
+   * first keeps it, since a listing may move the page to another account meanwhile.
+   */
+  type Target = { owner?: string };
+  /** The stored value at `id`, read inside a write: never adopts, and another store is `OwnerChanged`. */
+  async function getForWrite(id: string, target: Target) {
     const { stored, owner: seen } = await client.read(keyOf(id));
-    sameStore(seen);
+    if (target.owner !== undefined && seen != null && seen !== target.owner) {
+      throw new OwnerChanged(seen);
+    }
     return stored;
   }
 
@@ -203,8 +218,8 @@ export function createUserStoreProvider<T extends Record<string, any>>(
     if (owner === null) owner = seen;
     else if (seen !== owner) throw new OwnerChanged(seen);
   };
-  /** The write condition naming that store, when known. */
-  const guard = (): { owner?: string } => (owner !== null ? { owner } : {});
+  /** The write condition naming the page's store, when known. */
+  const guard = (): Target => (owner !== null ? { owner } : {});
 
   /** A read on the page's behalf (getOne, getVersioned): refused if the store changed. */
   async function readForPage(id: string): Promise<Versioned<T>> {
@@ -213,8 +228,8 @@ export function createUserStoreProvider<T extends Record<string, any>>(
     return versioned(id, stored);
   }
 
-  async function read(id: string): Promise<Versioned<T>> {
-    return versioned(id, await getForWrite(id));
+  async function read(id: string, target: Target): Promise<Versioned<T>> {
+    return versioned(id, await getForWrite(id, target));
   }
 
   function versioned(id: string, stored: { value: unknown; etag: string } | null): Versioned<T> {
@@ -224,20 +239,20 @@ export function createUserStoreProvider<T extends Record<string, any>>(
     return { item, version: stored.etag };
   }
 
-  async function mergeOnce(id: string, data: Partial<T>, base: Versioned<T>) {
+  async function mergeOnce(id: string, data: Partial<T>, base: Versioned<T>, target: Target) {
     const next = checked(id, { ...base.item, ...data });
     const etag = await client.put(keyOf(id), next, {
       ifMatch: String(base.version),
-      ...guard(),
+      ...target,
     });
     return { item: next, version: etag };
   }
 
-  async function update(id: string, data: Partial<T>): Promise<T> {
-    let base = await read(id);
+  async function update(id: string, data: Partial<T>, target = guard()): Promise<T> {
+    let base = await read(id, target);
     for (let attempt = 0; ; attempt++) {
       try {
-        return (await mergeOnce(id, data, base)).item;
+        return (await mergeOnce(id, data, base, target)).item;
       } catch (e) {
         if (!(isPreconditionFailed(e)) || attempt >= maxRebases) throw e;
         // Another device saved first: merge the same fields into its copy.
@@ -253,13 +268,13 @@ export function createUserStoreProvider<T extends Record<string, any>>(
    * Delete conditionally on the copy just read, so an item this page cannot read
    * (or one another device changed into such an item meanwhile) is never deleted.
    */
-  async function remove(id: string): Promise<void> {
+  async function remove(id: string, target = guard()): Promise<void> {
     for (let attempt = 0; ; attempt++) {
-      const stored = await getForWrite(id);
+      const stored = await getForWrite(id, target);
       if (stored === null) throw new ItemNotFound(id);
       if (toItem(id, stored.value) === null) throw unreadable(id);
       try {
-        if (await client.remove(keyOf(id), { ifMatch: stored.etag, ...guard() })) return;
+        if (await client.remove(keyOf(id), { ifMatch: stored.etag, ...target })) return;
         throw new ItemNotFound(id);
       } catch (e) {
         if (!isPreconditionFailed(e) || attempt >= maxRebases) throw e;
@@ -317,13 +332,14 @@ export function createUserStoreProvider<T extends Record<string, any>>(
       return item;
     },
 
-    update,
+    update: (id, data) => update(id, data),
 
     async updateMany(ids, data) {
+      const target = guard();
       const done: T[] = [];
       for (const id of ids) {
         try {
-          done.push(await update(id, data));
+          done.push(await update(id, data, target));
         } catch (e) {
           if (!(e instanceof ItemNotFound)) throw e; // missing ids are skipped
         }
@@ -331,12 +347,13 @@ export function createUserStoreProvider<T extends Record<string, any>>(
       return done;
     },
 
-    delete: remove,
+    delete: (id) => remove(id),
 
     async deleteMany(ids) {
+      const target = guard();
       for (const id of ids) {
         try {
-          await remove(id);
+          await remove(id, target);
         } catch (e) {
           if (!(e instanceof ItemNotFound)) throw e; // missing ids are skipped
         }
@@ -347,9 +364,10 @@ export function createUserStoreProvider<T extends Record<string, any>>(
       const id = (data as Item)[idField];
       if (typeof id !== "string" || !id) throw new Error(`upsert needs the item's ${idField}`);
       const item = checked(id, data);
+      const target = guard();
       // Conditional on what was there, so an item this page cannot read is never replaced.
       for (let attempt = 0; ; attempt++) {
-        const stored = await getForWrite(id);
+        const stored = await getForWrite(id, target);
         if (stored !== null && toItem(id, stored.value) === null) throw unreadable(id);
         try {
           await client.put(
@@ -357,7 +375,7 @@ export function createUserStoreProvider<T extends Record<string, any>>(
             item,
             {
               ...(stored === null ? { ifNoneMatch: "*" as const } : { ifMatch: stored.etag }),
-              ...guard(),
+              ...target,
             },
           );
           return item;
@@ -370,9 +388,10 @@ export function createUserStoreProvider<T extends Record<string, any>>(
     getVersioned: readForPage,
 
     async updateIfVersion(id: string, data: Partial<T>, expected: Version) {
+      const target = guard();
       let base: Versioned<T>;
       try {
-        base = await read(id);
+        base = await read(id, target);
       } catch (e) {
         if (e instanceof ItemNotFound) throw new WriteConflict(id, expected, undefined);
         throw e;
@@ -381,7 +400,7 @@ export function createUserStoreProvider<T extends Record<string, any>>(
         throw new WriteConflict(id, expected, base.version);
       }
       try {
-        return await mergeOnce(id, data, base);
+        return await mergeOnce(id, data, base, target);
       } catch (e) {
         if (isPreconditionFailed(e)) {
           throw new WriteConflict(id, expected, e.current.etag ?? undefined);
@@ -408,8 +427,9 @@ export function createUserStoreProvider<T extends Record<string, any>>(
     owner: () => owner,
 
     async ownerReady() {
-      if (owner === null) expectSame((await client.read(keyOf(PROBE_ID))).owner);
-      return owner;
+      const { owner: seen } = await client.list(keyOf(PROBE_ID));
+      expectSame(seen);
+      return seen ?? null;
     },
   };
 }

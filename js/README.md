@@ -78,9 +78,24 @@ const { data, total } = await notes.getList({ search: "first", sort: [{ id: "tit
 
 Listing reads the whole prefix in one request and filters, searches, sorts and pages in the browser with zodal's `applyQuery`. When the server returns only part of the collection (its per-listing item cap), the provider warns on the console and calls `onTruncated`, and `total` counts only what came back. The ETag is exposed as zodal's version (`getVersioned`, `updateIfVersion`, `deleteIfVersion`), for callers who would rather get a `WriteConflict` than have their change re-applied. Items the schema rejects are left out of lists, and are never written over. Here too, use a loose schema (or a strict one), so that an update keeps the fields a newer page added.
 
-Writes name the account whose store the view last listed. When another account signs in (in another tab, say), a write from a form drawn for the old one, or a `getOne` that finds the new account's store, is refused with `OwnerChanged` (exported from `enlace-store/zodal`) instead of touching the new account's data. To recover, call `getList()` again: writes then follow the new account. List before the first write: a write made before any listing is not guarded.
+Writes name the account whose store the view last read. When another account signs in (in another tab, say), a write from a form drawn for the old one, or a `getOne` that finds the new account's store, is refused with `OwnerChanged` (exported from `enlace-store/zodal`) instead of touching the new account's data. To recover, call `getList()` again: writes then follow the new account. List before the first write: a write made before any read is not guarded.
 
-`notes.owner()` is the store the view is working on: the server's opaque tag, one per account and app, never an address, and `null` until a first read has answered (`await notes.ownerReady()` asks). Use it as the key of anything the page keeps per account on the device, such as which local items were already copied up, so that the next person to sign in on that browser is not given the previous one's record.
+**A record kept per account on the device** (which local items were already copied up, say) needs a key that says whose it is. `await notes.ownerReady()` asks the server: an opaque tag, never an address, one per account, app and store. When another account signed in since the last listing it rejects with `OwnerChanged` rather than give either one's key. `notes.owner()` is the same tag as the page last saw it, without asking; check it before each write, because a listing made meanwhile moves the page to the new account's store:
+
+```ts
+const who = await notes.ownerReady();
+if (who !== null) {                       // null: the reply did not say; keep no record
+  const done = readRecord(who);           // yours, e.g. localStorage[`copied/${who}`]
+  for (const item of localItems) {
+    if (done.has(item.id)) continue;
+    if (notes.owner() !== who) break;     // someone else is signed in: not theirs
+    await notes.upsert!(item);            // safe to do twice
+    done.add(item.id);
+  }
+}
+```
+
+Make what the record guards safe to repeat: the tag changes if the server's signing key is rotated.
 
 ## The routes themselves
 

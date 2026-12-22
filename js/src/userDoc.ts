@@ -146,8 +146,17 @@ export const DEFAULT_READ_ONLY_MESSAGE =
  * would be unreadable at the next load, in place of the person's real document.
  */
 export function checkReadable<T>(schema: DocSchema<T>, value: T): T {
-  const stored = JSON.parse(JSON.stringify({ value })) as { value?: unknown };
-  if ("value" in stored && schema.safeParse(stored.value ?? {}).success) return value;
+  readableText(schema, value);
+  return value;
+}
+
+const textOf = (value: unknown) => JSON.stringify({ value });
+
+/** What {@link checkReadable} checks: `value` as the text that would be stored. */
+function readableText<T>(schema: DocSchema<T>, value: T): string {
+  const text = textOf(value);
+  const stored = JSON.parse(text) as { value?: unknown };
+  if ("value" in stored && schema.safeParse(stored.value ?? {}).success) return text;
   throw new Error("This change was not saved: it gives a document the page cannot read.");
 }
 
@@ -168,11 +177,11 @@ export function createUserDoc<T>(options: UserDocOptions<T>): UserDoc<T> {
     fn: Change<T>;
     gen: number;
     /**
-     * What it gave (`to`), and the document it was applied to (`from`). Running it and
-     * checking its result cost a pass over the whole document, so a redraw does that
-     * again only when what is under the change is another document.
+     * What it gave (`to`, and its `text` as checked), and the document it was applied to
+     * (`from`). Running it and checking its result cost a pass over the whole document,
+     * so a redraw does that again only when what is under the change is another document.
      */
-    done?: { from: T; to: T };
+    done?: { from: T; to: T; text: string };
   }
 
   let confirmed: Confirmed<T> | null = null;
@@ -205,7 +214,10 @@ export function createUserDoc<T>(options: UserDocOptions<T>): UserDoc<T> {
 
   /** `p` applied to `doc`; throws when it does, or when the result could not be read back. */
   function apply(p: Pending, doc: T): T {
-    if (p.done?.from !== doc) p.done = { from: doc, to: checkReadable(schema, p.fn(doc)) };
+    if (p.done?.from !== doc) {
+      const to = p.fn(doc);
+      p.done = { from: doc, to, text: readableText(schema, to) };
+    }
     return p.done.to;
   }
 
@@ -266,8 +278,10 @@ export function createUserDoc<T>(options: UserDocOptions<T>): UserDoc<T> {
       // Checked before every write: a change queued behind the one that found an
       // unreadable copy must not write over it either.
       if (readOnly) throw new Error(readOnlyMessage);
-      // Checked again as it is sent: a page may have modified in place what it was shown.
-      const next = checkReadable(schema, apply(change, base.value));
+      // A page may have modified in place what it was shown (a sort for display, say).
+      // That is not a change: what is sent is what the function gives.
+      if (change.done && textOf(change.done.to) !== change.done.text) change.done = undefined;
+      const next = apply(change, base.value);
       try {
         const etag = await client.put(key, next, {
           ...(base.etag === null ? { ifNoneMatch: "*" as const } : { ifMatch: base.etag }),

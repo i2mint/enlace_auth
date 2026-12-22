@@ -2,7 +2,7 @@ import { isWriteConflict } from "@zodal/store";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
 
-import { createUserStoreProvider, ItemNotFound } from "../src/zodal";
+import { createUserStoreProvider, isOwnerChanged, ItemNotFound } from "../src/zodal";
 import { fakeEnlace } from "./fakeEnlace";
 
 const Note = z.object({ id: z.string(), title: z.string(), stars: z.number().default(0) });
@@ -220,18 +220,103 @@ describe("whose store it is", () => {
     expect(notes.owner()).toBe(ann); // the same account, the same key
   });
 
-  it("ownerReady asks once, and guards the writes that follow", async () => {
+  it("ownerReady guards the writes that follow, as a first read does", async () => {
     const { server, notes } = setup();
     const ann = await notes.ownerReady();
     expect(ann).toEqual(expect.any(String));
     expect(notes.owner()).toBe(ann);
-    const asked = server.calls().length;
-    expect(await notes.ownerReady()).toBe(ann);
-    expect(server.calls()).toHaveLength(asked);
     server.signIn("bob@example.com");
     await expect(notes.create({ title: "typed as ann" } as never)).rejects.toThrow(
       /someone else/i,
     );
+  });
+
+  it("ownerReady never gives the previous account's key", async () => {
+    const { server, notes } = setup();
+    const ann = await notes.ownerReady();
+    server.signIn(null);
+    await expect(notes.getList({})).rejects.toThrow();
+    server.signIn("bob@example.com"); // the same page, no reload
+    await expect(notes.ownerReady()).rejects.toSatisfy(isOwnerChanged);
+    await notes.getList({});
+    const bob = await notes.ownerReady();
+    expect(bob).toEqual(expect.any(String));
+    expect(bob).not.toBe(ann);
+  });
+
+  it("an answer overtaken by another account's listing is refused, not returned", async () => {
+    const { server, notes } = setup();
+    let letGo = () => {};
+    const held = new Promise<void>((go) => (letGo = go));
+    server.holdWith(({ url }) => (url.includes("owner-probe") ? held : undefined));
+    const late = notes.ownerReady();
+    server.signIn("bob@example.com");
+    await notes.getList({});
+    const bob = notes.owner();
+    server.signIn("ann@example.com"); // the held request is answered as ann's
+    letGo();
+    await expect(late).rejects.toSatisfy(isOwnerChanged);
+    expect(notes.owner()).toBe(bob);
+  });
+
+  it("a copy begun for one account stops when a listing moves the page to another", async () => {
+    const { server, notes } = setup();
+    const who = await notes.ownerReady();
+    for (const id of ["one", "two"]) {
+      if (notes.owner() !== who) break;
+      await notes.upsert!({ id, title: id, stars: 0 });
+      server.signIn("bob@example.com"); // in another tab
+      await notes.getList({}); // a refresh on focus
+    }
+    expect(server.value("note/one", { owner: "ann@example.com" })).toBeDefined();
+    expect(server.value("note/two", { owner: "bob@example.com" })).toBeUndefined();
+  });
+
+  it.each<[string, (notes: ReturnType<typeof setup>["notes"]) => Promise<unknown>]>([
+    ["upsert", (notes) => notes.upsert!({ id: "a", title: "ann's edit", stars: 0 })],
+    ["update", (notes) => notes.update("a", { title: "ann's edit" })],
+    ["updateMany", (notes) => notes.updateMany(["a"], { title: "ann's edit" })],
+    ["delete", (notes) => notes.delete("a")],
+    ["deleteMany", (notes) => notes.deleteMany(["a"])],
+  ])("%s under way stays with its account when a listing moves the page", async (_, write) => {
+    const { server, notes } = setup();
+    for (const owner of ["ann@example.com", "bob@example.com"]) {
+      server.write("note/a", { title: "as it was" }, { owner });
+    }
+    await notes.getList({});
+    let letGo = () => {};
+    const held = new Promise<void>((go) => (letGo = go));
+    server.holdWith(({ method, url }) =>
+      method === "GET" && url.endsWith("/note/a") ? held : undefined,
+    );
+    const writing = write(notes); // it reads first
+    server.signIn("bob@example.com");
+    await notes.getList({}); // the page is bob's now
+    letGo();
+    await expect(writing).rejects.toSatisfy(isOwnerChanged);
+    expect(server.value("note/a")).toEqual({ title: "as it was" });
+  });
+
+  it("only lists, so it works where a single key outside the share would not", async () => {
+    const { server, notes } = setup();
+    await notes.ownerReady();
+    expect(server.calls()).toEqual([expect.stringMatching(/store\?prefix=note%2Fowner-probe$/)]);
+  });
+
+  it("says nothing when the reply does not name the store", async () => {
+    const server = fakeEnlace();
+    const notes = createUserStoreProvider<Note>({
+      app: "notes",
+      prefix: "note/",
+      fetch: async (url, init) => {
+        const res = await server.fetch(url as string, init);
+        const headers = new Headers(res.headers);
+        headers.delete("X-Store-Owner"); // a proxy
+        return new Response(res.body, { status: res.status, headers });
+      },
+    });
+    expect(await notes.ownerReady()).toBeNull();
+    expect(notes.owner()).toBeNull();
   });
 
   it("ownerReady rejects for a visitor, and answers after the sign-in", async () => {
