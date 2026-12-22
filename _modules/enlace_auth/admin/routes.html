@@ -41,7 +41,7 @@
   <link rel="preload" as="script" href="../../../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../../../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../../../_static/documentation_options.js?v=dab63539"></script>
+    <script src="../../../_static/documentation_options.js?v=3992526b"></script>
     <script src="../../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -411,7 +411,7 @@ window.runMermaid = runMermaid;</script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.1.109" />
+  <meta name="docsearch:version" content="0.1.110" />
   
     
     <script src="../../../_static/searchtools.js"></script>
@@ -761,6 +761,7 @@ window.runMermaid = runMermaid;</script>
 <span class="kn">from</span><span class="w"> </span><span class="nn">__future__</span><span class="w"> </span><span class="kn">import</span> <span class="n">annotations</span>
 
 <span class="kn">import</span><span class="w"> </span><span class="nn">contextlib</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">logging</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">threading</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">time</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">collections.abc</span><span class="w"> </span><span class="kn">import</span> <span class="n">Iterable</span><span class="p">,</span> <span class="n">Mapping</span><span class="p">,</span> <span class="n">MutableMapping</span>
@@ -774,10 +775,15 @@ window.runMermaid = runMermaid;</script>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.auth.accounts</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
     <span class="n">DISABLED_KEY</span><span class="p">,</span>
+    <span class="n">AddressHeld</span><span class="p">,</span>
+    <span class="n">account_to_delete</span><span class="p">,</span>
     <span class="n">add_account</span><span class="p">,</span>
+    <span class="n">is_being_deleted</span><span class="p">,</span>
     <span class="n">is_disabled</span><span class="p">,</span>
+    <span class="n">is_listed</span><span class="p">,</span>
     <span class="n">revise_account</span><span class="p">,</span>
     <span class="n">set_disabled</span><span class="p">,</span>
+    <span class="n">unfinished_deletions</span><span class="p">,</span>
     <span class="n">with_new_password</span><span class="p">,</span>
 <span class="p">)</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.auth.grants</span><span class="w"> </span><span class="kn">import</span> <span class="n">GrantError</span><span class="p">,</span> <span class="n">parse_expires_at</span>
@@ -790,6 +796,8 @@ window.runMermaid = runMermaid;</script>
 <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.auth.shares</span><span class="w"> </span><span class="kn">import</span> <span class="n">ShareError</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.emails</span><span class="w"> </span><span class="kn">import</span> <span class="n">local_part_problem</span><span class="p">,</span> <span class="n">normalize_email</span><span class="p">,</span> <span class="n">resolve_account</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.resource_policy</span><span class="w"> </span><span class="kn">import</span> <span class="n">ANY_ACCOUNT</span><span class="p">,</span> <span class="n">parse_resource_allowlist</span>
+
+<span class="n">_logger</span> <span class="o">=</span> <span class="n">logging</span><span class="o">.</span><span class="n">getLogger</span><span class="p">(</span><span class="s2">"enlace_auth"</span><span class="p">)</span>
 
 
 <span class="k">def</span><span class="w"> </span><span class="nf">_refuse_decomposed</span><span class="p">(</span><span class="n">value</span><span class="p">):</span>
@@ -1032,7 +1040,12 @@ window.runMermaid = runMermaid;</script>
                     <span class="s2">"is_admin"</span><span class="p">:</span> <span class="n">email</span><span class="o">.</span><span class="n">lower</span><span class="p">()</span> <span class="ow">in</span> <span class="n">admin_set</span><span class="p">,</span>
                 <span class="p">}</span>
             <span class="p">)</span>
-        <span class="k">return</span> <span class="p">{</span><span class="s2">"users"</span><span class="p">:</span> <span class="n">items</span><span class="p">}</span>
+        <span class="c1"># Their addresses are held: nobody can sign up with one until it is finished.</span>
+        <span class="n">unfinished</span> <span class="o">=</span> <span class="p">[</span>
+            <span class="p">{</span><span class="s2">"email"</span><span class="p">:</span> <span class="n">email</span><span class="p">,</span> <span class="s2">"left"</span><span class="p">:</span> <span class="n">left</span><span class="p">}</span>
+            <span class="k">for</span> <span class="n">email</span><span class="p">,</span> <span class="n">left</span> <span class="ow">in</span> <span class="n">unfinished_deletions</span><span class="p">(</span><span class="n">user_store</span><span class="p">)</span><span class="o">.</span><span class="n">items</span><span class="p">()</span>
+        <span class="p">]</span>
+        <span class="k">return</span> <span class="p">{</span><span class="s2">"users"</span><span class="p">:</span> <span class="n">items</span><span class="p">,</span> <span class="s2">"unfinished_deletions"</span><span class="p">:</span> <span class="n">unfinished</span><span class="p">}</span>
 
     <span class="nd">@router</span><span class="o">.</span><span class="n">post</span><span class="p">(</span><span class="s2">"/users"</span><span class="p">)</span>
     <span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">create_user</span><span class="p">(</span><span class="n">body</span><span class="p">:</span> <span class="n">_CreateUserBody</span><span class="p">,</span> <span class="n">request</span><span class="p">:</span> <span class="n">Request</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]:</span>
@@ -1050,8 +1063,15 @@ window.runMermaid = runMermaid;</script>
             <span class="s2">"created_at"</span><span class="p">:</span> <span class="n">time</span><span class="o">.</span><span class="n">time</span><span class="p">(),</span>
             <span class="s2">"created_via"</span><span class="p">:</span> <span class="s2">"admin"</span><span class="p">,</span>
         <span class="p">}</span>
-        <span class="k">if</span> <span class="ow">not</span> <span class="n">add_account</span><span class="p">(</span><span class="n">user_store</span><span class="p">,</span> <span class="n">email</span><span class="p">,</span> <span class="n">record</span><span class="p">):</span>
-            <span class="k">raise</span> <span class="n">HTTPException</span><span class="p">(</span><span class="n">status_code</span><span class="o">=</span><span class="mi">409</span><span class="p">,</span> <span class="n">detail</span><span class="o">=</span><span class="s2">"Email already registered"</span><span class="p">)</span>
+        <span class="k">try</span><span class="p">:</span>
+            <span class="k">if</span> <span class="ow">not</span> <span class="n">add_account</span><span class="p">(</span><span class="n">user_store</span><span class="p">,</span> <span class="n">email</span><span class="p">,</span> <span class="n">record</span><span class="p">):</span>
+                <span class="k">raise</span> <span class="n">HTTPException</span><span class="p">(</span><span class="n">status_code</span><span class="o">=</span><span class="mi">409</span><span class="p">,</span> <span class="n">detail</span><span class="o">=</span><span class="s2">"Email already registered"</span><span class="p">)</span>
+        <span class="k">except</span> <span class="n">AddressHeld</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="n">HTTPException</span><span class="p">(</span>
+                <span class="n">status_code</span><span class="o">=</span><span class="mi">409</span><span class="p">,</span>
+                <span class="n">detail</span><span class="o">=</span><span class="s2">"The last account with this address is not completely deleted: "</span>
+                <span class="s2">"finish that first"</span><span class="p">,</span>
+            <span class="p">)</span> <span class="kn">from</span><span class="w"> </span><span class="kc">None</span>
         <span class="k">return</span> <span class="p">{</span><span class="s2">"ok"</span><span class="p">:</span> <span class="kc">True</span><span class="p">,</span> <span class="s2">"email"</span><span class="p">:</span> <span class="n">email</span><span class="p">}</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">_account_key</span><span class="p">(</span><span class="n">email</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
@@ -1069,11 +1089,13 @@ window.runMermaid = runMermaid;</script>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">_changing</span><span class="p">(</span><span class="n">target</span><span class="p">:</span> <span class="nb">str</span><span class="p">):</span>
 <span class="w">        </span><span class="sd">"""Its turn, for an admin's account; nobody waits to disable another one."""</span>
-        <span class="k">return</span> <span class="n">changing_admins</span> <span class="k">if</span> <span class="n">target</span> <span class="ow">in</span> <span class="n">admin_set</span> <span class="k">else</span> <span class="n">contextlib</span><span class="o">.</span><span class="n">nullcontext</span><span class="p">()</span>
+        <span class="k">if</span> <span class="n">target</span><span class="o">.</span><span class="n">lower</span><span class="p">()</span> <span class="ow">in</span> <span class="n">admin_set</span><span class="p">:</span>
+            <span class="k">return</span> <span class="n">changing_admins</span>
+        <span class="k">return</span> <span class="n">contextlib</span><span class="o">.</span><span class="n">nullcontext</span><span class="p">()</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">_another_admin</span><span class="p">(</span><span class="n">target</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
 <span class="w">        </span><span class="sd">"""Whether an admin other than *target* has an account that can sign in."""</span>
-        <span class="k">for</span> <span class="n">other</span> <span class="ow">in</span> <span class="n">admin_set</span> <span class="o">-</span> <span class="p">{</span><span class="n">target</span><span class="p">}:</span>
+        <span class="k">for</span> <span class="n">other</span> <span class="ow">in</span> <span class="n">admin_set</span> <span class="o">-</span> <span class="p">{</span><span class="n">target</span><span class="o">.</span><span class="n">lower</span><span class="p">()}:</span>
             <span class="k">with</span> <span class="n">contextlib</span><span class="o">.</span><span class="n">suppress</span><span class="p">(</span><span class="ne">OSError</span><span class="p">):</span>  <span class="c1"># one that cannot be read cannot sign in</span>
                 <span class="n">record</span> <span class="o">=</span> <span class="n">user_store</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">other</span><span class="p">)</span>
                 <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">record</span><span class="p">,</span> <span class="nb">dict</span><span class="p">)</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">is_disabled</span><span class="p">(</span><span class="n">record</span><span class="p">):</span>
@@ -1081,21 +1103,28 @@ window.runMermaid = runMermaid;</script>
         <span class="k">return</span> <span class="kc">False</span>
 
     <span class="nd">@router</span><span class="o">.</span><span class="n">delete</span><span class="p">(</span><span class="s2">"/users/</span><span class="si">{email}</span><span class="s2">"</span><span class="p">)</span>
-    <span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">delete_user</span><span class="p">(</span><span class="n">email</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">request</span><span class="p">:</span> <span class="n">Request</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]:</span>
+    <span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">delete_user</span><span class="p">(</span>
+        <span class="n">email</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">request</span><span class="p">:</span> <span class="n">Request</span><span class="p">,</span> <span class="n">exact</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span>
+    <span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]:</span>
+<span class="w">        </span><span class="sd">"""Delete an account. With *exact*, the one stored under that very spelling: a</span>
+<span class="sd">        retry of a finished deletion must not find the other spelling's account."""</span>
         <span class="n">_require_admin</span><span class="p">(</span><span class="n">request</span><span class="p">)</span>
-        <span class="n">target</span> <span class="o">=</span> <span class="n">_account_key</span><span class="p">(</span><span class="n">email</span><span class="p">)</span>
-        <span class="c1"># The deleter removes the record, then ends its sessions and connector</span>
-        <span class="c1"># sessions (before anything else, so a later failure cannot leave a</span>
-        <span class="c1"># deleted account signed in; an actor deleting themselves is logged</span>
-        <span class="c1"># out), then its shares, grants, per-user data, last sign-in and</span>
-        <span class="c1"># passkeys. A share or grant never outlives the account it names (ADR</span>
-        <span class="c1"># 0001 §2): the address is free to be registered again by someone else.</span>
+        <span class="k">if</span> <span class="n">exact</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">is_listed</span><span class="p">(</span><span class="n">user_store</span><span class="p">,</span> <span class="n">email</span><span class="p">):</span>
+            <span class="k">raise</span> <span class="n">HTTPException</span><span class="p">(</span><span class="n">status_code</span><span class="o">=</span><span class="mi">404</span><span class="p">,</span> <span class="n">detail</span><span class="o">=</span><span class="s2">"User not found"</span><span class="p">)</span>
+        <span class="n">target</span> <span class="o">=</span> <span class="n">email</span> <span class="k">if</span> <span class="n">exact</span> <span class="k">else</span> <span class="n">account_to_delete</span><span class="p">(</span><span class="n">user_store</span><span class="p">,</span> <span class="n">email</span><span class="p">)</span>
+        <span class="c1"># The deleter ends its sessions (an actor deleting themselves is logged out),</span>
+        <span class="c1"># then removes its record and everything else. A share or grant never outlives</span>
+        <span class="c1"># the account it names (ADR 0001 §2): the address is free to be registered</span>
+        <span class="c1"># again by someone else, once nothing failed. After a failure, the same request</span>
+        <span class="c1"># does what is left.</span>
 
         <span class="k">def</span><span class="w"> </span><span class="nf">delete</span><span class="p">()</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">:</span>
             <span class="k">with</span> <span class="n">_changing</span><span class="p">(</span><span class="n">target</span><span class="p">):</span>
-                <span class="k">if</span> <span class="n">target</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">user_store</span><span class="p">:</span>
+                <span class="n">there</span> <span class="o">=</span> <span class="n">target</span> <span class="ow">in</span> <span class="n">user_store</span>
+                <span class="k">if</span> <span class="ow">not</span> <span class="n">there</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">is_being_deleted</span><span class="p">(</span><span class="n">user_store</span><span class="p">,</span> <span class="n">target</span><span class="p">):</span>
                     <span class="k">raise</span> <span class="n">HTTPException</span><span class="p">(</span><span class="n">status_code</span><span class="o">=</span><span class="mi">404</span><span class="p">,</span> <span class="n">detail</span><span class="o">=</span><span class="s2">"User not found"</span><span class="p">)</span>
-                <span class="k">if</span> <span class="n">target</span> <span class="ow">in</span> <span class="n">admin_set</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">_another_admin</span><span class="p">(</span><span class="n">target</span><span class="p">):</span>
+                <span class="n">is_admin</span> <span class="o">=</span> <span class="n">target</span><span class="o">.</span><span class="n">lower</span><span class="p">()</span> <span class="ow">in</span> <span class="n">admin_set</span>
+                <span class="k">if</span> <span class="n">there</span> <span class="ow">and</span> <span class="n">is_admin</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">_another_admin</span><span class="p">(</span><span class="n">target</span><span class="p">):</span>
                     <span class="k">raise</span> <span class="n">HTTPException</span><span class="p">(</span>
                         <span class="n">status_code</span><span class="o">=</span><span class="mi">409</span><span class="p">,</span> <span class="n">detail</span><span class="o">=</span><span class="s2">"Cannot delete the last admin user"</span>
                     <span class="p">)</span>
@@ -1106,6 +1135,14 @@ window.runMermaid = runMermaid;</script>
             <span class="n">removed</span> <span class="o">=</span> <span class="k">await</span> <span class="n">run_in_threadpool</span><span class="p">(</span><span class="n">delete</span><span class="p">)</span>
         <span class="k">except</span> <span class="ne">KeyError</span><span class="p">:</span>  <span class="c1"># somebody else's deletion came first</span>
             <span class="k">raise</span> <span class="n">HTTPException</span><span class="p">(</span><span class="n">status_code</span><span class="o">=</span><span class="mi">404</span><span class="p">,</span> <span class="n">detail</span><span class="o">=</span><span class="s2">"User not found"</span><span class="p">)</span> <span class="kn">from</span><span class="w"> </span><span class="kc">None</span>
+        <span class="k">except</span> <span class="ne">OSError</span> <span class="k">as</span> <span class="n">e</span><span class="p">:</span>
+            <span class="n">_logger</span><span class="o">.</span><span class="n">exception</span><span class="p">(</span><span class="s2">"enlace_auth: the deletion of </span><span class="si">%r</span><span class="s2"> stopped"</span><span class="p">,</span> <span class="n">target</span><span class="p">)</span>
+            <span class="k">raise</span> <span class="n">HTTPException</span><span class="p">(</span>
+                <span class="n">status_code</span><span class="o">=</span><span class="mi">500</span><span class="p">,</span>
+                <span class="n">detail</span><span class="o">=</span><span class="s2">"The deletion stopped: something the server keeps cannot be "</span>
+                <span class="sa">f</span><span class="s2">"read or changed (</span><span class="si">{</span><span class="n">e</span><span class="o">.</span><span class="n">strerror</span><span class="w"> </span><span class="ow">or</span><span class="w"> </span><span class="n">e</span><span class="si">}</span><span class="s2">). Its log says what. Put that "</span>
+                <span class="s2">"right, then delete it again."</span><span class="p">,</span>
+            <span class="p">)</span> <span class="kn">from</span><span class="w"> </span><span class="kc">None</span>
         <span class="n">failed</span> <span class="o">=</span> <span class="nb">sorted</span><span class="p">(</span><span class="n">what</span> <span class="k">for</span> <span class="n">what</span><span class="p">,</span> <span class="n">n</span> <span class="ow">in</span> <span class="n">removed</span><span class="o">.</span><span class="n">items</span><span class="p">()</span> <span class="k">if</span> <span class="n">n</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">)</span>
         <span class="k">return</span> <span class="p">{</span><span class="s2">"ok"</span><span class="p">:</span> <span class="ow">not</span> <span class="n">failed</span><span class="p">,</span> <span class="s2">"email"</span><span class="p">:</span> <span class="n">target</span><span class="p">,</span> <span class="s2">"removed"</span><span class="p">:</span> <span class="n">removed</span><span class="p">,</span> <span class="s2">"failed"</span><span class="p">:</span> <span class="n">failed</span><span class="p">}</span>
 

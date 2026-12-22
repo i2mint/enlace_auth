@@ -34,7 +34,7 @@ Public helpers:
 | [`GrantStore`](#enlace_auth.auth.GrantStore)(backend, \*[, root])                    | Thin adapter over a `MutableMapping` that speaks grant semantics.   |
 | [`PlatformAuthMiddleware`](#enlace_auth.auth.PlatformAuthMiddleware)(app, \*, access_rules, ...) | Pure-ASGI auth middleware.                                          |
 | [`SessionStore`](#enlace_auth.auth.SessionStore)(store, \*[, max_age, ...])            | Thin adapter around a MutableMapping that speaks session semantics. |
-| [`ShareLinkStore`](#enlace_auth.auth.ShareLinkStore)(backend)                            | Share-link semantics over a `MutableMapping` (`backend`).           |
+| [`ShareLinkStore`](#enlace_auth.auth.ShareLinkStore)(backend, \*[, account_exists])      | Share-link semantics over a `MutableMapping` (`backend`).           |
 | [`ShareStore`](#enlace_auth.auth.ShareStore)(backend, \*[, root, ...])               | Share semantics over a `MutableMapping`.                            |
 
 ### Exceptions
@@ -205,11 +205,14 @@ Bases: [`ValueError`](https://docs.python.org/3/builtins/exceptions.html#ValueEr
 
 An invalid share. `code` says which: `"no_account"` or `"invalid"`.
 
-### *class* enlace_auth.auth.ShareLinkStore(backend)
+### *class* enlace_auth.auth.ShareLinkStore(backend, `*`, account_exists=None)
 
 Bases: [`object`](https://docs.python.org/3/builtins/functions.html#object)
 
 Share-link semantics over a `MutableMapping` (`backend`).
+
+With `account_exists` (`email -> bool`), no link is made for an owner without an
+account, nor left behind for one deleted meanwhile.
 
 #### create(app_id, owner, `*`, expires_at, prefixes=None, label=None, now=None)
 

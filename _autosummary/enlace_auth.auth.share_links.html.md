@@ -37,8 +37,8 @@ prefix scopes and share links”.
 
 ### Classes
 
-| [`ShareLinkStore`](#enlace_auth.auth.share_links.ShareLinkStore)(backend)   | Share-link semantics over a `MutableMapping` (`backend`).   |
-|----------------------------------------------------------------------------|-------------------------------------------------------------|
+| [`ShareLinkStore`](#enlace_auth.auth.share_links.ShareLinkStore)(backend, \*[, account_exists])   | Share-link semantics over a `MutableMapping` (`backend`).   |
+|--------------------------------------------------------------------------------------------------|-------------------------------------------------------------|
 
 ### enlace_auth.auth.share_links.MAX_LINKS *= 20*
 
@@ -51,11 +51,14 @@ The most live links one owner may hold in one app.
 * **Type:**
   A link is valid for at most this long (seconds)
 
-### *class* enlace_auth.auth.share_links.ShareLinkStore(backend)
+### *class* enlace_auth.auth.share_links.ShareLinkStore(backend, `*`, account_exists=None)
 
 Bases: [`object`](https://docs.python.org/3/builtins/functions.html#object)
 
 Share-link semantics over a `MutableMapping` (`backend`).
+
+With `account_exists` (`email -> bool`), no link is made for an owner without an
+account, nor left behind for one deleted meanwhile.
 
 #### create(app_id, owner, `*`, expires_at, prefixes=None, label=None, now=None)
 

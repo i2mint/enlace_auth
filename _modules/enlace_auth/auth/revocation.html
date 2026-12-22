@@ -41,7 +41,7 @@
   <link rel="preload" as="script" href="../../../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../../../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../../../_static/documentation_options.js?v=dab63539"></script>
+    <script src="../../../_static/documentation_options.js?v=3992526b"></script>
     <script src="../../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -411,7 +411,7 @@ window.runMermaid = runMermaid;</script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.1.109" />
+  <meta name="docsearch:version" content="0.1.110" />
   
     
     <script src="../../../_static/searchtools.js"></script>
@@ -737,6 +737,8 @@ window.runMermaid = runMermaid;</script>
 <span class="kn">from</span><span class="w"> </span><span class="nn">collections.abc</span><span class="w"> </span><span class="kn">import</span> <span class="n">MutableMapping</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Any</span><span class="p">,</span> <span class="n">Optional</span><span class="p">,</span> <span class="n">Protocol</span>
 
+<span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.stores.backends</span><span class="w"> </span><span class="kn">import</span> <span class="n">every_key</span>
+
 <span class="n">_logger</span> <span class="o">=</span> <span class="n">logging</span><span class="o">.</span><span class="n">getLogger</span><span class="p">(</span><span class="s2">"enlace_auth"</span><span class="p">)</span>
 
 <span class="n">__all__</span> <span class="o">=</span> <span class="p">[</span>
@@ -756,13 +758,16 @@ window.runMermaid = runMermaid;</script>
 <div class="viewcode-block" id="CredentialsChanged">
 <a class="viewcode-back" href="../../../_autosummary/enlace_auth.auth.revocation.html#enlace_auth.auth.revocation.CredentialsChanged">[docs]</a>
 <span class="k">class</span><span class="w"> </span><span class="nc">CredentialsChanged</span><span class="p">(</span><span class="n">Protocol</span><span class="p">):</span>
-<span class="w">    </span><span class="sd">"""``on_credentials_changed(email, *, keep=None) -&gt; None``.</span>
+<span class="w">    </span><span class="sd">"""``on_credentials_changed(email, *, keep=None) -&gt; {what: count}``.</span>
 
 <span class="sd">    *keep* names one browser session id to spare (the browser that just changed</span>
-<span class="sd">    its own password stays signed in).</span>
+<span class="sd">    its own password stays signed in). It returns how many of each it ended, ``None``</span>
+<span class="sd">    for what could not be.</span>
 <span class="sd">    """</span>
 
-    <span class="k">def</span><span class="w"> </span><span class="fm">__call__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">email</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">keep</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span> <span class="o">...</span></div>
+    <span class="k">def</span><span class="w"> </span><span class="fm">__call__</span><span class="p">(</span>
+        <span class="bp">self</span><span class="p">,</span> <span class="n">email</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">keep</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span>
+    <span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">int</span><span class="p">]]:</span> <span class="o">...</span></div>
 
 
 
@@ -842,7 +847,7 @@ window.runMermaid = runMermaid;</script>
         <span class="s2">"exp"</span><span class="p">:</span> <span class="n">now</span> <span class="o">+</span> <span class="n">tombstone_ttl</span><span class="p">,</span>
     <span class="p">}</span>
     <span class="n">revoked</span> <span class="o">=</span> <span class="mi">0</span>
-    <span class="k">for</span> <span class="n">key</span> <span class="ow">in</span> <span class="nb">list</span><span class="p">(</span><span class="n">refresh_store</span><span class="p">):</span>
+    <span class="k">for</span> <span class="n">key</span> <span class="ow">in</span> <span class="n">every_key</span><span class="p">(</span><span class="n">refresh_store</span><span class="p">):</span>
         <span class="k">try</span><span class="p">:</span>
             <span class="n">record</span> <span class="o">=</span> <span class="n">refresh_store</span><span class="p">[</span><span class="n">key</span><span class="p">]</span>
         <span class="k">except</span> <span class="ne">KeyError</span><span class="p">:</span>
@@ -901,7 +906,7 @@ window.runMermaid = runMermaid;</script>
         <span class="k">return</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">subject</span><span class="p">,</span> <span class="nb">str</span><span class="p">)</span> <span class="ow">and</span> <span class="n">subject</span><span class="o">.</span><span class="n">lower</span><span class="p">()</span> <span class="o">==</span> <span class="n">target</span>
 
     <span class="n">families</span><span class="p">:</span> <span class="nb">set</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="nb">set</span><span class="p">()</span>
-    <span class="k">for</span> <span class="n">key</span> <span class="ow">in</span> <span class="nb">list</span><span class="p">(</span><span class="n">refresh_store</span><span class="p">):</span>
+    <span class="k">for</span> <span class="n">key</span> <span class="ow">in</span> <span class="n">every_key</span><span class="p">(</span><span class="n">refresh_store</span><span class="p">):</span>
         <span class="k">try</span><span class="p">:</span>
             <span class="n">record</span> <span class="o">=</span> <span class="n">refresh_store</span><span class="p">[</span><span class="n">key</span><span class="p">]</span>
         <span class="k">except</span> <span class="ne">KeyError</span><span class="p">:</span>
@@ -913,7 +918,7 @@ window.runMermaid = runMermaid;</script>
             <span class="n">refresh_store</span><span class="p">,</span> <span class="n">family</span><span class="p">,</span> <span class="n">reason</span><span class="o">=</span><span class="n">reason</span><span class="p">,</span> <span class="n">tombstone_ttl</span><span class="o">=</span><span class="n">tombstone_ttl</span><span class="p">,</span> <span class="n">now</span><span class="o">=</span><span class="n">now</span>
         <span class="p">)</span>
     <span class="k">if</span> <span class="n">code_store</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
-        <span class="k">for</span> <span class="n">key</span> <span class="ow">in</span> <span class="nb">list</span><span class="p">(</span><span class="n">code_store</span><span class="p">):</span>
+        <span class="k">for</span> <span class="n">key</span> <span class="ow">in</span> <span class="n">every_key</span><span class="p">(</span><span class="n">code_store</span><span class="p">):</span>
             <span class="k">try</span><span class="p">:</span>
                 <span class="n">record</span> <span class="o">=</span> <span class="n">code_store</span><span class="p">[</span><span class="n">key</span><span class="p">]</span>
             <span class="k">except</span> <span class="ne">KeyError</span><span class="p">:</span>
@@ -943,21 +948,25 @@ window.runMermaid = runMermaid;</script>
 <span class="sd">    Always revokes the account's browser sessions (sparing *keep*); when a</span>
 <span class="sd">    *refresh_store* is given, also revokes the account's connector refresh</span>
 <span class="sd">    families (and unredeemed codes in *code_store*). A failure to revoke</span>
-<span class="sd">    connector families is logged loudly but does not undo the password change,</span>
-<span class="sd">    which has already been written by the caller.</span>
+<span class="sd">    connector families is logged loudly, and ``None`` in what the hook returns, but does</span>
+<span class="sd">    not undo the password change, which has already been written by the caller.</span>
 <span class="sd">    """</span>
     <span class="k">if</span> <span class="n">refresh_store</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">tombstone_ttl</span> <span class="o">&lt;=</span> <span class="mi">0</span><span class="p">:</span>
         <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s2">"tombstone_ttl must be positive when refresh_store is given"</span><span class="p">)</span>
 
-    <span class="k">def</span><span class="w"> </span><span class="nf">on_credentials_changed</span><span class="p">(</span><span class="n">email</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">keep</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">on_credentials_changed</span><span class="p">(</span>
+        <span class="n">email</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">keep</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span>
+    <span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">int</span><span class="p">]]:</span>
+        <span class="n">ended</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">int</span><span class="p">]]</span> <span class="o">=</span> <span class="p">{}</span>
         <span class="c1"># Connector revocation runs even if the session revocation fails, and</span>
         <span class="c1"># vice versa; a session-store failure still surfaces to the caller.</span>
         <span class="k">try</span><span class="p">:</span>
-            <span class="n">session_store</span><span class="o">.</span><span class="n">revoke_user</span><span class="p">(</span><span class="n">email</span><span class="p">,</span> <span class="n">keep</span><span class="o">=</span><span class="n">keep</span><span class="p">)</span>
+            <span class="n">ended</span><span class="p">[</span><span class="s2">"sessions"</span><span class="p">]</span> <span class="o">=</span> <span class="n">session_store</span><span class="o">.</span><span class="n">revoke_user</span><span class="p">(</span><span class="n">email</span><span class="p">,</span> <span class="n">keep</span><span class="o">=</span><span class="n">keep</span><span class="p">)</span>
         <span class="k">finally</span><span class="p">:</span>
             <span class="k">if</span> <span class="n">refresh_store</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+                <span class="n">ended</span><span class="p">[</span><span class="s2">"connector sessions"</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span>
                 <span class="k">try</span><span class="p">:</span>
-                    <span class="n">revoke_refresh_subject</span><span class="p">(</span>
+                    <span class="n">ended</span><span class="p">[</span><span class="s2">"connector sessions"</span><span class="p">]</span> <span class="o">=</span> <span class="n">revoke_refresh_subject</span><span class="p">(</span>
                         <span class="n">refresh_store</span><span class="p">,</span>
                         <span class="n">email</span><span class="p">,</span>
                         <span class="n">reason</span><span class="o">=</span><span class="n">reason</span><span class="p">,</span>
@@ -972,6 +981,7 @@ window.runMermaid = runMermaid;</script>
                         <span class="s2">"`enlace-auth revoke-connector-session --email`"</span><span class="p">,</span>
                         <span class="n">email</span><span class="p">,</span>
                     <span class="p">)</span>
+        <span class="k">return</span> <span class="n">ended</span>
 
     <span class="k">return</span> <span class="n">on_credentials_changed</span></div>
 

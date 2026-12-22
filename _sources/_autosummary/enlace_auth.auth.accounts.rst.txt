@@ -9,20 +9,27 @@ enlace\_auth.auth.accounts
    .. autosummary::
    
       DISABLED_DETAIL
+      ADDRESS_HELD_DETAIL
       ANY_PASSWORD
    
    .. rubric:: Functions
 
    .. autosummary::
    
+      account_to_delete
       accounts_lock
       add_account
+      check_address_is_free
+      deletions_lock
+      is_being_deleted
       is_disabled
+      is_listed
       make_account_deleter
       make_account_records
       open_session
       revise_account
       set_disabled
+      unfinished_deletions
       with_new_password
    
    .. rubric:: Classes
@@ -35,5 +42,6 @@ enlace\_auth.auth.accounts
 
    .. autosummary::
    
+      AddressHeld
       PasswordChanged
    

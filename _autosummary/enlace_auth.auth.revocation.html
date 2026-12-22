@@ -44,7 +44,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../_static/documentation_options.js?v=dab63539"></script>
+    <script src="../_static/documentation_options.js?v=3992526b"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -58,7 +58,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.1.109" />
+  <meta name="docsearch:version" content="0.1.110" />
   
     
     <script src="../_static/searchtools.js"></script>
@@ -518,7 +518,7 @@ instead of each remembering its own list.</p>
 <div class="pst-scrollable-table-container"><table class="autosummary longtable table">
 <tbody>
 <tr class="row-odd"><td><p><a class="reference internal" href="#enlace_auth.auth.revocation.CredentialsChanged" title="enlace_auth.auth.revocation.CredentialsChanged"><code class="xref py py-obj docutils literal notranslate"><span class="pre">CredentialsChanged</span></code></a>(*args, **kwargs)</p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">on_credentials_changed(email,</span> <span class="pre">*,</span> <span class="pre">keep=None)</span> <span class="pre">-&gt;</span> <span class="pre">None</span></code>.</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">on_credentials_changed(email,</span> <span class="pre">*,</span> <span class="pre">keep=None)</span> <span class="pre">-&gt;</span> <span class="pre">{what:</span> <span class="pre">count}</span></code>.</p></td>
 </tr>
 </tbody>
 </table>
@@ -527,9 +527,10 @@ instead of each remembering its own list.</p>
 <dt class="sig sig-object py" id="enlace_auth.auth.revocation.CredentialsChanged">
 <span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">enlace_auth.auth.revocation.</span></span><span class="sig-name descname"><span class="pre">CredentialsChanged</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="o"><span class="pre">*</span></span><span class="n"><span class="pre">args</span></span></em>, <em class="sig-param"><span class="o"><span class="pre">**</span></span><span class="n"><span class="pre">kwargs</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/enlace_auth/auth/revocation.html#CredentialsChanged"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#enlace_auth.auth.revocation.CredentialsChanged" title="Link to this definition">#</a></dt>
 <dd><p>Bases: <a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Protocol" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">Protocol</span></code></a></p>
-<p><code class="docutils literal notranslate"><span class="pre">on_credentials_changed(email,</span> <span class="pre">*,</span> <span class="pre">keep=None)</span> <span class="pre">-&gt;</span> <span class="pre">None</span></code>.</p>
+<p><code class="docutils literal notranslate"><span class="pre">on_credentials_changed(email,</span> <span class="pre">*,</span> <span class="pre">keep=None)</span> <span class="pre">-&gt;</span> <span class="pre">{what:</span> <span class="pre">count}</span></code>.</p>
 <p><em>keep</em> names one browser session id to spare (the browser that just changed
-its own password stays signed in).</p>
+its own password stays signed in). It returns how many of each it ended, <code class="docutils literal notranslate"><span class="pre">None</span></code>
+for what could not be.</p>
 </dd></dl>
 
 <dl class="py function">
@@ -539,8 +540,8 @@ its own password stays signed in).</p>
 <p>Always revokes the account’s browser sessions (sparing <em>keep</em>); when a
 <em>refresh_store</em> is given, also revokes the account’s connector refresh
 families (and unredeemed codes in <em>code_store</em>). A failure to revoke
-connector families is logged loudly but does not undo the password change,
-which has already been written by the caller.</p>
+connector families is logged loudly, and <code class="docutils literal notranslate"><span class="pre">None</span></code> in what the hook returns, but does
+not undo the password change, which has already been written by the caller.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Return type<span class="colon">:</span></dt>
 <dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><a class="reference internal" href="#enlace_auth.auth.revocation.CredentialsChanged" title="enlace_auth.auth.revocation.CredentialsChanged"><code class="xref py py-class docutils literal notranslate"><span class="pre">CredentialsChanged</span></code></a></span></p>

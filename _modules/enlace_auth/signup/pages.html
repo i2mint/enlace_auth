@@ -41,7 +41,7 @@
   <link rel="preload" as="script" href="../../../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../../../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../../../_static/documentation_options.js?v=dab63539"></script>
+    <script src="../../../_static/documentation_options.js?v=3992526b"></script>
     <script src="../../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -411,7 +411,7 @@ window.runMermaid = runMermaid;</script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.1.109" />
+  <meta name="docsearch:version" content="0.1.110" />
   
     
     <script src="../../../_static/searchtools.js"></script>
@@ -901,7 +901,7 @@ window.runMermaid = runMermaid;</script>
 <span class="s2">      email: EMAIL, code: document.getElementById('e-code').value,</span>
 <span class="s2">    </span><span class="se">}}</span><span class="s2">);</span>
 <span class="s2">    if (res.ok) </span><span class="se">{{</span><span class="s2"> window.location.assign(nextUrl(NEXT)); return; </span><span class="se">}}</span>
-<span class="s2">    say(res.status === 429 ? T.too_many : res.status === 403 ? refused(res, T.signup_closed) : T.wrong_code, 'err');</span>
+<span class="s2">    say(res.status === 429 ? T.too_many : res.status === 400 ? T.wrong_code : refused(res, res.status === 403 ? T.signup_closed : T.failed), 'err');</span>
 <span class="s2">  </span><span class="se">}}</span><span class="s2"> catch (err) </span><span class="se">{{</span><span class="s2"> say(why(err), 'err'); </span><span class="se">}}</span>
 <span class="s2">  cs.disabled = false; cs.textContent = T.verify;</span>
 <span class="se">}}</span><span class="s2">);</span>

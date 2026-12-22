@@ -41,7 +41,7 @@
   <link rel="preload" as="script" href="../../../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../../../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../../../_static/documentation_options.js?v=dab63539"></script>
+    <script src="../../../_static/documentation_options.js?v=3992526b"></script>
     <script src="../../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -411,7 +411,7 @@ window.runMermaid = runMermaid;</script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.1.109" />
+  <meta name="docsearch:version" content="0.1.110" />
   
     
     <script src="../../../_static/searchtools.js"></script>
@@ -737,6 +737,11 @@ window.runMermaid = runMermaid;</script>
 <span class="sd">read earlier. So of a reset and a password change at once neither undoes the other</span>
 <span class="sd">unseen, and nothing brings a deleted account back.</span>
 
+<span class="sd">Deleting an account takes several steps, and any can fail. Its address is held until all</span>
+<span class="sd">are done (:exc:`AddressHeld`): nobody can sign up with it while something of the old</span>
+<span class="sd">account is still there, and the deletion can be asked again until nothing is</span>
+<span class="sd">(:func:`make_account_deleter`).</span>
+
 <span class="sd">The last sign-in time is NOT kept on the user record (a read-modify-write there</span>
 <span class="sd">at every login could overwrite a concurrent disable); ``SessionStore`` records</span>
 <span class="sd">it in its own mapping (``sign_ins``).</span>
@@ -748,15 +753,21 @@ window.runMermaid = runMermaid;</script>
 <span class="kn">import</span><span class="w"> </span><span class="nn">logging</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">os</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">time</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">collections.abc</span><span class="w"> </span><span class="kn">import</span> <span class="n">Callable</span><span class="p">,</span> <span class="n">Iterator</span><span class="p">,</span> <span class="n">MutableMapping</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">collections.abc</span><span class="w"> </span><span class="kn">import</span> <span class="n">Callable</span><span class="p">,</span> <span class="n">Iterable</span><span class="p">,</span> <span class="n">Iterator</span><span class="p">,</span> <span class="n">Mapping</span><span class="p">,</span> <span class="n">MutableMapping</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">pathlib</span><span class="w"> </span><span class="kn">import</span> <span class="n">Path</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Any</span><span class="p">,</span> <span class="n">ContextManager</span><span class="p">,</span> <span class="n">Optional</span>
 
+<span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.emails</span><span class="w"> </span><span class="kn">import</span> <span class="n">account_spellings</span><span class="p">,</span> <span class="n">resolve_account</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.locks</span><span class="w"> </span><span class="kn">import</span> <span class="n">file_lock</span><span class="p">,</span> <span class="n">thread_lock</span>
 
 <span class="n">DISABLED_KEY</span> <span class="o">=</span> <span class="s2">"disabled_at"</span>
 <span class="c1">#: What a disabled account is told when it tries to sign in.</span>
 <span class="n">DISABLED_DETAIL</span> <span class="o">=</span> <span class="s2">"This account is disabled. Contact the platform admin."</span>
+<span class="c1">#: What whoever asks for the address of an account being deleted is told.</span>
+<span class="n">ADDRESS_HELD_DETAIL</span> <span class="o">=</span> <span class="p">(</span>
+    <span class="s2">"This address cannot be used yet: the account it belonged to is not completely "</span>
+    <span class="s2">"deleted. Contact the platform admin."</span>
+<span class="p">)</span>
 <span class="c1">#: :func:`with_new_password` over whatever password there is: an admin's, a reset.</span>
 <span class="n">ANY_PASSWORD</span> <span class="o">=</span> <span class="nb">object</span><span class="p">()</span>
 
@@ -767,6 +778,14 @@ window.runMermaid = runMermaid;</script>
 <a class="viewcode-back" href="../../../_autosummary/enlace_auth.auth.accounts.html#enlace_auth.auth.accounts.PasswordChanged">[docs]</a>
 <span class="k">class</span><span class="w"> </span><span class="nc">PasswordChanged</span><span class="p">(</span><span class="ne">Exception</span><span class="p">):</span>
 <span class="w">    </span><span class="sd">"""Somebody else changed the password since this request proved to know it."""</span></div>
+
+
+
+<div class="viewcode-block" id="AddressHeld">
+<a class="viewcode-back" href="../../../_autosummary/enlace_auth.auth.accounts.html#enlace_auth.auth.accounts.AddressHeld">[docs]</a>
+<span class="k">class</span><span class="w"> </span><span class="nc">AddressHeld</span><span class="p">(</span><span class="ne">Exception</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""The last account of this address is not completely deleted: a new one would get</span>
+<span class="sd">    what is left of it."""</span></div>
 
 
 
@@ -808,8 +827,23 @@ window.runMermaid = runMermaid;</script>
 <span class="sd">    :func:`make_account_records` moves such marks out at startup, and until then</span>
 <span class="sd">    the record stays disabled (rewrites keep it) until an enable clears it.</span>
 
-<span class="sd">    *lock* makes the context manager every write holds; the default holds within this</span>
-<span class="sd">    process only. Give :func:`enlace_auth.locks.file_lock` when several share the store.</span>
+<span class="sd">    *lock* makes the context manager every write holds, and *deletion_lock* the one a</span>
+<span class="sd">    whole deletion does; the defaults hold within this process only. Give</span>
+<span class="sd">    :func:`enlace_auth.locks.file_lock` when several share the store.</span>
+
+<span class="sd">    *deletions* holds the address of each account whose deletion began and did not</span>
+<span class="sd">    finish (the default forgets them with the process: give one that lasts as long as</span>
+<span class="sd">    the accounts). No account can be made for one:</span>
+
+<span class="sd">    &gt;&gt;&gt; users = AccountRecords({"a@x.io": {}}, {})</span>
+<span class="sd">    &gt;&gt;&gt; _ = users.start_deletion("a@x.io")</span>
+<span class="sd">    &gt;&gt;&gt; users.add("a@x.io", {})</span>
+<span class="sd">    Traceback (most recent call last):</span>
+<span class="sd">    ...</span>
+<span class="sd">    enlace_auth.auth.accounts.AddressHeld: a@x.io</span>
+<span class="sd">    &gt;&gt;&gt; users.finish_deletion("a@x.io")</span>
+<span class="sd">    &gt;&gt;&gt; users.add("a@x.io", {})</span>
+<span class="sd">    True</span>
 <span class="sd">    """</span>
 
     <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span>
@@ -817,15 +851,19 @@ window.runMermaid = runMermaid;</script>
         <span class="n">users</span><span class="p">:</span> <span class="n">MutableMapping</span><span class="p">,</span>
         <span class="n">disabled</span><span class="p">:</span> <span class="n">MutableMapping</span><span class="p">,</span>
         <span class="o">*</span><span class="p">,</span>
+        <span class="n">deletions</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">MutableMapping</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
         <span class="n">lock</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">Callable</span><span class="p">[[],</span> <span class="n">ContextManager</span><span class="p">]]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+        <span class="n">deletion_lock</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">Callable</span><span class="p">[[],</span> <span class="n">ContextManager</span><span class="p">]]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="p">):</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">users</span> <span class="o">=</span> <span class="n">users</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">disabled</span> <span class="o">=</span> <span class="n">disabled</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">deletions</span> <span class="o">=</span> <span class="p">{}</span> <span class="k">if</span> <span class="n">deletions</span> <span class="ow">is</span> <span class="kc">None</span> <span class="k">else</span> <span class="n">deletions</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">_lock</span> <span class="o">=</span> <span class="n">lock</span> <span class="ow">or</span> <span class="n">thread_lock</span><span class="p">()</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_deletion_lock</span> <span class="o">=</span> <span class="n">deletion_lock</span> <span class="ow">or</span> <span class="n">thread_lock</span><span class="p">()</span>
 
     <span class="k">def</span><span class="w"> </span><span class="fm">__getitem__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">email</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Any</span><span class="p">:</span>
         <span class="n">record</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">users</span><span class="p">[</span><span class="n">email</span><span class="p">]</span>
-        <span class="k">if</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">record</span><span class="p">,</span> <span class="nb">dict</span><span class="p">)</span> <span class="ow">or</span> <span class="ow">not</span> <span class="bp">self</span><span class="o">.</span><span class="n">_marked</span><span class="p">(</span><span class="n">email</span><span class="p">):</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">record</span><span class="p">,</span> <span class="nb">dict</span><span class="p">)</span> <span class="ow">or</span> <span class="ow">not</span> <span class="n">_is_stored</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">disabled</span><span class="p">,</span> <span class="n">email</span><span class="p">):</span>
             <span class="k">return</span> <span class="n">record</span>
         <span class="k">try</span><span class="p">:</span>
             <span class="n">at</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">disabled</span><span class="p">[</span><span class="n">email</span><span class="p">]</span>
@@ -841,6 +879,7 @@ window.runMermaid = runMermaid;</script>
 <a class="viewcode-back" href="../../../_autosummary/enlace_auth.auth.accounts.html#enlace_auth.auth.accounts.AccountRecords.add">[docs]</a>
     <span class="k">def</span><span class="w"> </span><span class="nf">add</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">email</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">record</span><span class="p">:</span> <span class="nb">dict</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
 <span class="w">        </span><span class="sd">"""Make an account; ``False``, writing nothing, when there is one already.</span>
+<span class="sd">        Raises :exc:`AddressHeld` while the last one's deletion is unfinished.</span>
 
 <span class="sd">        &gt;&gt;&gt; users = AccountRecords({"a@x.io": {}}, {})</span>
 <span class="sd">        &gt;&gt;&gt; users.add("a@x.io", {"password_hash": "h"}), users.add("b@x.io", {})</span>
@@ -877,8 +916,10 @@ window.runMermaid = runMermaid;</script>
 
 
     <span class="k">def</span><span class="w"> </span><span class="nf">_write</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">email</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">record</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
-        <span class="k">if</span> <span class="n">email</span> <span class="ow">not</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">users</span><span class="p">:</span>  <span class="c1"># a new account starts with no stale mark</span>
-            <span class="bp">self</span><span class="o">.</span><span class="n">_clear_mark</span><span class="p">(</span><span class="n">email</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">email</span> <span class="ow">not</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">users</span><span class="p">:</span>
+            <span class="c1"># In either spelling: a grant left in one admits the other.</span>
+            <span class="n">check_address_is_free</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">email</span><span class="p">)</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">_clear_mark</span><span class="p">(</span><span class="n">email</span><span class="p">)</span>  <span class="c1"># a new account starts with no stale mark</span>
         <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">record</span><span class="p">,</span> <span class="nb">dict</span><span class="p">):</span>
             <span class="n">record</span> <span class="o">=</span> <span class="n">_without_mark</span><span class="p">(</span><span class="n">record</span><span class="p">)</span>
             <span class="n">stored</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">users</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">email</span><span class="p">)</span>
@@ -923,10 +964,74 @@ window.runMermaid = runMermaid;</script>
             <span class="k">return</span> <span class="bp">self</span><span class="p">[</span><span class="n">email</span><span class="p">]</span></div>
 
 
-    <span class="k">def</span><span class="w"> </span><span class="nf">_marked</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">email</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
-        <span class="c1"># A file store says whether the mark exists even when it cannot be read.</span>
-        <span class="n">stored</span> <span class="o">=</span> <span class="nb">getattr</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">disabled</span><span class="p">,</span> <span class="s2">"stored"</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span>
-        <span class="k">return</span> <span class="n">stored</span><span class="p">(</span><span class="n">email</span><span class="p">)</span> <span class="k">if</span> <span class="nb">callable</span><span class="p">(</span><span class="n">stored</span><span class="p">)</span> <span class="k">else</span> <span class="n">email</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">disabled</span>
+<div class="viewcode-block" id="AccountRecords.deleting">
+<a class="viewcode-back" href="../../../_autosummary/enlace_auth.auth.accounts.html#enlace_auth.auth.accounts.AccountRecords.deleting">[docs]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">deleting</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">ContextManager</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Held for a whole deletion. A second one that ran beside the first could still</span>
+<span class="sd">        be removing things when the address is given to somebody else."""</span>
+        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_deletion_lock</span><span class="p">()</span></div>
+
+
+<div class="viewcode-block" id="AccountRecords.start_deletion">
+<a class="viewcode-back" href="../../../_autosummary/enlace_auth.auth.accounts.html#enlace_auth.auth.accounts.AccountRecords.start_deletion">[docs]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">start_deletion</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">email</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">keep_data</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Remove the record, and hold the address until :meth:`finish_deletion`.</span>
+
+<span class="sd">        Returns whether the account's data is kept: as asked now, or when the deletion</span>
+<span class="sd">        that removed the record was asked, so that finishing it never erases what was to</span>
+<span class="sd">        stay. One that stopped before that is asked afresh.</span>
+
+<span class="sd">        &gt;&gt;&gt; users = AccountRecords({"a@x.io": {}}, {})</span>
+<span class="sd">        &gt;&gt;&gt; users.start_deletion("a@x.io", keep_data=True)</span>
+<span class="sd">        True</span>
+<span class="sd">        &gt;&gt;&gt; users.start_deletion("a@x.io")</span>
+<span class="sd">        True</span>
+<span class="sd">        """</span>
+        <span class="k">with</span> <span class="bp">self</span><span class="o">.</span><span class="n">_lock</span><span class="p">():</span>
+            <span class="n">gone</span> <span class="o">=</span> <span class="ow">not</span> <span class="n">_is_stored</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">users</span><span class="p">,</span> <span class="n">email</span><span class="p">)</span>
+            <span class="n">before</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">deletions</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">email</span><span class="p">)</span> <span class="k">if</span> <span class="n">gone</span> <span class="k">else</span> <span class="kc">None</span>
+            <span class="k">if</span> <span class="n">gone</span> <span class="ow">and</span> <span class="n">before</span> <span class="ow">is</span> <span class="kc">None</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">keep_data</span><span class="p">:</span>
+                <span class="k">if</span> <span class="n">_is_stored</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">deletions</span><span class="p">,</span> <span class="n">email</span><span class="p">):</span>
+                    <span class="k">raise</span> <span class="ne">OSError</span><span class="p">(</span>
+                        <span class="s2">"whether its data was to be kept cannot be read: run "</span>
+                        <span class="s2">"delete-user with --keep-data to keep it, or write </span><span class="si">{}</span><span class="s2"> into the "</span>
+                        <span class="s2">"address's file in unfinished_deletions to erase it"</span>
+                    <span class="p">)</span>
+            <span class="n">keep</span> <span class="o">=</span> <span class="n">keep_data</span> <span class="ow">or</span> <span class="p">(</span>
+                <span class="nb">isinstance</span><span class="p">(</span><span class="n">before</span><span class="p">,</span> <span class="nb">dict</span><span class="p">)</span> <span class="ow">and</span> <span class="n">before</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"keep_data"</span><span class="p">)</span> <span class="ow">is</span> <span class="kc">True</span>
+            <span class="p">)</span>
+            <span class="c1"># First: a stop in between leaves an account that can still be deleted.</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">deletions</span><span class="p">[</span><span class="n">email</span><span class="p">]</span> <span class="o">=</span> <span class="p">{</span><span class="s2">"at"</span><span class="p">:</span> <span class="n">time</span><span class="o">.</span><span class="n">time</span><span class="p">(),</span> <span class="s2">"keep_data"</span><span class="p">:</span> <span class="n">keep</span><span class="p">}</span>
+            <span class="k">with</span> <span class="n">contextlib</span><span class="o">.</span><span class="n">suppress</span><span class="p">(</span><span class="ne">KeyError</span><span class="p">):</span>
+                <span class="k">del</span> <span class="bp">self</span><span class="o">.</span><span class="n">users</span><span class="p">[</span><span class="n">email</span><span class="p">]</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">_clear_mark</span><span class="p">(</span><span class="n">email</span><span class="p">)</span>
+            <span class="k">return</span> <span class="n">keep</span></div>
+
+
+<div class="viewcode-block" id="AccountRecords.left_behind">
+<a class="viewcode-back" href="../../../_autosummary/enlace_auth.auth.accounts.html#enlace_auth.auth.accounts.AccountRecords.left_behind">[docs]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">left_behind</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">email</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">what</span><span class="p">:</span> <span class="n">Iterable</span><span class="p">[</span><span class="nb">str</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Note *what* a deletion could not remove: the address stays held."""</span>
+        <span class="k">with</span> <span class="bp">self</span><span class="o">.</span><span class="n">_lock</span><span class="p">():</span>
+            <span class="n">mark</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">deletions</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">email</span><span class="p">)</span>
+            <span class="n">mark</span> <span class="o">=</span> <span class="n">mark</span> <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">mark</span><span class="p">,</span> <span class="nb">dict</span><span class="p">)</span> <span class="k">else</span> <span class="p">{</span><span class="s2">"at"</span><span class="p">:</span> <span class="n">time</span><span class="o">.</span><span class="n">time</span><span class="p">()}</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">deletions</span><span class="p">[</span><span class="n">email</span><span class="p">]</span> <span class="o">=</span> <span class="p">{</span><span class="o">**</span><span class="n">mark</span><span class="p">,</span> <span class="s2">"left"</span><span class="p">:</span> <span class="nb">sorted</span><span class="p">(</span><span class="n">what</span><span class="p">)}</span></div>
+
+
+<div class="viewcode-block" id="AccountRecords.finish_deletion">
+<a class="viewcode-back" href="../../../_autosummary/enlace_auth.auth.accounts.html#enlace_auth.auth.accounts.AccountRecords.finish_deletion">[docs]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">finish_deletion</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">email</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Free the address: nothing of the account is left."""</span>
+        <span class="k">with</span> <span class="n">contextlib</span><span class="o">.</span><span class="n">suppress</span><span class="p">(</span><span class="ne">KeyError</span><span class="p">):</span>
+            <span class="k">del</span> <span class="bp">self</span><span class="o">.</span><span class="n">deletions</span><span class="p">[</span><span class="n">email</span><span class="p">]</span></div>
+
+
+<div class="viewcode-block" id="AccountRecords.is_being_deleted">
+<a class="viewcode-back" href="../../../_autosummary/enlace_auth.auth.accounts.html#enlace_auth.auth.accounts.AccountRecords.is_being_deleted">[docs]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">is_being_deleted</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">email</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Whether a deletion of *email* began and has not finished."""</span>
+        <span class="k">return</span> <span class="n">_is_stored</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">deletions</span><span class="p">,</span> <span class="n">email</span><span class="p">)</span></div>
+
 
     <span class="k">def</span><span class="w"> </span><span class="nf">_clear_mark</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">email</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
         <span class="c1"># Not ``pop``: its read-then-delete raises if a racing call got there first.</span>
@@ -962,25 +1067,37 @@ window.runMermaid = runMermaid;</script>
 
 
 
+<span class="k">def</span><span class="w"> </span><span class="nf">_is_stored</span><span class="p">(</span><span class="n">marks</span><span class="p">:</span> <span class="n">MutableMapping</span><span class="p">,</span> <span class="n">email</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Whether there is a mark: a file store says so even when it cannot be read."""</span>
+    <span class="n">stored</span> <span class="o">=</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">marks</span><span class="p">,</span> <span class="s2">"stored"</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">stored</span><span class="p">(</span><span class="n">email</span><span class="p">)</span> <span class="k">if</span> <span class="nb">callable</span><span class="p">(</span><span class="n">stored</span><span class="p">)</span> <span class="k">else</span> <span class="n">email</span> <span class="ow">in</span> <span class="n">marks</span>
+
+
 <div class="viewcode-block" id="make_account_records">
 <a class="viewcode-back" href="../../../_autosummary/enlace_auth.auth.accounts.html#enlace_auth.auth.accounts.make_account_records">[docs]</a>
 <span class="k">def</span><span class="w"> </span><span class="nf">make_account_records</span><span class="p">(</span>
     <span class="n">store_factory</span><span class="p">:</span> <span class="n">Callable</span><span class="p">[[</span><span class="nb">str</span><span class="p">],</span> <span class="n">MutableMapping</span><span class="p">],</span>
     <span class="o">*</span><span class="p">,</span>
     <span class="n">lock</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">Callable</span><span class="p">[[],</span> <span class="n">ContextManager</span><span class="p">]]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="n">deletion_lock</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">Callable</span><span class="p">[[],</span> <span class="n">ContextManager</span><span class="p">]]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">AccountRecords</span><span class="p">:</span>
-<span class="w">    </span><span class="sd">"""The platform's user records: ``users`` plus the ``disabled_accounts`` marks.</span>
+<span class="w">    </span><span class="sd">"""The platform's user records: ``users``, the ``disabled_accounts`` marks, and the</span>
+<span class="sd">    ``unfinished_deletions``.</span>
 
-<span class="sd">    Marks still inside records (written before #71) are moved out first. *lock* is</span>
+<span class="sd">    Marks still inside records (written before #71) are moved out first. The locks are</span>
 <span class="sd">    :class:`AccountRecords`'.</span>
 
 <span class="sd">    &gt;&gt;&gt; stores = {}</span>
 <span class="sd">    &gt;&gt;&gt; records = make_account_records(lambda name: stores.setdefault(name, {}))</span>
 <span class="sd">    &gt;&gt;&gt; sorted(stores)</span>
-<span class="sd">    ['disabled_accounts', 'users']</span>
+<span class="sd">    ['disabled_accounts', 'unfinished_deletions', 'users']</span>
 <span class="sd">    """</span>
     <span class="n">records</span> <span class="o">=</span> <span class="n">AccountRecords</span><span class="p">(</span>
-        <span class="n">store_factory</span><span class="p">(</span><span class="s2">"users"</span><span class="p">),</span> <span class="n">store_factory</span><span class="p">(</span><span class="s2">"disabled_accounts"</span><span class="p">),</span> <span class="n">lock</span><span class="o">=</span><span class="n">lock</span>
+        <span class="n">store_factory</span><span class="p">(</span><span class="s2">"users"</span><span class="p">),</span>
+        <span class="n">store_factory</span><span class="p">(</span><span class="s2">"disabled_accounts"</span><span class="p">),</span>
+        <span class="n">deletions</span><span class="o">=</span><span class="n">store_factory</span><span class="p">(</span><span class="s2">"unfinished_deletions"</span><span class="p">),</span>
+        <span class="n">lock</span><span class="o">=</span><span class="n">lock</span><span class="p">,</span>
+        <span class="n">deletion_lock</span><span class="o">=</span><span class="n">deletion_lock</span><span class="p">,</span>
     <span class="p">)</span>
     <span class="n">records</span><span class="o">.</span><span class="n">migrate_legacy_marks</span><span class="p">()</span>
     <span class="k">return</span> <span class="n">records</span></div>
@@ -995,6 +1112,15 @@ window.runMermaid = runMermaid;</script>
 
 
 
+<div class="viewcode-block" id="deletions_lock">
+<a class="viewcode-back" href="../../../_autosummary/enlace_auth.auth.accounts.html#enlace_auth.auth.accounts.deletions_lock">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">deletions_lock</span><span class="p">(</span><span class="n">store_root</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Callable</span><span class="p">[[],</span> <span class="n">ContextManager</span><span class="p">]:</span>
+<span class="w">    </span><span class="sd">"""The lock every process that deletes an account under *store_root* holds."""</span>
+    <span class="n">root</span> <span class="o">=</span> <span class="n">Path</span><span class="p">(</span><span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">expanduser</span><span class="p">(</span><span class="nb">str</span><span class="p">(</span><span class="n">store_root</span><span class="p">)))</span>
+    <span class="k">return</span> <span class="n">file_lock</span><span class="p">(</span><span class="n">root</span> <span class="o">/</span> <span class="s2">"unfinished_deletions"</span><span class="p">,</span> <span class="n">folder</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span></div>
+
+
+
 <div class="viewcode-block" id="add_account">
 <a class="viewcode-back" href="../../../_autosummary/enlace_auth.auth.accounts.html#enlace_auth.auth.accounts.add_account">[docs]</a>
 <span class="k">def</span><span class="w"> </span><span class="nf">add_account</span><span class="p">(</span><span class="n">user_store</span><span class="p">:</span> <span class="n">MutableMapping</span><span class="p">,</span> <span class="n">email</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">record</span><span class="p">:</span> <span class="nb">dict</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
@@ -1002,7 +1128,8 @@ window.runMermaid = runMermaid;</script>
 
 <span class="sd">    Two sign-ups of one address at once make one account, and the second does not</span>
 <span class="sd">    replace the first one's password. On :class:`AccountRecords` (the platform's store)</span>
-<span class="sd">    this holds its lock; a plain mapping is written as it is.</span>
+<span class="sd">    this holds its lock, and raises :exc:`AddressHeld` while the last account of that</span>
+<span class="sd">    address is not completely deleted; a plain mapping is written as it is.</span>
 
 <span class="sd">    &gt;&gt;&gt; s = {}</span>
 <span class="sd">    &gt;&gt;&gt; add_account(s, "a@x.io", {"n": 1}), add_account(s, "a@x.io", {"n": 2}), s</span>
@@ -1070,6 +1197,94 @@ window.runMermaid = runMermaid;</script>
         <span class="k">return</span> <span class="n">record</span>
 
     <span class="k">return</span> <span class="n">change</span></div>
+
+
+
+<div class="viewcode-block" id="is_being_deleted">
+<a class="viewcode-back" href="../../../_autosummary/enlace_auth.auth.accounts.html#enlace_auth.auth.accounts.is_being_deleted">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">is_being_deleted</span><span class="p">(</span><span class="n">user_store</span><span class="p">:</span> <span class="n">MutableMapping</span><span class="p">,</span> <span class="n">email</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Whether a deletion of *email* began and has not finished."""</span>
+    <span class="k">return</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">user_store</span><span class="p">,</span> <span class="n">AccountRecords</span><span class="p">)</span> <span class="ow">and</span> <span class="n">user_store</span><span class="o">.</span><span class="n">is_being_deleted</span><span class="p">(</span><span class="n">email</span><span class="p">)</span></div>
+
+
+
+<div class="viewcode-block" id="check_address_is_free">
+<a class="viewcode-back" href="../../../_autosummary/enlace_auth.auth.accounts.html#enlace_auth.auth.accounts.check_address_is_free">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">check_address_is_free</span><span class="p">(</span><span class="n">user_store</span><span class="p">:</span> <span class="n">MutableMapping</span><span class="p">,</span> <span class="n">email</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Raise :exc:`AddressHeld` when no account can be made for *email* yet.</span>
+
+<span class="sd">    In either spelling of it: what is left of one can admit the other.</span>
+<span class="sd">    """</span>
+    <span class="k">if</span> <span class="nb">any</span><span class="p">(</span><span class="n">is_being_deleted</span><span class="p">(</span><span class="n">user_store</span><span class="p">,</span> <span class="n">key</span><span class="p">)</span> <span class="k">for</span> <span class="n">key</span> <span class="ow">in</span> <span class="n">account_spellings</span><span class="p">(</span><span class="n">email</span><span class="p">)):</span>
+        <span class="k">raise</span> <span class="n">AddressHeld</span><span class="p">(</span><span class="n">email</span><span class="p">)</span></div>
+
+
+
+<div class="viewcode-block" id="is_listed">
+<a class="viewcode-back" href="../../../_autosummary/enlace_auth.auth.accounts.html#enlace_auth.auth.accounts.is_listed">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">is_listed</span><span class="p">(</span><span class="n">user_store</span><span class="p">:</span> <span class="n">MutableMapping</span><span class="p">,</span> <span class="n">key</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Whether *key* is, letter for letter, an account's or an unfinished deletion's.</span>
+
+<span class="sd">    Not ``in``: where file names ignore case, a file store has ``Ann@x.io`` when it has</span>
+<span class="sd">    ``ann@x.io``, and everything else of that account is under the second.</span>
+
+<span class="sd">    &gt;&gt;&gt; is_listed(AccountRecords({"ann@x.io": {}}, {}), "Ann@x.io")</span>
+<span class="sd">    False</span>
+<span class="sd">    """</span>
+    <span class="n">held</span> <span class="o">=</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">user_store</span><span class="p">,</span> <span class="s2">"deletions"</span><span class="p">,</span> <span class="p">())</span>
+    <span class="k">return</span> <span class="nb">any</span><span class="p">(</span><span class="n">key</span> <span class="o">==</span> <span class="n">stored</span> <span class="k">for</span> <span class="n">store</span> <span class="ow">in</span> <span class="p">(</span><span class="n">user_store</span><span class="p">,</span> <span class="n">held</span><span class="p">)</span> <span class="k">for</span> <span class="n">stored</span> <span class="ow">in</span> <span class="n">store</span><span class="p">)</span></div>
+
+
+
+<div class="viewcode-block" id="account_to_delete">
+<a class="viewcode-back" href="../../../_autosummary/enlace_auth.auth.accounts.html#enlace_auth.auth.accounts.account_to_delete">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">account_to_delete</span><span class="p">(</span><span class="n">user_store</span><span class="p">:</span> <span class="n">MutableMapping</span><span class="p">,</span> <span class="n">email</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""The key that a request to delete a written *email* is about: an account, or one</span>
+<span class="sd">    whose deletion is unfinished.</span>
+
+<span class="sd">    The very key that is listed wins, even one that no address is written like today</span>
+<span class="sd">    (capitals, a space). Then an exact match, whichever of the two it is: the other</span>
+<span class="sd">    spelling of an</span>
+<span class="sd">    internationalized domain can be another account. When there is none, *email* in</span>
+<span class="sd">    lower case, which names nobody.</span>
+
+<span class="sd">    &gt;&gt;&gt; users = AccountRecords({"ann@bücher.example": {}}, {})</span>
+<span class="sd">    &gt;&gt;&gt; account_to_delete(users, "ann@xn--bcher-kva.example")</span>
+<span class="sd">    'ann@bücher.example'</span>
+<span class="sd">    &gt;&gt;&gt; users.users["ann@xn--bcher-kva.example"] = {}</span>
+<span class="sd">    &gt;&gt;&gt; _ = users.start_deletion("ann@bücher.example")</span>
+<span class="sd">    &gt;&gt;&gt; account_to_delete(users, "ann@bücher.example")</span>
+<span class="sd">    'ann@bücher.example'</span>
+<span class="sd">    """</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">known</span><span class="p">(</span><span class="n">key</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+        <span class="k">return</span> <span class="n">key</span> <span class="ow">in</span> <span class="n">user_store</span> <span class="ow">or</span> <span class="n">is_being_deleted</span><span class="p">(</span><span class="n">user_store</span><span class="p">,</span> <span class="n">key</span><span class="p">)</span>
+
+    <span class="k">if</span> <span class="n">is_listed</span><span class="p">(</span><span class="n">user_store</span><span class="p">,</span> <span class="n">email</span><span class="p">):</span>
+        <span class="k">return</span> <span class="n">email</span>
+    <span class="k">return</span> <span class="n">resolve_account</span><span class="p">(</span><span class="n">email</span><span class="p">,</span> <span class="n">known</span><span class="p">)</span> <span class="ow">or</span> <span class="n">email</span><span class="o">.</span><span class="n">strip</span><span class="p">()</span><span class="o">.</span><span class="n">lower</span><span class="p">()</span></div>
+
+
+
+<div class="viewcode-block" id="unfinished_deletions">
+<a class="viewcode-back" href="../../../_autosummary/enlace_auth.auth.accounts.html#enlace_auth.auth.accounts.unfinished_deletions">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">unfinished_deletions</span><span class="p">(</span><span class="n">user_store</span><span class="p">:</span> <span class="n">MutableMapping</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">]]:</span>
+<span class="w">    </span><span class="sd">"""The accounts that are gone, but not all that hung off them, in order; with what</span>
+<span class="sd">    could not be removed of each (nothing for one that stopped before it could say).</span>
+
+<span class="sd">    Not one whose deletion stopped before the account itself went: it is still an</span>
+<span class="sd">    account like any other.</span>
+<span class="sd">    """</span>
+    <span class="n">held</span> <span class="o">=</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">user_store</span><span class="p">,</span> <span class="s2">"deletions"</span><span class="p">,</span> <span class="p">{})</span>
+    <span class="n">found</span> <span class="o">=</span> <span class="p">{}</span>
+    <span class="k">for</span> <span class="n">email</span> <span class="ow">in</span> <span class="nb">sorted</span><span class="p">(</span><span class="n">email</span> <span class="k">for</span> <span class="n">email</span> <span class="ow">in</span> <span class="n">held</span> <span class="k">if</span> <span class="n">email</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">user_store</span><span class="p">):</span>
+        <span class="k">try</span><span class="p">:</span>
+            <span class="n">mark</span> <span class="o">=</span> <span class="n">held</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">email</span><span class="p">)</span>
+        <span class="k">except</span> <span class="ne">OSError</span><span class="p">:</span>  <span class="c1"># written by another system user, say: held all the same</span>
+            <span class="n">mark</span> <span class="o">=</span> <span class="kc">None</span>
+        <span class="n">left</span> <span class="o">=</span> <span class="n">mark</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"left"</span><span class="p">)</span> <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">mark</span><span class="p">,</span> <span class="nb">dict</span><span class="p">)</span> <span class="k">else</span> <span class="kc">None</span>
+        <span class="n">found</span><span class="p">[</span><span class="n">email</span><span class="p">]</span> <span class="o">=</span> <span class="p">[</span><span class="nb">str</span><span class="p">(</span><span class="n">what</span><span class="p">)</span> <span class="k">for</span> <span class="n">what</span> <span class="ow">in</span> <span class="n">left</span><span class="p">]</span> <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">left</span><span class="p">,</span> <span class="nb">list</span><span class="p">)</span> <span class="k">else</span> <span class="p">[]</span>
+    <span class="k">return</span> <span class="n">found</span></div>
 
 
 
@@ -1159,6 +1374,36 @@ window.runMermaid = runMermaid;</script>
 
 
 
+<span class="c1">#: What a deletion does, as its answer names it.</span>
+<span class="n">_STEPS</span> <span class="o">=</span> <span class="p">(</span>
+    <span class="s2">"sessions"</span><span class="p">,</span>
+    <span class="s2">"connector sessions"</span><span class="p">,</span>
+    <span class="s2">"shares"</span><span class="p">,</span>
+    <span class="s2">"grants"</span><span class="p">,</span>
+    <span class="s2">"user data"</span><span class="p">,</span>
+    <span class="s2">"last sign-in"</span><span class="p">,</span>
+    <span class="s2">"passkeys"</span><span class="p">,</span>
+    <span class="s2">"handle"</span><span class="p">,</span>
+    <span class="s2">"display name"</span><span class="p">,</span>
+    <span class="s2">"conditions"</span><span class="p">,</span>
+<span class="p">)</span>
+<span class="c1">#: What lets the old holder in: the next account of the address would be open to them.</span>
+<span class="c1">#: A share link, or a share with another account of theirs, reads its data.</span>
+<span class="n">_NEVER_GIVEN_UP</span> <span class="o">=</span> <span class="nb">frozenset</span><span class="p">({</span><span class="s2">"sessions"</span><span class="p">,</span> <span class="s2">"connector sessions"</span><span class="p">,</span> <span class="s2">"passkeys"</span><span class="p">,</span> <span class="s2">"shares"</span><span class="p">})</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_check_given_up</span><span class="p">(</span><span class="n">names</span><span class="p">:</span> <span class="nb">frozenset</span><span class="p">[</span><span class="nb">str</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Refuse to give up what lets the old holder in, or what is no step at all."""</span>
+    <span class="k">if</span> <span class="n">unknown</span> <span class="o">:=</span> <span class="n">names</span> <span class="o">-</span> <span class="nb">set</span><span class="p">(</span><span class="n">_STEPS</span><span class="p">):</span>
+        <span class="n">can</span> <span class="o">=</span> <span class="s2">", "</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">step</span> <span class="k">for</span> <span class="n">step</span> <span class="ow">in</span> <span class="n">_STEPS</span> <span class="k">if</span> <span class="n">step</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">_NEVER_GIVEN_UP</span><span class="p">)</span>
+        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="s1">', '</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="nb">sorted</span><span class="p">(</span><span class="n">unknown</span><span class="p">))</span><span class="si">}</span><span class="s2">: not one of </span><span class="si">{</span><span class="n">can</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">ways_in</span> <span class="o">:=</span> <span class="n">names</span> <span class="o">&amp;</span> <span class="n">_NEVER_GIVEN_UP</span><span class="p">:</span>
+        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
+            <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="s1">', '</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="nb">sorted</span><span class="p">(</span><span class="n">ways_in</span><span class="p">))</span><span class="si">}</span><span class="s2"> cannot be given up: whoever had the account "</span>
+            <span class="s2">"could get into the next one with that address"</span>
+        <span class="p">)</span>
+
+
 <div class="viewcode-block" id="make_account_deleter">
 <a class="viewcode-back" href="../../../_autosummary/enlace_auth.auth.accounts.html#enlace_auth.auth.accounts.make_account_deleter">[docs]</a>
 <span class="k">def</span><span class="w"> </span><span class="nf">make_account_deleter</span><span class="p">(</span>
@@ -1173,23 +1418,40 @@ window.runMermaid = runMermaid;</script>
     <span class="n">handles</span><span class="p">:</span> <span class="n">Any</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="n">display_names</span><span class="p">:</span> <span class="n">Any</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="n">forget_conditions</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">Callable</span><span class="p">[[</span><span class="nb">str</span><span class="p">],</span> <span class="nb">int</span><span class="p">]]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
-<span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Callable</span><span class="p">[[</span><span class="nb">str</span><span class="p">],</span> <span class="nb">dict</span><span class="p">]:</span>
-<span class="w">    </span><span class="sd">"""Return ``delete(email)``: remove an account and what hangs off it.</span>
+<span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Callable</span><span class="p">[</span><span class="o">...</span><span class="p">,</span> <span class="nb">dict</span><span class="p">]:</span>
+<span class="w">    </span><span class="sd">"""Return ``delete(email, *, keep_data=False, give_up=())``: remove an account and</span>
+<span class="sd">    what hangs off it (all but its per-user data, with ``keep_data``).</span>
 
-<span class="sd">    The record goes first, then its sessions and connector refresh families</span>
-<span class="sd">    (``credentials_changed``), so a failure later cannot leave a deleted account</span>
-<span class="sd">    signed in. Then, each optional and each failing alone: the shares naming it,</span>
-<span class="sd">    its runtime grants (stored under exactly its key: the other spelling of the</span>
-<span class="sd">    address may be another account), its per-user data (every key under</span>
-<span class="sd">    ``{email}/`` in the base store), its last-sign-in time, its passkeys, and its</span>
-<span class="sd">    handle (released into quarantine with the email erased) and display name, and what</span>
-<span class="sd">    it accepted (``forget_conditions``). Raises</span>
-<span class="sd">    ``KeyError`` when there is no such account; a damaged grant or data key is</span>
-<span class="sd">    logged and skipped.</span>
+<span class="sd">    1. Its sessions and connector refresh families end (``credentials_changed``). When</span>
+<span class="sd">       the sessions cannot be ended this raises, and nothing else is removed.</span>
+<span class="sd">    2. The record goes, and the address is held. From here every guard that asks whether</span>
+<span class="sd">       the account is there turns away what is under way.</span>
+<span class="sd">    3. The sessions of whoever signed in meanwhile end. Then, each optional and each</span>
+<span class="sd">       failing alone: the shares naming it, its runtime grants (stored under exactly its</span>
+<span class="sd">       key: the other spelling of the address may be another account), its per-user data</span>
+<span class="sd">       (every key under ``{email}/`` in the base store), its last-sign-in time, its</span>
+<span class="sd">       passkeys, its handle (released into quarantine with the email erased) and display</span>
+<span class="sd">       name, and what it accepted (``forget_conditions``).</span>
+<span class="sd">    4. When nothing failed, the address is free again.</span>
 
-<span class="sd">    It returns what it removed: ``{what: count}`` for each store it was given,</span>
-<span class="sd">    and ``None`` for a step that failed (logged; the account is gone anyway), so</span>
-<span class="sd">    an operator can tell a partial erasure from a complete one.</span>
+<span class="sd">    So nobody gets what a failed step left behind, and asking for the same deletion</span>
+<span class="sd">    again does what is left (and keeps the data that the first one was to keep). Raises</span>
+<span class="sd">    ``KeyError`` when there is no such account, nor a deletion of it to finish. One</span>
+<span class="sd">    deletion runs at a time.</span>
+
+<span class="sd">    ``give_up`` names steps that may fail for good (a lost key, a store that is beyond</span>
+<span class="sd">    repair): they are tried and reported like the others, and hold the address no more.</span>
+<span class="sd">    What they leave is the next account's of that address, so only an operator who has</span>
+<span class="sd">    looked says so. ``ValueError`` for a step that lets its old holder in (sessions,</span>
+<span class="sd">    connector sessions, passkeys, shares), and for a name that is no step.</span>
+
+<span class="sd">    It returns what it removed: ``{what: count}`` for each store it was given (without</span>
+<span class="sd">    ``"user data"`` when that is kept), and ``None`` for a step that failed (logged), so</span>
+<span class="sd">    an operator can tell a partial erasure from a complete one. ``credentials_changed``</span>
+<span class="sd">    may return such counts too.</span>
+
+<span class="sd">    Holding the address needs the platform's :class:`AccountRecords`: with a plain</span>
+<span class="sd">    mapping only a retry through this same function works.</span>
 
 <span class="sd">    &gt;&gt;&gt; users, ended = {"a@x.io": {}, "b@x.io": {}}, []</span>
 <span class="sd">    &gt;&gt;&gt; data = {"a@x.io/game/progress": 1, "b@x.io/game/progress": 2}</span>
@@ -1197,14 +1459,21 @@ window.runMermaid = runMermaid;</script>
 <span class="sd">    ...     user_store=users, credentials_changed=ended.append, user_data=data</span>
 <span class="sd">    ... )</span>
 <span class="sd">    &gt;&gt;&gt; delete("a@x.io")</span>
-<span class="sd">    {'user data': 1}</span>
+<span class="sd">    {'sessions': 0, 'user data': 1}</span>
 <span class="sd">    &gt;&gt;&gt; sorted(users), ended, sorted(data)</span>
-<span class="sd">    (['b@x.io'], ['a@x.io'], ['b@x.io/game/progress'])</span>
+<span class="sd">    (['b@x.io'], ['a@x.io', 'a@x.io'], ['b@x.io/game/progress'])</span>
 <span class="sd">    """</span>
+    <span class="n">records</span> <span class="o">=</span> <span class="p">(</span>
+        <span class="n">user_store</span>
+        <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">user_store</span><span class="p">,</span> <span class="n">AccountRecords</span><span class="p">)</span>
+        <span class="k">else</span> <span class="n">AccountRecords</span><span class="p">(</span><span class="n">user_store</span><span class="p">,</span> <span class="p">{})</span>
+    <span class="p">)</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">_end_sessions</span><span class="p">(</span><span class="n">email</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">:</span>
+        <span class="n">ended</span> <span class="o">=</span> <span class="n">credentials_changed</span><span class="p">(</span><span class="n">email</span><span class="p">)</span>
+        <span class="k">return</span> <span class="p">{</span><span class="s2">"sessions"</span><span class="p">:</span> <span class="mi">0</span><span class="p">,</span> <span class="o">**</span><span class="p">(</span><span class="n">ended</span> <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">ended</span><span class="p">,</span> <span class="n">Mapping</span><span class="p">)</span> <span class="k">else</span> <span class="p">{})}</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">_remove_grants</span><span class="p">(</span><span class="n">email</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">int</span><span class="p">:</span>
-        <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.emails</span><span class="w"> </span><span class="kn">import</span> <span class="n">account_spellings</span>
-
         <span class="c1"># A grant admits the account in either spelling of an internationalized</span>
         <span class="c1"># domain, so one written in the other spelling goes too, unless that</span>
         <span class="c1"># spelling is another account's key.</span>
@@ -1241,13 +1510,40 @@ window.runMermaid = runMermaid;</script>
             <span class="k">return</span> <span class="mi">0</span>
         <span class="k">return</span> <span class="mi">1</span>
 
-    <span class="k">def</span><span class="w"> </span><span class="nf">delete</span><span class="p">(</span><span class="n">email</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">:</span>
-        <span class="k">del</span> <span class="n">user_store</span><span class="p">[</span><span class="n">email</span><span class="p">]</span>
-        <span class="n">credentials_changed</span><span class="p">(</span><span class="n">email</span><span class="p">)</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">delete</span><span class="p">(</span>
+        <span class="n">email</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">keep_data</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span> <span class="n">give_up</span><span class="p">:</span> <span class="n">Iterable</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="p">()</span>
+    <span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">:</span>
+        <span class="n">given_up</span> <span class="o">=</span> <span class="nb">frozenset</span><span class="p">(</span><span class="n">give_up</span><span class="p">)</span>
+        <span class="n">_check_given_up</span><span class="p">(</span><span class="n">given_up</span><span class="p">)</span>
+        <span class="k">with</span> <span class="n">records</span><span class="o">.</span><span class="n">deleting</span><span class="p">():</span>
+            <span class="n">removed</span> <span class="o">=</span> <span class="p">{}</span>
+            <span class="k">if</span> <span class="n">email</span> <span class="ow">in</span> <span class="n">records</span><span class="p">:</span>
+                <span class="n">removed</span> <span class="o">=</span> <span class="n">_end_sessions</span><span class="p">(</span><span class="n">email</span><span class="p">)</span>
+            <span class="k">elif</span> <span class="ow">not</span> <span class="n">records</span><span class="o">.</span><span class="n">is_being_deleted</span><span class="p">(</span><span class="n">email</span><span class="p">):</span>
+                <span class="k">raise</span> <span class="ne">KeyError</span><span class="p">(</span><span class="n">email</span><span class="p">)</span>
+            <span class="n">kept</span> <span class="o">=</span> <span class="n">records</span><span class="o">.</span><span class="n">start_deletion</span><span class="p">(</span><span class="n">email</span><span class="p">,</span> <span class="n">keep_data</span><span class="o">=</span><span class="n">keep_data</span><span class="p">)</span>
+            <span class="n">removed</span> <span class="o">=</span> <span class="n">_remove_all</span><span class="p">(</span><span class="n">email</span><span class="p">,</span> <span class="n">removed</span><span class="p">,</span> <span class="n">data</span><span class="o">=</span><span class="ow">not</span> <span class="n">kept</span><span class="p">)</span>
+            <span class="n">failed</span> <span class="o">=</span> <span class="p">{</span><span class="n">what</span> <span class="k">for</span> <span class="n">what</span><span class="p">,</span> <span class="n">count</span> <span class="ow">in</span> <span class="n">removed</span><span class="o">.</span><span class="n">items</span><span class="p">()</span> <span class="k">if</span> <span class="n">count</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">}</span>
+            <span class="k">if</span> <span class="n">failed</span> <span class="o">&lt;=</span> <span class="n">given_up</span><span class="p">:</span>
+                <span class="n">records</span><span class="o">.</span><span class="n">finish_deletion</span><span class="p">(</span><span class="n">email</span><span class="p">)</span>
+            <span class="k">else</span><span class="p">:</span>
+                <span class="n">records</span><span class="o">.</span><span class="n">left_behind</span><span class="p">(</span><span class="n">email</span><span class="p">,</span> <span class="n">failed</span><span class="p">)</span>
+        <span class="k">return</span> <span class="n">removed</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">_remove_all</span><span class="p">(</span><span class="n">email</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">before</span><span class="p">:</span> <span class="nb">dict</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">data</span><span class="p">:</span> <span class="nb">bool</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Run every step; what it removed, with the sessions ended *before*."""</span>
+        <span class="k">try</span><span class="p">:</span>
+            <span class="n">removed</span> <span class="o">=</span> <span class="n">_end_sessions</span><span class="p">(</span><span class="n">email</span><span class="p">)</span>
+        <span class="k">except</span> <span class="ne">Exception</span><span class="p">:</span>  <span class="c1"># noqa: BLE001 - as for the steps below</span>
+            <span class="n">removed</span> <span class="o">=</span> <span class="p">{</span><span class="s2">"sessions"</span><span class="p">:</span> <span class="kc">None</span><span class="p">}</span>
+            <span class="n">_logger</span><span class="o">.</span><span class="n">exception</span><span class="p">(</span><span class="s2">"enlace_auth: deleting </span><span class="si">%r</span><span class="s2">: its sessions remain"</span><span class="p">,</span> <span class="n">email</span><span class="p">)</span>
+        <span class="k">for</span> <span class="n">what</span><span class="p">,</span> <span class="n">count</span> <span class="ow">in</span> <span class="n">removed</span><span class="o">.</span><span class="n">items</span><span class="p">():</span>
+            <span class="k">if</span> <span class="n">count</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+                <span class="n">removed</span><span class="p">[</span><span class="n">what</span><span class="p">]</span> <span class="o">=</span> <span class="n">count</span> <span class="o">+</span> <span class="p">(</span><span class="n">before</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">what</span><span class="p">)</span> <span class="ow">or</span> <span class="mi">0</span><span class="p">)</span>
         <span class="n">steps</span> <span class="o">=</span> <span class="p">[</span>
             <span class="p">(</span><span class="s2">"shares"</span><span class="p">,</span> <span class="n">share_store</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">share_store</span><span class="o">.</span><span class="n">remove_account</span><span class="p">),</span>
             <span class="p">(</span><span class="s2">"grants"</span><span class="p">,</span> <span class="n">grant_store</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">_remove_grants</span><span class="p">),</span>
-            <span class="p">(</span><span class="s2">"user data"</span><span class="p">,</span> <span class="n">user_data</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">_remove_user_data</span><span class="p">),</span>
+            <span class="p">(</span><span class="s2">"user data"</span><span class="p">,</span> <span class="n">data</span> <span class="ow">and</span> <span class="n">user_data</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">_remove_user_data</span><span class="p">),</span>
             <span class="p">(</span><span class="s2">"last sign-in"</span><span class="p">,</span> <span class="n">sign_ins</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">_forget_sign_in</span><span class="p">),</span>
             <span class="p">(</span><span class="s2">"passkeys"</span><span class="p">,</span> <span class="n">passkeys</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">passkeys</span><span class="o">.</span><span class="n">remove_account</span><span class="p">),</span>
             <span class="p">(</span><span class="s2">"handle"</span><span class="p">,</span> <span class="n">handles</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">handles</span><span class="o">.</span><span class="n">release_account</span><span class="p">),</span>
@@ -1257,16 +1553,18 @@ window.runMermaid = runMermaid;</script>
             <span class="p">),</span>
             <span class="p">(</span><span class="s2">"conditions"</span><span class="p">,</span> <span class="n">forget_conditions</span><span class="p">),</span>
         <span class="p">]</span>
-        <span class="n">removed</span><span class="p">:</span> <span class="nb">dict</span> <span class="o">=</span> <span class="p">{}</span>
         <span class="k">for</span> <span class="n">what</span><span class="p">,</span> <span class="n">step</span> <span class="ow">in</span> <span class="n">steps</span><span class="p">:</span>
             <span class="k">if</span> <span class="ow">not</span> <span class="n">step</span><span class="p">:</span>
                 <span class="k">continue</span>
             <span class="k">try</span><span class="p">:</span>
                 <span class="n">removed</span><span class="p">[</span><span class="n">what</span><span class="p">]</span> <span class="o">=</span> <span class="nb">int</span><span class="p">(</span><span class="n">step</span><span class="p">(</span><span class="n">email</span><span class="p">)</span> <span class="ow">or</span> <span class="mi">0</span><span class="p">)</span>
-            <span class="k">except</span> <span class="ne">Exception</span><span class="p">:</span>  <span class="c1"># noqa: BLE001 - the account is gone; report the rest</span>
+            <span class="k">except</span> <span class="ne">Exception</span><span class="p">:</span>  <span class="c1"># noqa: BLE001 - do the rest, and report this one</span>
                 <span class="n">removed</span><span class="p">[</span><span class="n">what</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span>
                 <span class="n">_logger</span><span class="o">.</span><span class="n">exception</span><span class="p">(</span>
-                    <span class="s2">"enlace_auth: deleting </span><span class="si">%r</span><span class="s2">: could not remove its </span><span class="si">%s</span><span class="s2">"</span><span class="p">,</span> <span class="n">email</span><span class="p">,</span> <span class="n">what</span>
+                    <span class="s2">"enlace_auth: deleting </span><span class="si">%r</span><span class="s2">: could not remove its </span><span class="si">%s</span><span class="s2">; its address is "</span>
+                    <span class="s2">"held until the deletion is asked again and finishes"</span><span class="p">,</span>
+                    <span class="n">email</span><span class="p">,</span>
+                    <span class="n">what</span><span class="p">,</span>
                 <span class="p">)</span>
         <span class="k">return</span> <span class="n">removed</span>
 

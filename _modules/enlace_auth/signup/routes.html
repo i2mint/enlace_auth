@@ -41,7 +41,7 @@
   <link rel="preload" as="script" href="../../../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../../../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../../../_static/documentation_options.js?v=dab63539"></script>
+    <script src="../../../_static/documentation_options.js?v=3992526b"></script>
     <script src="../../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -411,7 +411,7 @@ window.runMermaid = runMermaid;</script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.1.109" />
+  <meta name="docsearch:version" content="0.1.110" />
   
     
     <script src="../../../_static/searchtools.js"></script>
@@ -755,6 +755,7 @@ window.runMermaid = runMermaid;</script>
 <span class="kn">import</span><span class="w"> </span><span class="nn">secrets</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">time</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">collections.abc</span><span class="w"> </span><span class="kn">import</span> <span class="n">Callable</span><span class="p">,</span> <span class="n">Iterable</span><span class="p">,</span> <span class="n">MutableMapping</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">contextlib</span><span class="w"> </span><span class="kn">import</span> <span class="n">contextmanager</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Any</span><span class="p">,</span> <span class="n">Optional</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">fastapi</span><span class="w"> </span><span class="kn">import</span> <span class="n">APIRouter</span><span class="p">,</span> <span class="n">BackgroundTasks</span><span class="p">,</span> <span class="n">HTTPException</span><span class="p">,</span> <span class="n">Request</span><span class="p">,</span> <span class="n">Response</span>
@@ -762,7 +763,13 @@ window.runMermaid = runMermaid;</script>
 <span class="kn">from</span><span class="w"> </span><span class="nn">pydantic</span><span class="w"> </span><span class="kn">import</span> <span class="n">BaseModel</span><span class="p">,</span> <span class="n">Field</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">starlette.concurrency</span><span class="w"> </span><span class="kn">import</span> <span class="n">run_in_threadpool</span>
 
-<span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.auth.accounts</span><span class="w"> </span><span class="kn">import</span> <span class="n">add_account</span><span class="p">,</span> <span class="n">open_session</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.auth.accounts</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
+    <span class="n">ADDRESS_HELD_DETAIL</span><span class="p">,</span>
+    <span class="n">AddressHeld</span><span class="p">,</span>
+    <span class="n">add_account</span><span class="p">,</span>
+    <span class="n">check_address_is_free</span><span class="p">,</span>
+    <span class="n">open_session</span><span class="p">,</span>
+<span class="p">)</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.auth.cookie_policy</span><span class="w"> </span><span class="kn">import</span> <span class="n">CookiePolicy</span><span class="p">,</span> <span class="n">request_host</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.auth.cookies</span><span class="w"> </span><span class="kn">import</span> <span class="n">sign_cookie</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.auth.email</span><span class="w"> </span><span class="kn">import</span> <span class="n">EmailSender</span>
@@ -1107,6 +1114,13 @@ window.runMermaid = runMermaid;</script>
             <span class="n">email</span><span class="p">,</span> <span class="n">body</span><span class="p">,</span> <span class="n">request</span><span class="p">,</span> <span class="n">background</span><span class="p">,</span> <span class="n">extra</span><span class="o">=</span><span class="p">{</span><span class="s2">"password_hash"</span><span class="p">:</span> <span class="n">password_hash</span><span class="p">}</span>
         <span class="p">)</span>
 
+    <span class="nd">@contextmanager</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">_refusing_held</span><span class="p">():</span>
+        <span class="k">try</span><span class="p">:</span>
+            <span class="k">yield</span>
+        <span class="k">except</span> <span class="n">AddressHeld</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="n">HTTPException</span><span class="p">(</span><span class="n">status_code</span><span class="o">=</span><span class="mi">409</span><span class="p">,</span> <span class="n">detail</span><span class="o">=</span><span class="n">ADDRESS_HELD_DETAIL</span><span class="p">)</span> <span class="kn">from</span><span class="w"> </span><span class="kc">None</span>
+
     <span class="nd">@router</span><span class="o">.</span><span class="n">post</span><span class="p">(</span><span class="s2">"/email/verify"</span><span class="p">)</span>
     <span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">email_verify</span><span class="p">(</span>
         <span class="n">body</span><span class="p">:</span> <span class="n">_VerifyBody</span><span class="p">,</span> <span class="n">request</span><span class="p">:</span> <span class="n">Request</span><span class="p">,</span> <span class="n">response</span><span class="p">:</span> <span class="n">Response</span>
@@ -1127,6 +1141,8 @@ window.runMermaid = runMermaid;</script>
         <span class="n">key</span> <span class="o">=</span> <span class="n">resolve_account</span><span class="p">(</span><span class="n">email</span><span class="p">,</span> <span class="n">user_store</span><span class="o">.</span><span class="fm">__contains__</span><span class="p">)</span>
         <span class="n">created</span> <span class="o">=</span> <span class="n">key</span> <span class="ow">is</span> <span class="kc">None</span>
         <span class="k">if</span> <span class="n">created</span><span class="p">:</span>
+            <span class="k">with</span> <span class="n">_refusing_held</span><span class="p">():</span>  <span class="c1"># before an invitation is spent on it</span>
+                <span class="n">check_address_is_free</span><span class="p">(</span><span class="n">user_store</span><span class="p">,</span> <span class="n">email</span><span class="p">)</span>
             <span class="c1"># Re-checked now: the policy (or the admin list) may have changed</span>
             <span class="c1"># since the code was sent.</span>
             <span class="k">if</span> <span class="ow">not</span> <span class="n">policy</span><span class="o">.</span><span class="n">admit</span><span class="p">(</span><span class="n">email</span><span class="p">,</span> <span class="n">data</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"app"</span><span class="p">),</span> <span class="n">invite_key</span><span class="o">=</span><span class="n">data</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"invite"</span><span class="p">)):</span>
@@ -1149,7 +1165,8 @@ window.runMermaid = runMermaid;</script>
                 <span class="n">record</span><span class="p">[</span><span class="s2">"terms_accepted_at"</span><span class="p">]</span> <span class="o">=</span> <span class="n">now</span>
             <span class="c1"># Of two sign-ups of the address at once, one makes the account and the</span>
             <span class="c1"># other signs in to it: both proved the mailbox.</span>
-            <span class="n">created</span> <span class="o">=</span> <span class="n">add_account</span><span class="p">(</span><span class="n">user_store</span><span class="p">,</span> <span class="n">email</span><span class="p">,</span> <span class="n">record</span><span class="p">)</span>
+            <span class="k">with</span> <span class="n">_refusing_held</span><span class="p">():</span>
+                <span class="n">created</span> <span class="o">=</span> <span class="n">add_account</span><span class="p">(</span><span class="n">user_store</span><span class="p">,</span> <span class="n">email</span><span class="p">,</span> <span class="n">record</span><span class="p">)</span>
             <span class="n">on_created</span> <span class="o">=</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">policy</span><span class="p">,</span> <span class="s2">"on_created"</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span>
             <span class="k">if</span> <span class="n">created</span> <span class="ow">and</span> <span class="nb">callable</span><span class="p">(</span><span class="n">on_created</span><span class="p">):</span>
                 <span class="n">on_created</span><span class="p">(</span><span class="n">email</span><span class="p">)</span>

@@ -30,17 +30,18 @@ Kept free of FastAPI/Authlib imports so the CLI can use it without the
 
 ### Classes
 
-| [`CredentialsChanged`](#enlace_auth.auth.revocation.CredentialsChanged)(\*args, \*\*kwargs)   | `on_credentials_changed(email, *, keep=None) -> None`.   |
-|-------------------------------------------------------------------------------------------|----------------------------------------------------------|
+| [`CredentialsChanged`](#enlace_auth.auth.revocation.CredentialsChanged)(\*args, \*\*kwargs)   | `on_credentials_changed(email, *, keep=None) -> {what: count}`.   |
+|-------------------------------------------------------------------------------------------|-------------------------------------------------------------------|
 
 ### *class* enlace_auth.auth.revocation.CredentialsChanged(\*args, \*\*kwargs)
 
 Bases: [`Protocol`](https://docs.python.org/3/library/typing.html#typing.Protocol)
 
-`on_credentials_changed(email, *, keep=None) -> None`.
+`on_credentials_changed(email, *, keep=None) -> {what: count}`.
 
 *keep* names one browser session id to spare (the browser that just changed
-its own password stays signed in).
+its own password stays signed in). It returns how many of each it ended, `None`
+for what could not be.
 
 ### enlace_auth.auth.revocation.make_on_credentials_changed(session_store, `*`, refresh_store=None, code_store=None, tombstone_ttl=0, marker_ttl=0, reason="the account's credentials changed")
 
@@ -49,8 +50,8 @@ Return the hook every credential-changing path calls.
 Always revokes the account’s browser sessions (sparing *keep*); when a
 *refresh_store* is given, also revokes the account’s connector refresh
 families (and unredeemed codes in *code_store*). A failure to revoke
-connector families is logged loudly but does not undo the password change,
-which has already been written by the caller.
+connector families is logged loudly, and `None` in what the hook returns, but does
+not undo the password change, which has already been written by the caller.
 
 * **Return type:**
   [`CredentialsChanged`](#enlace_auth.auth.revocation.CredentialsChanged)

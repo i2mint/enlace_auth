@@ -11,10 +11,26 @@ stdlib implementation so the core package keeps working.
 
 ### Functions
 
-| [`is_temp_name`](#enlace_auth.stores.backends.is_temp_name)(name)                                | Whether a file of this name is one still being written, not a stored value.                                           |
+| [`every_key`](#enlace_auth.stores.backends.every_key)(store)                                  | The keys of *store*, or an error when some cannot be told.                                                            |
 |----------------------------------------------------------------------------------------------------|-----------------------------------------------------------------------------------------------------------------------|
+| [`is_temp_name`](#enlace_auth.stores.backends.is_temp_name)(name)                                | Whether a file of this name is one still being written, not a stored value.                                           |
 | [`make_file_store_factory`](#enlace_auth.stores.backends.make_file_store_factory)(root, \*[, use_dol, ...]) | Return a `StoreFactory` backed by JSON files under `root`.                                                            |
 | [`maybe_temp_name`](#enlace_auth.stores.backends.maybe_temp_name)(name)                             | [`is_temp_name()`](#enlace_auth.stores.backends.is_temp_name), or as such files were named before: `<key>.<8>.tmp`. |
+
+### enlace_auth.stores.backends.every_key(store)
+
+The keys of *store*, or an error when some cannot be told.
+
+For whoever acts on what is **not** there (a removal, a revocation): iterating a
+file store skips a folder it may not list, so nothing found could mean nothing seen.
+
+```pycon
+>>> every_key({"a": 1})
+['a']
+```
+
+* **Return type:**
+  [`list`](https://docs.python.org/3/builtins/stdtypes.html#list)
 
 ### enlace_auth.stores.backends.is_temp_name(name)
 
