@@ -344,7 +344,7 @@ export function createKeeper<T, S>(options: KeeperOptions<T, S>): Keeper<T> {
         if (maxBytes > 0 && size > maxBytes) {
           throw new StoreError(`This is ${size} bytes, and the account holds at most ${maxBytes}`, 413);
         }
-        if (mine) mine.sent = { saveId, after };
+        if (mine) [mine.sent, mine.why] = [{ saveId, after }, null]; // why the last try failed says nothing of this one
         const etag = await client.put(k, value, conditions);
         if (known && saves === known && saveId !== undefined) saves = [...known, saveId].slice(-MOST_SAVES);
         if (mine) mine.saved = true;
@@ -632,6 +632,7 @@ export function createKeeper<T, S>(options: KeeperOptions<T, S>): Keeper<T> {
     }
     show(next);
     if (saved && closed) return void (publish(), save()); // what was edited while it ran
+    if (older) askAgain(); // a server without ids has not told whether that read shows it
     if (saved) return schedule();
     if (sameJson(mine.from, mine.to)) return notShut(mine.why);
     if (isStoreError(mine.why) && mine.why.status === 413) failed("too-large", mine.why.message);
@@ -694,6 +695,7 @@ export function createKeeper<T, S>(options: KeeperOptions<T, S>): Keeper<T> {
 
   async function ask(): Promise<void> {
     asked = Date.now();
+    ahead = null; // a read asked from here on is not older than that save
     if (at === "device") await save(); // it is a visitor's, whoever is there next
     let reset = false;
     if (flight !== null) {
@@ -707,12 +709,14 @@ export function createKeeper<T, S>(options: KeeperOptions<T, S>): Keeper<T> {
     try {
       await doc.load({ reset });
     } catch (e) {
+      if (flight !== null) flight.overtaken = false; // no document came: the next read waits for the save
       return failed("failed", messageOf(e));
     }
     dropping = false;
     if (trouble?.problem === "failed") trouble = stuck = null;
     if (flight === null && !held) {
-      for (const doubt of doubts) doubt.settled = true;
+      // Asked before the save was answered, it may not show it.
+      for (const doubt of doubts) doubt.settled ||= asked >= doubt.until - timeoutMs;
       // This copy was read when the request could no longer arrive: it was the last to ask.
       // (One that a server with ids could still store waits for the save that shuts it out.)
       doubts = doubts.filter((doubt) => asked <= doubt.until || mayCome(doubt.sent));
