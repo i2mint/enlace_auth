@@ -33,6 +33,22 @@ _TEMP_PREFIX = "%00"
 #: ``a/b`` cannot both be stored), or when the whole path is too long.
 _NOT_A_KEY_HERE = (errno.EISDIR, errno.ENOTDIR, errno.EEXIST, errno.ENAMETOOLONG)
 
+#: What a listing meets when something is removed under it.
+_GONE = (FileNotFoundError, NotADirectoryError)
+
+
+def every_key(store) -> list:
+    """The keys of *store*, or an error when some cannot be told.
+
+    For whoever acts on what is **not** there (a removal, a revocation): iterating a
+    file store skips a folder it may not list, so nothing found could mean nothing seen.
+
+    >>> every_key({"a": 1})
+    ['a']
+    """
+    listing = getattr(store, "every_key", None)
+    return listing() if callable(listing) else list(store)
+
 
 def is_temp_name(name: str) -> bool:
     """Whether a file of this name is one still being written, not a stored value.
@@ -193,14 +209,32 @@ class _FileDict(MutableMapping):
                 raise KeyError(key) from None
             raise
 
-    def _files(self, start: Path) -> Iterator[str]:
+    def _files(self, start: Path, *, every: bool = False) -> Iterator[str]:
         """The path of each value under *start*. What is removed meanwhile is skipped:
-        another account's deletion must not make a listing fail."""
-        for here, _, names in os.walk(start):
+        another account's deletion must not make a listing fail. What may not be looked
+        at is skipped too, or raises its ``OSError`` with *every*."""
+
+        def unreadable(exc: OSError) -> None:
+            if every and not isinstance(exc, _GONE):
+                raise exc
+
+        for here, _, names in os.walk(start, onerror=unreadable):
             for name in names:
                 path = os.path.join(here, name)
-                if not self._hidden(name) and os.path.isfile(path):
-                    yield path
+                if self._hidden(name):
+                    continue
+                try:
+                    if stat.S_ISREG(os.stat(path).st_mode):
+                        yield path
+                except OSError as exc:
+                    unreadable(exc)
+
+    def every_key(self) -> list[str]:
+        """All the keys, or the ``OSError`` of a folder that may not be listed."""
+        return [
+            os.path.relpath(path, self._root)
+            for path in self._files(self._root, every=True)
+        ]
 
     def __iter__(self) -> Iterator[str]:
         for path in self._files(self._root):
@@ -270,7 +304,7 @@ class _FileDict(MutableMapping):
         failed: list[OSError] = []
 
         def unreadable(exc: OSError) -> None:
-            if not isinstance(exc, (FileNotFoundError, NotADirectoryError)):
+            if not isinstance(exc, _GONE):
                 failed.append(exc)
 
         start = self._path(prefix.rstrip("/"))

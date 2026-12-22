@@ -41,6 +41,7 @@ from __future__ import annotations
 import secrets
 import time
 from collections.abc import Callable, Iterable, MutableMapping
+from contextlib import contextmanager
 from typing import Any, Optional
 
 from fastapi import APIRouter, BackgroundTasks, HTTPException, Request, Response
@@ -48,7 +49,13 @@ from fastapi.responses import HTMLResponse, JSONResponse
 from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
 
-from enlace_auth.auth.accounts import add_account, open_session
+from enlace_auth.auth.accounts import (
+    ADDRESS_HELD_DETAIL,
+    AddressHeld,
+    add_account,
+    check_address_is_free,
+    open_session,
+)
 from enlace_auth.auth.cookie_policy import CookiePolicy, request_host
 from enlace_auth.auth.cookies import sign_cookie
 from enlace_auth.auth.email import EmailSender
@@ -388,6 +395,13 @@ def make_signup_router(
             email, body, request, background, extra={"password_hash": password_hash}
         )
 
+    @contextmanager
+    def _refusing_held():
+        try:
+            yield
+        except AddressHeld:
+            raise HTTPException(status_code=409, detail=ADDRESS_HELD_DETAIL) from None
+
     @router.post("/email/verify")
     async def email_verify(
         body: _VerifyBody, request: Request, response: Response
@@ -408,6 +422,8 @@ def make_signup_router(
         key = resolve_account(email, user_store.__contains__)
         created = key is None
         if created:
+            with _refusing_held():  # before an invitation is spent on it
+                check_address_is_free(user_store, email)
             # Re-checked now: the policy (or the admin list) may have changed
             # since the code was sent.
             if not policy.admit(email, data.get("app"), invite_key=data.get("invite")):
@@ -430,7 +446,8 @@ def make_signup_router(
                 record["terms_accepted_at"] = now
             # Of two sign-ups of the address at once, one makes the account and the
             # other signs in to it: both proved the mailbox.
-            created = add_account(user_store, email, record)
+            with _refusing_held():
+                created = add_account(user_store, email, record)
             on_created = getattr(policy, "on_created", None)
             if created and callable(on_created):
                 on_created(email)

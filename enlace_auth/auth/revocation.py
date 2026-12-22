@@ -23,6 +23,8 @@ import time
 from collections.abc import MutableMapping
 from typing import Any, Optional, Protocol
 
+from enlace_auth.stores.backends import every_key
+
 _logger = logging.getLogger("enlace_auth")
 
 __all__ = [
@@ -40,13 +42,16 @@ __all__ = [
 
 
 class CredentialsChanged(Protocol):
-    """``on_credentials_changed(email, *, keep=None) -> None``.
+    """``on_credentials_changed(email, *, keep=None) -> {what: count}``.
 
     *keep* names one browser session id to spare (the browser that just changed
-    its own password stays signed in).
+    its own password stays signed in). It returns how many of each it ended, ``None``
+    for what could not be.
     """
 
-    def __call__(self, email: str, *, keep: Optional[str] = None) -> None: ...
+    def __call__(
+        self, email: str, *, keep: Optional[str] = None
+    ) -> dict[str, Optional[int]]: ...
 
 
 def revoked_family_key(family: str) -> str:
@@ -111,7 +116,7 @@ def revoke_refresh_family(
         "exp": now + tombstone_ttl,
     }
     revoked = 0
-    for key in list(refresh_store):
+    for key in every_key(refresh_store):
         try:
             record = refresh_store[key]
         except KeyError:
@@ -167,7 +172,7 @@ def revoke_refresh_subject(
         return isinstance(subject, str) and subject.lower() == target
 
     families: set[str] = set()
-    for key in list(refresh_store):
+    for key in every_key(refresh_store):
         try:
             record = refresh_store[key]
         except KeyError:
@@ -179,7 +184,7 @@ def revoke_refresh_subject(
             refresh_store, family, reason=reason, tombstone_ttl=tombstone_ttl, now=now
         )
     if code_store is not None:
-        for key in list(code_store):
+        for key in every_key(code_store):
             try:
                 record = code_store[key]
             except KeyError:
@@ -206,21 +211,25 @@ def make_on_credentials_changed(
     Always revokes the account's browser sessions (sparing *keep*); when a
     *refresh_store* is given, also revokes the account's connector refresh
     families (and unredeemed codes in *code_store*). A failure to revoke
-    connector families is logged loudly but does not undo the password change,
-    which has already been written by the caller.
+    connector families is logged loudly, and ``None`` in what the hook returns, but does
+    not undo the password change, which has already been written by the caller.
     """
     if refresh_store is not None and tombstone_ttl <= 0:
         raise ValueError("tombstone_ttl must be positive when refresh_store is given")
 
-    def on_credentials_changed(email: str, *, keep: Optional[str] = None) -> None:
+    def on_credentials_changed(
+        email: str, *, keep: Optional[str] = None
+    ) -> dict[str, Optional[int]]:
+        ended: dict[str, Optional[int]] = {}
         # Connector revocation runs even if the session revocation fails, and
         # vice versa; a session-store failure still surfaces to the caller.
         try:
-            session_store.revoke_user(email, keep=keep)
+            ended["sessions"] = session_store.revoke_user(email, keep=keep)
         finally:
             if refresh_store is not None:
+                ended["connector sessions"] = None
                 try:
-                    revoke_refresh_subject(
+                    ended["connector sessions"] = revoke_refresh_subject(
                         refresh_store,
                         email,
                         reason=reason,
@@ -235,6 +244,7 @@ def make_on_credentials_changed(
                         "`enlace-auth revoke-connector-session --email`",
                         email,
                     )
+        return ended
 
     return on_credentials_changed
 

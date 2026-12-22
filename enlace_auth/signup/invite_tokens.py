@@ -34,6 +34,7 @@ from collections.abc import Callable, Iterable, MutableMapping
 from typing import Optional
 
 from enlace_auth.auth.share_links import hash_token
+from enlace_auth.stores.backends import every_key
 
 #: An invitation link is valid for at most this long (seconds): 30 days.
 MAX_TTL = 30 * 24 * 3600
@@ -161,7 +162,9 @@ class InviteTokenStore:
         if not isinstance(link_id, str) or len(link_id) < 8:
             return False
         hits = [
-            k for k in list(self._store) if isinstance(k, str) and k.startswith(link_id)
+            k
+            for k in every_key(self._store)
+            if isinstance(k, str) and k.startswith(link_id)
         ]
         if len(hits) != 1:
             return False

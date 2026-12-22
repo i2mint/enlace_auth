@@ -47,6 +47,7 @@ Runtime grants are ADDITIVE on top of each app's static ``app.toml``
 from __future__ import annotations
 
 import contextlib
+import logging
 import threading
 import time
 from collections.abc import Iterable, Mapping, MutableMapping
@@ -60,10 +61,15 @@ from starlette.concurrency import run_in_threadpool
 
 from enlace_auth.auth.accounts import (
     DISABLED_KEY,
+    AddressHeld,
+    account_to_delete,
     add_account,
+    is_being_deleted,
     is_disabled,
+    is_listed,
     revise_account,
     set_disabled,
+    unfinished_deletions,
     with_new_password,
 )
 from enlace_auth.auth.grants import GrantError, parse_expires_at
@@ -76,6 +82,8 @@ from enlace_auth.auth.reset_tokens import (
 from enlace_auth.auth.shares import ShareError
 from enlace_auth.emails import local_part_problem, normalize_email, resolve_account
 from enlace_auth.resource_policy import ANY_ACCOUNT, parse_resource_allowlist
+
+_logger = logging.getLogger("enlace_auth")
 
 
 def _refuse_decomposed(value):
@@ -316,7 +324,12 @@ def make_admin_router(
                     "is_admin": email.lower() in admin_set,
                 }
             )
-        return {"users": items}
+        # Their addresses are held: nobody can sign up with one until it is finished.
+        unfinished = [
+            {"email": email, "left": left}
+            for email, left in unfinished_deletions(user_store).items()
+        ]
+        return {"users": items, "unfinished_deletions": unfinished}
 
     @router.post("/users")
     async def create_user(body: _CreateUserBody, request: Request) -> dict[str, Any]:
@@ -334,8 +347,15 @@ def make_admin_router(
             "created_at": time.time(),
             "created_via": "admin",
         }
-        if not add_account(user_store, email, record):
-            raise HTTPException(status_code=409, detail="Email already registered")
+        try:
+            if not add_account(user_store, email, record):
+                raise HTTPException(status_code=409, detail="Email already registered")
+        except AddressHeld:
+            raise HTTPException(
+                status_code=409,
+                detail="The last account with this address is not completely deleted: "
+                "finish that first",
+            ) from None
         return {"ok": True, "email": email}
 
     def _account_key(email: str) -> str:
@@ -353,11 +373,13 @@ def make_admin_router(
 
     def _changing(target: str):
         """Its turn, for an admin's account; nobody waits to disable another one."""
-        return changing_admins if target in admin_set else contextlib.nullcontext()
+        if target.lower() in admin_set:
+            return changing_admins
+        return contextlib.nullcontext()
 
     def _another_admin(target: str) -> bool:
         """Whether an admin other than *target* has an account that can sign in."""
-        for other in admin_set - {target}:
+        for other in admin_set - {target.lower()}:
             with contextlib.suppress(OSError):  # one that cannot be read cannot sign in
                 record = user_store.get(other)
                 if isinstance(record, dict) and not is_disabled(record):
@@ -365,21 +387,28 @@ def make_admin_router(
         return False
 
     @router.delete("/users/{email}")
-    async def delete_user(email: str, request: Request) -> dict[str, Any]:
+    async def delete_user(
+        email: str, request: Request, exact: bool = False
+    ) -> dict[str, Any]:
+        """Delete an account. With *exact*, the one stored under that very spelling: a
+        retry of a finished deletion must not find the other spelling's account."""
         _require_admin(request)
-        target = _account_key(email)
-        # The deleter removes the record, then ends its sessions and connector
-        # sessions (before anything else, so a later failure cannot leave a
-        # deleted account signed in; an actor deleting themselves is logged
-        # out), then its shares, grants, per-user data, last sign-in and
-        # passkeys. A share or grant never outlives the account it names (ADR
-        # 0001 §2): the address is free to be registered again by someone else.
+        if exact and not is_listed(user_store, email):
+            raise HTTPException(status_code=404, detail="User not found")
+        target = email if exact else account_to_delete(user_store, email)
+        # The deleter ends its sessions (an actor deleting themselves is logged out),
+        # then removes its record and everything else. A share or grant never outlives
+        # the account it names (ADR 0001 §2): the address is free to be registered
+        # again by someone else, once nothing failed. After a failure, the same request
+        # does what is left.
 
         def delete() -> dict:
             with _changing(target):
-                if target not in user_store:
+                there = target in user_store
+                if not there and not is_being_deleted(user_store, target):
                     raise HTTPException(status_code=404, detail="User not found")
-                if target in admin_set and not _another_admin(target):
+                is_admin = target.lower() in admin_set
+                if there and is_admin and not _another_admin(target):
                     raise HTTPException(
                         status_code=409, detail="Cannot delete the last admin user"
                     )
@@ -390,6 +419,14 @@ def make_admin_router(
             removed = await run_in_threadpool(delete)
         except KeyError:  # somebody else's deletion came first
             raise HTTPException(status_code=404, detail="User not found") from None
+        except OSError as e:
+            _logger.exception("enlace_auth: the deletion of %r stopped", target)
+            raise HTTPException(
+                status_code=500,
+                detail="The deletion stopped: something the server keeps cannot be "
+                f"read or changed ({e.strerror or e}). Its log says what. Put that "
+                "right, then delete it again.",
+            ) from None
         failed = sorted(what for what, n in removed.items() if n is None)
         return {"ok": not failed, "email": target, "removed": removed, "failed": failed}
 

@@ -57,6 +57,7 @@ from enlace_auth.handles.core import (
     uniqueness_key,
 )
 from enlace_auth.locks import file_lock, thread_lock
+from enlace_auth.stores.backends import every_key
 
 __all__ = ["HandleError", "HandleRegistry", "file_lock", "make_handle_registry"]
 
@@ -933,7 +934,7 @@ class HandleRegistry:
             keys = set(record.get("previous", [])) if record else set()
             if record:
                 keys.add(uniqueness_key(record["handle"]))
-            for key in list(self.handles):
+            for key in every_key(self.handles):
                 entry = self._entry(key)
                 if not entry or entry.get("account") != account:
                     continue

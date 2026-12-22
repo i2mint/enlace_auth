@@ -35,6 +35,7 @@ from __future__ import annotations
 
 import time
 from collections.abc import Iterator, MutableMapping, Sequence
+from contextlib import suppress
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Callable, Optional
 
@@ -45,7 +46,7 @@ from enlace_auth.auth.grants import (
     _validate_app_id,
 )
 from enlace_auth.emails import account_spellings, resolve_account
-from enlace_auth.stores.backends import maybe_temp_name
+from enlace_auth.stores.backends import every_key, maybe_temp_name
 from enlace_auth.stores.scope import clean_prefixes
 
 if TYPE_CHECKING:
@@ -171,14 +172,17 @@ class ShareStore:
             raise ShareError("An owner cannot share with themselves.")
         if access is not KEEP and access not in ACCESS_LEVELS:
             raise ShareError(f"access must be one of {ACCESS_LEVELS}, not {access!r}")
-        if self._account_exists is not None:
-            missing = [e for e in (owner, grantee) if not self._account_exists(e)]
-            if missing:
+
+        def check_accounts() -> None:
+            exists = self._account_exists or (lambda account: True)
+            if missing := [e for e in (owner, grantee) if not exists(e)]:
                 raise ShareError(
                     f"No account for {', '.join(missing)}; "
                     "a share names existing accounts only.",
                     code="no_account",
                 )
+
+        check_accounts()
         label = (label or "").strip() or None
         if label is not None and len(label) > MAX_LABEL:
             raise ShareError(f"label is longer than {MAX_LABEL} characters")
@@ -205,7 +209,14 @@ class ShareStore:
             "granted_by": granted_by or None,
             "expires_at": expires_at,
         }
-        self._store[self._key(app_id, owner, grantee)] = record
+        key = self._key(app_id, owner, grantee)
+        self._store[key] = record
+        try:
+            check_accounts()  # one deleted meanwhile may be past removing its shares
+        except ShareError:
+            with suppress(KeyError):
+                del self._store[key]
+            raise
         return record
 
     def get(self, app_id: str, owner: str, grantee: str) -> Optional[dict]:
@@ -331,7 +342,7 @@ class ShareStore:
         except ShareError:
             return 0
         gone = self.links.remove_account(email) if self.links is not None else 0
-        for key in list(self._store):
+        for key in every_key(self._store):
             parts = key.split("/") if isinstance(key, str) else []
             named = len(parts) == 3 and email in parts[1:]
             if not named:

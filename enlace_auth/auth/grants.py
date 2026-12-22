@@ -36,7 +36,7 @@ from pathlib import Path
 from typing import Optional
 
 from enlace_auth.emails import account_spellings
-from enlace_auth.stores.backends import maybe_temp_name
+from enlace_auth.stores.backends import every_key, maybe_temp_name
 
 # Conservative email shape check. We only need to reject path-hostile input
 # (slashes, traversal, whitespace, control chars) before it becomes a store key;
@@ -245,7 +245,7 @@ class GrantStore:
     def list_all(self) -> list[dict]:
         """All grant records across all apps. Admin-only / infrequent."""
         out: list[dict] = []
-        for key in list(self._store):
+        for key in every_key(self._store):
             try:
                 rec = self._store[key]
             except KeyError:

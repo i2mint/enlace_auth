@@ -45,7 +45,9 @@ from fastapi import APIRouter, HTTPException, Request, Response
 from fastapi.responses import JSONResponse, RedirectResponse
 
 from enlace_auth.auth.accounts import (
+    ADDRESS_HELD_DETAIL,
     DISABLED_DETAIL,
+    AddressHeld,
     add_account,
     is_disabled,
     open_session,
@@ -577,7 +579,13 @@ def make_oauth_router(
                     terms_version=terms_version,
                     terms_accepted_at=time.time(),
                 )
-            if not add_account(user_store, email, created):
+            try:
+                added = add_account(user_store, email, created)
+            except AddressHeld:
+                raise HTTPException(
+                    status_code=409, detail=ADDRESS_HELD_DETAIL
+                ) from None
+            if not added:
                 # Made meanwhile, by this same sign-in sent twice or by somebody
                 # else: checked below like any account there is.
                 record = user_store.get(email)

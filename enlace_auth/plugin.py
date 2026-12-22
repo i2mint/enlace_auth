@@ -1245,6 +1245,7 @@ def wire(parent: "FastAPI", config) -> None:
     )
     from enlace_auth.auth.accounts import (
         accounts_lock,
+        deletions_lock,
         make_account_deleter,
         make_account_records,
     )
@@ -1272,7 +1273,9 @@ def wire(parent: "FastAPI", config) -> None:
     session_backend = platform_factory("sessions")
     # Disabled marks are kept apart from the records they mark (#71).
     user_backend = make_account_records(
-        platform_factory, lock=accounts_lock(auth_cfg.stores.path)
+        platform_factory,
+        lock=accounts_lock(auth_cfg.stores.path),
+        deletion_lock=deletions_lock(auth_cfg.stores.path),
     )
     admin_emails = platform_admin_emails(auth_cfg)
     passkeys = _build_passkeys(
@@ -1316,7 +1319,10 @@ def wire(parent: "FastAPI", config) -> None:
         platform_factory("shares"),
         root=Path(os.path.expanduser(auth_cfg.stores.path)) / "shares",
         account_exists=lambda email: email in user_backend,
-        links=ShareLinkStore(platform_factory("share_links")),
+        links=ShareLinkStore(
+            platform_factory("share_links"),
+            account_exists=lambda email: email in user_backend,
+        ),
     )
 
     def grants_resolver(app_id: str) -> set[str]:

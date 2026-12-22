@@ -250,8 +250,20 @@ async function loadUsers() {
   const tbody = document.querySelector("#users tbody");
   tbody.innerHTML = "";
   try {
-    const { users } = await api("GET", "/users");
-    if (!users.length) {
+    const { users, unfinished_deletions: unfinished = [] } = await api("GET", "/users");
+    for (const u of unfinished) {
+      const tr = document.createElement("tr");
+      const email = escapeHtml(u.email);
+      tr.innerHTML = `
+        <td><code>${email}</code></td>
+        <td colspan="2">Deleted, but ${escapeHtml((u.left || []).join(", ") || "something of it")} could not be removed. Nobody can sign up with this address until that is gone.</td>
+        <td><span class="badge expired">unfinished</span></td>
+        <td class="actions">
+          <button class="danger" data-act="delete" data-email="${email}">Finish deleting</button>
+        </td>`;
+      tbody.appendChild(tr);
+    }
+    if (!users.length && !unfinished.length) {
       tbody.innerHTML = `<tr><td colspan="5" style="color:var(--muted)">No users.</td></tr>`;
       return;
     }
@@ -488,10 +500,10 @@ document.querySelector("#users").addEventListener("click", async (ev) => {
   } else if (btn.dataset.act === "delete") {
     if (!confirm(`Delete user ${email}? This cannot be undone.`)) return;
     try {
-      const r = await api("DELETE", `/users/${encodeURIComponent(email)}`);
+      const r = await api("DELETE", `/users/${encodeURIComponent(email)}?exact=true`);
       const failed = (r && r.failed) || [];
       if (failed.length) {
-        flash(`Deleted ${email}, but could not remove its ${failed.join(", ")} (see the server log).`, false);
+        flash(`Deleted ${email}, but could not remove its ${failed.join(", ")} (see the server log). Put that right, then choose Finish deleting.`, false);
       } else {
         flash(`Deleted ${email} and its data.`);
       }

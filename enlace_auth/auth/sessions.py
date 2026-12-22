@@ -18,6 +18,8 @@ from collections.abc import Callable, MutableMapping
 from itertools import islice
 from typing import Any, Optional
 
+from enlace_auth.stores.backends import every_key
+
 
 class SessionStore:
     """Thin adapter around a MutableMapping that speaks session semantics."""
@@ -168,7 +170,7 @@ class SessionStore:
 
     def list_all(self) -> list[tuple[str, dict[str, Any]]]:
         out: list[tuple[str, dict[str, Any]]] = []
-        for sid in list(self._store):
+        for sid in every_key(self._store):
             try:
                 value = self._store[sid]
             except KeyError:
