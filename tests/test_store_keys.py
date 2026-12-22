@@ -503,7 +503,11 @@ def test_what_the_gate_decodes_once_more_is_the_store_s_path_too(
         "http_version": "1.1",
     }
     asyncio.run(platform()(scope, receive, send))
-    assert sent[0].get("status") == 405 or sent[0]["type"] == "websocket.close"
+    if kind == "websocket":
+        assert sent[0]["type"] == "websocket.close"
+    else:  # 404: the store itself, which has no app of that name
+        assert sent[0]["status"] in (404, 405)
+        assert b"x-hub" not in dict(sent[0]["headers"])
 
 
 def test_a_page_can_still_be_found_by_its_name(platform):
