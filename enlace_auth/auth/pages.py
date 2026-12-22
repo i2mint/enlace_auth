@@ -101,8 +101,9 @@ a.alt{display:block;text-align:center;margin-top:12px;padding:10px;
 a.alt:hover{border-color:#7cc4ff;text-decoration:none}
 button.danger{background:#ff8a8a}
 button.danger:hover{background:#ffb0b0}
-button.quiet{width:auto;margin:0;padding:8px 16px;font-size:14px;font-weight:500;
-             background:transparent;color:#e6e8eb;border:1px solid #2a2e38}
+button.quiet{width:auto;min-height:44px;margin:0;padding:8px 16px;font-size:14px;
+             font-weight:500;background:transparent;color:#e6e8eb;
+             border:1px solid #2a2e38}
 button.quiet:hover{background:transparent;border-color:#7cc4ff}
 """.strip()
 
