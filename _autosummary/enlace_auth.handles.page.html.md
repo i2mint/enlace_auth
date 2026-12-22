@@ -21,18 +21,20 @@ stylesheet as the other auth pages ([`enlace_auth.auth.pages`](enlace_auth.auth.
 
 ### Functions
 
-| [`render_choose_page`](#enlace_auth.handles.page.render_choose_page)(\*[, next_url, cooldown_days])   | The "choose your username" page; *next_url* (already made safe with [`safe_next()`](enlace_auth.auth.pages.html.md#enlace_auth.auth.pages.safe_next)) is where it returns to; *cooldown_days* is said on the rename view.   |
-|------------------------------------------------------------------------------------------------------|------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| [`render_choose_page`](#enlace_auth.handles.page.render_choose_page)(\*[, next_url, ...])   | The "choose your username" page; *next_url* (already made safe with [`safe_next()`](enlace_auth.auth.pages.html.md#enlace_auth.auth.pages.safe_next)) is where it returns to; *cooldown_days* is said on the rename view; *whose* tells the account from any other of the platform without naming it, so a name left unsaved is shown again to the account that typed it only.   |
+|--------------------------------------------------------------------------------------------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
 
 ### enlace_auth.handles.page.CHECK_DEBOUNCE_MS *= 350*
 
 Milliseconds after the last keystroke before the availability check runs.
 
-### enlace_auth.handles.page.render_choose_page(`*`, next_url='/', cooldown_days=30)
+### enlace_auth.handles.page.render_choose_page(`*`, next_url='/', cooldown_days=30, whose='')
 
 The “choose your username” page; *next_url* (already made safe with
 [`safe_next()`](enlace_auth.auth.pages.html.md#enlace_auth.auth.pages.safe_next)) is where it returns to;
-*cooldown_days* is said on the rename view.
+*cooldown_days* is said on the rename view; *whose* tells the account from any
+other of the platform without naming it, so a name left unsaved is shown again to
+the account that typed it only.
 
 ```pycon
 >>> html = render_choose_page(next_url="/app/?a=1&b=2")

@@ -781,10 +781,14 @@ window.runMermaid = runMermaid;</script>
 
 <div class="viewcode-block" id="render_choose_page">
 <a class="viewcode-back" href="../../../_autosummary/enlace_auth.handles.page.html#enlace_auth.handles.page.render_choose_page">[docs]</a>
-<span class="k">def</span><span class="w"> </span><span class="nf">render_choose_page</span><span class="p">(</span><span class="o">*</span><span class="p">,</span> <span class="n">next_url</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">"/"</span><span class="p">,</span> <span class="n">cooldown_days</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="mi">30</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">render_choose_page</span><span class="p">(</span>
+    <span class="o">*</span><span class="p">,</span> <span class="n">next_url</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">"/"</span><span class="p">,</span> <span class="n">cooldown_days</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="mi">30</span><span class="p">,</span> <span class="n">whose</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">""</span>
+<span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""The "choose your username" page; *next_url* (already made safe with</span>
 <span class="sd">    :func:`~enlace_auth.auth.pages.safe_next`) is where it returns to;</span>
-<span class="sd">    *cooldown_days* is said on the rename view.</span>
+<span class="sd">    *cooldown_days* is said on the rename view; *whose* tells the account from any</span>
+<span class="sd">    other of the platform without naming it, so a name left unsaved is shown again to</span>
+<span class="sd">    the account that typed it only.</span>
 
 <span class="sd">    &gt;&gt;&gt; html = render_choose_page(next_url="/app/?a=1&amp;b=2")</span>
 <span class="sd">    &gt;&gt;&gt; '"/app/?a=1\\\\u0026b=2"' in html and 'role="status"' in html</span>
@@ -801,6 +805,7 @@ window.runMermaid = runMermaid;</script>
             <span class="o">.</span><span class="n">replace</span><span class="p">(</span><span class="s2">"__NEXT__"</span><span class="p">,</span> <span class="n">_NEXT_JS</span><span class="p">)</span>
             <span class="o">.</span><span class="n">replace</span><span class="p">(</span><span class="s2">"__DEBOUNCE__"</span><span class="p">,</span> <span class="nb">str</span><span class="p">(</span><span class="n">CHECK_DEBOUNCE_MS</span><span class="p">))</span>
             <span class="o">.</span><span class="n">replace</span><span class="p">(</span><span class="s2">"__COOLDOWN_DAYS__"</span><span class="p">,</span> <span class="nb">str</span><span class="p">(</span><span class="nb">max</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="nb">round</span><span class="p">(</span><span class="n">cooldown_days</span><span class="p">))))</span>
+            <span class="o">.</span><span class="n">replace</span><span class="p">(</span><span class="s2">"__WHOSE__"</span><span class="p">,</span> <span class="n">_js_string</span><span class="p">(</span><span class="n">whose</span><span class="p">))</span>
             <span class="c1"># last, so text inside next_url is never taken for a placeholder</span>
             <span class="o">.</span><span class="n">replace</span><span class="p">(</span><span class="s2">"__NEXT_URL__"</span><span class="p">,</span> <span class="n">_js_string</span><span class="p">(</span><span class="n">next_url</span><span class="p">))</span>
         <span class="p">)</span>

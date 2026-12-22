@@ -42,10 +42,10 @@ lookup at *check_limit* per *check_window_seconds*, a claim at *claim_limit*.
 
 ### Functions
 
-| [`make_handle_router`](#enlace_auth.handles.routes.make_handle_router)(\*, registry[, ...])   | Build the `/auth/handles` router over *registry*.   |
-|--------------------------------------------------------------------------------------------|-----------------------------------------------------|
+| [`make_handle_router`](#enlace_auth.handles.routes.make_handle_router)(\*, registry, signing_key)   | Build the `/auth/handles` router over *registry*.   |
+|--------------------------------------------------------------------------------------------------|-----------------------------------------------------|
 
-### enlace_auth.handles.routes.make_handle_router(`*`, registry, display_names=None, rate_limiter=None, check_limit=120, check_window_seconds=60.0, claim_limit=20, cookie_domain=None)
+### enlace_auth.handles.routes.make_handle_router(`*`, registry, signing_key, display_names=None, rate_limiter=None, check_limit=120, check_window_seconds=60.0, claim_limit=20, cookie_domain=None)
 
 Build the `/auth/handles` router over *registry*.
 
@@ -55,7 +55,8 @@ check and the lookup to *check_limit* calls per account per
 *claim_limit*; the default counts in memory, per process. Without
 *display_names* there is no display-name route and `/me` carries none.
 *cookie_domain* (`[auth] cookie_domain`) lets the choose page return to an
-app on a sibling subdomain, as the other auth pages do.
+app on a sibling subdomain, as the other auth pages do. *signing_key* makes the
+mark by which the choose page knows whose an unsaved name is.
 
 * **Return type:**
   `APIRouter`

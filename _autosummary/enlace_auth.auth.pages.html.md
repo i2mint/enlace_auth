@@ -88,9 +88,11 @@ Only *values* are escaped; the template’s own markup passes through as-is:
 * **Return type:**
   [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)
 
-### enlace_auth.auth.pages.render_account_page(`*`, email, error=None, extra_section='', username_url=None, next_url='/')
+### enlace_auth.auth.pages.render_account_page(`*`, email, error=None, extra_section='', username_url=None, next_url='/', lang='en')
 
 Render the signed-in user’s account page: “Sign out” and “change my password”.
+
+*lang* is its language ([`enlace_auth.signup.texts`](enlace_auth.signup.texts.html.md#module-enlace_auth.signup.texts)), and *extra_section*’s.
 
 *next_url* is where “Sign out” leaves for, already sanitized by the caller
 via [`safe_next()`](#enlace_auth.auth.pages.safe_next). The script replaces the page in the history; an earlier
@@ -136,7 +138,7 @@ Render the “request a password-reset link” form.
 * **Return type:**
   [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)
 
-### enlace_auth.auth.pages.render_login_page(`*`, next_url='/', error=None, show_register_hint=True, email_section='', password_summary='Sign in with a password instead', lang='en', passkey_section='')
+### enlace_auth.auth.pages.render_login_page(`*`, next_url='/', error=None, show_register_hint=True, email_section='', password_summary=None, lang='en', passkey_section='')
 
 Render the sign-in form.
 
@@ -149,7 +151,7 @@ Render the sign-in form.
     “continue with email” step from [`enlace_auth.signup.pages`](enlace_auth.signup.pages.html.md#module-enlace_auth.signup.pages)).
     When given, the password form folds under *password_summary* and
     the section carries its own sign-up note instead of the hint.
-  * **lang** ([`str`](https://docs.python.org/3/builtins/stdtypes.html#str)) – the page’s `lang` attribute.
+  * **lang** ([`str`](https://docs.python.org/3/builtins/stdtypes.html#str)) – the page’s language ([`enlace_auth.signup.texts`](enlace_auth.signup.texts.html.md#module-enlace_auth.signup.texts)).
   * **passkey_section** ([`str`](https://docs.python.org/3/builtins/stdtypes.html#str)) – trusted markup shown first (the passkey button and
     autofill from [`enlace_auth.passkeys.pages`](enlace_auth.passkeys.pages.html.md#module-enlace_auth.passkeys.pages)).
 * **Return type:**

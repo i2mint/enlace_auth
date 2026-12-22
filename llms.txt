@@ -62,7 +62,7 @@
 - [enlace_auth.signup.pages](_autosummary/enlace_auth.signup.pages.html.md): Markup for the sign-up flow: the “continue with email” step, the link page,
 - [enlace_auth.signup.policy](_autosummary/enlace_auth.signup.policy.html.md): Who may create an account, from which app.
 - [enlace_auth.signup.routes](_autosummary/enlace_auth.signup.routes.html.md): /auth/email/&#42;, the verify-first /auth/register, and self-service deletion.
-- [enlace_auth.signup.texts](_autosummary/enlace_auth.signup.texts.html.md): What the sign-up flow says, in English and French: page text and emails.
+- [enlace_auth.signup.texts](_autosummary/enlace_auth.signup.texts.html.md): What the sign-in, sign-up and account pages say, in English and French, and the emails.
 - [enlace_auth.stores](_autosummary/enlace_auth.stores.html.md): Per-user stores for enlace.
 - [enlace_auth.stores.backends](_autosummary/enlace_auth.stores.backends.html.md): MutableMapping-backed store factories for enlace.
 - [enlace_auth.stores.middleware](_autosummary/enlace_auth.stores.middleware.html.md): Store injection middleware and per-app store router.
@@ -70,7 +70,7 @@
 - [enlace_auth.stores.scope](_autosummary/enlace_auth.stores.scope.html.md): Which keys of a per-user store a scoped share reaches.
 - [enlace_auth.stores.validation](_autosummary/enlace_auth.stores.validation.html.md): Key sanitization for user-supplied store keys.
 - [For AI agents](ai-agents.html.md): enlace_auth ships artifacts for coding agents alongside its code. This page lists
-- [About this build](about-this-build.html.md): This documentation was built on 2026-12-22 05:25 UTC from commit 7624d74 on branch main, for enlace&#95;...
+- [About this build](about-this-build.html.md): This documentation was built on 2026-12-22 12:23 UTC from commit 5df9956 on branch main, for enlace&#95;...
 
 ## Optional
 

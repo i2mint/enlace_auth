@@ -712,7 +712,7 @@ window.runMermaid = runMermaid;</script>
                 <article class="bd-article">
                   
   <h1>Source code for enlace_auth.signup.texts</h1><div class="highlight"><pre>
-<span></span><span class="sd">"""What the sign-up flow says, in English and French: page text and emails.</span>
+<span></span><span class="sd">"""What the sign-in, sign-up and account pages say, in English and French, and the emails.</span>
 
 <span class="sd">Plain dictionaries, one per language, so a translation is a reviewable diff and</span>
 <span class="sd">a missing key falls back to English rather than raising. :func:`pick_lang`</span>
@@ -763,6 +763,37 @@ window.runMermaid = runMermaid;</script>
     <span class="s2">"delete_sent"</span><span class="p">:</span> <span class="s2">"We sent a 6-digit code to </span><span class="si">{email}</span><span class="s2">. Enter it to confirm."</span><span class="p">,</span>
     <span class="s2">"deleted"</span><span class="p">:</span> <span class="s2">"Your account is deleted."</span><span class="p">,</span>
     <span class="s2">"deleted_partly"</span><span class="p">:</span> <span class="s2">"Your account is deleted, but some of its data could not be removed. Please tell the owner of this site."</span><span class="p">,</span>
+    <span class="c1"># the sign-in page's password form, and the account page's own card</span>
+    <span class="s2">"sign_in_title"</span><span class="p">:</span> <span class="s2">"Sign in"</span><span class="p">,</span>
+    <span class="s2">"sign_in_sub"</span><span class="p">:</span> <span class="s2">"Access your apps on this platform."</span><span class="p">,</span>
+    <span class="s2">"password"</span><span class="p">:</span> <span class="s2">"Password"</span><span class="p">,</span>
+    <span class="s2">"show"</span><span class="p">:</span> <span class="s2">"Show"</span><span class="p">,</span>
+    <span class="s2">"hide"</span><span class="p">:</span> <span class="s2">"Hide"</span><span class="p">,</span>
+    <span class="s2">"show_password"</span><span class="p">:</span> <span class="s2">"Show password"</span><span class="p">,</span>
+    <span class="s2">"hide_password"</span><span class="p">:</span> <span class="s2">"Hide password"</span><span class="p">,</span>
+    <span class="s2">"signing_in"</span><span class="p">:</span> <span class="s2">"Signing in…"</span><span class="p">,</span>
+    <span class="s2">"sign_in_failed"</span><span class="p">:</span> <span class="s2">"Sign in failed (</span><span class="si">{status}</span><span class="s2">)."</span><span class="p">,</span>
+    <span class="s2">"forgot"</span><span class="p">:</span> <span class="s2">"Forgot password?"</span><span class="p">,</span>
+    <span class="s2">"back_to_apps"</span><span class="p">:</span> <span class="s2">"Back to apps"</span><span class="p">,</span>
+    <span class="s2">"no_answer"</span><span class="p">:</span> <span class="s2">"No answer from the server. Please try again."</span><span class="p">,</span>
+    <span class="s2">"account_title"</span><span class="p">:</span> <span class="s2">"Your account"</span><span class="p">,</span>
+    <span class="s2">"signed_in_as"</span><span class="p">:</span> <span class="s2">"Signed in as </span><span class="si">{email}</span><span class="s2">"</span><span class="p">,</span>
+    <span class="s2">"sign_out"</span><span class="p">:</span> <span class="s2">"Sign out"</span><span class="p">,</span>
+    <span class="s2">"sign_out_failed"</span><span class="p">:</span> <span class="s2">"Sign out failed (</span><span class="si">{status}</span><span class="s2">)."</span><span class="p">,</span>
+    <span class="s2">"sign_out_not_sent"</span><span class="p">:</span> <span class="s2">"Sign out did not go through. You may still be signed in: please try again."</span><span class="p">,</span>
+    <span class="s2">"sign_out_no_answer"</span><span class="p">:</span> <span class="s2">"No answer from the server. You may still be signed in: please try again."</span><span class="p">,</span>
+    <span class="s2">"change_title"</span><span class="p">:</span> <span class="s2">"Change your password"</span><span class="p">,</span>
+    <span class="s2">"old_password"</span><span class="p">:</span> <span class="s2">"Current password"</span><span class="p">,</span>
+    <span class="s2">"new_password"</span><span class="p">:</span> <span class="s2">"New password"</span><span class="p">,</span>
+    <span class="s2">"repeat_password"</span><span class="p">:</span> <span class="s2">"Confirm new password"</span><span class="p">,</span>
+    <span class="s2">"change"</span><span class="p">:</span> <span class="s2">"Change password"</span><span class="p">,</span>
+    <span class="s2">"changing"</span><span class="p">:</span> <span class="s2">"Saving…"</span><span class="p">,</span>
+    <span class="s2">"changed"</span><span class="p">:</span> <span class="s2">"Password changed."</span><span class="p">,</span>
+    <span class="s2">"change_failed"</span><span class="p">:</span> <span class="s2">"Change failed (</span><span class="si">{status}</span><span class="s2">)."</span><span class="p">,</span>
+    <span class="s2">"change_no_answer"</span><span class="p">:</span> <span class="s2">"No answer from the server. Your password may have been changed: sign out, then try the new one."</span><span class="p">,</span>
+    <span class="s2">"mismatch"</span><span class="p">:</span> <span class="s2">"The two new passwords don't match."</span><span class="p">,</span>
+    <span class="s2">"too_short"</span><span class="p">:</span> <span class="s2">"Use at least </span><span class="si">{min}</span><span class="s2"> characters."</span><span class="p">,</span>
+    <span class="s2">"your_username"</span><span class="p">:</span> <span class="s2">"Your username"</span><span class="p">,</span>
     <span class="c1"># emails</span>
     <span class="s2">"mail_code_subject"</span><span class="p">:</span> <span class="s2">"</span><span class="si">{code}</span><span class="s2"> is your sign-in code"</span><span class="p">,</span>
     <span class="s2">"mail_code_body"</span><span class="p">:</span> <span class="p">(</span>
@@ -821,6 +852,36 @@ window.runMermaid = runMermaid;</script>
     <span class="s2">"delete_sent"</span><span class="p">:</span> <span class="s2">"Nous avons envoyé un code à 6 chiffres à </span><span class="si">{email}</span><span class="s2">. Saisissez-le pour confirmer."</span><span class="p">,</span>
     <span class="s2">"deleted"</span><span class="p">:</span> <span class="s2">"Votre compte est supprimé."</span><span class="p">,</span>
     <span class="s2">"deleted_partly"</span><span class="p">:</span> <span class="s2">"Votre compte est supprimé, mais une partie de ses données n'a pas pu l'être. Prévenez le responsable de ce site."</span><span class="p">,</span>
+    <span class="s2">"sign_in_title"</span><span class="p">:</span> <span class="s2">"Connexion"</span><span class="p">,</span>
+    <span class="s2">"sign_in_sub"</span><span class="p">:</span> <span class="s2">"Accédez à vos applications sur cette plateforme."</span><span class="p">,</span>
+    <span class="s2">"password"</span><span class="p">:</span> <span class="s2">"Mot de passe"</span><span class="p">,</span>
+    <span class="s2">"show"</span><span class="p">:</span> <span class="s2">"Afficher"</span><span class="p">,</span>
+    <span class="s2">"hide"</span><span class="p">:</span> <span class="s2">"Masquer"</span><span class="p">,</span>
+    <span class="s2">"show_password"</span><span class="p">:</span> <span class="s2">"Afficher le mot de passe"</span><span class="p">,</span>
+    <span class="s2">"hide_password"</span><span class="p">:</span> <span class="s2">"Masquer le mot de passe"</span><span class="p">,</span>
+    <span class="s2">"signing_in"</span><span class="p">:</span> <span class="s2">"Connexion…"</span><span class="p">,</span>
+    <span class="s2">"sign_in_failed"</span><span class="p">:</span> <span class="s2">"La connexion a échoué (</span><span class="si">{status}</span><span class="s2">)."</span><span class="p">,</span>
+    <span class="s2">"forgot"</span><span class="p">:</span> <span class="s2">"Mot de passe oublié ?"</span><span class="p">,</span>
+    <span class="s2">"back_to_apps"</span><span class="p">:</span> <span class="s2">"Retour aux applications"</span><span class="p">,</span>
+    <span class="s2">"no_answer"</span><span class="p">:</span> <span class="s2">"Pas de réponse du serveur. Veuillez réessayer."</span><span class="p">,</span>
+    <span class="s2">"account_title"</span><span class="p">:</span> <span class="s2">"Votre compte"</span><span class="p">,</span>
+    <span class="s2">"signed_in_as"</span><span class="p">:</span> <span class="s2">"Connecté en tant que </span><span class="si">{email}</span><span class="s2">"</span><span class="p">,</span>
+    <span class="s2">"sign_out"</span><span class="p">:</span> <span class="s2">"Se déconnecter"</span><span class="p">,</span>
+    <span class="s2">"sign_out_failed"</span><span class="p">:</span> <span class="s2">"La déconnexion a échoué (</span><span class="si">{status}</span><span class="s2">)."</span><span class="p">,</span>
+    <span class="s2">"sign_out_not_sent"</span><span class="p">:</span> <span class="s2">"La déconnexion n'a pas abouti. Vous êtes peut-être encore connecté : veuillez réessayer."</span><span class="p">,</span>
+    <span class="s2">"sign_out_no_answer"</span><span class="p">:</span> <span class="s2">"Pas de réponse du serveur. Vous êtes peut-être encore connecté : veuillez réessayer."</span><span class="p">,</span>
+    <span class="s2">"change_title"</span><span class="p">:</span> <span class="s2">"Changer votre mot de passe"</span><span class="p">,</span>
+    <span class="s2">"old_password"</span><span class="p">:</span> <span class="s2">"Mot de passe actuel"</span><span class="p">,</span>
+    <span class="s2">"new_password"</span><span class="p">:</span> <span class="s2">"Nouveau mot de passe"</span><span class="p">,</span>
+    <span class="s2">"repeat_password"</span><span class="p">:</span> <span class="s2">"Confirmez le nouveau mot de passe"</span><span class="p">,</span>
+    <span class="s2">"change"</span><span class="p">:</span> <span class="s2">"Changer le mot de passe"</span><span class="p">,</span>
+    <span class="s2">"changing"</span><span class="p">:</span> <span class="s2">"Enregistrement…"</span><span class="p">,</span>
+    <span class="s2">"changed"</span><span class="p">:</span> <span class="s2">"Mot de passe changé."</span><span class="p">,</span>
+    <span class="s2">"change_failed"</span><span class="p">:</span> <span class="s2">"Le changement a échoué (</span><span class="si">{status}</span><span class="s2">)."</span><span class="p">,</span>
+    <span class="s2">"change_no_answer"</span><span class="p">:</span> <span class="s2">"Pas de réponse du serveur. Votre mot de passe a peut-être été changé : déconnectez-vous, puis essayez le nouveau."</span><span class="p">,</span>
+    <span class="s2">"mismatch"</span><span class="p">:</span> <span class="s2">"Les deux nouveaux mots de passe sont différents."</span><span class="p">,</span>
+    <span class="s2">"too_short"</span><span class="p">:</span> <span class="s2">"Utilisez au moins </span><span class="si">{min}</span><span class="s2"> caractères."</span><span class="p">,</span>
+    <span class="s2">"your_username"</span><span class="p">:</span> <span class="s2">"Votre nom d'utilisateur"</span><span class="p">,</span>
     <span class="s2">"mail_code_subject"</span><span class="p">:</span> <span class="s2">"</span><span class="si">{code}</span><span class="s2"> est votre code de connexion"</span><span class="p">,</span>
     <span class="s2">"mail_code_body"</span><span class="p">:</span> <span class="p">(</span>
         <span class="s2">"Votre code pour vous connecter à </span><span class="si">{site}</span><span class="s2"> :</span><span class="se">\n\n</span><span class="s2">    </span><span class="si">{code}</span><span class="se">\n\n</span><span class="s2">"</span>
@@ -848,6 +909,31 @@ window.runMermaid = runMermaid;</script>
 <span class="p">}</span>
 
 <span class="n">_STRINGS</span> <span class="o">=</span> <span class="p">{</span><span class="s2">"en"</span><span class="p">:</span> <span class="n">_EN</span><span class="p">,</span> <span class="s2">"fr"</span><span class="p">:</span> <span class="n">_FR</span><span class="p">}</span>
+
+<span class="c1">#: What the server answers in English to those pages (a ``detail``), in the others.</span>
+<span class="n">_SERVER_FR</span> <span class="o">=</span> <span class="p">{</span>
+    <span class="s2">"Invalid credentials"</span><span class="p">:</span> <span class="s2">"Adresse ou mot de passe incorrect."</span><span class="p">,</span>
+    <span class="s2">"This account is disabled. Contact the platform admin."</span><span class="p">:</span> <span class="s2">"Ce compte est désactivé. Adressez-vous à l'administrateur."</span><span class="p">,</span>
+    <span class="s2">"This account signs in with a passkey."</span><span class="p">:</span> <span class="s2">"Ce compte se connecte avec une clé d'accès."</span><span class="p">,</span>
+    <span class="s2">"Invalid current password"</span><span class="p">:</span> <span class="s2">"Le mot de passe actuel est incorrect."</span><span class="p">,</span>
+    <span class="s2">"Not authenticated"</span><span class="p">:</span> <span class="s2">"Votre session a pris fin. Reconnectez-vous."</span><span class="p">,</span>
+    <span class="s2">"This password appears in a known data breach. Choose another."</span><span class="p">:</span> <span class="s2">"Ce mot de passe figure dans une fuite de données connue. Choisissez-en un autre."</span><span class="p">,</span>
+    <span class="n">_EN</span><span class="p">[</span><span class="s2">"no_answer"</span><span class="p">]:</span> <span class="n">_FR</span><span class="p">[</span><span class="s2">"no_answer"</span><span class="p">],</span>
+    <span class="s2">"Could not get a security token. Reload and retry."</span><span class="p">:</span> <span class="s2">"Impossible d'obtenir un jeton de sécurité. Rechargez la page et réessayez."</span><span class="p">,</span>
+    <span class="s2">"CSRF check failed"</span><span class="p">:</span> <span class="s2">"La vérification de sécurité a échoué. Rechargez la page et réessayez."</span><span class="p">,</span>
+<span class="p">}</span>
+
+
+<div class="viewcode-block" id="server_texts">
+<a class="viewcode-back" href="../../../_autosummary/enlace_auth.signup.texts.html#enlace_auth.signup.texts.server_texts">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">server_texts</span><span class="p">(</span><span class="n">lang</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">str</span><span class="p">]:</span>
+<span class="w">    </span><span class="sd">"""The server's own sentences in *lang*: one that is not here is shown as it came.</span>
+
+<span class="sd">    &gt;&gt;&gt; server_texts("fr")["Invalid credentials"], server_texts("en")</span>
+<span class="sd">    ('Adresse ou mot de passe incorrect.', {})</span>
+<span class="sd">    """</span>
+    <span class="k">return</span> <span class="n">_SERVER_FR</span> <span class="k">if</span> <span class="n">lang</span> <span class="o">==</span> <span class="s2">"fr"</span> <span class="k">else</span> <span class="p">{}</span></div>
+
 
 
 <div class="viewcode-block" id="pick_lang">

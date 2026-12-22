@@ -1,6 +1,6 @@
 # enlace_auth.signup.texts
 
-What the sign-up flow says, in English and French: page text and emails.
+What the sign-in, sign-up and account pages say, in English and French, and the emails.
 
 Plain dictionaries, one per language, so a translation is a reviewable diff and
 a missing key falls back to English rather than raising. [`pick_lang()`](#enlace_auth.signup.texts.pick_lang)
@@ -15,12 +15,13 @@ chooses from the request’s `Accept-Language` (or an explicit `lang`).
 
 ### Functions
 
-| [`code_email`](#enlace_auth.signup.texts.code_email)(lang, \*, code, link, site, minutes)   | `(subject, body)` of the mail carrying a sign-in code.                      |
-|----------------------------------------------------------------------------------------------------|-----------------------------------------------------------------------------|
-| [`delete_email`](#enlace_auth.signup.texts.delete_email)(lang, \*, code, site, minutes)       | `(subject, body)` of the mail confirming an account deletion.               |
-| [`pick_lang`](#enlace_auth.signup.texts.pick_lang)(accept_language, \*[, explicit])        | The first supported language in *explicit*, else in `Accept-Language`.      |
-| [`refused_email`](#enlace_auth.signup.texts.refused_email)(lang, \*, site)                     | `(subject, body)` of the mail to an address the policy does not admit.      |
-| [`t`](#enlace_auth.signup.texts.t)(lang, key, \*\*values)                          | The *key* string in *lang* (English when missing), formatted with *values*. |
+| [`code_email`](#enlace_auth.signup.texts.code_email)(lang, \*, code, link, site, minutes)   | `(subject, body)` of the mail carrying a sign-in code.                          |
+|----------------------------------------------------------------------------------------------------|---------------------------------------------------------------------------------|
+| [`delete_email`](#enlace_auth.signup.texts.delete_email)(lang, \*, code, site, minutes)       | `(subject, body)` of the mail confirming an account deletion.                   |
+| [`pick_lang`](#enlace_auth.signup.texts.pick_lang)(accept_language, \*[, explicit])        | The first supported language in *explicit*, else in `Accept-Language`.          |
+| [`refused_email`](#enlace_auth.signup.texts.refused_email)(lang, \*, site)                     | `(subject, body)` of the mail to an address the policy does not admit.          |
+| [`server_texts`](#enlace_auth.signup.texts.server_texts)(lang)                                | The server's own sentences in *lang*: one that is not here is shown as it came. |
+| [`t`](#enlace_auth.signup.texts.t)(lang, key, \*\*values)                          | The *key* string in *lang* (English when missing), formatted with *values*.     |
 
 ### enlace_auth.signup.texts.code_email(lang, `*`, code, link, site, minutes)
 
@@ -49,6 +50,18 @@ The first supported language in *explicit*, else in `Accept-Language`.
 
 * **Return type:**
   [`tuple`](https://docs.python.org/3/builtins/stdtypes.html#tuple)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)]
+
+### enlace_auth.signup.texts.server_texts(lang)
+
+The server’s own sentences in *lang*: one that is not here is shown as it came.
+
+```pycon
+>>> server_texts("fr")["Invalid credentials"], server_texts("en")
+('Adresse ou mot de passe incorrect.', {})
+```
+
+* **Return type:**
+  [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)]
 
 ### enlace_auth.signup.texts.t(lang, key, \*\*values)
 

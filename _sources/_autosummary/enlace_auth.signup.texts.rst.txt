@@ -12,5 +12,6 @@ enlace\_auth.signup.texts
       delete_email
       pick_lang
       refused_email
+      server_texts
       t
    

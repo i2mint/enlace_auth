@@ -466,7 +466,7 @@
                   
   <section id="module-enlace_auth.signup.texts">
 <span id="enlace-auth-signup-texts"></span><h1>enlace_auth.signup.texts<a class="headerlink" href="#module-enlace_auth.signup.texts" title="Link to this heading">#</a></h1>
-<p>What the sign-up flow says, in English and French: page text and emails.</p>
+<p>What the sign-in, sign-up and account pages say, in English and French, and the emails.</p>
 <p>Plain dictionaries, one per language, so a translation is a reviewable diff and
 a missing key falls back to English rather than raising. <a class="reference internal" href="#enlace_auth.signup.texts.pick_lang" title="enlace_auth.signup.texts.pick_lang"><code class="xref py py-func docutils literal notranslate"><span class="pre">pick_lang()</span></code></a>
 chooses from the request’s <code class="docutils literal notranslate"><span class="pre">Accept-Language</span></code> (or an explicit <code class="docutils literal notranslate"><span class="pre">lang</span></code>).</p>
@@ -491,7 +491,10 @@ chooses from the request’s <code class="docutils literal notranslate"><span cl
 <tr class="row-even"><td><p><a class="reference internal" href="#enlace_auth.signup.texts.refused_email" title="enlace_auth.signup.texts.refused_email"><code class="xref py py-obj docutils literal notranslate"><span class="pre">refused_email</span></code></a>(lang, *, site)</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">(subject,</span> <span class="pre">body)</span></code> of the mail to an address the policy does not admit.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#enlace_auth.signup.texts.t" title="enlace_auth.signup.texts.t"><code class="xref py py-obj docutils literal notranslate"><span class="pre">t</span></code></a>(lang, key, **values)</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#enlace_auth.signup.texts.server_texts" title="enlace_auth.signup.texts.server_texts"><code class="xref py py-obj docutils literal notranslate"><span class="pre">server_texts</span></code></a>(lang)</p></td>
+<td><p>The server's own sentences in <em>lang</em>: one that is not here is shown as it came.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#enlace_auth.signup.texts.t" title="enlace_auth.signup.texts.t"><code class="xref py py-obj docutils literal notranslate"><span class="pre">t</span></code></a>(lang, key, **values)</p></td>
 <td><p>The <em>key</em> string in <em>lang</em> (English when missing), formatted with <em>values</em>.</p></td>
 </tr>
 </tbody>
@@ -537,6 +540,21 @@ chooses from the request’s <code class="docutils literal notranslate"><span cl
 <dl class="field-list simple">
 <dt class="field-odd">Return type<span class="colon">:</span></dt>
 <dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#tuple" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">tuple</span></code></a>[<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">str</span></code></a>, <a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">str</span></code></a>]</span></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="enlace_auth.signup.texts.server_texts">
+<span class="sig-prename descclassname"><span class="pre">enlace_auth.signup.texts.</span></span><span class="sig-name descname"><span class="pre">server_texts</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">lang</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/enlace_auth/signup/texts.html#server_texts"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#enlace_auth.signup.texts.server_texts" title="Link to this definition">#</a></dt>
+<dd><p>The server’s own sentences in <em>lang</em>: one that is not here is shown as it came.</p>
+<div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="n">server_texts</span><span class="p">(</span><span class="s2">"fr"</span><span class="p">)[</span><span class="s2">"Invalid credentials"</span><span class="p">],</span> <span class="n">server_texts</span><span class="p">(</span><span class="s2">"en"</span><span class="p">)</span>
+<span class="go">('Adresse ou mot de passe incorrect.', {})</span>
+</pre></div>
+</div>
+<dl class="field-list simple">
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">dict</span></code></a>[<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">str</span></code></a>, <a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">str</span></code></a>]</span></p>
 </dd>
 </dl>
 </dd></dl>
@@ -605,6 +623,7 @@ chooses from the request’s <code class="docutils literal notranslate"><span cl
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.signup.texts.delete_email"><code class="docutils literal notranslate"><span class="pre">delete_email()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.signup.texts.pick_lang"><code class="docutils literal notranslate"><span class="pre">pick_lang()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.signup.texts.refused_email"><code class="docutils literal notranslate"><span class="pre">refused_email()</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.signup.texts.server_texts"><code class="docutils literal notranslate"><span class="pre">server_texts()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.signup.texts.t"><code class="docutils literal notranslate"><span class="pre">t()</span></code></a></li>
 </ul>
   </nav></div>

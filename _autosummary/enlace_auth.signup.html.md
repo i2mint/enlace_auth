@@ -166,4 +166,4 @@ Invite *email* to sign up from *apps* (merged with any earlier invitation).
 | [`pages`](enlace_auth.signup.pages.html.md#module-enlace_auth.signup.pages)                 | Markup for the sign-up flow: the "continue with email" step, the link page, and the account-deletion card. |
 | [`policy`](enlace_auth.signup.policy.html.md#module-enlace_auth.signup.policy)               | Who may create an account, from which app.                                                                 |
 | [`routes`](enlace_auth.signup.routes.html.md#module-enlace_auth.signup.routes)               | `/auth/email/*`, the verify-first `/auth/register`, and self-service deletion.                             |
-| [`texts`](enlace_auth.signup.texts.html.md#module-enlace_auth.signup.texts)                 | What the sign-up flow says, in English and French: page text and emails.                                   |
+| [`texts`](enlace_auth.signup.texts.html.md#module-enlace_auth.signup.texts)                 | What the sign-in, sign-up and account pages say, in English and French, and the emails.                    |

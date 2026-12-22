@@ -783,6 +783,7 @@ window.runMermaid = runMermaid;</script>
 <span class="p">)</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.auth.sessions</span><span class="w"> </span><span class="kn">import</span> <span class="n">SessionStore</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.features</span><span class="w"> </span><span class="kn">import</span> <span class="n">Principal</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.signup.texts</span><span class="w"> </span><span class="kn">import</span> <span class="n">pick_lang</span>
 
 
 <span class="nd">@functools</span><span class="o">.</span><span class="n">lru_cache</span><span class="p">(</span><span class="n">maxsize</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span>
@@ -906,6 +907,9 @@ window.runMermaid = runMermaid;</script>
         <span class="k">return</span> <span class="n">pages</span><span class="o">.</span><span class="n">safe_next</span><span class="p">(</span>
             <span class="n">request</span><span class="o">.</span><span class="n">query_params</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"next"</span><span class="p">),</span> <span class="n">cookie_domain</span><span class="o">=</span><span class="n">cookie_domain</span>
         <span class="p">)</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">_lang</span><span class="p">(</span><span class="n">request</span><span class="p">:</span> <span class="n">Request</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+        <span class="k">return</span> <span class="n">pick_lang</span><span class="p">(</span><span class="n">request</span><span class="o">.</span><span class="n">headers</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"accept-language"</span><span class="p">))</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">_current_session_id</span><span class="p">(</span><span class="n">request</span><span class="p">:</span> <span class="n">Request</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]:</span>
 <span class="w">        </span><span class="sd">"""The session id carried by this request's cookie, if it verifies."""</span>
@@ -1094,7 +1098,11 @@ window.runMermaid = runMermaid;</script>
                 <span class="p">)</span>
             <span class="k">return</span> <span class="n">response</span>
         <span class="n">extras</span> <span class="o">=</span> <span class="n">login_page_extras</span><span class="p">(</span><span class="n">request</span><span class="p">,</span> <span class="n">next_url</span><span class="p">)</span> <span class="k">if</span> <span class="n">login_page_extras</span> <span class="k">else</span> <span class="p">{}</span>
-        <span class="k">return</span> <span class="n">HTMLResponse</span><span class="p">(</span><span class="n">pages</span><span class="o">.</span><span class="n">render_login_page</span><span class="p">(</span><span class="n">next_url</span><span class="o">=</span><span class="n">next_url</span><span class="p">,</span> <span class="o">**</span><span class="n">extras</span><span class="p">))</span>
+        <span class="n">extras</span> <span class="o">=</span> <span class="p">{</span><span class="s2">"lang"</span><span class="p">:</span> <span class="n">_lang</span><span class="p">(</span><span class="n">request</span><span class="p">),</span> <span class="o">**</span><span class="n">extras</span><span class="p">}</span>
+        <span class="k">return</span> <span class="n">HTMLResponse</span><span class="p">(</span>
+            <span class="n">pages</span><span class="o">.</span><span class="n">render_login_page</span><span class="p">(</span><span class="n">next_url</span><span class="o">=</span><span class="n">next_url</span><span class="p">,</span> <span class="o">**</span><span class="n">extras</span><span class="p">),</span>
+            <span class="n">headers</span><span class="o">=</span><span class="p">{</span><span class="s2">"Vary"</span><span class="p">:</span> <span class="s2">"Accept-Language"</span><span class="p">},</span>
+        <span class="p">)</span>
 
     <span class="nd">@router</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"/account"</span><span class="p">,</span> <span class="n">response_class</span><span class="o">=</span><span class="n">HTMLResponse</span><span class="p">,</span> <span class="n">include_in_schema</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span>
     <span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">account_page</span><span class="p">(</span><span class="n">request</span><span class="p">:</span> <span class="n">Request</span><span class="p">):</span>
@@ -1111,6 +1119,7 @@ window.runMermaid = runMermaid;</script>
             <span class="n">back</span> <span class="o">=</span> <span class="n">quote</span><span class="p">(</span><span class="n">pages</span><span class="o">.</span><span class="n">account_url</span><span class="p">(</span><span class="n">next_url</span><span class="p">),</span> <span class="n">safe</span><span class="o">=</span><span class="s2">""</span><span class="p">)</span>
             <span class="k">return</span> <span class="n">RedirectResponse</span><span class="p">(</span><span class="sa">f</span><span class="s2">"/auth/login?next=</span><span class="si">{</span><span class="n">back</span><span class="si">}</span><span class="s2">"</span><span class="p">,</span> <span class="n">status_code</span><span class="o">=</span><span class="mi">303</span><span class="p">)</span>
         <span class="n">extras</span> <span class="o">=</span> <span class="n">account_page_extras</span><span class="p">(</span><span class="n">request</span><span class="p">,</span> <span class="n">email</span><span class="p">)</span> <span class="k">if</span> <span class="n">account_page_extras</span> <span class="k">else</span> <span class="p">{}</span>
+        <span class="n">extras</span> <span class="o">=</span> <span class="p">{</span><span class="s2">"lang"</span><span class="p">:</span> <span class="n">_lang</span><span class="p">(</span><span class="n">request</span><span class="p">),</span> <span class="o">**</span><span class="n">extras</span><span class="p">}</span>
         <span class="k">return</span> <span class="n">HTMLResponse</span><span class="p">(</span>
             <span class="n">pages</span><span class="o">.</span><span class="n">render_account_page</span><span class="p">(</span><span class="n">email</span><span class="o">=</span><span class="n">email</span><span class="p">,</span> <span class="n">next_url</span><span class="o">=</span><span class="n">next_url</span><span class="p">,</span> <span class="o">**</span><span class="n">extras</span><span class="p">),</span>
             <span class="n">headers</span><span class="o">=</span><span class="n">pages</span><span class="o">.</span><span class="n">PRIVATE_PAGE_HEADERS</span><span class="p">,</span>
