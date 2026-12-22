@@ -1,7 +1,7 @@
 {
   "name": "enlace-store",
   "version": "0.1.0",
-  "description": "Browser client for enlace_auth's per-user store: one JSON document with optimistic, conflict-safe saves (createUserDoc), and a zodal DataProvider over a key prefix.",
+  "description": "Browser client for enlace_auth's per-user store: one JSON document with optimistic, conflict-safe saves (createUserDoc), the same for visitors and signed-in people (createPersonalDoc), kept level with an app's own state store (createKeeper), and a zodal DataProvider over a key prefix.",
   "type": "module",
   "main": "./dist/index.cjs",
   "module": "./dist/index.js",

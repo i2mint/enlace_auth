@@ -6,6 +6,8 @@
  * - {@link createPersonalDoc}: the same document for an app where accounts are
  *   optional: on the device for a visitor, in the account once signed in, with an
  *   explicit hand-over between the two.
+ * - {@link createKeeper}: keeps an app's own state store (zustand, or anything with
+ *   `getState`, `setState` and `subscribe`) and one such document the same.
  * - {@link createStoreClient}: the routes themselves (get, put, remove, list),
  *   with conditional writes and the CSRF header.
  * - `enlace-store/zodal`: `createUserStoreProvider`, a zodal `DataProvider` over
@@ -36,6 +38,9 @@ export type {
   Stored,
   WriteConditions,
 } from "./client.js";
+export { rebaseJson, sameJson, storedSize } from "./json.js";
+export { createKeeper } from "./keeper.js";
+export type { Keeper, KeeperOptions, KeeperProblem, KeeperState, KeptStore, SignedOut } from "./keeper.js";
 export { createPersonalDoc, deviceDocKey } from "./personalDoc.js";
 export type {
   DeviceStorage,

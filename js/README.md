@@ -65,6 +65,43 @@ if (stars.get().deviceCopy) showBanner({ add: stars.adoptDeviceCopy, notMine: st
 
 Create the document once per page, not in a component: it listens to `storage` events for as long as the page lives.
 
+## An app that has its own state store: the keeper
+
+When the app's state already lives in a store (zustand, or anything with `getState`, `setState` and `subscribe`), `createKeeper` keeps that store and one personal document the same. The components go on reading and writing the store, and nothing else in the app talks to the network. It needs no state library itself.
+
+```ts
+import { createKeeper } from "enlace-store";
+
+const keeper = createKeeper({
+  app: "notes", key: "stars", schema: Stars, merge,   // as for createPersonalDoc
+  store: useApp,                                      // the zustand store itself
+  read: (state) => ({ ids: state.starIds }),          // the part of the state that is kept
+  write: (doc) => ({ starIds: doc.ids }),             // and back, every key `read` looks at
+});
+void keeper.open();                                   // once per page
+
+keeper.subscribe(() => renderStatus(keeper.get()));   // {where, ready, saving, problem, reason, offer, canSignIn, visit}
+```
+
+It takes care of what an app otherwise finds out by losing somebody's work:
+
+- **Edits wait in the store until they are saved.** An account's are saved two seconds after the last one, a visitor's a quarter of a second after. What is typed while a save runs is saved next, and a save that failed is tried again (`problem: "failed"`) with the edit still on screen. An edit is saved as what it changed, put onto the copy the server holds by then, so another tab's or device's work stays.
+- **Before the document has been read** (`ready` is false) the store is empty because nothing was read. What is added then goes through `merge`, where what was saved wins; an emptied list or an overwritten text is not replayed.
+- **When the page goes away** the last edit is saved at once, by a request that outlives the page. Browsers allow that up to 64 KB, all such requests together; a larger document is sent all the same, and may not arrive.
+- **When the sign-in ends under an edit**, the edit stays on screen and `problem` is `"signed-out"`. The same person signing in again gets it saved. Anybody else gets their own document, and nothing of the last person's is saved to it, nor written to the device.
+- **When somebody else's document comes on screen, `visit` changes.** Drop then what belongs to the last person: an Undo that is offered, text typed in a form (in React, `key={visit}` on the page does it).
+- **`canSignIn`** is false when no platform is behind the page (local development), so a sign-in link shows only where it works.
+- **A document larger than the account holds** (1 MB; `maxBytes`) is not sent, and `problem` is `"too-large"` until it is edited. It is measured as the server does (`storedSize`): a letter outside ASCII counts as six bytes.
+
+What it offers to the page:
+
+- `undoable(edit)` makes an edit that takes something away and returns its undo, which puts back what that edit removed and leaves alone what came since, here or in another tab. It is `null` before the document has been read: do not offer a reset then.
+- `signOut()` saves what is waiting, signs out and takes the document off the screen. It answers `"unsaved"`, having done nothing, when that would lose an edit: ask, then `signOut({ force: true })`.
+- `offer`, `deviceCopy()`, `addDeviceCopy()` and `dismissDeviceCopy()` are the hand-over of `createPersonalDoc`.
+- `startAgain()` is the way out of a copy on this device that cannot be read (`problem: "damaged"`). It returns the text the copy held, so the page can still give it to the person.
+- `carryOver: { key, read }` brings over, once, what an earlier version of the app kept under another key of the browser's storage. The old entry stays as it is.
+- `rebase` replaces the default way of putting an edit onto a newer copy (`rebaseJson`: key by key, and lists item by item, new items at the end), for a counter, say, or a list whose order two devices may change.
+
 ## A collection: the zodal provider
 
 For many items under one key prefix, `enlace-store/zodal` gives a [zodal](https://github.com/i2mint/zodal) `DataProvider` (it needs `@zodal/store` installed):
@@ -129,7 +166,7 @@ The version of a value is the `etag` in the response body, not the `ETag` header
 
 ## No bundler: vendor one file
 
-For a plain page with classic `<script>` tags there is a self-contained browser build. `npm run build:iife` writes `dist/enlace-store.min.js` (about 20 KB, 8 KB gzipped, ES2020), an IIFE that defines the global `EnlaceStore` with every export of `enlace-store` and `enlace-store/zodal` (`createStoreClient`, `createUserDoc`, `createPersonalDoc`, `createUserStoreProvider`, `OwnerChanged`, ...). `@zodal/store`'s `applyQuery` and `WriteConflict` are bundled in, so nothing else needs loading.
+For a plain page with classic `<script>` tags there is a self-contained browser build. `npm run build:iife` writes `dist/enlace-store.min.js` (about 28 KB, 11 KB gzipped, ES2020), an IIFE that defines the global `EnlaceStore` with every export of `enlace-store` and `enlace-store/zodal` (`createStoreClient`, `createUserDoc`, `createPersonalDoc`, `createKeeper`, `createUserStoreProvider`, `OwnerChanged`, ...). `@zodal/store`'s `applyQuery` and `WriteConflict` are bundled in, so nothing else needs loading.
 
 ```html
 <script src="vendor/enlace-store.min.js"></script>

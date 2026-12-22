@@ -19,6 +19,8 @@ function setup(schema?: typeof Note) {
   return { server, notes };
 }
 
+type Provider = ReturnType<typeof createUserStoreProvider<Note>>;
+
 describe("createUserStoreProvider", () => {
   it("creates items under the prefix, with the key as the id", async () => {
     const { server, notes } = setup(Note);
@@ -449,7 +451,11 @@ describe("whose store it is", () => {
     );
   });
 
-  it("a write begun while the first listing is under way must match its answer", async () => {
+  it.each([
+    ["update", (p: Provider) => p.update("a", { title: "ann's edit" })],
+    ["upsert", (p: Provider) => p.upsert!({ id: "a", title: "ann's edit", stars: 1 })],
+    ["delete", (p: Provider) => p.delete("a")],
+  ])("%s begun while the first listing is under way must match its answer", async (_, write) => {
     const { server, notes } = setup();
     for (const owner of ["ann@example.com", "bob@example.com"]) {
       server.write("note/a", { title: "as it was" }, { owner });
@@ -472,7 +478,7 @@ describe("whose store it is", () => {
     const listing = late.getList({});
     await notes.getList({}); // the listing above was served by now
     server.signIn("bob@example.com");
-    await expect(late.update("a", { title: "ann's edit" })).rejects.toSatisfy(isOwnerChanged);
+    await expect(write(late)).rejects.toSatisfy(isOwnerChanged);
     expect(server.value("note/a")).toEqual({ title: "as it was" });
   });
 
