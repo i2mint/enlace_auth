@@ -182,7 +182,8 @@ if (!P || !P.supported()) {{ add.disabled = true; say(T.unsupported, 'err'); }}
 else arm();
 reauth.addEventListener('click', async () => {{
   try {{ await P.signOut(); }} catch (e) {{ /* signed out already */ }}
-  window.location.assign('/auth/login?next=%2Fauth%2Faccount');
+  window.location.assign('/auth/login?next=' +
+    encodeURIComponent(window.location.pathname + window.location.search));
 }});
 refresh().catch((e) => say(e.message, 'err'));
 }})();

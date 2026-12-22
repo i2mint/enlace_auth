@@ -18,6 +18,7 @@ from __future__ import annotations
 import json
 from html import escape
 from typing import Optional
+from urllib.parse import quote
 
 from enlace_auth.auth.passwords import MIN_PASSWORD_LEN
 
@@ -45,6 +46,16 @@ def _js_string(value: str) -> str:
     )
 
 
+#: For a page that acts on the signed-in account: never framed (a click on it could be
+#: borrowed), never kept by the browser (Back after signing out must ask again).
+PRIVATE_PAGE_HEADERS = {
+    "Content-Security-Policy": "frame-ancestors 'none'",
+    "X-Frame-Options": "DENY",
+    "Cache-Control": "no-store",
+    "Referrer-Policy": "no-referrer",
+}
+
+
 # --------------------------------------------------------------------------
 # Shared chrome
 # --------------------------------------------------------------------------
@@ -58,6 +69,7 @@ body{font:16px/1.5 system-ui,-apple-system,Segoe UI,sans-serif;
       border-radius:12px;padding:28px 32px}
 .card.wide{max-width:560px}
 h1{margin:0 0 6px;font-size:21px;font-weight:600;text-align:center}
+h2{margin:24px 0 0;font-size:17px;font-weight:600;text-align:center}
 .sub{margin:0 0 20px;color:#8a90a0;font-size:14px;text-align:center}
 p{color:#c4c8d0;margin:0 0 16px}
 label{display:block;font-size:13px;color:#8a90a0;margin:14px 0 4px}
@@ -620,6 +632,17 @@ f.addEventListener('submit', async (e) => {{
 # --------------------------------------------------------------------------
 
 
+def account_url(next_url: str = "/") -> str:
+    """The account page's own URL, keeping *next_url* (already :func:`safe_next`).
+
+    >>> account_url(), account_url("/app/?a=1&b=2")
+    ('/auth/account', '/auth/account?next=%2Fapp%2F%3Fa%3D1%26b%3D2')
+    """
+    if next_url == "/":
+        return "/auth/account"
+    return "/auth/account?next=" + quote(next_url, safe="")
+
+
 def render_account_page(
     *,
     email: str,
@@ -631,12 +654,15 @@ def render_account_page(
     """Render the signed-in user's account page: "Sign out" and "change my password".
 
     *next_url* is where "Sign out" leaves for, already sanitized by the caller
-    via :func:`safe_next`. The script replaces the page rather than leaving it in
-    the history, so Back does not show the signed-out person's account.
+    via :func:`safe_next`. The script replaces the page in the history; an earlier
+    visit further back is kept from showing the signed-out person's account by the
+    :data:`PRIVATE_PAGE_HEADERS`, and in a browser that restores the page anyway, by
+    the reload on ``pageshow``.
 
     *extra_section* is trusted markup appended as a second card (the account
     deletion step from :mod:`enlace_auth.signup.pages`). *username_url* adds a
-    "Your username" link (the platform's choose-your-username page).
+    "Your username" link (the platform's choose-your-username page, which takes a
+    ``?next=``) that comes back here.
 
     Posts to ``/auth/me/password``, which requires the *current* password —
     so this page is safe to leave reachable on a shared machine: possession of
@@ -654,17 +680,22 @@ def render_account_page(
         id="pw2", autocomplete="new-password", extra=f' minlength="{MIN_PASSWORD_LEN}"'
     )
     username_link = (
-        fill_template('\n  <a href="{url}">Your username</a>', url=username_url)
+        fill_template(
+            '\n  <a href="{url}?next={back}">Your username</a>',
+            url=username_url,
+            back=quote(account_url(next_url), safe=""),
+        )
         if username_url
         else ""
     )
     body = f"""<div class="card">
-<h1>Change your password</h1>
+<h1>Your account</h1>
 {who}
 <div class="actions">
   <button id="signout" class="quiet" type="button">Sign out</button>
 </div>
 <div id="signout-msg" class="msg" role="alert"></div>
+<h2>Change your password</h2>
 <form id="f">
   <label for="old">Current password</label>
   {old_field}
@@ -695,7 +726,10 @@ signout.addEventListener('click', async () => {{
   }} catch (err) {{
     signoutMsg.textContent = err.message || 'Something went wrong.';
   }}
-  signoutMsg.className = 'msg err'; signout.disabled = false;
+  signoutMsg.className = 'msg err'; signout.disabled = false; signout.focus();
+}});
+window.addEventListener('pageshow', (e) => {{
+  if (e.persisted) window.location.reload();
 }});
 const f = document.getElementById('f');
 const msg = document.getElementById('msg');
@@ -735,7 +769,7 @@ f.addEventListener('submit', async (e) => {{
   }}
 }});
 </script>"""
-    return _page("Change your password", body)
+    return _page("Your account", body)
 
 
 # --------------------------------------------------------------------------

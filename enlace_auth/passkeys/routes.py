@@ -61,7 +61,7 @@ from pydantic import BaseModel
 from enlace_auth.auth.accounts import DISABLED_DETAIL, is_disabled, open_session
 from enlace_auth.auth.cookie_policy import CookiePolicy, request_host
 from enlace_auth.auth.cookies import sign_cookie, verify_cookie
-from enlace_auth.auth.pages import safe_next
+from enlace_auth.auth.pages import PRIVATE_PAGE_HEADERS, safe_next
 from enlace_auth.auth.step_up import StepUpError, same_account
 from enlace_auth.passkeys.core import (
     ANY_PURPOSE,
@@ -77,13 +77,6 @@ from enlace_auth.passkeys.texts import t
 REDEEM_PATH = "/auth/passkeys/step-up/redeem"
 #: The backend's request endpoint, exempt likewise (a bearer key, no cookie).
 REQUEST_PATH = "/auth/passkeys/step-up/request"
-#: Headers of the confirmation page: never framed, never cached.
-_CONFIRM_HEADERS = {
-    "Content-Security-Policy": "frame-ancestors 'none'",
-    "X-Frame-Options": "DENY",
-    "Cache-Control": "no-store",
-    "Referrer-Policy": "no-referrer",
-}
 #: Set on a 403 that a fresh sign-in would turn into a success.
 REAUTH_HEADER = "X-Enlace-Reauth"
 
@@ -491,14 +484,14 @@ def make_passkey_router(
                 message=t(lang, "confirm_invalid"),
                 links=[],
             )
-            return HTMLResponse(page, status_code=400, headers=_CONFIRM_HEADERS)
+            return HTMLResponse(page, status_code=400, headers=PRIVATE_PAGE_HEADERS)
         here = f"/auth/passkeys/confirm?r={quote(request_id)}"
         current = getattr(request.state, "user_email", None)
         if not current:
             return RedirectResponse(
                 f"/auth/login?login_required=1&next={quote(here, safe='')}",
                 status_code=303,
-                headers=_CONFIRM_HEADERS,
+                headers=PRIVATE_PAGE_HEADERS,
             )
         if not same_account(current, wanted["email"]):
             page = render_notice_page(
@@ -518,7 +511,7 @@ def make_passkey_router(
                     )
                 ],
             )
-            return HTMLResponse(page, status_code=403, headers=_CONFIRM_HEADERS)
+            return HTMLResponse(page, status_code=403, headers=PRIVATE_PAGE_HEADERS)
         body = render_confirm_section(
             lang=lang,
             request_id=request_id,
@@ -527,7 +520,8 @@ def make_passkey_router(
             return_url=wanted["return_url"] or "",
         )
         return HTMLResponse(
-            _page(t(lang, "confirm_title"), body, lang=lang), headers=_CONFIRM_HEADERS
+            _page(t(lang, "confirm_title"), body, lang=lang),
+            headers=PRIVATE_PAGE_HEADERS,
         )
 
     @router.post("/step-up/options")

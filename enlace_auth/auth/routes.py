@@ -7,7 +7,7 @@ from a bare URL with no app frontend in the way.
 
 The three ways a password can be set, and who can use each:
 
-- ``GET /auth/account`` — a signed-in user signing out, or changing their own.
+- ``GET /auth/account`` — a signed-in user changing their own.
 - ``GET /auth/forgot-password`` — a locked-out user, *if* SMTP is configured.
 - ``enlace-auth reset-link`` — an admin, handing a link over out-of-band.
 
@@ -33,7 +33,12 @@ from pydantic import BaseModel, EmailStr
 
 from enlace_auth.auth import pages
 from enlace_auth.auth.accounts import DISABLED_DETAIL, is_disabled, open_session
-from enlace_auth.auth.cookie_policy import CookiePolicy, first_cookie, request_host
+from enlace_auth.auth.cookie_policy import (
+    CookiePolicy,
+    cookies_named,
+    first_cookie,
+    request_host,
+)
 from enlace_auth.auth.cookies import sign_cookie, verify_cookie
 from enlace_auth.auth.email import EmailSender, make_console_sender
 from enlace_auth.auth.passwords import (
@@ -207,8 +212,9 @@ def make_auth_router(
 
     @router.post("/logout")
     async def logout(request: Request, response: Response) -> dict[str, Any]:
-        token = first_cookie(request.headers, cookie_name)
-        if token:
+        # Every session this browser presents, not only the one the gate reads: a
+        # duplicate (host-only and Domain cookies) must not outlive the sign-out.
+        for token in cookies_named(request.headers, cookie_name):
             session_id = verify_cookie(token, signing_key, salt="session")
             if session_id:
                 session_store.delete(session_id)
@@ -358,15 +364,12 @@ def make_auth_router(
         next_url = _safe_next(request)
         email = getattr(request.state, "user_email", None)
         if not email:
-            here = "/auth/account"
-            if next_url != "/":
-                here += "?next=" + quote(next_url, safe="")
-            return RedirectResponse(
-                "/auth/login?next=" + quote(here, safe=""), status_code=303
-            )
+            back = quote(pages.account_url(next_url), safe="")
+            return RedirectResponse(f"/auth/login?next={back}", status_code=303)
         extras = account_page_extras(request, email) if account_page_extras else {}
         return HTMLResponse(
-            pages.render_account_page(email=email, next_url=next_url, **extras)
+            pages.render_account_page(email=email, next_url=next_url, **extras),
+            headers=pages.PRIVATE_PAGE_HEADERS,
         )
 
     @router.get(
