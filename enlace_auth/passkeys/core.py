@@ -283,7 +283,7 @@ class PasskeyService:
         self.usage = {} if usage is None else usage
         self._key = signing_key.encode("utf-8")
         self._claim = claim_once or memory_claim(
-            keep_seconds=max(challenge_ttl, proof_ttl) * 2
+            keep_seconds=max(challenge_ttl, proof_ttl, request_ttl) * 2
         )
         self.challenge_ttl = challenge_ttl
         self.proof_ttl = proof_ttl

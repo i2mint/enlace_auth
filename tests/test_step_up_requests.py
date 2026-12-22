@@ -11,9 +11,12 @@ one refuses it. Proofs are method-agnostic (``auth/step_up.py``).
 
 from __future__ import annotations
 
+import time
+
 import pytest
 
 from enlace_auth.auth.step_up import StepUpError, StepUpProofs, audience_key
+from enlace_auth.passkeys.core import PasskeyService
 from enlace_auth.passkeys.pages import PROOF_FRAGMENT
 from tests.test_passkeys import (  # noqa: F401 - fixture re-export
     ALICE,
@@ -334,6 +337,19 @@ def test_another_claim_than_ours_need_not_know_what_is_taken():
     )
     proofs.check_unspent(rid)
     assert not spent
+
+
+def test_a_request_stays_used_for_as_long_as_it_is_valid(monkeypatch):
+    """Also in a service with no claim of the platform's."""
+    service = PasskeyService({}, signing_key="k" * 32, request_ttl=900)
+    rid = service.proofs.create_request(
+        email=OWNER, action=ACTION, audience=APP, key=audience_key("k" * 32, APP)
+    )
+    service.proofs.spend_request(rid)
+    start = time.monotonic()
+    monkeypatch.setattr(time, "monotonic", lambda: start + 899)
+    with pytest.raises(StepUpError, match="already used"):
+        service.proofs.spend_request(rid)
 
 
 def test_a_failed_confirmation_does_not_spend_the_request(platform):
