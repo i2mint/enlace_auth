@@ -39,7 +39,10 @@ machine-readable 401.
 
 Conditions (``[auth.conditions]``, :mod:`enlace_auth.conditions`) are looked at last,
 once the rule above admitted the request: something still to accept sends a browser to
-``/auth/conditions`` (303) and answers anything else 403 ``conditions_required``.
+``/auth/conditions`` (303) and answers anything else 403 ``conditions_required``. The
+app's own code asks for more through ``request.state.conditions``
+(:mod:`enlace_auth.conditions.backend`; ``None`` when they are off), and is answered for
+in the same way.
 
 Design notes:
 - Pure ASGI three-callable pattern. Never ``BaseHTTPMiddleware`` (see
@@ -452,6 +455,11 @@ class PlatformAuthMiddleware:
             if refusal is None:
                 return False
             kind = refusal.kind
+        await self._refuse(scope, send, kind, refusal)
+        return True
+
+    async def _refuse(self, scope, send, kind: str, refusal) -> None:
+        """Answer a request that conditions refuse, for the reason *kind*."""
         if kind == "sign_in":
             await self._deny(scope, send, "user")
         elif scope["type"] == "websocket":
@@ -469,7 +477,35 @@ class PlatformAuthMiddleware:
                     "auth": "conditions_unavailable",
                 },
             )
-        return True
+
+    def _with_conditions(self, scope, send, rule, email):
+        """Set ``request.state.conditions``, what the app's own code asks of conditions;
+        return the ``send`` that answers for it when they refuse."""
+        if self._conditions is None or rule is None:
+            return send
+        from enlace_auth.conditions.backend import HereAndNow
+
+        here = HereAndNow(
+            self._conditions,
+            app=rule.app_id,
+            email=email if isinstance(email, str) and email else None,
+        )
+        scope["state"]["conditions"] = here
+        if scope["type"] != "http":
+            return send
+        answered = False
+
+        async def answering(message):
+            nonlocal answered
+            if message["type"] == "http.response.start":
+                refusal = here.instead(message["status"])
+                if refusal is not None:
+                    answered = True
+                    await self._refuse(scope, send, refusal.kind, refusal)
+            if not answered:
+                await send(message)
+
+        return answering
 
     async def _ask(self, scope, send, refusal) -> None:
         """Send a browser to the page that asks; tell anything else what is asked."""
@@ -553,6 +589,7 @@ class PlatformAuthMiddleware:
         state["user_slug"] = None
         state["user_groups"] = frozenset()
         state["features"] = frozenset()
+        state["conditions"] = None
 
         # /auth/* endpoints bypass the access-rule check (login/register/etc.
         # must stay reachable to anonymous users), but we still opportunistically
@@ -598,6 +635,7 @@ class PlatformAuthMiddleware:
             if await self._kept_out(scope, send, rule, normalized, email):
                 return
             self._set_features(state, rule)
+            send = self._with_conditions(scope, send, rule, email)
             await self.app(scope, receive, send)
             return
 
@@ -617,6 +655,7 @@ class PlatformAuthMiddleware:
                 email = (self._session_of(cookies) or {}).get("email")
                 if await self._kept_out(scope, send, rule, normalized, email):
                     return
+                send = self._with_conditions(scope, send, rule, email)
             state["user_id"] = "shared"
             await self.app(scope, receive, send)
             return
@@ -652,6 +691,7 @@ class PlatformAuthMiddleware:
             if await self._kept_out(scope, send, rule, normalized, email):
                 return
             self._set_features(state, rule)
+            send = self._with_conditions(scope, send, rule, email)
             await self.app(scope, receive, send)
             return
 

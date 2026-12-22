@@ -26,8 +26,40 @@ RULES = {
 }
 _SERVER = textwrap.dedent(
     """
-    from fastapi import FastAPI, Request, WebSocket
+    from fastapi import Depends, FastAPI, HTTPException, Request, WebSocket
+    from enlace_auth.conditions import require_conditions, require_purposes
     app = FastAPI()
+    FAMILY = [Depends(require_conditions("notes.family"))]
+    SHARING = [Depends(require_purposes("notes.share"))]
+    @app.get("/album", dependencies=FAMILY)
+    def album():
+        return "album"
+    @app.post("/album", dependencies=FAMILY)
+    def add():
+        return "added"
+    @app.get("/summary", dependencies=SHARING)
+    def summary():
+        return "summary"
+    @app.get("/both", dependencies=[*FAMILY, *SHARING])
+    def both():
+        return "both"
+    @app.get("/wrong", dependencies=[Depends(require_purposes("notes.family"))])
+    def wrong():
+        return "wrong"
+    @app.get("/unknown", dependencies=[Depends(require_conditions("notes.nothing"))])
+    def unknown():
+        return "unknown"
+    @app.get("/mine")
+    def mine(request: Request):
+        try:
+            request.state.conditions.require("notes.family")
+        except HTTPException:
+            return "without"  # the app goes on in its own way
+        return "with"
+    @app.websocket("/album/live")
+    async def album_live(ws: WebSocket, _=FAMILY[0]):
+        await ws.accept()
+        await ws.send_text("hello")
     @app.websocket("/live")
     async def live(ws: WebSocket):
         await ws.accept()

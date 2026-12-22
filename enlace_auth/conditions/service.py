@@ -99,8 +99,11 @@ class AppConditions:
             app: _rules_of(tables[app]).shown if decides else frozenset()
             for app, decides in self._apps.items()
         }
+        self._make = make
         #: To record and to ask about answers, whatever the app.
         self.answers = None if make is None else make(_no_rules)
+        if self.answers is not None:  # the ledger as they read it: one way to count
+            self.ledger = self.answers.ledger
 
     @property
     def apps(self) -> frozenset[str]:
@@ -142,8 +145,50 @@ class AppConditions:
         conditions = self._apps[app]
         if conditions is None:
             return Refusal("unavailable")
-        subject = self.subject(email) if email else None
         asked = "\n".join(_under(mounts, path, normalized))
+        return self._refusal(app, conditions, asked, email=email)
+
+    def missing(
+        self,
+        app: str,
+        conditions: Iterable[str],
+        *,
+        email: Optional[str],
+        kind: Optional[str] = None,
+    ) -> Optional[Refusal]:
+        """``None`` when *email* accepted all of these *conditions*, else why not.
+
+        For the code of *app*, which may ask for what its rules name and for what it
+        owns, and learns nothing of any other condition.
+        """
+        conditions = tuple(dict.fromkeys(conditions))
+        for condition in conditions:
+            if problem := self._not_for(app, condition, kind=kind):
+                _logger.error("enlace_auth: %r requires %s", app, problem)
+                return Refusal("unavailable")
+        from enlace_conditions import PathRules
+
+        asked = PathRules(require=conditions)
+        return self._refusal(app, self._make(lambda _: asked), "/", email=email)
+
+    def _not_for(self, app: str, condition: str, *, kind: Optional[str]):
+        """Why the code of *app* cannot require *condition*; ``None`` when it can."""
+        if self.ledger is None:
+            return f"{condition}, but [auth.conditions] {self.problem}"
+        declared = self.registry.get(condition)
+        if condition not in self.named_by(app) and (
+            declared is None or declared.owner != app
+        ):
+            return f"{condition}, which is not its own, and no rule of it names it"
+        if kind is not None and declared.kind != kind:
+            return f"{condition} as a {kind}, but it is declared as {declared.kind}"
+        if declared.mode != "once":
+            return f"{condition}, which is asked each time: that cannot be required yet"
+        return None
+
+    def _refusal(self, app, conditions, asked: str, *, email) -> Optional[Refusal]:
+        """What *conditions* answer to whoever has the account *email*, or to nobody."""
+        subject = self.subject(email) if email else None
         decision = conditions.decide(subject, asked, allowed=True)
         if decision.outcome == "allow":
             return None
