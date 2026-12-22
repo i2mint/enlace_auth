@@ -21,12 +21,13 @@ except ImportError:  # Windows
 __all__ = ["file_lock", "thread_lock"]
 
 
-def file_lock(path) -> Callable[[], ContextManager]:
+def file_lock(path, *, folder: bool = False) -> Callable[[], ContextManager]:
     """A lock factory over ``flock`` on *path*: exclusive across processes on a host.
 
-    *path* is a file, made when missing, or a directory that exists: then nothing is
-    made, so a command an operator runs as another user leaves no lock file behind that
-    the platform may not open.
+    *path* is a file, or with *folder* a directory (one there is anyway): then a command
+    an operator runs as another user leaves no lock file that the platform may not open.
+    Either is made when missing. For a local filesystem: Linux over NFS cannot lock a
+    directory, and other network filesystems lock on one host only.
 
     Each call returns a fresh context manager. Without ``fcntl`` (Windows) it falls
     back to a process-local lock. Not reentrant.
@@ -40,7 +41,8 @@ def file_lock(path) -> Callable[[], ContextManager]:
             if fcntl is None:  # pragma: no cover
                 yield
                 return
-            if path.is_dir():
+            if folder:
+                path.mkdir(parents=True, exist_ok=True)
                 fd = os.open(str(path), os.O_RDONLY)
             else:
                 path.parent.mkdir(parents=True, exist_ok=True)

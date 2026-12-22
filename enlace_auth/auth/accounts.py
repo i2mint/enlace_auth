@@ -251,9 +251,7 @@ def make_account_records(
 
 def accounts_lock(store_root) -> Callable[[], ContextManager]:
     """The lock every process that writes accounts under *store_root* holds."""
-    users = Path(os.path.expanduser(str(store_root))) / "users"
-    users.mkdir(parents=True, exist_ok=True)
-    return file_lock(users)
+    return file_lock(Path(os.path.expanduser(str(store_root))) / "users", folder=True)
 
 
 def add_account(user_store: MutableMapping, email: str, record: dict) -> bool:
@@ -370,7 +368,8 @@ def open_session(
     like any method that is not a passkey.
 
     The account is read again AFTER the session exists. If it was disabled or deleted
-    (and its sessions ended) while this sign-in was in flight, or if ``still(record)``
+    (and its sessions ended) while this sign-in was in flight, if ``admit`` no longer
+    lets this method in (it became passkey-only), or if ``still(record)``
     says that what the sign-in proved holds no more (the password was changed), the new
     session is deleted here and the sign-in refused: whoever changed the account wrote
     it before ending its sessions, so one of the two sees the other. Raises
@@ -386,15 +385,18 @@ def open_session(
     try:
         record = user_store.get(email)
         gone = record is None or (still is not None and not still(record))
+        refusal = admit(email, method) if callable(admit) else None
     except Exception:
         session_store.delete(session_id)
         raise
     if gone:
+        # Also what a record that cannot be read comes to: say whose, for the operator.
+        _logger.warning("enlace_auth: sign-in of %r by %s: overtaken", email, method)
         session_store.delete(session_id)
         raise HTTPException(status_code=401, detail="Invalid credentials")
-    if is_disabled(record):
+    if refusal or is_disabled(record):
         session_store.delete(session_id)
-        raise HTTPException(status_code=403, detail=DISABLED_DETAIL)
+        raise HTTPException(status_code=403, detail=refusal or DISABLED_DETAIL)
     return session_id
 
 

@@ -707,8 +707,12 @@ class PasskeyService:
 
     def login(self, credential: Any, rp: RelyingParty) -> str:
         """Verify a sign-in assertion; return the account it signs in."""
-        _, record = self._assert(credential, rp, purpose="login")
-        return record["email"]
+        return self.login_with(credential, rp)[0]
+
+    def login_with(self, credential: Any, rp: RelyingParty) -> tuple[str, str]:
+        """:meth:`login`, and the key in ``credentials`` of the passkey that did it."""
+        key, record = self._assert(credential, rp, purpose="login")
+        return record["email"], key
 
     def step_up(
         self,

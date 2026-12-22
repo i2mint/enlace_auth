@@ -8,32 +8,41 @@ from __future__ import annotations
 
 import textwrap
 import threading
+from types import SimpleNamespace
 from urllib.parse import unquote
 
 import pytest
 from enlace.base import PlatformConfig
 from enlace.compose import build_backend
 from enlace.discover import discover_apps
-from fastapi import HTTPException
+from fastapi import FastAPI, HTTPException
 from starlette.testclient import TestClient
 
+import enlace_auth.__main__ as cli
 import enlace_auth.admin.routes as admin_routes
 import enlace_auth.auth.routes as auth_routes
 import enlace_auth.signup.routes as signup_routes
 from enlace_auth import plugin as auth_plugin
 from enlace_auth.auth import oauth
 from enlace_auth.auth.accounts import (
+    AccountRecords,
     accounts_lock,
     make_account_records,
     open_session,
     revise_account,
+    set_disabled,
     with_new_password,
 )
+from enlace_auth.auth.passwords import verify_password
 from enlace_auth.auth.reset_tokens import mint_reset_token
 from enlace_auth.auth.sessions import SessionStore
+from enlace_auth.passkeys.core import PasskeyService
 from enlace_auth.stores import make_file_store_factory
+from tests import test_passkeys as pk
+from tests.passkey_helpers import SoftAuthenticator
 from tests.signup_helpers import sign_up
 from tests.test_admin import _seed_account
+from tests.test_cli import _make_platform_toml
 from tests.test_oauth_state_and_links import _make_app, _start_login
 
 KEY = "account-races-key-32bytes-minimum!!!"
@@ -82,6 +91,9 @@ def platform(tmp_path, monkeypatch):
     for who in (BOSS, ANN):
         _seed_account(root, who, OLD)
     return worker
+
+
+passkeys = pk.platform  # ``make(**[auth.passkeys]) -> TestClient``, OWNER and ALICE
 
 
 def _client(app):
@@ -203,6 +215,21 @@ def test_an_external_sign_in_unlinked_meanwhile_opens_nothing(monkeypatch):
     assert users == {ANN: {"password_hash": "new"}}
 
 
+def test_an_external_sign_in_sent_twice_signs_in_twice(monkeypatch):
+    users: dict = {}
+    first = []
+    _once_before(
+        monkeypatch,
+        oauth,
+        "add_account",
+        lambda: first.append(_external_sign_in(users)[0].status_code),
+    )
+    r, sessions = _external_sign_in(users)
+    assert first == [200] and r.status_code == 200, r.text
+    assert len(sessions.list_all()) == 1
+    assert users[ANN]["oauth_links"] == {"stub": "subject-1"}
+
+
 def test_an_external_sign_in_does_not_take_an_account_made_meanwhile(monkeypatch):
     users: dict = {}
     theirs = {"password_hash": "h", "created_at": 1.0}
@@ -210,23 +237,25 @@ def test_an_external_sign_in_does_not_take_an_account_made_meanwhile(monkeypatch
         monkeypatch, oauth, "add_account", lambda: users.update({ANN: dict(theirs)})
     )
     r, sessions = _external_sign_in(users)
-    assert r.status_code == 409 and sessions.list_all() == []
+    assert r.status_code == 403 and sessions.list_all() == []
     assert users == {ANN: theirs}
 
 
-@pytest.mark.parametrize("what", ["password set", "deleted"])
+@pytest.mark.parametrize("what", ["password set", "disabled", "deleted"])
 def test_an_external_sign_in_links_only_the_account_it_checked(monkeypatch, what):
     users = {ANN: {"password_hash": None, "oauth_provider": "stub"}}
 
     def act():
         if what == "deleted":
             del users[ANN]
+        elif what == "disabled":
+            set_disabled(users, ANN, True)
         else:
             users[ANN] = {**users[ANN], "password_hash": "theirs"}
 
     _once_before(monkeypatch, oauth, "revise_account", act)
     r, sessions = _external_sign_in(users)
-    assert r.status_code == {"password set": 403, "deleted": 401}[what]
+    assert r.status_code == {"deleted": 401}.get(what, 403)
     assert sessions.list_all() == []
     assert "oauth_links" not in users.get(ANN, {})
 
@@ -305,6 +334,40 @@ def test_setting_a_password_does_not_bring_a_deleted_account_back(
     assert ANN not in platform.users
 
 
+@pytest.mark.parametrize("what", ["change", "reset"])
+def test_a_disabled_account_keeps_the_password_it_had(platform, monkeypatch, what):
+    app = platform()
+    boss, _ = _login(app, BOSS)
+    ann, _ = _login(app, ANN)
+    token, user = _token(platform), f"/_admin/api/users/{ANN}"
+
+    def act():
+        assert boss.post(f"{user}/disable").status_code == 200
+
+    _once_after(monkeypatch, auth_routes, "hash_password", act)
+    if what == "change":
+        r = ann.post(
+            "/auth/me/password", json={"old_password": OLD, "new_password": NEW}
+        )
+    else:
+        r = _reset(_client(app), token)
+    assert r.status_code == 403
+    assert boss.post(f"{user}/enable").status_code == 200
+    assert [_login(app, ANN, pw)[1] for pw in (OLD, NEW)] == [200, 401]
+
+
+def test_the_second_of_two_deletions_finds_nobody(platform, monkeypatch):
+    app = platform()
+    boss, _ = _login(app, BOSS)
+    url = f"/_admin/api/users/{ANN}"
+
+    def act():
+        assert boss.delete(url).status_code == 200
+
+    _once_before(monkeypatch, AccountRecords, "__delitem__", act)
+    assert boss.delete(url).status_code == 404
+
+
 def test_a_reset_link_used_twice_at_once_works_once(platform):
     workers = [platform(), platform()]
     for _ in range(5):
@@ -339,6 +402,63 @@ def test_a_reset_link_does_not_open_the_next_account_of_the_address(platform):
     assert _reset(_client(app), _token(platform, ZED)).status_code == 200
 
 
+# ----- passkeys ---------------------------------------------------------------
+
+
+def test_a_passkey_removed_meanwhile_does_not_sign_in(passkeys, monkeypatch):
+    owner, late, device = passkeys(), passkeys(), SoftAuthenticator()
+    assert pk._sign_in(owner).status_code == 200
+    assert pk._enrol(owner, device).status_code == 200
+    assert pk._passkey_sign_in(owner, device).status_code == 200
+    [mine] = owner.get("/auth/passkeys").json()["passkeys"]
+
+    def act():
+        r = owner.delete(f"/auth/passkeys/{mine['id']}", headers=pk._csrf(owner))
+        assert r.status_code == 200, r.text
+
+    _once_before(monkeypatch, SessionStore, "create", act)
+    assert pk._passkey_sign_in(late, device).status_code == 401
+    assert late.get("/api/desk/ping").status_code == 401
+
+
+def test_a_password_does_not_open_an_account_that_became_passkey_only(
+    passkeys, monkeypatch
+):
+    rule = {"required": [pk.OWNER], "enforce_from": 1}
+    owner, late = passkeys(**rule), passkeys(**rule)
+    assert pk._sign_in(owner).status_code == 200
+
+    def act():
+        assert pk._enrol(owner, SoftAuthenticator()).status_code == 200
+
+    _once_before(monkeypatch, SessionStore, "create", act)
+    assert pk._sign_in(late).status_code == 403
+    assert late.get("/api/desk/ping").status_code == 401
+
+
+@pytest.mark.parametrize("what", ["deleted", "signed out everywhere"])
+def test_a_passkey_is_not_kept_for_an_account_that_ended(passkeys, monkeypatch, what):
+    boss, alice, device = passkeys(), passkeys(), SoftAuthenticator()
+    assert pk._sign_in(boss).status_code == 200
+    assert pk._sign_in(alice, pk.ALICE).status_code == 200
+    user, csrf = f"/_admin/api/users/{pk.ALICE}", pk._csrf(boss)
+
+    def act():
+        if what == "deleted":
+            r = boss.delete(user, headers=csrf)
+        else:
+            r = boss.post(f"{user}/sign-out", headers=csrf)
+        assert r.status_code == 200, r.text
+
+    _once_before(monkeypatch, PasskeyService, "register", act)
+    assert pk._enrol(alice, device).status_code == 401
+    if what == "deleted":
+        new = {"email": pk.ALICE, "password": NEW}
+        r = boss.post("/_admin/api/users", json=new, headers=csrf)
+        assert r.status_code == 200
+    assert pk._passkey_sign_in(passkeys(), device).status_code == 400
+
+
 # ----- making an account ------------------------------------------------------
 
 
@@ -367,6 +487,96 @@ def test_a_sign_up_does_not_replace_an_account_made_meanwhile(platform, monkeypa
     r = sign_up(_client(app), ZED, NEW)
     assert r.status_code == 200 and r.json()["created"] is False
     assert platform.users[ZED] == made
+
+
+def test_only_the_sign_up_that_makes_the_account_uses_up_an_invitation(monkeypatch):
+    used, users, sessions = [], {}, SessionStore({})
+    policy = SimpleNamespace(
+        admit=lambda *_, **__: True,
+        on_created=used.append,
+    )
+    codes = SimpleNamespace(ttl=600, check=lambda *_, **__: {"lang": "en"})
+    router = signup_routes.make_signup_router(
+        user_store=users,
+        session_store=sessions,
+        signing_key=KEY,
+        policy=policy,
+        codes=codes,
+        send_email=lambda **_: None,
+        secure_cookies=False,
+    )
+    app = FastAPI()
+    app.include_router(router)
+
+    def verify():
+        r = TestClient(app).post(
+            "/auth/email/verify", json={"email": ZED, "code": "123456"}
+        )
+        assert r.status_code == 200, r.text
+
+    _once_before(monkeypatch, signup_routes, "add_account", verify)
+    verify()
+    assert used == [ZED]
+
+
+# ----- the command line ---------------------------------------------------------
+
+
+def test_set_password_keeps_what_was_written_while_it_asked(tmp_path, monkeypatch):
+    toml = _make_platform_toml(tmp_path)
+    store = cli._load_user_store(toml)
+    store[ANN] = {"password_hash": "old", "created_at": 1.0}
+
+    def typed(_):
+        store[ANN] = {**store[ANN], "terms_version": "2"}
+        return NEW
+
+    monkeypatch.setattr(cli, "getpass", typed)
+    cli.set_password(ANN, toml=str(toml))
+    assert store[ANN]["terms_version"] == "2"
+    assert verify_password(store[ANN]["password_hash"], NEW)
+
+
+@pytest.mark.parametrize("verb", ["add_user", "set_password"])
+def test_a_command_does_not_write_over_what_happened_while_it_asked(
+    tmp_path, monkeypatch, verb
+):
+    toml = _make_platform_toml(tmp_path)
+    store = cli._load_user_store(toml)
+    if verb == "set_password":
+        store[ANN] = {"password_hash": "old"}
+
+    def typed(_):
+        if verb == "add_user":
+            store[ANN] = {"password_hash": "theirs"}
+        else:
+            store.pop(ANN, None)
+        return NEW
+
+    monkeypatch.setattr(cli, "getpass", typed)
+    with pytest.raises(SystemExit):
+        getattr(cli, verb)(ANN, toml=str(toml))
+    assert store.get(ANN) == (
+        {"password_hash": "theirs"} if verb == "add_user" else None
+    )
+
+
+def test_the_commands_wait_for_the_platform(tmp_path):
+    toml = _make_platform_toml(tmp_path)
+    store = cli._load_user_store(toml)
+    writes = [
+        lambda: store.add(ANN, {}),
+        lambda: store.__setitem__(ANN, {}),
+        lambda: store.__delitem__(ANN),
+    ]
+    for write in writes:
+        thread = threading.Thread(target=write)
+        with accounts_lock(tmp_path / "platform_store")():
+            thread.start()
+            thread.join(0.3)
+            assert thread.is_alive()
+        thread.join(10)
+        assert not thread.is_alive()
 
 
 # ----- the lock ---------------------------------------------------------------
@@ -416,5 +626,9 @@ def test_workers_that_revise_one_account_lose_nothing(tmp_path):
     for t in threads:
         t.join()
     assert workers[0][ANN] == {"n": 100}
+    # A folder that went away (a restore, say) is made again, and as a folder.
+    (tmp_path / "users").rename(tmp_path / "away")
+    assert workers[1].add(ANN, {"n": 1}) and workers[0][ANN] == {"n": 1}
+    (tmp_path / "away").rename(tmp_path / "disabled_accounts" / "away")
     # No lock file that a command run as another user would leave behind.
     assert sorted(p.name for p in tmp_path.iterdir()) == ["disabled_accounts", "users"]

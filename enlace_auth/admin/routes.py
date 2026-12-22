@@ -365,7 +365,10 @@ def make_admin_router(
         _ = actor
         if target not in user_store:
             raise HTTPException(status_code=404, detail="User not found")
-        removed = dict(delete_account(target) or {})
+        try:
+            removed = dict(delete_account(target) or {})
+        except KeyError:  # somebody else's deletion came first
+            raise HTTPException(status_code=404, detail="User not found") from None
         failed = sorted(what for what, n in removed.items() if n is None)
         return {"ok": not failed, "email": target, "removed": removed, "failed": failed}
 

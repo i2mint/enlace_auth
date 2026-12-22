@@ -578,15 +578,12 @@ def make_oauth_router(
                     terms_accepted_at=time.time(),
                 )
             if not add_account(user_store, email, created):
-                # Made meanwhile, perhaps by somebody else: none of the checks an
-                # existing account gets were run for it here.
-                raise HTTPException(
-                    status_code=409,
-                    detail="This account was just created. Sign in again.",
-                )
-            if on_created is not None:
+                # Made meanwhile, by this same sign-in sent twice or by somebody
+                # else: checked below like any account there is.
+                record = user_store.get(email)
+            elif on_created is not None:
                 on_created(email)  # uses up an invitation, as email sign-up does
-        else:
+        if record is not None:
             refusal = _login_refusal(record, provider, subject)
             if (
                 refusal is None
@@ -612,8 +609,9 @@ def make_oauth_router(
                 # A legacy account this provider created: bind it to the
                 # subject now, so the email alone never opens it again.
                 def bind(now: dict) -> dict:
-                    if again := _login_refusal(now, provider, subject):
-                        raise HTTPException(status_code=403, detail=again)
+                    again = _login_refusal(now, provider, subject)
+                    if again or is_disabled(now):
+                        raise HTTPException(403, detail=again or DISABLED_DETAIL)
                     links = {**(now.get("oauth_links") or {}), provider: subject}
                     return {**now, "oauth_links": links}
 

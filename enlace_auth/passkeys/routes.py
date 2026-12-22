@@ -332,6 +332,11 @@ def make_passkey_router(
             )
         except PasskeyError as e:
             raise _refused(e) from None
+        if session_store.get(sid) is None or email not in user_store:
+            # Signed out everywhere, or deleted, meanwhile: a passkey stored now would
+            # outlive that, and open the next account made under this address.
+            service.remove(email, view["id"])
+            raise HTTPException(status_code=401, detail="Not authenticated")
         if (
             not was_enforced
             and policy.enforced(email)
@@ -394,7 +399,7 @@ def make_passkey_router(
         body: _LoginBody, request: Request, response: Response
     ) -> dict[str, Any]:
         try:
-            email = service.login(body.credential, _rp(request))
+            email, used = service.login_with(body.credential, _rp(request))
         except PasskeyError as e:
             raise _refused(e) from None
         try:
@@ -405,7 +410,13 @@ def make_passkey_router(
             ) from None
         if is_disabled(record):
             raise HTTPException(status_code=403, detail=DISABLED_DETAIL)
-        session_id = open_session(session_store, user_store, email, method="passkey")
+        session_id = open_session(
+            session_store,
+            user_store,
+            email,
+            method="passkey",
+            still=lambda _: used in service.credentials,
+        )
         _set_session_cookie(request, response, session_id)
         next_url = safe_next(body.next, cookie_domain=cookie_domain)
         return {"ok": True, "email": email, "next": next_url}

@@ -340,8 +340,8 @@ credential, and the recipient chooses their own.
 
 `enlace-auth set-password <email>` still exists for break-glass use.
 
-Reset links are signed, not stored. Each carries the account's current
-password-hash fingerprint and its own absolute expiry, so a link dies on first
+Reset links are signed, not stored. Each carries a fingerprint of the account's
+current password hash and of when the account was made, and its own absolute expiry, so a link dies on first
 use — and any other password change invalidates every link outstanding for that
 account. With no SMTP configured, `/auth/forgot-password` says so and points at
 the admin rather than promising an email that only reaches the log.
