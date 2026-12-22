@@ -69,7 +69,10 @@ from enlace_auth.auth.revocation import (
 )
 from enlace_auth.auth.sessions import SessionStore
 from enlace_auth.features import Principal
-from enlace_auth.signup.texts import pick_lang
+from enlace_auth.signup.texts import pick_lang, t
+
+#: A page is in the browser's language: a cache keeps one of each.
+_BY_LANGUAGE = {"Vary": "Accept-Language"}
 
 
 @functools.lru_cache(maxsize=1)
@@ -252,19 +255,18 @@ def make_auth_router(
         shared cookie for the app is already present.
         """
         app = request.query_params.get("app", "")
-        next_url = _safe_next(request)
+        next_url, lang = _safe_next(request), _lang(request)
         if not app or shared_password_for(app) is None:
             return HTMLResponse(
                 pages.render_notice_page(
-                    title="App not found",
-                    heading="No such shared app",
-                    message=(
-                        "This link points to an app that doesn't exist or "
-                        "isn't protected by a shared password."
-                    ),
-                    links=[("Back to apps", "/", True)],
+                    title=t(lang, "shared_none_title"),
+                    heading=t(lang, "shared_none"),
+                    message=t(lang, "shared_none_body"),
+                    links=[(t(lang, "back_to_apps"), "/", True)],
+                    lang=lang,
                 ),
                 status_code=404,
+                headers=_BY_LANGUAGE,
             )
         existing = request.cookies.get(f"shared_auth_{app}")
         if existing and shared_cookie_valid(
@@ -275,7 +277,10 @@ def make_auth_router(
             signing_key,
         ):
             return RedirectResponse(next_url, status_code=303)
-        return HTMLResponse(pages.render_shared_login_page(app=app, next_url=next_url))
+        return HTMLResponse(
+            pages.render_shared_login_page(app=app, next_url=next_url, lang=lang),
+            headers=_BY_LANGUAGE,
+        )
 
     @router.post("/shared-login")
     async def shared_login(
@@ -385,7 +390,7 @@ def make_auth_router(
         extras = {"lang": _lang(request), **extras}
         return HTMLResponse(
             pages.render_login_page(next_url=next_url, **extras),
-            headers={"Vary": "Accept-Language"},
+            headers=_BY_LANGUAGE,
         )
 
     @router.get("/account", response_class=HTMLResponse, include_in_schema=False)
@@ -412,7 +417,7 @@ def make_auth_router(
     @router.get(
         "/forgot-password", response_class=HTMLResponse, include_in_schema=False
     )
-    async def forgot_password_page() -> HTMLResponse:
+    async def forgot_password_page(request: Request) -> HTMLResponse:
         """Serve the 'request a reset link' form.
 
         ``email_delivery_configured`` is a property of the *deployment*, not of
@@ -422,32 +427,35 @@ def make_auth_router(
         """
         return HTMLResponse(
             pages.render_forgot_page(
-                email_delivery_configured=email_delivery_configured
-            )
+                email_delivery_configured=email_delivery_configured,
+                lang=_lang(request),
+            ),
+            headers=_BY_LANGUAGE,
         )
 
     @router.get("/reset-password", response_class=HTMLResponse, include_in_schema=False)
     async def reset_password_page(request: Request) -> HTMLResponse:
         """Serve the 'set a new password' form, or a notice if the link is bad."""
-        token = request.query_params.get("token", "")
+        token, lang = request.query_params.get("token", ""), _lang(request)
         email, _ = _verify_reset_token(token)
         if email is None:
             return HTMLResponse(
                 pages.render_notice_page(
-                    title="Reset link invalid",
-                    heading="This reset link is invalid or expired",
-                    message=(
-                        "Password-reset links expire quickly and work only "
-                        "once. Request a fresh one to continue."
-                    ),
+                    title=t(lang, "reset_bad_title"),
+                    heading=t(lang, "reset_bad"),
+                    message=t(lang, "reset_bad_body"),
                     links=[
-                        ("Request a new link", "/auth/forgot-password", True),
-                        ("Back to sign in", "/auth/login", False),
+                        (t(lang, "reset_again"), "/auth/forgot-password", True),
+                        (t(lang, "back"), "/auth/login", False),
                     ],
+                    lang=lang,
                 ),
                 status_code=400,
+                headers=_BY_LANGUAGE,
             )
-        return HTMLResponse(pages.render_reset_page(token=token))
+        return HTMLResponse(
+            pages.render_reset_page(token=token, lang=lang), headers=_BY_LANGUAGE
+        )
 
     @router.post("/password-reset/request")
     async def password_reset_request(
@@ -480,20 +488,12 @@ def make_auth_router(
             )
             base = (public_base_url or str(request.base_url)).rstrip("/")
             link = reset_url(base, token)
-            minutes = max(1, reset_token_max_age // 60)
+            minutes, lang = max(1, reset_token_max_age // 60), _lang(request)
             background.add_task(
                 email_sender,
                 to=email,
-                subject="Reset your password",
-                body=(
-                    "Someone asked to reset the password for your account "
-                    f"on {base}.\n\n"
-                    f"Open this link within {minutes} minutes to choose a "
-                    f"new password:\n\n"
-                    f"  {link}\n\n"
-                    "If you didn't request this, ignore this email — your "
-                    "password stays unchanged."
-                ),
+                subject=t(lang, "reset_title"),
+                body=t(lang, "mail_reset", site=base, link=link, minutes=minutes),
             )
         return {"ok": True}
 

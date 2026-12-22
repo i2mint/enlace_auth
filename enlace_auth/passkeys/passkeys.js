@@ -43,21 +43,31 @@
     for (var i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
     return out.buffer;
   }
+  function ask(url, init) {
+    return fetch(url, init).catch(function () {
+      throw new Error("No answer from the server. Please try again.");
+    });
+  }
   async function csrf() {
-    var r = await fetch("/auth/csrf", { credentials: "include" });
-    return (await r.json()).csrf;
+    var r = await ask("/auth/csrf", { credentials: "include" });
+    var data = {};
+    try { data = await r.json(); } catch (e) { /* a proxy's page */ }
+    if (!data || !data.csrf) throw new Error("Could not get a security token. Reload and retry.");
+    return data.csrf;
   }
   async function send(method, url, body, token) {
     var headers = { "Content-Type": "application/json" };
     if (method !== "GET") headers["X-CSRF-Token"] = token || (await csrf());
-    var r = await fetch(url, {
+    var r = await ask(url, {
       method: method,
       credentials: "include",
       headers: headers,
       body: body === undefined ? undefined : JSON.stringify(body),
     });
-    var data = {};
-    try { data = await r.json(); } catch (e) { /* not JSON */ }
+    var data = null;
+    try { data = await r.json(); } catch (e) { /* a proxy's page */ }
+    if (r.ok && !data) throw new Error("No answer from the server. Please try again.");
+    data = data || {};
     if (!r.ok) {
       var err = new Error(
         typeof data.detail === "string" ? data.detail : "Request failed (" + r.status + ")."

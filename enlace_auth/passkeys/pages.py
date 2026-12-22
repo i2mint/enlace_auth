@@ -7,10 +7,9 @@ run in ``/auth/passkeys/passkeys.js``; these fragments only wire buttons to it.
 
 from __future__ import annotations
 
-import json
 from html import escape
 
-from enlace_auth.auth.pages import _NEXT_JS, _js_string
+from enlace_auth.auth.pages import _NEXT_JS, _js_string, _said_js
 from enlace_auth.passkeys.texts import t, texts_for
 
 _SCRIPT = '<script src="/auth/passkeys/passkeys.js"></script>'
@@ -25,6 +24,22 @@ _CSS = """<style>
 </style>"""
 
 
+# Why a passkey call did not work: a plain Error is the server's or passkeys.js's, in
+# words we know; any other kind is the browser's or the device's, in words of its own.
+_WHY_JS = """
+function whyNot(e){
+  if (e.name === 'NotAllowedError') return T.cancelled;
+  return e.name === 'Error' ? said(e.message) : fill(T.device_failed, {name: e.name});
+}
+"""
+
+
+def _script_texts(lang: str, *keys: str) -> str:
+    """The script's sentences (``T``), and :data:`_WHY_JS`."""
+    texts = texts_for(lang, ("cancelled", "device_failed", *keys))
+    return _said_js(lang, texts, "passkeys") + _WHY_JS
+
+
 def render_signin_section(*, lang: str, next_url: str) -> str:
     """The sign-in page's passkey button, plus passkey autofill on its email fields.
 
@@ -33,7 +48,7 @@ def render_signin_section(*, lang: str, next_url: str) -> str:
     the system prompt instead. The button's request is prepared on load, so the
     prompt opens straight from the tap (Safari refuses it after a round trip).
     """
-    texts = _js_string(json.dumps(texts_for(lang, ("cancelled",))))
+    texts = _script_texts(lang)
     return f"""{_CSS}<div class="pk-signin">
 <button id="pk-signin" type="button" hidden>{t(lang, "signin")}</button>
 <div id="pk-msg" class="msg"></div>
@@ -42,7 +57,8 @@ def render_signin_section(*, lang: str, next_url: str) -> str:
 <script>
 (function(){{
 {_NEXT_JS}
-const P = window.enlacePasskeys, T = JSON.parse({texts});
+{texts}
+const P = window.enlacePasskeys;
 const NEXT = {_js_string(next_url)};
 if (!P || !P.supported()) return;
 const btn = document.getElementById('pk-signin'), msg = document.getElementById('pk-msg');
@@ -59,14 +75,14 @@ async function autofill() {{
   }});
   ctrl = new AbortController();
   try {{ const r = await P.signIn({{conditional: true, signal: ctrl.signal, next: NEXT}}); go(r.next); }}
-  catch (e) {{ if (e.name !== 'AbortError' && e.name !== 'NotAllowedError') say(e.message); }}
+  catch (e) {{ if (e.name !== 'AbortError' && e.name !== 'NotAllowedError') say(whyNot(e)); }}
 }}
 btn.addEventListener('click', async () => {{
   if (ctrl) ctrl.abort();
   say('');
   const p = prepared; prepared = null;
   try {{ const r = await P.signIn({{next: NEXT, prepared: p}}); go(r.next); }}
-  catch (e) {{ say(e.name === 'NotAllowedError' ? T.cancelled : e.message); arm(); autofill(); }}
+  catch (e) {{ say(whyNot(e)); arm(); autofill(); }}
 }});
 arm();
 autofill();
@@ -89,8 +105,8 @@ def render_account_section(*, lang: str) -> str:
         "remove",
         "removed",
         "confirm_remove",
-        "cancelled",
         "unsupported",
+        "already",
         "required_note",
         "enforced_note",
         "created",
@@ -99,7 +115,7 @@ def render_account_section(*, lang: str) -> str:
         "synced",
         "for_purpose",
     )
-    texts = _js_string(json.dumps(texts_for(lang, keys)))
+    texts = _script_texts(lang, *keys)
     return f"""{_CSS}<div class="card" id="pk-card">
 <h2>{t(lang, "card_title")}</h2>
 <p>{t(lang, "card_body")}</p>
@@ -114,7 +130,8 @@ def render_account_section(*, lang: str) -> str:
 {_SCRIPT}
 <script>
 (function(){{
-const P = window.enlacePasskeys, T = JSON.parse({texts});
+{texts}
+const P = window.enlacePasskeys;
 const list = document.getElementById('pk-list'), msg = document.getElementById('pk-msg');
 const add = document.getElementById('pk-add'), reauth = document.getElementById('pk-reauth');
 const nameInput = document.getElementById('pk-name'), policy = document.getElementById('pk-policy');
@@ -130,10 +147,8 @@ function guessName() {{
   return '';
 }}
 function failed(e) {{
-  if (e.name === 'NotAllowedError') return say(T.cancelled, 'err');
-  if (e.name === 'InvalidStateError') return say(e.message, 'err');
-  say(e.message, 'err');
-  reauth.hidden = !e.reauth;
+  say(e.name === 'InvalidStateError' ? T.already : whyNot(e), 'err');
+  if (e.name !== 'NotAllowedError' && e.name !== 'InvalidStateError') reauth.hidden = !e.reauth;
 }}
 async function refresh() {{
   const data = await P.list();
@@ -149,12 +164,12 @@ async function refresh() {{
     meta.textContent = T.created + ' ' + when(pk.created_at) + ' · ' +
       (pk.last_used_at ? T.last_used + ' ' + when(pk.last_used_at) : T.never_used) +
       (pk.synced ? ' · ' + T.synced : '') +
-      (pk.purpose ? ' · ' + T.for_purpose.replace('{{purpose}}', pk.purpose) : '');
+      (pk.purpose ? ' · ' + fill(T.for_purpose, {{purpose: pk.purpose}}) : '');
     label.appendChild(meta);
     const rm = document.createElement('button'); rm.type = 'button'; rm.className = 'danger';
     rm.textContent = T.remove;
     rm.addEventListener('click', async () => {{
-      if (!window.confirm(T.confirm_remove.replace('{{name}}', pk.name))) return;
+      if (!window.confirm(fill(T.confirm_remove, {{name: pk.name}}))) return;
       try {{ await P.remove(pk.id); say(T.removed, 'ok'); refresh(); }} catch (e) {{ failed(e); }}
     }});
     li.appendChild(label); li.appendChild(rm); list.appendChild(li);
@@ -167,7 +182,7 @@ async function refresh() {{
 let prepared = null;
 async function arm() {{
   try {{ prepared = await P.prepareRegister(); reauth.hidden = true; }}
-  catch (e) {{ prepared = null; if (e.reauth) {{ say(e.message, 'err'); reauth.hidden = false; }} }}
+  catch (e) {{ prepared = null; if (e.reauth) {{ say(whyNot(e), 'err'); reauth.hidden = false; }} }}
 }}
 nameInput.value = guessName();
 add.addEventListener('click', async () => {{
@@ -185,7 +200,7 @@ reauth.addEventListener('click', async () => {{
   window.location.assign('/auth/login?next=' +
     encodeURIComponent(window.location.pathname + window.location.search));
 }});
-refresh().catch((e) => say(e.message, 'err'));
+refresh().catch((e) => say(whyNot(e), 'err'));
 }})();
 </script>"""
 
@@ -204,9 +219,7 @@ def render_confirm_section(
     (already checked with ``safe_next``) with the proof in its fragment, which
     never reaches a server log; with no *return_url* the page says it is done.
     """
-    texts = _js_string(
-        json.dumps(texts_for(lang, ("confirm_waiting", "confirm_done", "cancelled")))
-    )
+    texts = _script_texts(lang, "confirm_waiting", "confirm_done", "unsupported")
     return f"""{_CSS}<div class="card" id="pk-confirm">
 <h1>{escape(t(lang, "confirm_title"))}</h1>
 <p>{escape(t(lang, "confirm_asks", audience=audience))}</p>
@@ -217,18 +230,23 @@ def render_confirm_section(
 {_SCRIPT}
 <script>
 (function(){{
-const P = window.enlacePasskeys, T = JSON.parse({texts});
+{texts}
+const P = window.enlacePasskeys;
 const REQ = {_js_string(request_id)}, BACK = {_js_string(return_url)};
 const btn = document.getElementById('pk-go'), msg = document.getElementById('pk-msg');
 function say(text, cls) {{ msg.textContent = text || ''; msg.className = 'msg ' + (cls || ''); }}
-if (!P || !P.supported()) return;
+if (!P || !P.supported()) {{ say(T.unsupported, 'err'); return; }}
 let prepared = null;
+// The button works once the request is ready, or could not be got: a tap then asks again.
+// Not when the server refused it for good: signed out, expired, no passkey yet.
 function arm() {{
+  btn.disabled = true;
   P.prepareStepUp({{request: REQ}}).then(
     (p) => {{ prepared = p; btn.hidden = false; }},
-    (e) => say(e.message, 'err'));
+    (e) => {{ say(whyNot(e), 'err'); btn.hidden = [400, 401, 409].includes(e.status); }}).then(() => {{ btn.disabled = false; }});
 }}
 btn.addEventListener('click', async () => {{
+  if (!prepared) {{ say(''); arm(); return; }}
   btn.disabled = true; say(T.confirm_waiting);
   try {{
     const r = await P.stepUp(prepared);
@@ -239,8 +257,8 @@ btn.addEventListener('click', async () => {{
     }}
     say(T.confirm_done, 'ok');
   }} catch (e) {{
-    say(e.name === 'NotAllowedError' ? T.cancelled : e.message, 'err');
-    prepared = null; btn.disabled = false; arm();
+    say(whyNot(e), 'err');
+    prepared = null; arm();
   }}
 }});
 arm();

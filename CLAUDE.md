@@ -34,6 +34,7 @@ CI installs the `dev` extra (`[tool.wads.ci.install]`): without `httpx` and `aut
 - A file being written is named so that no key can name it (`stores/backends.py`, `is_temp_name`). Never hide a file by a name `sanitize_key` accepts: it escapes the limits, the listing and the erasure of an account.
 - A credential change must end sessions and connector refresh families together: route it through `on_credentials_changed` (`auth/revocation.py`).
 - What may be used once is claimed (`_make_file_claim`, `claim_once=`), then deleted. Deleting alone is no claim: on macOS, several processes that unlink one file at once are all told that they did.
+- What a person reads is in a table, in English and French (`signup/texts.py`, `passkeys/texts.py`, `handles/texts.py`, `conditions/pages.py`), never in a script. A sentence the server refuses with needs its line in `signup/texts.py` (`_SERVER_FR_ABOUT`; `{}` for a value), and the page shows it through `said()`: `tests/test_pages_in_french.py` reads the code and fails without it.
 - Tests build a real platform: write apps into `tmp_path`, `discover_apps`, `build_backend(config, plugins=[auth_plugin])`, `TestClient`. Copy a nearby test (`tests/test_csrf_scope.py` is the smallest) rather than mocking the middleware.
 - A bug fix lands with a test that fails first. Security-relevant changes also get a test for the unchanged denial path.
 

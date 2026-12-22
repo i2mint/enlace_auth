@@ -55,6 +55,7 @@ from enlace_auth.handles.display import DisplayNameError, DisplayNames
 from enlace_auth.handles.page import render_choose_page
 from enlace_auth.handles.registry import HandleError, HandleRegistry
 from enlace_auth.ratelimit import RateLimiter, SlidingWindowLimiter
+from enlace_auth.signup.texts import pick_lang
 
 #: HTTP status of each HandleError code
 _STATUS = {
@@ -206,7 +207,10 @@ def make_handle_router(
         days = registry.rename_cooldown_seconds / 86400
         return HTMLResponse(
             render_choose_page(
-                next_url=safe, cooldown_days=days, whose=_mark(_me(request))
+                next_url=safe,
+                cooldown_days=days,
+                whose=_mark(_me(request)),
+                lang=pick_lang(request.headers.get("accept-language")),
             ),
             headers=PRIVATE_PAGE_HEADERS,
         )

@@ -1,7 +1,9 @@
 // The "choose your username" page's script (enlace_auth/handles/page.py fills
-// the __PLACEHOLDERS__). The rules live on the server: this prints its words.
+// the __PLACEHOLDERS__). The rules live on the server: this prints its words, in the
+// page's language when there are such (`said`), and the page's own from `T`.
 __CSRF__
 __NEXT__
+__SAID__
 const NEXT = __NEXT_URL__;
 const DEBOUNCE = __DEBOUNCE__;
 const COOLDOWN_DAYS = __COOLDOWN_DAYS__;
@@ -22,10 +24,10 @@ function say(text, kind) {
 }
 function setButton() {
   const same = ok && preview === current;
-  go.textContent = busy ? 'Saving…'
-    : same && chosen ? 'Keep @' + preview
-    : ok && preview ? 'Continue as @' + preview
-    : 'Continue';
+  go.textContent = busy ? T.saving
+    : same && chosen ? fill(T.keep, {name: preview})
+    : ok && preview ? fill(T.continue_as, {name: preview})
+    : T.go_on;
   go.setAttribute('aria-disabled', String(busy || !ok));
   input.readOnly = busy;  // the name being saved stays the name on screen
 }
@@ -47,7 +49,7 @@ function suggest(list) {
   if (!list || !list.length) return;
   const lab = document.createElement('span');
   lab.className = 'muted';
-  lab.textContent = 'Free instead:';
+  lab.textContent = T.free_instead;
   sugg.appendChild(lab);
   for (const s of list.slice(0, 3)) {
     const b = document.createElement('button');
@@ -58,15 +60,14 @@ function suggest(list) {
   }
 }
 function unchanged() {
-  if (chosen) say('This is your username.', 'ok');
-  else say('We made this from your email address. Keep it or type another; '
-    + 'others see it once you continue.');
+  if (chosen) say(T.yours, 'ok');
+  else say(T.made);
 }
 function signInAgain() {
-  say('Your session ended. ', 'err');
+  say(T.session_ended, 'err');
   const a = document.createElement('a');
   a.href = '/auth/login?next=' + encodeURIComponent(location.pathname + location.search);
-  a.textContent = 'Sign in again';
+  a.textContent = T.sign_in_again;
   verdict.appendChild(a);
 }
 
@@ -77,7 +78,7 @@ async function check() {
   const draft = input.value.trim();
   if (!draft) {
     preview = '';
-    say('Letters, digits, and . _ - between them.');
+    say(T.hint);
     setButton();
     return;
   }
@@ -88,15 +89,14 @@ async function check() {
   }
   ctl = new AbortController();
   setButton();
-  say('Checking @' + draft + '…');
+  say(fill(T.checking, {name: draft}));
   try {
     const r = await fetch('/auth/handles/check?handle=' + encodeURIComponent(draft),
       {credentials: 'include', signal: ctl.signal});
     if (mine !== seq) return;
     if (r.status === 401) { signInAgain(); return; }
     if (!r.ok) {
-      say(r.status === 429 ? 'Slow down a little, then press the button to check again.'
-        : 'Could not check right now; press the button to try again.', 'err');
+      say(r.status === 429 ? T.slow : T.no_check, 'err');
       return;
     }
     const c = await r.json();
@@ -105,12 +105,13 @@ async function check() {
     if (c.handle === current) { ok = true; unchanged(); }
     else if (c.available) {
       ok = true;
-      say('@' + c.handle + (c.note ? ' is free. ' + c.note : ' is available.'), 'ok');
-    } else refuse(c.problem || 'This name cannot be used.', c.suggestions);
+      const words = c.note ? T.free : T.available;
+      say(fill(words, {name: c.handle, note: said(c.note)}), 'ok');
+    } else refuse(said(c.problem) || T.unusable, c.suggestions);
     setButton();
   } catch (e) {
     if (e.name !== 'AbortError' && mine === seq) {
-      say('Could not check right now; press the button to try again.', 'err');
+      say(T.no_check, 'err');
     }
   }
 }
@@ -144,15 +145,10 @@ async function dismissNotice() {
   } catch (e) { /* shown once more next time: harmless */ }
 }
 function showNotice(n) {
-  const at = (h) => (h ? '@' + h : 'your username');
-  const words = {
-    renamed: 'An administrator changed your username to ' + at(n.to) + '.',
-    released: 'An administrator took your username away; choose a new one.',
-    approved: 'Your username ' + at(n.to) + ' was approved.',
-    rejected: 'The username ' + at(n.from) + ' was not approved; choose another.',
-  }[n.kind];
-  if (!words) return;
-  $('note').textContent = words + (n.reason ? ' Reason: ' + n.reason : '');
+  if (!['renamed', 'released', 'approved', 'rejected'].includes(n.kind)) return;
+  const at = (h) => (h ? '@' + h : T.your_username);
+  $('note').textContent = fill(T[n.kind], {to: at(n.to), from: at(n.from)})
+    + (n.reason ? fill(T.reason, {reason: n.reason}) : '');
   $('note').hidden = false;
   dismissNotice();
 }
@@ -177,20 +173,20 @@ $('f').addEventListener('submit', async (e) => {
     const d = (body && body.detail) || {};
     if (d.code === 'review') {
       ok = false; setButton();
-      say(d.message, 'ok');
+      say(said(d.message), 'ok');
       keep(null);  // it is no draft any more
       go.hidden = true;  // the claim is waiting: nothing left to press but Continue
-      $('skip').textContent = 'Continue';
+      $('skip').textContent = T.go_on;
       return;
     }
-    refuse(d.message || (typeof d === 'string' ? d : 'Could not save (' + r.status + ').'),
+    refuse(said(d.message) || said(d) || fill(T.not_saved, {status: r.status}),
       d.suggestions);
     setButton();
     input.focus();
   } catch (x) {
     busy = false;
     setButton();
-    say('Something went wrong; press the button to try again.', 'err');
+    say(T.went_wrong, 'err');
   }
 });
 
@@ -200,24 +196,24 @@ $('f').addEventListener('submit', async (e) => {
     const r = await fetch('/auth/handles/me', {credentials: 'include'});
     if (r.status === 404) { location.replace(nextUrl(NEXT)); return; }
     if (r.status === 401) { signInAgain(); return; }
-    if (!r.ok) { say('Could not load your username. Reload to try again.', 'err'); return; }
+    if (!r.ok) { say(T.not_loaded, 'err'); return; }
     me = await r.json();
   } catch (e) {
-    say('Could not load your username. Reload to try again.', 'err');
+    say(T.not_loaded, 'err');
     return;
   }
   current = me.handle; chosen = !!me.chosen;
   if (chosen) {
-    $('title').textContent = 'Change your username';
-    document.title = 'Change your username';
-    $('skip').textContent = 'Cancel';
-    $('rename').textContent = 'You can change it again after ' + COOLDOWN_DAYS + ' days.';
+    $('title').textContent = T.change_title;
+    document.title = T.change_title;
+    $('skip').textContent = T.cancel;
+    $('rename').textContent = fill(T.again_after, {days: COOLDOWN_DAYS});
     $('rename').hidden = false;
   }
   if (me.notice) showNotice(me.notice);
   if (me.pending) {
     const was = $('note').hidden ? '' : ' ' + $('note').textContent;
-    $('note').textContent = '@' + me.pending.handle + ' is waiting for a moderator.' + was;
+    $('note').textContent = fill(T.waiting, {name: me.pending.handle}) + was;
     $('note').hidden = false;
   }
   input.value = current;

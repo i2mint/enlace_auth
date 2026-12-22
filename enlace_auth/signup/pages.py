@@ -20,6 +20,7 @@ from enlace_auth.auth.pages import (
     _NEXT_JS,
     _js_string,
     _page,
+    _said_js,
     fill_template,
 )
 from enlace_auth.signup.botcheck import HONEYPOT_FIELD
@@ -116,13 +117,13 @@ def render_email_section(
         k: t(lang, k, minutes=code_minutes)
         for k in ("code_sent", "sending", "checking", "continue", "verify")
     }
-    strings.update({k: t(lang, k) for k in ("wrong_code", "too_many", "signup_closed")})
+    others = ("wrong_code", "too_many", "signup_closed")
+    strings.update({k: t(lang, k) for k in others}, failed=_failed(lang))
     script = f"""<script>
 (function(){{
 {_CSRF_JS}
 {_NEXT_JS}
-const S = {_js_string(_json(strings))};
-const T = JSON.parse(S);
+{_said_js(lang, strings, "email")}
 const NEXT = {_js_string(next_url)};
 const APP = {_js_string(app or "")};
 const LANG = {_js_string(lang)};
@@ -171,9 +172,9 @@ ef.addEventListener('submit', async (e) => {{
       document.getElementById('e-sent').textContent = T.code_sent;
       ef.hidden = true; cf.hidden = false; document.getElementById('e-code').focus();
     }} else {{
-      say(res.status === 429 ? T.too_many : (res.detail || ('Error ' + res.status)), 'err');
+      say(res.status === 429 ? T.too_many : refused(res, T.failed), 'err');
     }}
-  }} catch (err) {{ say(err.message || 'Error', 'err'); }}
+  }} catch (err) {{ say(why(err), 'err'); }}
   es.disabled = false; es.textContent = T.continue;
 }});
 cf.addEventListener('submit', async (e) => {{
@@ -184,8 +185,8 @@ cf.addEventListener('submit', async (e) => {{
       email: EMAIL, code: document.getElementById('e-code').value,
     }});
     if (res.ok) {{ window.location.assign(nextUrl(NEXT)); return; }}
-    say(res.status === 429 ? T.too_many : res.status === 403 ? (res.detail || T.signup_closed) : T.wrong_code, 'err');
-  }} catch (err) {{ say(err.message || 'Error', 'err'); }}
+    say(res.status === 429 ? T.too_many : res.status === 403 ? refused(res, T.signup_closed) : T.wrong_code, 'err');
+  }} catch (err) {{ say(why(err), 'err'); }}
   cs.disabled = false; cs.textContent = T.verify;
 }});
 document.getElementById('e-restart').addEventListener('click', (e) => {{
@@ -197,10 +198,10 @@ document.getElementById('e-restart').addEventListener('click', (e) => {{
     return form + legal + provider_links + script
 
 
-def _json(value) -> str:
-    import json
-
-    return json.dumps(value, ensure_ascii=False)
+def _failed(lang: str) -> str:
+    """What is said of a refusal that says nothing itself; the script fills in its
+    ``{status}``."""
+    return t(lang, "failed", status="{status}")
 
 
 def render_link_page(*, lang: str) -> str:
@@ -222,27 +223,31 @@ def render_link_page(*, lang: str) -> str:
         verify=t(lang, "verify"),
         back=t(lang, "back"),
     )
-    bad = _js_string(t(lang, "link_bad"))
+    strings = {k: t(lang, k) for k in ("link_bad", "too_many")}
+    texts = _said_js(lang, {**strings, "failed": _failed(lang)}, "email")
     script = f"""<script>
 {_CSRF_JS}
+{texts}
 const token = new URLSearchParams(location.hash.slice(1)).get('t') || '';
 history.replaceState(null, '', location.pathname);
 const go = document.getElementById('go'), msg = document.getElementById('msg');
-if (!token) {{ go.disabled = true; msg.textContent = {bad}; msg.className = 'msg err'; }}
+if (!token) {{ go.disabled = true; msg.textContent = T.link_bad; msg.className = 'msg err'; }}
 go.addEventListener('click', async () => {{
-  go.disabled = true;
+  go.disabled = true; msg.textContent = ''; msg.className = 'msg';
+  let text;
   try {{
-    const t = await csrfToken();
-    const r = await fetch('/auth/email/verify', {{
-      method:'POST', credentials:'include',
-      headers:{{'Content-Type':'application/json','X-CSRF-Token':t}},
-      body: JSON.stringify({{token}}),
-    }});
-    const b = await r.json().catch(() => ({{}}));
-    if (r.ok) {{ window.location.assign(b.next || '/'); return; }}
-    msg.textContent = r.status === 403 && b.detail ? b.detail : {bad};
-    msg.className = 'msg err';
-  }} catch (err) {{ msg.textContent = err.message || 'Error'; msg.className = 'msg err'; }}
+    const res = await postJSON('/auth/email/verify', {{token}});
+    if (res.ok) {{ window.location.assign(res.body.next || '/'); return; }}
+    const bad = res.status === 400 || res.status === 422;
+    // A 403 is about the account, or about the security cookie: then one may try again.
+    if (res.detail === 'CSRF check failed') res.detail = '';
+    text = bad ? T.link_bad : res.status === 429 ? T.too_many : refused(res, T.failed);
+    go.disabled = bad || (res.status === 403 && !!res.detail);
+  }} catch (err) {{
+    // Whatever it was, never "reload": the token is no longer in the address.
+    text = T.no_answer; go.disabled = false;
+  }}
+  msg.textContent = text; msg.className = 'msg err';
 }});
 </script>"""
     return _page(t(lang, "link_title"), body + script, lang=lang)
@@ -270,32 +275,32 @@ def render_delete_section(*, lang: str, email: str) -> str:
         code_label=t(lang, "code"),
         confirm=t(lang, "delete_confirm"),
     )
-    texts = _js_string(
-        _json(
-            {
-                k: t(lang, k)
-                for k in ("wrong_code", "too_many", "deleted", "deleted_partly")
-            }
-        )
-    )
+    keys = ("wrong_code", "too_many", "deleted", "deleted_partly", "delete_no_answer")
+    strings = {**{k: t(lang, k) for k in keys}, "failed": _failed(lang)}
+    texts = _said_js(lang, strings, "email")
     script = f"""<script>
 (function(){{
-const T = JSON.parse({texts});
+{texts}
 const send = document.getElementById('d-send'), df = document.getElementById('df');
 const dmsg = document.getElementById('dmsg');
 function say(text, cls){{ dmsg.textContent = text; dmsg.className = 'msg ' + (cls || ''); }}
 send.addEventListener('click', async () => {{
   send.disabled = true; say('');
-  const res = await postJSON('/auth/account/delete/start', {{}});
-  if (res.ok) {{ send.hidden = true; df.hidden = false; document.getElementById('d-code').focus(); }}
-  else {{ say(res.status === 429 ? T.too_many : (res.detail || ('Error ' + res.status)), 'err'); send.disabled = false; }}
+  try {{
+    const res = await postJSON('/auth/account/delete/start', {{}});
+    if (res.ok) {{ send.hidden = true; df.hidden = false; document.getElementById('d-code').focus(); return; }}
+    say(res.status === 429 ? T.too_many : refused(res, T.failed), 'err');
+  }} catch (err) {{ say(why(err), 'err'); }}
+  send.disabled = false;
 }});
 df.addEventListener('submit', async (e) => {{
   e.preventDefault(); say('');
-  const res = await postJSON('/auth/account/delete', {{code: document.getElementById('d-code').value}});
+  let res;
+  try {{ res = await postJSON('/auth/account/delete', {{code: document.getElementById('d-code').value}}); }}
+  catch (err) {{ say(err instanceof TypeError ? T.delete_no_answer : why(err), 'err'); return; }}
   if (res.ok && (res.body.failed || []).length) {{ df.hidden = true; say(T.deleted_partly, 'err'); return; }}
   if (res.ok) {{ df.hidden = true; say(T.deleted, 'ok'); setTimeout(() => window.location.assign('/'), 1500); return; }}
-  say(res.status === 429 ? T.too_many : res.status === 400 ? T.wrong_code : (res.detail || ('Error ' + res.status)), 'err');
+  say(res.status === 429 ? T.too_many : res.status === 400 ? T.wrong_code : refused(res, T.failed), 'err');
 }});
 }})();
 </script>"""

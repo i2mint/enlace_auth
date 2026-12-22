@@ -17,7 +17,7 @@ from __future__ import annotations
 
 import json
 from html import escape
-from typing import Optional
+from typing import Mapping, Optional
 from urllib.parse import quote
 
 from enlace_auth.auth.passwords import MIN_PASSWORD_LEN
@@ -209,14 +209,28 @@ wirePasswordToggles();
 
 
 # Shared client helper: the page's sentences. ``said(text)`` is the server's own in the
-# page's language, ``refused(res, otherwise)`` why the server refused, and ``why(err)``
-# what a request that threw means: no answer at all (``fetch`` throws a TypeError), or
-# our own Error with its message.
-_TEXTS_JS = """
+# page's language ("{}" in one we know stands for what the server filled in),
+# ``refused(res, otherwise)`` why the server refused, ``why(err)`` what a request that
+# threw means: no answer at all (``fetch`` throws a TypeError), or our own Error with
+# its message; and ``fill(text, values)`` fills the {names} of a sentence.
+_TEXTS_JS = r"""
 const T = __TEXTS__;
+function fill(text, values){
+  return text.replace(/\{(\w+)\}/g, (hole, k) => k in values ? values[k] : hole);
+}
 function said(text){
   if (typeof text !== 'string') return '';
-  return Object.prototype.hasOwnProperty.call(T.server, text) ? T.server[text] : text;
+  const known = Object.keys(T.server);
+  if (known.includes(text)) return T.server[text];
+  for (const form of known) {
+    const parts = form.split('{}');
+    if (parts.length < 2) continue;
+    const plain = parts.map((part) => part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+    const found = new RegExp('^' + plain.join('(.+)') + '$').exec(text);
+    let nth = 0;
+    if (found) return T.server[form].replace(/\{\}/g, () => found[++nth]);
+  }
+  return text;
 }
 function why(err){ return err instanceof TypeError ? T.no_answer : said(err.message); }
 function refused(res, otherwise){
@@ -225,12 +239,21 @@ function refused(res, otherwise){
 """
 
 
-def _texts_js(lang: str, *keys: str, **values: object) -> str:
-    """:data:`_TEXTS_JS` with ``T``: *keys* in *lang* (``{status}`` is left for the
-    script to fill in), and the server's sentences."""
-    texts = {k: t(lang, k, status="{status}", **values) for k in ("no_answer", *keys)}
-    literal = _js_string({**texts, "server": server_texts(lang)})
+def _said_js(lang: str, texts: Mapping[str, str], *about: str) -> str:
+    """:data:`_TEXTS_JS` with ``T``: *texts*, and the server's sentences for a page
+    *about* those things (:func:`~enlace_auth.signup.texts.server_texts`)."""
+    server = server_texts(lang, *about)
+    literal = _js_string({"no_answer": t(lang, "no_answer"), **texts, "server": server})
     return _TEXTS_JS.replace("__TEXTS__", literal)
+
+
+def _texts_js(
+    lang: str, *keys: str, about: tuple[str, ...] = (), **values: object
+) -> str:
+    """:func:`_said_js` with *keys* in *lang* (``{status}`` is left for the script to
+    fill in)."""
+    texts = {k: t(lang, k, status="{status}", **values) for k in keys}
+    return _said_js(lang, texts, *about)
 
 
 def _password_input(
@@ -474,6 +497,7 @@ def render_shared_login_page(
     app: str,
     next_url: str = "/",
     error: Optional[str] = None,
+    lang: str = "en",
 ) -> str:
     """Render the shared-password form for a ``protected:shared`` app.
 
@@ -488,27 +512,33 @@ def render_shared_login_page(
         next_url: where to send the browser after success. Already sanitized
             by the caller via :func:`safe_next`.
         error: optional error banner.
+        lang: the page's language.
     """
+
+    def say(key: str) -> str:
+        return escape(t(lang, key))
+
     app_js = escape(app, quote=True)
     next_js = _js_string(next_url)
     app_disp = escape(app)
     body = f"""<div class="card">
-<h1>Enter password</h1>
-<p class="sub"><code>{app_disp}</code> is protected by a shared password.</p>
+<h1>{say("shared_title")}</h1>
+<p class="sub"><code>{app_disp}</code> {say("shared_sub")}</p>
 <form id="f">
-  <label for="password">Password</label>
+  <label for="password">{say("password")}</label>
   <input id="password" name="password" type="password" required autofocus
          autocomplete="current-password">
-  <button id="submit" type="submit">Continue</button>
+  <button id="submit" type="submit">{say("go_on")}</button>
 </form>
 {_msg_div(error)}
 <div class="nav">
-  <a href="/">Back to apps</a>
+  <a href="/">{say("back_to_apps")}</a>
 </div>
 </div>
 <script>
 {_CSRF_JS}
 {_NEXT_JS}
+{_texts_js(lang, "checking", "sign_in_failed", "go_on", about=("passwords",))}
 const APP = "{app_js}";
 const NEXT = {next_js};
 const f = document.getElementById('f');
@@ -516,23 +546,23 @@ const msg = document.getElementById('msg');
 const submit = document.getElementById('submit');
 f.addEventListener('submit', async (e) => {{
   e.preventDefault();
-  msg.className = 'msg'; submit.disabled = true; submit.textContent = 'Checking…';
+  msg.className = 'msg'; submit.disabled = true; submit.textContent = T.checking;
   try {{
     const res = await postJSON('/auth/shared-login', {{
       app: APP,
       password: document.getElementById('password').value,
     }});
     if (res.ok) {{ window.location.assign(nextUrl(NEXT)); return; }}
-    msg.textContent = res.detail || ('Sign in failed (' + res.status + ').');
+    msg.textContent = refused(res, T.sign_in_failed);
     msg.className = 'msg err';
   }} catch (err) {{
-    msg.textContent = err.message || 'Something went wrong.';
+    msg.textContent = why(err);
     msg.className = 'msg err';
   }}
-  submit.disabled = false; submit.textContent = 'Continue';
+  submit.disabled = false; submit.textContent = T.go_on;
 }});
 </script>"""
-    return _page("Enter password", body)
+    return _page(t(lang, "shared_title"), body, lang=lang)
 
 
 # --------------------------------------------------------------------------
@@ -541,7 +571,10 @@ f.addEventListener('submit', async (e) => {{
 
 
 def render_forgot_page(
-    *, error: Optional[str] = None, email_delivery_configured: bool = True
+    *,
+    error: Optional[str] = None,
+    email_delivery_configured: bool = True,
+    lang: str = "en",
 ) -> str:
     """Render the "request a password-reset link" form.
 
@@ -553,62 +586,66 @@ def render_forgot_page(
             in. This is a property of the deployment, not of any account, so
             showing it leaks nothing about who is registered — the *submit*
             response stays identical either way.
+        lang: the page's language.
     """
+
+    def say(key: str) -> str:
+        return escape(t(lang, key))
+
     if not email_delivery_configured:
         return render_notice_page(
-            title="Reset your password",
-            heading="Ask the admin for a reset link",
-            message=(
-                "This platform has no email delivery configured, so it can't "
-                "send you a reset link. Contact the platform admin and they "
-                "can generate one for you."
-            ),
-            links=[("Back to sign in", "/auth/login", True)],
+            title=t(lang, "reset_title"),
+            heading=t(lang, "reset_no_mail"),
+            message=t(lang, "reset_no_mail_body"),
+            links=[(t(lang, "back"), "/auth/login", True)],
+            lang=lang,
         )
+    keys = ("sending", "reset_sent", "reset_refused", "reset_send")
+    texts = _texts_js(lang, *keys, about=("passwords",))
     body = f"""<div class="card">
-<h1>Reset your password</h1>
-<p class="sub">We'll email you a link to set a new password.</p>
+<h1>{say("reset_title")}</h1>
+<p class="sub">{say("reset_sub")}</p>
 <form id="f">
-  <label for="email">Email</label>
+  <label for="email">{say("email")}</label>
   <input id="email" name="email" type="email" required autocomplete="username"
          autofocus>
-  <button id="submit" type="submit">Email me a reset link</button>
+  <button id="submit" type="submit">{say("reset_send")}</button>
 </form>
 {_msg_div(error)}
 <div class="nav">
-  <a href="/auth/login">Back to sign in</a>
+  <a href="/auth/login">{say("back")}</a>
 </div>
 </div>
 <script>
 {_CSRF_JS}
+{texts}
 const f = document.getElementById('f');
 const msg = document.getElementById('msg');
 const submit = document.getElementById('submit');
 f.addEventListener('submit', async (e) => {{
   e.preventDefault();
-  msg.className = 'msg'; submit.disabled = true; submit.textContent = 'Sending…';
+  msg.className = 'msg'; submit.disabled = true; submit.textContent = T.sending;
   try {{
     const res = await postJSON('/auth/password-reset/request', {{
       email: document.getElementById('email').value.trim(),
     }});
     if (res.ok) {{
-      msg.textContent = "If that email has an account, a reset link is on its "
-        + "way. Check your inbox (and spam).";
+      msg.textContent = T.reset_sent;
       msg.className = 'msg ok';
       f.style.display = 'none';
     }} else {{
-      msg.textContent = res.detail || ('Request failed (' + res.status + ').');
+      msg.textContent = refused(res, T.reset_refused);
       msg.className = 'msg err';
-      submit.disabled = false; submit.textContent = 'Email me a reset link';
+      submit.disabled = false; submit.textContent = T.reset_send;
     }}
   }} catch (err) {{
-    msg.textContent = err.message || 'Something went wrong.';
+    msg.textContent = why(err);
     msg.className = 'msg err';
-    submit.disabled = false; submit.textContent = 'Email me a reset link';
+    submit.disabled = false; submit.textContent = T.reset_send;
   }}
 }});
 </script>"""
-    return _page("Reset your password", body)
+    return _page(t(lang, "reset_title"), body, lang=lang)
 
 
 # --------------------------------------------------------------------------
@@ -616,41 +653,57 @@ f.addEventListener('submit', async (e) => {{
 # --------------------------------------------------------------------------
 
 
-def render_reset_page(*, token: str, error: Optional[str] = None) -> str:
-    """Render the "set a new password" form for a reset ``token``."""
+def render_reset_page(
+    *, token: str, error: Optional[str] = None, lang: str = "en"
+) -> str:
+    """Render the "set a new password" form for a reset ``token``, in *lang*."""
+
+    def say(key: str) -> str:
+        return escape(t(lang, key))
+
     token_js = escape(token, quote=True)
     pw_field = _password_input(
         id="pw",
         autocomplete="new-password",
         extra=f' minlength="{MIN_PASSWORD_LEN}" autofocus',
+        lang=lang,
     )
     pw2_field = _password_input(
-        id="pw2", autocomplete="new-password", extra=f' minlength="{MIN_PASSWORD_LEN}"'
+        id="pw2",
+        autocomplete="new-password",
+        extra=f' minlength="{MIN_PASSWORD_LEN}"',
+        lang=lang,
+    )
+    texts = _texts_js(
+        lang,
+        *("choose_differ", "too_short", "changing", "choose_done"),
+        *("choose_failed", "choose_set"),
+        about=("passwords",),
+        min=MIN_PASSWORD_LEN,
     )
     body = f"""<div class="card">
-<h1>Choose a new password</h1>
-<p class="sub">Enter a new password for your account.</p>
+<h1>{say("choose_title")}</h1>
+<p class="sub">{say("choose_sub")}</p>
 <form id="f">
-  <label for="pw">New password</label>
+  <label for="pw">{say("new_password")}</label>
   {pw_field}
-  <label for="pw2">Confirm new password</label>
+  <label for="pw2">{say("repeat_password")}</label>
   {pw2_field}
-  <button id="submit" type="submit">Set new password</button>
+  <button id="submit" type="submit">{say("choose_set")}</button>
 </form>
 {_msg_div(error)}
 <div id="kept" hidden>
-  <p>Passkeys still registered on this account: <strong id="kept-n"></strong>. A new
-  password does not remove them. If one of them may not be yours, tell the people who
-  run this site.</p>
-  <div class="actions"><a class="btn" href="/">Continue</a></div>
+  <p>{say("kept_count")} <strong id="kept-n"></strong>. {say("kept_body")}</p>
+  <div class="actions"><a class="btn" href="/">{say("go_on")}</a></div>
 </div>
 <div class="nav">
-  <a href="/auth/login">Back to sign in</a>
+  <a href="/auth/login">{say("back")}</a>
 </div>
 </div>
 <script>
 {_CSRF_JS}
 {_PW_TOGGLE_JS}
+{texts}
 const TOKEN = "{token_js}";
 const f = document.getElementById('f');
 const msg = document.getElementById('msg');
@@ -661,20 +714,20 @@ f.addEventListener('submit', async (e) => {{
   const pw2 = document.getElementById('pw2').value;
   msg.className = 'msg';
   if (pw !== pw2) {{
-    msg.textContent = "The two passwords don't match.";
+    msg.textContent = T.choose_differ;
     msg.className = 'msg err'; return;
   }}
   if ([...pw].length < {MIN_PASSWORD_LEN}) {{
-    msg.textContent = 'Use at least {MIN_PASSWORD_LEN} characters.';
+    msg.textContent = T.too_short;
     msg.className = 'msg err'; return;
   }}
-  submit.disabled = true; submit.textContent = 'Saving…';
+  submit.disabled = true; submit.textContent = T.changing;
   try {{
     const res = await postJSON('/auth/password-reset/confirm', {{
       token: TOKEN, new_password: pw,
     }});
     if (res.ok) {{
-      msg.textContent = "Password updated — you're now signed in.";
+      msg.textContent = T.choose_done;
       msg.className = 'msg ok';
       f.style.display = 'none';
       // A new password removes no passkey: say so, and give time to read it.
@@ -684,18 +737,18 @@ f.addEventListener('submit', async (e) => {{
         document.getElementById('kept').hidden = false;
       }} else setTimeout(() => window.location.assign('/'), 1200);
     }} else {{
-      msg.textContent = res.detail || ('Reset failed (' + res.status + ').');
+      msg.textContent = refused(res, T.choose_failed);
       msg.className = 'msg err';
-      submit.disabled = false; submit.textContent = 'Set new password';
+      submit.disabled = false; submit.textContent = T.choose_set;
     }}
   }} catch (err) {{
-    msg.textContent = err.message || 'Something went wrong.';
+    msg.textContent = why(err);
     msg.className = 'msg err';
-    submit.disabled = false; submit.textContent = 'Set new password';
+    submit.disabled = false; submit.textContent = T.choose_set;
   }}
 }});
 </script>"""
-    return _page("Choose a new password", body)
+    return _page(t(lang, "choose_title"), body, lang=lang)
 
 
 # --------------------------------------------------------------------------
@@ -771,7 +824,7 @@ def render_account_page(
     keys = ("sign_out_failed", "sign_out_not_sent", "sign_out_no_answer", "mismatch")
     keys += ("too_short", "changing", "changed", "change", "change_failed")
     keys += ("change_no_answer",)
-    texts = _texts_js(lang, *keys, min=MIN_PASSWORD_LEN)
+    texts = _texts_js(lang, *keys, about=("passwords",), min=MIN_PASSWORD_LEN)
     body = f"""<div class="card">
 <h1>{say("account_title")}</h1>
 {who}
