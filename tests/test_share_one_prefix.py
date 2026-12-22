@@ -10,6 +10,7 @@ from concurrent.futures import TimeoutError as FutureTimeout
 import pytest
 
 from enlace_auth.auth import ShareError, ShareStore
+from enlace_auth.auth.sessions import SessionStore
 from enlace_auth.auth.shares import shares_lock
 from enlace_auth.stores import make_file_store_factory
 from enlace_auth.stores.scope import MAX_PREFIXES
@@ -252,3 +253,38 @@ def test_a_prefix_is_the_owners_to_give(platform):  # noqa: F811
     assert kid.delete(path).status_code in (401, 403)
     shares = mum.get("/auth/shares/practice").json()["received"]
     assert [s["prefixes"] for s in shares] == [["lists/a"]]
+
+
+@pytest.mark.parametrize(
+    "method, path",
+    [("PUT", f"/{MUM}"), ("POST", "/links"), ("POST", f"/{MUM}/prefixes/lists/a")],
+)
+def test_a_change_whose_session_ended_while_its_body_came_is_refused(
+    platform,  # noqa: F811
+    tmp_path,
+    monkeypatch,
+    method,
+    path,
+):
+    """Its account may be deleted by then, and the address somebody else's."""
+    kid = _signed_in(platform, KID)
+    _signed_in(platform, MUM)
+    body = {"access": "rw", "expires_at": time.time() + 3600}
+    let_in, get = [], SessionStore.get
+
+    def ends_after_the_gate(self, session_id):
+        session = get(self, session_id)
+        if session and not let_in:
+            let_in.append(session_id)
+            self.delete(session_id)
+        return session
+
+    with monkeypatch.context() as patch:
+        patch.setattr(SessionStore, "get", ends_after_the_gate)
+        r = kid.request(method, f"/auth/shares/practice{path}", json=body)
+    assert let_in and r.status_code == 401
+    for kind in ("shares", "share_links"):
+        assert not list(make_file_store_factory(str(tmp_path / "platform_store"))(kind))
+    kid = _signed_in(platform, KID)  # and with a session, each goes through
+    r = kid.request(method, f"/auth/shares/practice{path}", json=body)
+    assert r.status_code in (200, 422) and "authenticated" not in r.text

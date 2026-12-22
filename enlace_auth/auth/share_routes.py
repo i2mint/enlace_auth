@@ -66,8 +66,13 @@ def make_share_router(
     *,
     share_store: ShareStore,
     store_apps: Union[Iterable[str], Callable[[], Iterable[str]]],
+    signed_in: Optional[Callable[[Request], bool]] = None,
 ) -> APIRouter:
     """Build the ``/auth/shares`` router.
+
+    ``signed_in`` says whether the request's own session is still there. A change asks
+    it once the body has come, which can take a while: by then the account may be
+    deleted, and its address somebody else's.
 
     ``store_apps`` names the apps that have a per-user store (``protected:user``
     apps and ``user_store = true`` apps); a share in any other app is refused,
@@ -86,6 +91,8 @@ def make_share_router(
     def _me(request: Request) -> str:
         user = getattr(request.state, "user_id", None)
         if not user or user == "shared":
+            raise HTTPException(status_code=401, detail="Not authenticated")
+        if request.method != "GET" and signed_in and not signed_in(request):
             raise HTTPException(status_code=401, detail="Not authenticated")
         return str(user).lower()
 

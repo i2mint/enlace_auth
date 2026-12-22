@@ -1555,6 +1555,12 @@ def wire(parent: "FastAPI", config) -> None:
             lock=conditions and conditions.ledger and conditions.lock,
         ),
     )
+    signed_in = _make_signed_in(
+        session_store,
+        cookie_name=auth_cfg.session_cookie_name,
+        signing_key=signing_key,
+        max_age=auth_cfg.session_max_age_seconds,
+    )
     if conditions and conditions.ledger:
         from enlace_auth.conditions.routes import make_conditions_router
         from enlace_auth.ratelimit import SlidingWindowLimiter
@@ -1562,12 +1568,7 @@ def wire(parent: "FastAPI", config) -> None:
         parent.include_router(
             make_conditions_router(
                 conditions,
-                signed_in=_make_signed_in(
-                    session_store,
-                    cookie_name=auth_cfg.session_cookie_name,
-                    signing_key=signing_key,
-                    max_age=auth_cfg.session_max_age_seconds,
-                ),
+                signed_in=signed_in,
                 cookie_domain=auth_cfg.cookie_domain,
                 rate_limiter=SlidingWindowLimiter(platform_factory("rate_limits")),
             )
@@ -1786,7 +1787,9 @@ def wire(parent: "FastAPI", config) -> None:
             StoreAndNothingElse(stores_apart, normalize=_normalize_path)
         )
     parent.include_router(
-        make_share_router(share_store=share_store, store_apps=store_apps)
+        make_share_router(
+            share_store=share_store, store_apps=store_apps, signed_in=signed_in
+        )
     )
 
     # App-metadata overlay: the editable launcher-metadata layer (owner-added
