@@ -215,23 +215,36 @@ def make_conditions_router(
         try:
             for shown in body.accepted:
                 _check(shown)
-            to_decline = [c for c in body.declined if not _said_no(subject, c)]
-            batch = uuid.uuid4().hex
-            for shown in body.accepted:
-                if answers.has_accepted(subject, shown.condition):
-                    continue
-                answers.accept(
-                    subject, **shown.model_dump(), context=asked.app, batch_id=batch
-                )
-            for condition in to_decline:
-                answers.decline(subject, condition, context=asked.app)
+            with conditions.lock():  # a yes and a no at once: the later sees the first
+                _record(subject, asked.app, body)
         except NotAcceptable:
             raise HTTPException(
                 status_code=409, detail="These words have changed: open the page again"
             ) from None
         return {"ok": True, "left": _left(asked.require, subject)}
 
+    def _record(subject: str, app: str, body: _AcceptBody) -> None:
+        to_decline = [c for c in body.declined if not _said_no(subject, c)]
+        batch = uuid.uuid4().hex
+        for shown in body.accepted:
+            if not answers.has_accepted(subject, shown.condition):
+                answers.accept(
+                    subject, **shown.model_dump(), context=app, batch_id=batch
+                )
+        for condition in to_decline:
+            # Accepted since this was asked, in another tab: this no takes it back.
+            back = _to_take_back(subject, condition)
+            say_no = answers.withdraw if back else answers.decline
+            say_no(subject, condition, context=app)
+
+    def _to_take_back(subject: str, condition: str) -> bool:
+        """Whether their yes counts now, and is one that a no ends."""
+        revocable = registry[condition].revocable
+        return revocable and answers.has_accepted(subject, condition)
+
     def _said_no(subject: str, condition: str) -> bool:
+        if _to_take_back(subject, condition):
+            return False
         stands = _standing(subject).get(condition)
         current = registry[condition].current(answers.now())
         if stands is None or stands.refused is None or current is None:
@@ -256,7 +269,8 @@ def make_conditions_router(
         subject = _me(request)
         _limit(subject)
         try:
-            fact = answers.withdraw(subject, body.condition)
+            with conditions.lock():
+                fact = answers.withdraw(subject, body.condition)
         except NotAcceptable:
             fact = None
         if fact is None:

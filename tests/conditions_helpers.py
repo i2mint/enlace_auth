@@ -26,12 +26,15 @@ RULES = {
 }
 _SERVER = textwrap.dedent(
     """
-    from fastapi import FastAPI, WebSocket
+    from fastapi import FastAPI, Request, WebSocket
     app = FastAPI()
     @app.websocket("/live")
     async def live(ws: WebSocket):
         await ws.accept()
         await ws.send_text("hello")
+    @app.get("/features")
+    def features(request: Request):
+        return sorted(getattr(request.state, "features", ()))
     @app.get("/{path:path}")
     def read(path: str):
         return {"read": path}
@@ -92,7 +95,7 @@ def make_platform(tmp_path, monkeypatch):
             _seed_account(users, email, PASSWORD)
         return client
 
-    make.words, make.root = folder, tmp_path
+    make.words, make.root, make.apps = folder, tmp_path, apps_dir
     return make
 
 

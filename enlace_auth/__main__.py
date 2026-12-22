@@ -42,6 +42,7 @@ import secrets
 import sys
 from getpass import getpass
 from pathlib import Path
+from typing import Optional
 
 import cw
 from enlace.base import PlatformConfig
@@ -1038,6 +1039,10 @@ def features(
     before deploying it. Problems in the app's table (an unknown ring) are listed;
     such a feature admits nobody.
 
+    For ``accepted:`` features, run it with the server's ``ENLACE_CONDITIONS_KEY``, and
+    from its folder when ``[auth.stores] path`` or ``[auth.conditions] sources`` are
+    relative: it prints the folder it reads what was accepted from. It writes nothing.
+
     Args:
         app: The app's name (its directory).
         email: An account to evaluate.
@@ -1046,10 +1051,12 @@ def features(
     """
     from enlace.discover import discover_apps
 
+    from enlace_auth.conditions.service import ledger_folder
     from enlace_auth.features import Principal, parse_features
     from enlace_auth.plugin import (
-        FEATURE_RESOLVERS,
+        feature_resolvers,
         platform_admin_emails,
+        platform_conditions,
         platform_features_of,
         user_groups_resolver,
     )
@@ -1060,12 +1067,15 @@ def features(
     by_name = {a.name: a for a in config.apps}
     if app not in by_name:
         raise SystemExit(f"no app named {app!r} (apps: {', '.join(sorted(by_name))})")
+    # Read as the gate reads them; nothing is signed here, nor written.
+    conditions = platform_conditions(config, auth, signing_key="", read_only=True)
     table, problems = parse_features(
         getattr(by_name[app], "features", None),
         rings=rings,
         default_ring=auth.resolved_default_ring,
         where=f"app {app!r} [features]",
-        kinds=FEATURE_RESOLVERS,
+        kinds=feature_resolvers(conditions),
+        app=app,
     )
     out = {
         "rings": {name: list(audience) for name, audience in rings.items()},
@@ -1073,12 +1083,27 @@ def features(
         "features": {name: list(audience) for name, audience in table.items()},
         "problems": problems,
     }
+    asks = any(
+        e.startswith("accepted:") for audience in table.values() for e in audience
+    )
+    asks = asks and conditions is not None
+    if asks:
+        out["accepted_in"] = str(ledger_folder(auth.stores.path))
     if email:
+        if asks and conditions.ledger is not None:
+            email, answered, problem = _who_accepted(
+                email, conditions, auth.stores.path
+            )
+            if problem:
+                problems.append(problem)
+            else:
+                out["answers_on_record"] = answered
         groups_of = user_groups_resolver(auth.groups, platform_admin_emails(auth))
         principal = Principal(email, frozenset(groups_of(email)))
         out["email"] = email
         out["groups"] = sorted(principal.groups)
-        features_of = platform_features_of(config, auth)  # the gate's own resolver
+        # the gate's own resolver
+        features_of = platform_features_of(config, auth, conditions=conditions)
         out["enabled"] = sorted(features_of(app, principal))
     if json:
         print(json_module.dumps(out, indent=2))
@@ -1092,11 +1117,50 @@ def features(
         print(f"  {name}\t{', '.join(audience) or '(nobody)'}")
     for problem in problems:
         print(f"  problem: {problem}")
+    if "accepted_in" in out:
+        print(f"what was accepted\t{out['accepted_in']}")
+    if "answers_on_record" in out:  # none may also mean another key than the server's
+        print(f"answers of {email}, by this key\t{out['answers_on_record']}")
     if email:
         print(
             f"{email} (groups: {', '.join(out['groups']) or 'none'}) gets: "
             f"{', '.join(out['enabled']) or 'nothing'}"
         )
+
+
+def _who_accepted(
+    email: str, conditions, stores_path
+) -> tuple[str, int, Optional[str]]:
+    """The account that *email* names, exactly as stored: what was accepted goes by that
+    name. How many conditions it answered, by this key. And what keeps its answers from
+    being read here, if anything does.
+
+    The names of the accounts are enough. Opening their store as the server does would
+    write there.
+    """
+    import os
+
+    from enlace_auth.conditions.service import ledger_folder
+    from enlace_auth.emails import resolve_account
+    from enlace_auth.stores import make_file_store_factory
+
+    typed, root = email.strip(), Path(stores_path).expanduser()
+    try:
+        if not (root / "users").is_dir():
+            return typed, 0, f"no accounts at {root}: is it the server's folder?"
+        users = make_file_store_factory(str(root))("users")
+        account = resolve_account(typed, users.__contains__) or typed
+        if account not in users:
+            return typed, 0, f"no account {typed!r} at {root}: it accepted nothing"
+        folder, subject = ledger_folder(root), conditions.subject(account)
+        for folder in (folder, folder / "ledger", folder / "ledger" / subject):
+            if folder.exists():
+                os.listdir(folder)  # a folder that cannot be listed would read as empty
+        answered = len(conditions.ledger.standing(subject))
+    except Exception as e:  # noqa: BLE001 - whatever it is, the answer is not known
+        why = f"{type(e).__name__}: {e}"
+        return typed, 0, f"what {typed!r} accepted cannot be read here ({why})"
+    return account, answered, None
 
 
 def _load_passkeys(toml_path: Path = Path("platform.toml")):

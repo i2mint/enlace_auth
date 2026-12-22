@@ -534,6 +534,7 @@ def features_resolver(
             default_ring=default_ring,
             where=f"app {app.name!r} [features]",
             kinds=resolvers,
+            app=app.name,
         )
         for problem in problems:
             _logger.warning("enlace_auth: %s; that feature admits nobody", problem)
@@ -563,13 +564,36 @@ def features_resolver(
     return features_of
 
 
-#: The audience resolvers the platform wires (``kind -> Resolver``, see
-#: :mod:`enlace_auth.features`). Empty in v1; read only through
-#: :func:`platform_features_of`, so the gate, ``/auth/whoami`` and the CLI agree.
+#: The audience resolvers every platform has (``kind -> Resolver``, see
+#: :mod:`enlace_auth.features`): none. Read only through :func:`feature_resolvers`.
 FEATURE_RESOLVERS: Mapping[str, Resolver] = {}
 
 
-def platform_features_of(config, auth_cfg, *, rules=(), grants=None):
+def feature_resolvers(conditions=None) -> Mapping[str, Resolver]:
+    """The audience resolvers of a platform with *conditions*
+    (:func:`~enlace_auth.conditions.service.load_conditions`): ``accepted:<condition>``
+    is there while ``[auth.conditions]`` is on, and says why when it cannot be read."""
+    if conditions is None:
+        return FEATURE_RESOLVERS
+    from enlace_auth.conditions.service import Accepted
+
+    return {**FEATURE_RESOLVERS, "accepted": Accepted(conditions)}
+
+
+def platform_conditions(config, auth_cfg, *, signing_key: str, read_only: bool = False):
+    """What ``[auth.conditions]`` says for this platform's apps (``None``: off)."""
+    from enlace_auth.conditions.service import load_conditions
+
+    return load_conditions(
+        auth_cfg.conditions,
+        app_names=[app.name for app in getattr(config, "apps", [])],
+        store_root=auth_cfg.stores.path,
+        signing_key=signing_key,
+        read_only=read_only,
+    )
+
+
+def platform_features_of(config, auth_cfg, *, rules=(), grants=None, conditions=None):
     """The platform's one ``features_of``: its apps' ``[features]`` against its rings
     and resolvers. Called by :func:`wire` (with the gate's rules and grants) and by
     the ``enlace-auth features`` CLI (without), so both answer alike."""
@@ -579,7 +603,7 @@ def platform_features_of(config, auth_cfg, *, rules=(), grants=None):
         default_ring=auth_cfg.resolved_default_ring,
         rules=rules,
         grants=grants,
-        resolvers=FEATURE_RESOLVERS,
+        resolvers=feature_resolvers(conditions),
     )
 
 
@@ -1394,8 +1418,13 @@ def wire(parent: "FastAPI", config) -> None:
 
     # request.state.features and /auth/whoami?app=: each app's [features] against
     # the platform's [auth.rings] (enlace_auth.features).
+    conditions = platform_conditions(config, auth_cfg, signing_key=signing_key)
     features_of = platform_features_of(
-        config, auth_cfg, rules=access_rules, grants=grants_resolver
+        config,
+        auth_cfg,
+        rules=access_rules,
+        grants=grants_resolver,
+        conditions=conditions,
     )
 
     # One hook for every path that changes an account's credentials: browser
@@ -1453,14 +1482,8 @@ def wire(parent: "FastAPI", config) -> None:
         max_length=auth_cfg.handles.display_name_max_length,
     )
     handles = handles_registry if auth_cfg.handles.enabled else None
-    from enlace_auth.conditions.service import load_conditions, make_forgetter
+    from enlace_auth.conditions.service import make_forgetter
 
-    conditions = load_conditions(
-        auth_cfg.conditions,
-        app_names=[app.name for app in getattr(config, "apps", [])],
-        store_root=auth_cfg.stores.path,
-        signing_key=signing_key,
-    )
     delete_account = make_account_deleter(
         user_store=user_backend,
         credentials_changed=on_credentials_changed,
