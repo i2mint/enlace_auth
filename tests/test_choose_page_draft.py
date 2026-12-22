@@ -37,23 +37,36 @@ const history = {
   replaceState(state) { if (FULL) throw new Error("too many"); this.state = state; },
 };
 const setTimeout = (f) => timers.push(f), clearTimeout = () => {};
-const fetch = async (url) => {
+const fetch = async (url, o = {}) => {
+  if (o.method === "POST") {
+    const detail = { code: "review", message: "A moderator will look." };
+    return { ok: false, status: 409, json: async () => ({ detail }) };
+  }
+  if (url === "/auth/csrf") return { ok: true, json: async () => ({ csrf: "tok" }) };
   const asked = /check\\?handle=(.*)/.exec(url);
   if (asked) askedFor.push(asked[1]);
   const body = asked
-    ? { handle: asked[1], available: false, problem: "Taken.", suggestions: ["ann2"] }
+    ? { handle: asked[1], available: FREE, problem: "Taken.", suggestions: ["ann2"] }
     : { handle: ME, chosen: true };
   return { ok: true, status: 200, json: async () => body };
 };
 """
 
 
-def _open(tmp_path, *, state=None, me="ann", then="", full=False) -> dict:
+def _open(
+    tmp_path, *, state=None, me="ann", whose="1", then="", full=False, free=False
+) -> dict:
     """The page opened with *state* in its place in the history, after *then*."""
-    [script] = re.findall(r"<script>(.*?)</script>", render_choose_page(), re.S)
+    html = render_choose_page(whose=whose)
+    [script] = re.findall(r"<script>(.*?)</script>", html, re.S)
     given = "".join(
         f"const {name} = {json.dumps(value)};"
-        for name, value in {"STATE": state, "ME": me, "FULL": full}.items()
+        for name, value in {
+            "STATE": state,
+            "ME": me,
+            "FULL": full,
+            "FREE": free,
+        }.items()
     )
     settle = "await new Promise(setImmediate);"
     (tmp_path / "page.js").write_text(
@@ -86,6 +99,22 @@ def test_another_account_or_a_name_saved_since_does_not_get_it(tmp_path):
     for me in ("bob", "robin"):
         got = _open(tmp_path, state=left, me=me)
         assert got["field"] == me and got["checked"] == []
+    # two accounts may be proposed the same name, until one of them takes it
+    got = _open(tmp_path, state=left, whose="2")
+    assert got["field"] == "ann" and got["checked"] == []
+
+
+@pytest.mark.parametrize("blank", ["", "  "])
+def test_an_emptied_field_is_no_draft(tmp_path, blank):
+    empty = f"els.h.value = {json.dumps(blank)}; els.h.on.input()"
+    left = _open(tmp_path, then=empty)["state"]
+    assert _open(tmp_path, state=left)["field"] == "ann"
+
+
+def test_a_name_that_waits_for_a_moderator_is_no_draft(tmp_path):
+    send = f"{_TYPE}; await check(); await els.f.on.submit({{ preventDefault() {{}} }})"
+    got = _open(tmp_path, then=send, free=True)
+    assert got["field"] == "robin" and got["state"] is None
 
 
 @pytest.mark.parametrize("state", [None, {}, {"username": None}, {"idx": 3}])

@@ -76,6 +76,7 @@ _EN = {
     "changing": "Saving…",
     "changed": "Password changed.",
     "change_failed": "Change failed ({status}).",
+    "change_no_answer": "No answer from the server. Your password may have been changed: sign out, then try the new one.",
     "mismatch": "The two new passwords don't match.",
     "too_short": "Use at least {min} characters.",
     "your_username": "Your username",
@@ -163,6 +164,7 @@ _FR = {
     "changing": "Enregistrement…",
     "changed": "Mot de passe changé.",
     "change_failed": "Le changement a échoué ({status}).",
+    "change_no_answer": "Pas de réponse du serveur. Votre mot de passe a peut-être été changé : déconnectez-vous, puis essayez le nouveau.",
     "mismatch": "Les deux nouveaux mots de passe sont différents.",
     "too_short": "Utilisez au moins {min} caractères.",
     "your_username": "Votre nom d'utilisateur",
@@ -198,6 +200,7 @@ _STRINGS = {"en": _EN, "fr": _FR}
 _SERVER_FR = {
     "Invalid credentials": "Adresse ou mot de passe incorrect.",
     "This account is disabled. Contact the platform admin.": "Ce compte est désactivé. Adressez-vous à l'administrateur.",
+    "This account signs in with a passkey.": "Ce compte se connecte avec une clé d'accès.",
     "Invalid current password": "Le mot de passe actuel est incorrect.",
     "Not authenticated": "Votre session a pris fin. Reconnectez-vous.",
     "This password appears in a known data breach. Choose another.": "Ce mot de passe figure dans une fuite de données connue. Choisissez-en un autre.",

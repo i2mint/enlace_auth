@@ -1488,6 +1488,7 @@ def wire(parent: "FastAPI", config) -> None:
                 ),
                 check_limit=auth_cfg.handles.check_per_minute,
                 cookie_domain=auth_cfg.cookie_domain,
+                signing_key=signing_key,
             )
         )
     signup = _wire_signup(

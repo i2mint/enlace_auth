@@ -383,7 +383,10 @@ def make_auth_router(
             return response
         extras = login_page_extras(request, next_url) if login_page_extras else {}
         extras = {"lang": _lang(request), **extras}
-        return HTMLResponse(pages.render_login_page(next_url=next_url, **extras))
+        return HTMLResponse(
+            pages.render_login_page(next_url=next_url, **extras),
+            headers={"Vary": "Accept-Language"},
+        )
 
     @router.get("/account", response_class=HTMLResponse, include_in_schema=False)
     async def account_page(request: Request):

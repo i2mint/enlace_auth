@@ -144,8 +144,10 @@ _SHELL = (
 _CSRF_JS = """
 async function csrfToken(){
   const r = await fetch('/auth/csrf', {credentials:'include'});
-  if(!r.ok) throw new Error('Could not get a security token. Reload and retry.');
-  return (await r.json()).csrf;
+  let token = '';
+  if(r.ok) { try { token = (await r.json()).csrf; } catch(e) {} }
+  if(!token) throw new Error('Could not get a security token. Reload and retry.');
+  return token;
 }
 async function postJSON(url, data){
   const token = await csrfToken();
@@ -206,7 +208,10 @@ wirePasswordToggles();
 # our own Error with its message.
 _TEXTS_JS = """
 const T = __TEXTS__;
-function said(text){ return (Object.hasOwn(T.server, text) && T.server[text]) || text; }
+function said(text){
+  if (typeof text !== 'string') return '';
+  return Object.prototype.hasOwnProperty.call(T.server, text) ? T.server[text] : text;
+}
 function why(err){ return err instanceof TypeError ? T.no_answer : said(err.message); }
 function refused(res, otherwise){
   return said(res.detail) || otherwise.replace('{status}', res.status);
@@ -653,7 +658,7 @@ f.addEventListener('submit', async (e) => {{
     msg.textContent = "The two passwords don't match.";
     msg.className = 'msg err'; return;
   }}
-  if (pw.length < {MIN_PASSWORD_LEN}) {{
+  if ([...pw].length < {MIN_PASSWORD_LEN}) {{
     msg.textContent = 'Use at least {MIN_PASSWORD_LEN} characters.';
     msg.className = 'msg err'; return;
   }}
@@ -758,7 +763,8 @@ def render_account_page(
         else ""
     )
     keys = ("sign_out_failed", "sign_out_not_sent", "sign_out_no_answer", "mismatch")
-    keys += ("too_short", "changing", "changed", "change_failed", "change")
+    keys += ("too_short", "changing", "changed", "change", "change_failed")
+    keys += ("change_no_answer",)
     texts = _texts_js(lang, *keys, min=MIN_PASSWORD_LEN)
     body = f"""<div class="card">
 <h1>{say("account_title")}</h1>
@@ -817,7 +823,7 @@ f.addEventListener('submit', async (e) => {{
     msg.textContent = T.mismatch;
     msg.className = 'msg err'; return;
   }}
-  if (pw.length < {MIN_PASSWORD_LEN}) {{
+  if ([...pw].length < {MIN_PASSWORD_LEN}) {{
     msg.textContent = T.too_short;
     msg.className = 'msg err'; return;
   }}
@@ -836,7 +842,7 @@ f.addEventListener('submit', async (e) => {{
       submit.disabled = false; submit.textContent = T.change;
     }}
   }} catch (err) {{
-    msg.textContent = why(err);
+    msg.textContent = err instanceof TypeError ? T.change_no_answer : why(err);
     msg.className = 'msg err';
     submit.disabled = false; submit.textContent = T.change;
   }}

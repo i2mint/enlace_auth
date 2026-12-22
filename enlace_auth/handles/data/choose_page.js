@@ -5,6 +5,7 @@ __NEXT__
 const NEXT = __NEXT_URL__;
 const DEBOUNCE = __DEBOUNCE__;
 const COOLDOWN_DAYS = __COOLDOWN_DAYS__;
+const WHOSE = __WHOSE__;  // tells this account from another, and says nothing of it
 const $ = (id) => document.getElementById(id);
 const input = $('h'), verdict = $('verdict'), sugg = $('sugg'), go = $('go');
 
@@ -52,7 +53,7 @@ function suggest(list) {
     const b = document.createElement('button');
     b.type = 'button';
     b.textContent = '@' + s;
-    b.addEventListener('click', () => { input.value = s; keep(); check(); input.focus(); });
+    b.addEventListener('click', () => { input.value = s; keep(s); check(); input.focus(); });
     sugg.appendChild(b);
   }
 }
@@ -114,18 +115,21 @@ async function check() {
   }
 }
 // The browser asks for this page again on Back, so what is being typed is kept in its
-// place in the history, with the name it was to replace: another account's is not shown.
-function keep() {
+// place in the history, with whose it is and the name it was to replace: a name of
+// another account, or from before one was saved, is not shown.
+function keep(draft) {
   try {
-    history.replaceState({username: {draft: input.value, of: current}}, '');
+    const username = {draft, whose: WHOSE, of: current};
+    history.replaceState(draft === null ? null : {username}, '');
   } catch (e) { /* too many in a short time: the last ones are not kept */ }
 }
 function kept() {
   const was = (history.state || {}).username;
-  return was && was.of === current && was.draft !== current ? was.draft : null;
+  const mine = was && was.whose === WHOSE && was.of === current;
+  return mine && was.draft.trim() ? was.draft : null;
 }
 input.addEventListener('input', () => {
-  keep();
+  keep(input.value);
   clearTimeout(timer);
   invalidate();
   setButton();
@@ -174,6 +178,7 @@ $('f').addEventListener('submit', async (e) => {
     if (d.code === 'review') {
       ok = false; setButton();
       say(d.message, 'ok');
+      keep(null);  // it is no draft any more
       go.hidden = true;  // the claim is waiting: nothing left to press but Continue
       $('skip').textContent = 'Continue';
       return;

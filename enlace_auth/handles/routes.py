@@ -41,6 +41,8 @@ lookup at *check_limit* per *check_window_seconds*, a claim at *claim_limit*.
 
 from __future__ import annotations
 
+import hmac
+from hashlib import sha256
 from typing import Optional
 from urllib.parse import urlencode
 
@@ -82,6 +84,7 @@ def make_handle_router(
     check_window_seconds: float = 60.0,
     claim_limit: int = 20,
     cookie_domain: Optional[str] = None,
+    signing_key: str = "",
 ) -> APIRouter:
     """Build the ``/auth/handles`` router over *registry*.
 
@@ -91,7 +94,8 @@ def make_handle_router(
     *claim_limit*; the default counts in memory, per process. Without
     *display_names* there is no display-name route and ``/me`` carries none.
     *cookie_domain* (``[auth] cookie_domain``) lets the choose page return to an
-    app on a sibling subdomain, as the other auth pages do.
+    app on a sibling subdomain, as the other auth pages do. *signing_key* makes the
+    mark by which the choose page knows whose an unsaved name is.
     """
     router = APIRouter(prefix="/auth/handles")
     allow = rate_limiter or SlidingWindowLimiter({})
@@ -101,6 +105,10 @@ def make_handle_router(
         if not user or user == "shared":
             raise HTTPException(status_code=401, detail="Not authenticated")
         return str(user).lower()
+
+    def _mark(account: str) -> str:
+        said = f"choose-page:{account}".encode()
+        return hmac.new(signing_key.encode(), said, sha256).hexdigest()
 
     def _limit(what: str, account: str, limit: int) -> None:
         if not allow(
@@ -197,7 +205,9 @@ def make_handle_router(
             )
         days = registry.rename_cooldown_seconds / 86400
         return HTMLResponse(
-            render_choose_page(next_url=safe, cooldown_days=days),
+            render_choose_page(
+                next_url=safe, cooldown_days=days, whose=_mark(_me(request))
+            ),
             headers=PRIVATE_PAGE_HEADERS,
         )
 
