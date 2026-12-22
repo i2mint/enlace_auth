@@ -16,6 +16,7 @@ page that redirect lands on, and it threads ``next`` back through after sign-in.
 from __future__ import annotations
 
 import json
+import re
 from html import escape
 from typing import Mapping, Optional
 from urllib.parse import quote
@@ -133,6 +134,7 @@ _SHELL = (
     '<html lang="en"><head><meta charset="utf-8">\n'
     '<meta name="viewport" content="width=device-width,initial-scale=1">\n'
     "<title>__TITLE__</title>\n"
+    "__HEAD__"
     "<style>__CSS__</style></head><body>\n"
     "__BODY__\n"
     "</body></html>"
@@ -313,19 +315,23 @@ def fill_template(template: str, /, **values: object) -> str:
     return template.format(**{k: escape(str(v), quote=True) for k, v in values.items()})
 
 
-def _page(title: str, body: str, *, lang: str = "en") -> str:
+def _page(title: str, body: str, *, lang: str = "en", head: str = "") -> str:
     """Wrap ``body`` HTML in the shared shell with ``title``.
 
     ``body`` is inserted **verbatim** — it is expected to be markup the caller
     assembled, so any dynamic value in it must already have gone through
-    :func:`fill_template`.
+    :func:`fill_template`. So is ``head``, extra markup for the ``<head>``.
+
+    The marks are filled in one pass, so a value that contains one stays text.
     """
-    return (
-        _SHELL.replace('<html lang="en">', f'<html lang="{escape(lang)}">')
-        .replace("__TITLE__", escape(title))
-        .replace("__CSS__", _CSS)
-        .replace("__BODY__", body)
-    )
+    parts = {
+        "TITLE": escape(title),
+        "HEAD": f"{head}\n" if head else "",
+        "CSS": _CSS,
+        "BODY": body,
+    }
+    shell = _SHELL.replace('<html lang="en">', f'<html lang="{escape(lang)}">')
+    return re.sub("__(TITLE|HEAD|CSS|BODY)__", lambda m: parts[m[1]], shell)
 
 
 def _msg_div(error: Optional[str]) -> str:
@@ -404,6 +410,7 @@ def render_login_page(
     password_summary: Optional[str] = None,
     lang: str = "en",
     passkey_section: str = "",
+    head: str = "",
 ) -> str:
     """Render the sign-in form.
 
@@ -419,6 +426,8 @@ def render_login_page(
         lang: the page's language (:mod:`enlace_auth.signup.texts`).
         passkey_section: trusted markup shown first (the passkey button and
             autofill from :mod:`enlace_auth.passkeys.pages`).
+        head: trusted markup for the ``<head>`` (the link preview of the page
+            asked for, from :mod:`enlace_auth.auth.link_previews`).
     """
     next_js = _js_string(next_url)
 
@@ -484,7 +493,7 @@ f.addEventListener('submit', async (e) => {{
   submit.disabled = false; submit.textContent = T.verify;
 }});
 </script>"""
-    return _page(t(lang, "sign_in_title"), body, lang=lang)
+    return _page(t(lang, "sign_in_title"), body, lang=lang, head=head)
 
 
 # --------------------------------------------------------------------------

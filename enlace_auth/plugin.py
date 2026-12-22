@@ -1240,6 +1240,7 @@ def wire(parent: "FastAPI", config) -> None:
         make_account_deleter,
         make_account_records,
     )
+    from enlace_auth.auth.link_previews import load_link_previews
     from enlace_auth.auth.middleware import AccessRule, _normalize_path
     from enlace_auth.auth.share_links import ShareLinkStore
     from enlace_auth.auth.share_routes import make_share_router
@@ -1602,6 +1603,7 @@ def wire(parent: "FastAPI", config) -> None:
         count_passkeys=count_passkeys,
         reset_allowed=signup["reset_allowed"],
         login_page_extras=passkey_pages["login_page_extras"],
+        link_previews=load_link_previews(getattr(config, "apps", [])),
         account_page_extras=_with_username_link(
             passkey_pages["account_page_extras"], enabled=handles is not None
         ),

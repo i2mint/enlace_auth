@@ -414,6 +414,22 @@ rejected — it would have no additive effect and would unintentionally restrict
 open app. To remove a user listed in `allowed_users`, edit `app.toml` (that layer
 is intentionally code-managed); the admin panel manages the runtime layer.
 
+## Link previews of gated pages
+
+A chat app that is sent a link to a gated app fetches it with no session, is redirected to the sign-in page, and shows "Sign in". An app may name the pages whose title, one line and picture **anyone** may see. The sign-in page then carries those (Open Graph tags) when one of them is the page asked for:
+
+```toml
+# app.toml, before any [table]: a file of the app's frontend folder
+link_previews = "link-previews.json"
+```
+
+```json
+{"site_name": "Demo",
+ "pages": [{"path": "play/one.html", "title": "One", "description": "A game.", "image": "previews/one.png"}]}
+```
+
+`path` is relative to the app, `image` to the file. The page itself stays behind the gate: it is never read, and who may open it does not change. A page that is not listed gets the usual sign-in page, so nothing says whether it exists. The list and its pictures (PNG, JPEG or WebP, up to 600 kB, inside the frontend folder) are read once, at startup, so restart after changing them. A bad entry is logged and left out. The pictures need the platform's public address (`domain`, or the OAuth issuer).
+
 ## Owner-granted data shares
 
 Grants say who may *open* an app. A **share** says who may act on *someone else's* data in it: in app `A`, the owner's per-user store is readable (and, by default, writable) by a named grantee, signed in as themselves. Use it for data that belongs to one person and is looked after by others — a child's practice log kept by her parents.
