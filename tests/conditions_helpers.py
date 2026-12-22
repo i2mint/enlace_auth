@@ -26,8 +26,70 @@ RULES = {
 }
 _SERVER = textwrap.dedent(
     """
-    from fastapi import FastAPI, Request, WebSocket
+    from fastapi import Depends, FastAPI, HTTPException, Request, WebSocket
+    from fastapi.responses import JSONResponse
+    from enlace_auth.conditions import require_conditions, require_purposes
+    class Versions:  # as some apps do: an address with a version is the one without
+        def __init__(self, app):
+            self.app = app
+        async def __call__(self, scope, receive, send):
+            if "path" in scope:
+                scope["path"] = scope["path"].replace("/v1/", "/")
+            await self.app(scope, receive, send)
     app = FastAPI()
+    app.add_middleware(Versions)
+    FAMILY = [Depends(require_conditions("notes.family"))]
+    SHARING = [Depends(require_purposes("notes.share"))]
+    @app.get("/album", dependencies=FAMILY)
+    def album():
+        return "album"
+    @app.post("/album", dependencies=FAMILY)
+    def add():
+        return "added"
+    @app.get("/summary", dependencies=SHARING)
+    def summary():
+        return "summary"
+    @app.get("/both", dependencies=[*FAMILY, *SHARING])
+    def both():
+        return "both"
+    @app.get("/wrong", dependencies=[Depends(require_purposes("notes.family"))])
+    def wrong():
+        return "wrong"
+    @app.get("/unknown", dependencies=[Depends(require_conditions("notes.nothing"))])
+    def unknown():
+        return "unknown"
+    @app.get("/mine")
+    def mine(request: Request):
+        try:
+            request.state.conditions.require("notes.family")
+        except HTTPException:
+            return "without"  # the app goes on in its own way
+        return "with"
+    @app.get("/own/{status}")
+    def own(status: int, request: Request):
+        try:
+            request.state.conditions.require("notes.family")
+        except HTTPException:
+            pass
+        raise HTTPException(status, "for the app's own reason")
+    @app.get("/each", dependencies=[Depends(require_conditions("notes.each"))])
+    def each():
+        return "each"
+    @app.get("/here")
+    def here(request: Request):
+        return repr(request.state.conditions)
+    plain = FastAPI()
+    @plain.exception_handler(HTTPException)
+    async def said_our_way(request, exc):  # and leaves its headers out
+        return JSONResponse({"error": exc.detail}, status_code=exc.status_code)
+    @plain.get("/album", dependencies=FAMILY)
+    def plain_album():
+        return "album"
+    app.mount("/plain", plain)
+    @app.websocket("/album/live")
+    async def album_live(ws: WebSocket, _=FAMILY[0]):
+        await ws.accept()
+        await ws.send_text("hello")
     @app.websocket("/live")
     async def live(ws: WebSocket):
         await ws.accept()

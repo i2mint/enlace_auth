@@ -8,5 +8,11 @@ this package is what a platform adds: the settings, who is asking, and the pages
 - :mod:`enlace_auth.conditions.service`: from ``[auth.conditions]`` to the check that
   the gate makes, and the signed question it sends a visitor to the page with;
 - :mod:`enlace_auth.conditions.routes`: ``/auth/conditions`` and what it posts to;
-- :mod:`enlace_auth.conditions.pages`: the two pages.
+- :mod:`enlace_auth.conditions.pages`: the two pages;
+- :mod:`enlace_auth.conditions.backend`: what an app's own code asks,
+  :func:`require_conditions` and :func:`require_purposes`.
 """
+
+from enlace_auth.conditions.backend import require_conditions, require_purposes
+
+__all__ = ["require_conditions", "require_purposes"]

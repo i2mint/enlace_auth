@@ -174,3 +174,19 @@ def test_what_cannot_be_read_shuts_the_apps_with_rules(
     assert client.get("/api/open/x").status_code == 200
     assert sign_in(client).get("/api/notes/x").status_code == 503
     client.get("/auth/account").raise_for_status()
+
+
+@pytest.mark.parametrize("conditions", [False, {"rules": {}}])
+def test_a_route_that_requires_something_is_shut_when_it_cannot_be_checked(
+    make_platform,  # noqa: F811
+    monkeypatch,
+    caplog,
+    conditions,
+):
+    """Conditions off, or on without the package: never open by mistake."""
+    monkeypatch.setitem(sys.modules, "enlace_conditions", None)
+    client = sign_in(make_platform(conditions))
+    for path in ("album", "summary"):
+        assert client.get(f"/api/notes/{path}").status_code == 503
+    assert client.get("/api/notes/x").status_code == 200
+    assert "requires" in caplog.text
