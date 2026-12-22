@@ -360,7 +360,7 @@ def set_password(email: str, *, toml: str = "platform.toml"):
 
 
 def _say_passkeys_left(key: str, toml: Path) -> None:
-    """Say that an account's passkeys still sign in: whoever had it may have added one.
+    """Say that an account keeps its passkeys: whoever had it may have added one.
 
     A new password removes none, or whoever reads an account's mail could replace its
     passkeys with their own. The operator can, knowing whose they are.
@@ -369,9 +369,9 @@ def _say_passkeys_left(key: str, toml: Path) -> None:
 
     if n := _load_passkeys(toml).count(key, purpose=ANY_PURPOSE):
         print(
-            f"It has {n} passkey(s), which still sign in: see `enlace-auth "
+            f"It still has {n} passkey(s): see `enlace-auth "
             f"list-passkeys {key}`, and remove what is not theirs with `enlace-auth "
-            f"remove-passkey {key}`."
+            f"remove-passkey {key} --passkey-id ID`."
         )
 
 

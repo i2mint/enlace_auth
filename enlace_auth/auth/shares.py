@@ -182,11 +182,13 @@ class ShareStore:
         label = (label or "").strip() or None
         if label is not None and len(label) > MAX_LABEL:
             raise ShareError(f"label is longer than {MAX_LABEL} characters")
-        previous = self.get(app_id, owner, grantee) or {}
+        previous = self.get(app_id, owner, grantee)
         if access is KEEP:
-            access = previous.get("access", "rw")
+            access = "rw" if previous is None else previous.get("access")
+            if access not in ACCESS_LEVELS:  # a damaged record: not for us to guess
+                raise ShareError(f"say the access: one of {ACCESS_LEVELS}")
         if prefixes is KEEP:
-            scope = previous.get("prefixes")
+            scope = previous.get("prefixes") if previous else None
         else:
             try:
                 scope = clean_prefixes(prefixes)

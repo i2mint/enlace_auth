@@ -451,8 +451,17 @@ document.querySelector("#users").addEventListener("click", async (ev) => {
     );
     if (!pw) return;
     try {
-      await api("POST", `/users/${encodeURIComponent(email)}/password`, { password: pw });
+      const res = await api("POST", `/users/${encodeURIComponent(email)}/password`, { password: pw });
       flash(`Password set for ${email}.`);
+      if (res.passkeys_kept) {
+        alert(
+          `${email} still has ${res.passkeys_kept} passkey(s): a new password removes none.\n\n` +
+          `If somebody else had the password, list them on the server with\n` +
+          `enlace-auth list-passkeys ${email}\n` +
+          `and remove what is not theirs with\n` +
+          `enlace-auth remove-passkey ${email} --passkey-id ID`
+        );
+      }
     } catch (e) {
       flash("Reset failed: " + e.message, false);
     }
