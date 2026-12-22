@@ -20,12 +20,12 @@ Public helpers:
 
 ### Functions
 
-| [`make_file_store_factory`](#enlace_auth.stores.make_file_store_factory)(root, \*[, use_dol])   | Return a `StoreFactory` backed by JSON files under `root`.            |
-|-------------------------------------------------------------------------------------------------|-----------------------------------------------------------------------|
-| [`make_store_router`](#enlace_auth.stores.make_store_router)(\*, base_store_getter, ...)  | Return a router exposing the per-user store of each app that has one. |
-| [`sanitize_key`](#enlace_auth.stores.sanitize_key)(key, \*[, prefix])                | Return `key` unchanged if safe for use as a store path component.     |
-| [`server_store_prefix`](#enlace_auth.stores.server_store_prefix)(user_id, app_id)           | The key prefix of the backend-only store of *user_id* in *app_id*.    |
-| [`user_store_prefix`](#enlace_auth.stores.user_store_prefix)(user_id, app_id)             | The key prefix of *user_id*'s browser-writable store in *app_id*.     |
+| [`make_file_store_factory`](#enlace_auth.stores.make_file_store_factory)(root, \*[, use_dol, ...])   | Return a `StoreFactory` backed by JSON files under `root`.            |
+|------------------------------------------------------------------------------------------------------|-----------------------------------------------------------------------|
+| [`make_store_router`](#enlace_auth.stores.make_store_router)(\*, base_store_getter, ...)       | Return a router exposing the per-user store of each app that has one. |
+| [`sanitize_key`](#enlace_auth.stores.sanitize_key)(key, \*[, prefix])                     | Return `key` unchanged if safe for use as a store path component.     |
+| [`server_store_prefix`](#enlace_auth.stores.server_store_prefix)(user_id, app_id)                | The key prefix of the backend-only store of *user_id* in *app_id*.    |
+| [`user_store_prefix`](#enlace_auth.stores.user_store_prefix)(user_id, app_id)                  | The key prefix of *user_id*'s browser-writable store in *app_id*.     |
 
 ### Classes
 
@@ -76,21 +76,24 @@ Bases: [`object`](https://docs.python.org/3/builtins/functions.html#object)
 
 Pure-ASGI middleware injecting `request.state.store` and `server_store`.
 
-### enlace_auth.stores.make_file_store_factory(root, `*`, use_dol=False)
+### enlace_auth.stores.make_file_store_factory(root, `*`, use_dol=False, any_key=False)
 
 Return a `StoreFactory` backed by JSON files under `root`.
 
 `factory(name)` returns a `MutableMapping` rooted at `root/name/`.
 
 Defaults to a small stdlib implementation that auto-creates parent
-directories on write. Pass `use_dol=True` to use `dol.Files` instead
-(pulls in the soft dep). Both assume a case-sensitive POSIX filesystem (see
-`_FileDict`).
+directories on write. Pass `any_key=True` for a store whose keys people choose:
+listings then also show one that is named as an interrupted write used to be
+(`x.k3x1ab_9.tmp`). Pass `use_dol=True` to use `dol.Files` instead (pulls in
+the soft dep; it has no `keys_under`, `usage_under` or `clear_under`, and
+`a` beside `a/b` is the filesystem’s own error). Both assume a case-sensitive
+POSIX filesystem (see `_FileDict`).
 
 * **Return type:**
   [`Callable`](https://docs.python.org/3/library/typing.html#typing.Callable)[[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str)], [`MutableMapping`](https://docs.python.org/3/library/collections.abc.html#collections.abc.MutableMapping)]
 
-### enlace_auth.stores.make_store_router(`*`, base_store_getter, protected_apps, share_access=None, share_scope=None, link_access=None, max_items=5000, owner_key=None, max_value_bytes=1000000, max_keys=10000, max_total_bytes=50000000)
+### enlace_auth.stores.make_store_router(`*`, base_store_getter, protected_apps, share_access=None, share_scope=None, link_access=None, account_active=None, account_exists=None, max_items=5000, owner_key=None, max_value_bytes=1000000, max_keys=10000, max_total_bytes=50000000)
 
 Return a router exposing the per-user store of each app that has one.
 
@@ -133,6 +136,12 @@ token)` opens a share link: a request carrying `X-Share-Token` is answered, for
 GET only, from the owner and prefixes the link names (`{"owner", "prefixes"}`),
 signed in or not; a bad, expired or other-app token is 404 `no_access`, and a
 link never writes. Both seams are optional: without them behaviour is as before.
+
+A write asks for the share again once its body has arrived, and
+`account_active(user_id)` whether that account may still be used (401 if not).
+`account_exists(owner)` (the owner in lower case) is asked right before and right
+after it: a value written while its owner’s account was being deleted is taken out
+again.
 
 The router assumes `PlatformAuthMiddleware` has set `request.state.user_id`
 (public apps get it too, when the visitor is signed in). CSRF on writes is the

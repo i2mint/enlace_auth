@@ -1867,7 +1867,7 @@ window.runMermaid = runMermaid;</script>
         <span class="n">make_account_deleter</span><span class="p">,</span>
         <span class="n">make_account_records</span><span class="p">,</span>
     <span class="p">)</span>
-    <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.auth.middleware</span><span class="w"> </span><span class="kn">import</span> <span class="n">AccessRule</span>
+    <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.auth.middleware</span><span class="w"> </span><span class="kn">import</span> <span class="n">AccessRule</span><span class="p">,</span> <span class="n">_normalize_path</span>
     <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.auth.share_links</span><span class="w"> </span><span class="kn">import</span> <span class="n">ShareLinkStore</span>
     <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.auth.share_routes</span><span class="w"> </span><span class="kn">import</span> <span class="n">make_share_router</span>
     <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.auth.shares</span><span class="w"> </span><span class="kn">import</span> <span class="n">ShareStore</span>
@@ -1876,7 +1876,7 @@ window.runMermaid = runMermaid;</script>
         <span class="n">StoreInjectionMiddleware</span><span class="p">,</span>
         <span class="n">make_file_store_factory</span><span class="p">,</span>
     <span class="p">)</span>
-    <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.stores.middleware</span><span class="w"> </span><span class="kn">import</span> <span class="n">make_store_router</span>
+    <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.stores.middleware</span><span class="w"> </span><span class="kn">import</span> <span class="n">StoreAndNothingElse</span><span class="p">,</span> <span class="n">make_store_router</span>
 
     <span class="n">platform_factory</span> <span class="o">=</span> <span class="n">make_file_store_factory</span><span class="p">(</span><span class="n">auth_cfg</span><span class="o">.</span><span class="n">stores</span><span class="o">.</span><span class="n">path</span><span class="p">)</span>
     <span class="n">session_backend</span> <span class="o">=</span> <span class="n">platform_factory</span><span class="p">(</span><span class="s2">"sessions"</span><span class="p">)</span>
@@ -1924,7 +1924,7 @@ window.runMermaid = runMermaid;</script>
     <span class="n">user_data_cfg</span> <span class="o">=</span> <span class="n">stores_map</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"user_data"</span><span class="p">)</span>
     <span class="n">user_data_backend</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">object</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span>
     <span class="k">if</span> <span class="n">user_data_cfg</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
-        <span class="n">user_data_factory</span> <span class="o">=</span> <span class="n">make_file_store_factory</span><span class="p">(</span><span class="n">user_data_cfg</span><span class="o">.</span><span class="n">path</span><span class="p">)</span>
+        <span class="n">user_data_factory</span> <span class="o">=</span> <span class="n">make_file_store_factory</span><span class="p">(</span><span class="n">user_data_cfg</span><span class="o">.</span><span class="n">path</span><span class="p">,</span> <span class="n">any_key</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
         <span class="n">user_data_backend</span> <span class="o">=</span> <span class="n">user_data_factory</span><span class="p">(</span><span class="s2">"user_data"</span><span class="p">)</span>
 
     <span class="n">invites</span> <span class="o">=</span> <span class="n">platform_factory</span><span class="p">(</span><span class="s2">"invites"</span><span class="p">)</span>
@@ -1954,6 +1954,7 @@ window.runMermaid = runMermaid;</script>
     <span class="n">access_rules</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="n">AccessRule</span><span class="p">]</span> <span class="o">=</span> <span class="p">[]</span>
     <span class="n">protected_user_apps</span><span class="p">:</span> <span class="nb">set</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="nb">set</span><span class="p">()</span>
     <span class="n">store_apps</span><span class="p">:</span> <span class="nb">set</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="nb">set</span><span class="p">()</span>
+    <span class="n">stores_apart</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="p">[]</span>
     <span class="k">for</span> <span class="n">app</span> <span class="ow">in</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">config</span><span class="p">,</span> <span class="s2">"apps"</span><span class="p">,</span> <span class="p">[]):</span>
         <span class="n">_require_user_gate_for_admins_alias</span><span class="p">(</span><span class="n">app</span><span class="p">)</span>
         <span class="n">h</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span>
@@ -2006,6 +2007,23 @@ window.runMermaid = runMermaid;</script>
             <span class="n">access_rules</span><span class="o">.</span><span class="n">append</span><span class="p">(</span>
                 <span class="n">AccessRule</span><span class="p">(</span>
                     <span class="n">prefix</span><span class="o">=</span><span class="n">frontend_prefix</span><span class="p">,</span>
+                    <span class="n">level</span><span class="o">=</span><span class="n">app</span><span class="o">.</span><span class="n">access</span><span class="p">,</span>
+                    <span class="n">app_id</span><span class="o">=</span><span class="n">app</span><span class="o">.</span><span class="n">name</span><span class="p">,</span>
+                    <span class="n">shared_password_hash</span><span class="o">=</span><span class="n">h</span><span class="p">,</span>
+                    <span class="n">allowed_users</span><span class="o">=</span><span class="n">allowed</span><span class="p">,</span>
+                <span class="p">)</span>
+            <span class="p">)</span>
+
+        <span class="k">if</span> <span class="p">(</span>
+            <span class="n">app</span><span class="o">.</span><span class="n">name</span> <span class="ow">in</span> <span class="n">store_apps</span>
+            <span class="ow">and</span> <span class="n">app</span><span class="o">.</span><span class="n">route_prefix</span><span class="o">.</span><span class="n">rstrip</span><span class="p">(</span><span class="s2">"/"</span><span class="p">)</span> <span class="o">!=</span> <span class="sa">f</span><span class="s2">"/api/</span><span class="si">{</span><span class="n">app</span><span class="o">.</span><span class="n">name</span><span class="si">}</span><span class="s2">"</span>
+        <span class="p">):</span>
+            <span class="c1"># Its per-user store is served there wherever the app itself is, and</span>
+            <span class="c1"># whichever app has ``/api``; nothing else is (StoreAndNothingElse).</span>
+            <span class="n">stores_apart</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">app</span><span class="o">.</span><span class="n">name</span><span class="p">)</span>
+            <span class="n">access_rules</span><span class="o">.</span><span class="n">append</span><span class="p">(</span>
+                <span class="n">AccessRule</span><span class="p">(</span>
+                    <span class="n">prefix</span><span class="o">=</span><span class="sa">f</span><span class="s2">"/api/</span><span class="si">{</span><span class="n">app</span><span class="o">.</span><span class="n">name</span><span class="si">}</span><span class="s2">/store"</span><span class="p">,</span>
                     <span class="n">level</span><span class="o">=</span><span class="n">app</span><span class="o">.</span><span class="n">access</span><span class="p">,</span>
                     <span class="n">app_id</span><span class="o">=</span><span class="n">app</span><span class="o">.</span><span class="n">name</span><span class="p">,</span>
                     <span class="n">shared_password_hash</span><span class="o">=</span><span class="n">h</span><span class="p">,</span>
@@ -2293,10 +2311,16 @@ window.runMermaid = runMermaid;</script>
         <span class="n">link_access</span><span class="o">=</span><span class="k">lambda</span> <span class="n">app_id</span><span class="p">,</span> <span class="n">token</span><span class="p">:</span> <span class="p">(</span>
             <span class="k">lambda</span> <span class="n">rec</span><span class="p">:</span> <span class="n">rec</span> <span class="k">if</span> <span class="n">rec</span> <span class="ow">and</span> <span class="n">rec</span><span class="p">[</span><span class="s2">"owner"</span><span class="p">]</span> <span class="ow">in</span> <span class="n">user_backend</span> <span class="k">else</span> <span class="kc">None</span>
         <span class="p">)(</span><span class="n">share_store</span><span class="o">.</span><span class="n">links</span><span class="o">.</span><span class="n">resolve</span><span class="p">(</span><span class="n">app_id</span><span class="p">,</span> <span class="n">token</span><span class="p">)),</span>
+        <span class="n">account_active</span><span class="o">=</span><span class="n">_make_is_active</span><span class="p">(</span><span class="n">user_backend</span><span class="p">),</span>
+        <span class="n">account_exists</span><span class="o">=</span><span class="k">lambda</span> <span class="n">email</span><span class="p">:</span> <span class="n">email</span> <span class="ow">in</span> <span class="n">user_backend</span><span class="p">,</span>
         <span class="n">owner_key</span><span class="o">=</span><span class="n">signing_key</span><span class="p">,</span>
         <span class="o">**</span><span class="n">auth_cfg</span><span class="o">.</span><span class="n">user_store_limits</span><span class="o">.</span><span class="n">as_router_kwargs</span><span class="p">(),</span>
     <span class="p">)</span>
     <span class="n">parent</span><span class="o">.</span><span class="n">include_router</span><span class="p">(</span><span class="n">store_router</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">stores_apart</span><span class="p">:</span>
+        <span class="n">parent</span><span class="o">.</span><span class="n">router</span><span class="o">.</span><span class="n">routes</span><span class="o">.</span><span class="n">append</span><span class="p">(</span>
+            <span class="n">StoreAndNothingElse</span><span class="p">(</span><span class="n">stores_apart</span><span class="p">,</span> <span class="n">normalize</span><span class="o">=</span><span class="n">_normalize_path</span><span class="p">)</span>
+        <span class="p">)</span>
     <span class="n">parent</span><span class="o">.</span><span class="n">include_router</span><span class="p">(</span>
         <span class="n">make_share_router</span><span class="p">(</span><span class="n">share_store</span><span class="o">=</span><span class="n">share_store</span><span class="p">,</span> <span class="n">store_apps</span><span class="o">=</span><span class="n">store_apps</span><span class="p">)</span>
     <span class="p">)</span>

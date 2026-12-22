@@ -750,6 +750,7 @@ window.runMermaid = runMermaid;</script>
 <span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Optional</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.emails</span><span class="w"> </span><span class="kn">import</span> <span class="n">account_spellings</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.stores.backends</span><span class="w"> </span><span class="kn">import</span> <span class="n">maybe_temp_name</span>
 
 <span class="c1"># Conservative email shape check. We only need to reject path-hostile input</span>
 <span class="c1"># (slashes, traversal, whitespace, control chars) before it becomes a store key;</span>
@@ -1017,7 +1018,7 @@ window.runMermaid = runMermaid;</script>
             <span class="k">if</span> <span class="ow">not</span> <span class="n">app_dir</span><span class="o">.</span><span class="n">is_dir</span><span class="p">():</span>
                 <span class="k">return</span>
             <span class="k">for</span> <span class="n">child</span> <span class="ow">in</span> <span class="n">app_dir</span><span class="o">.</span><span class="n">iterdir</span><span class="p">():</span>
-                <span class="k">if</span> <span class="n">child</span><span class="o">.</span><span class="n">is_file</span><span class="p">()</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">child</span><span class="o">.</span><span class="n">name</span><span class="o">.</span><span class="n">endswith</span><span class="p">(</span><span class="s2">".tmp"</span><span class="p">):</span>
+                <span class="k">if</span> <span class="n">child</span><span class="o">.</span><span class="n">is_file</span><span class="p">()</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">maybe_temp_name</span><span class="p">(</span><span class="n">child</span><span class="o">.</span><span class="n">name</span><span class="p">):</span>
                     <span class="k">yield</span> <span class="n">child</span><span class="o">.</span><span class="n">name</span>
             <span class="k">return</span>
         <span class="n">prefix</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">app_id</span><span class="si">}</span><span class="s2">/"</span>

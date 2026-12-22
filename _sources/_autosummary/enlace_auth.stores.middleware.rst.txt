@@ -31,5 +31,6 @@ enlace\_auth.stores.middleware
 
    .. autosummary::
    
+      StoreAndNothingElse
       StoreInjectionMiddleware
    

@@ -8,5 +8,7 @@ enlace\_auth.stores.backends
 
    .. autosummary::
    
+      is_temp_name
       make_file_store_factory
+      maybe_temp_name
    

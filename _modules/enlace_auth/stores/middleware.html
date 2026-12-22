@@ -746,6 +746,7 @@ window.runMermaid = runMermaid;</script>
 <span class="kn">from</span><span class="w"> </span><span class="nn">fastapi.responses</span><span class="w"> </span><span class="kn">import</span> <span class="n">JSONResponse</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">fastapi.routing</span><span class="w"> </span><span class="kn">import</span> <span class="n">APIRoute</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">starlette.concurrency</span><span class="w"> </span><span class="kn">import</span> <span class="n">run_in_threadpool</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">starlette.routing</span><span class="w"> </span><span class="kn">import</span> <span class="n">BaseRoute</span><span class="p">,</span> <span class="n">Match</span><span class="p">,</span> <span class="n">NoMatchFound</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.stores.prefixed</span><span class="w"> </span><span class="kn">import</span> <span class="n">PrefixedStore</span><span class="p">,</span> <span class="n">json_size</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.stores.scope</span><span class="w"> </span><span class="kn">import</span> <span class="n">in_scope</span>
@@ -954,6 +955,40 @@ window.runMermaid = runMermaid;</script>
 
 
 
+<div class="viewcode-block" id="StoreAndNothingElse">
+<a class="viewcode-back" href="../../../_autosummary/enlace_auth.stores.middleware.html#enlace_auth.stores.StoreAndNothingElse">[docs]</a>
+<span class="k">class</span><span class="w"> </span><span class="nc">StoreAndNothingElse</span><span class="p">(</span><span class="n">BaseRoute</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""Refuses what the store's own routes, which come first, left under its path.</span>
+
+<span class="sd">    For an app that is mounted elsewhere: ``/api/{app}/store`` is let in by that app's</span>
+<span class="sd">    rule, and ``POST`` there would go on to whichever app has ``/api`` or ``/``,</span>
+<span class="sd">    past the rule of that one. *normalize* is how the gate reads a path (it decodes once</span>
+<span class="sd">    more than the router does), so that both mean the same paths; ``None`` for one that</span>
+<span class="sd">    the gate refuses.</span>
+<span class="sd">    """</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span>
+        <span class="bp">self</span><span class="p">,</span> <span class="n">app_ids</span><span class="p">:</span> <span class="n">Iterable</span><span class="p">[</span><span class="nb">str</span><span class="p">],</span> <span class="o">*</span><span class="p">,</span> <span class="n">normalize</span><span class="p">:</span> <span class="n">Callable</span><span class="p">[[</span><span class="nb">str</span><span class="p">],</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]]</span>
+    <span class="p">):</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_prefixes</span> <span class="o">=</span> <span class="nb">tuple</span><span class="p">(</span><span class="sa">f</span><span class="s2">"/api/</span><span class="si">{</span><span class="n">app_id</span><span class="si">}</span><span class="s2">/store/"</span> <span class="k">for</span> <span class="n">app_id</span> <span class="ow">in</span> <span class="n">app_ids</span><span class="p">)</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_normalize</span> <span class="o">=</span> <span class="n">normalize</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">matches</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">scope</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">tuple</span><span class="p">[</span><span class="n">Match</span><span class="p">,</span> <span class="nb">dict</span><span class="p">]:</span>
+        <span class="n">path</span> <span class="o">=</span> <span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_normalize</span><span class="p">(</span><span class="n">scope</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"path"</span><span class="p">,</span> <span class="s2">""</span><span class="p">))</span> <span class="ow">or</span> <span class="s2">""</span><span class="p">)</span><span class="o">.</span><span class="n">rstrip</span><span class="p">(</span><span class="s2">"/"</span><span class="p">)</span> <span class="o">+</span> <span class="s2">"/"</span>
+        <span class="k">return</span> <span class="p">(</span><span class="n">Match</span><span class="o">.</span><span class="n">FULL</span> <span class="k">if</span> <span class="n">path</span><span class="o">.</span><span class="n">startswith</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_prefixes</span><span class="p">)</span> <span class="k">else</span> <span class="n">Match</span><span class="o">.</span><span class="n">NONE</span><span class="p">),</span> <span class="p">{}</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">url_path_for</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">name</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="o">/</span><span class="p">,</span> <span class="o">**</span><span class="n">path_params</span><span class="p">):</span>
+        <span class="k">raise</span> <span class="n">NoMatchFound</span><span class="p">(</span><span class="n">name</span><span class="p">,</span> <span class="n">path_params</span><span class="p">)</span>  <span class="c1"># as every route that is not the one</span>
+
+    <span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">handle</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">scope</span><span class="p">,</span> <span class="n">receive</span><span class="p">,</span> <span class="n">send</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="k">if</span> <span class="n">scope</span><span class="p">[</span><span class="s2">"type"</span><span class="p">]</span> <span class="o">==</span> <span class="s2">"websocket"</span><span class="p">:</span>
+            <span class="k">await</span> <span class="n">send</span><span class="p">({</span><span class="s2">"type"</span><span class="p">:</span> <span class="s2">"websocket.close"</span><span class="p">,</span> <span class="s2">"code"</span><span class="p">:</span> <span class="mi">1008</span><span class="p">})</span>
+            <span class="k">return</span>
+        <span class="n">refusal</span> <span class="o">=</span> <span class="n">JSONResponse</span><span class="p">({</span><span class="s2">"detail"</span><span class="p">:</span> <span class="s2">"Method Not Allowed"</span><span class="p">},</span> <span class="n">status_code</span><span class="o">=</span><span class="mi">405</span><span class="p">)</span>
+        <span class="k">await</span> <span class="n">refusal</span><span class="p">(</span><span class="n">scope</span><span class="p">,</span> <span class="n">receive</span><span class="p">,</span> <span class="n">send</span><span class="p">)</span></div>
+
+
+
 <div class="viewcode-block" id="make_store_router">
 <a class="viewcode-back" href="../../../_autosummary/enlace_auth.stores.middleware.html#enlace_auth.stores.make_store_router">[docs]</a>
 <span class="k">def</span><span class="w"> </span><span class="nf">make_store_router</span><span class="p">(</span>
@@ -963,6 +998,8 @@ window.runMermaid = runMermaid;</script>
     <span class="n">share_access</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">Callable</span><span class="p">[[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">str</span><span class="p">,</span> <span class="nb">str</span><span class="p">],</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]]]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="n">share_scope</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">Callable</span><span class="p">[[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">str</span><span class="p">,</span> <span class="nb">str</span><span class="p">],</span> <span class="n">Optional</span><span class="p">[</span><span class="n">Sequence</span><span class="p">[</span><span class="nb">str</span><span class="p">]]]]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="n">link_access</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">Callable</span><span class="p">[[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">str</span><span class="p">],</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">dict</span><span class="p">]]]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="n">account_active</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">Callable</span><span class="p">[[</span><span class="nb">str</span><span class="p">],</span> <span class="nb">bool</span><span class="p">]]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="n">account_exists</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">Callable</span><span class="p">[[</span><span class="nb">str</span><span class="p">],</span> <span class="nb">bool</span><span class="p">]]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="n">max_items</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="n">DEFAULT_MAX_ITEMS</span><span class="p">,</span>
     <span class="n">owner_key</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="n">max_value_bytes</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">int</span><span class="p">]</span> <span class="o">=</span> <span class="n">DEFAULT_MAX_VALUE_BYTES</span><span class="p">,</span>
@@ -1010,6 +1047,12 @@ window.runMermaid = runMermaid;</script>
 <span class="sd">    GET only, from the owner and prefixes the link names (``{"owner", "prefixes"}``),</span>
 <span class="sd">    signed in or not; a bad, expired or other-app token is 404 ``no_access``, and a</span>
 <span class="sd">    link never writes. Both seams are optional: without them behaviour is as before.</span>
+
+<span class="sd">    A write asks for the share again once its body has arrived, and</span>
+<span class="sd">    ``account_active(user_id)`` whether that account may still be used (401 if not).</span>
+<span class="sd">    ``account_exists(owner)`` (the owner in lower case) is asked right before and right</span>
+<span class="sd">    after it: a value written while its owner's account was being deleted is taken out</span>
+<span class="sd">    again.</span>
 
 <span class="sd">    The router assumes ``PlatformAuthMiddleware`` has set ``request.state.user_id``</span>
 <span class="sd">    (public apps get it too, when the visitor is signed in). CSRF on writes is the</span>
@@ -1064,6 +1107,7 @@ window.runMermaid = runMermaid;</script>
                 <span class="n">request</span><span class="o">.</span><span class="n">state</span><span class="o">.</span><span class="n">store_scope</span> <span class="o">=</span> <span class="kc">None</span> <span class="k">if</span> <span class="n">scope</span> <span class="ow">is</span> <span class="kc">None</span> <span class="k">else</span> <span class="nb">list</span><span class="p">(</span><span class="n">scope</span><span class="p">)</span>
             <span class="k">else</span><span class="p">:</span>
                 <span class="n">whose</span> <span class="o">=</span> <span class="n">me</span>
+        <span class="n">request</span><span class="o">.</span><span class="n">state</span><span class="o">.</span><span class="n">store_owner</span> <span class="o">=</span> <span class="n">whose</span>
         <span class="n">base</span> <span class="o">=</span> <span class="n">base_store_getter</span><span class="p">()</span>
         <span class="k">try</span><span class="p">:</span>
             <span class="n">prefix</span> <span class="o">=</span> <span class="n">user_store_prefix</span><span class="p">(</span><span class="n">whose</span><span class="p">,</span> <span class="n">app_id</span><span class="p">)</span>
@@ -1094,6 +1138,15 @@ window.runMermaid = runMermaid;</script>
 <span class="w">        </span><span class="sd">"""404 ``no_access`` for a key outside a scoped share's prefixes."""</span>
         <span class="k">if</span> <span class="ow">not</span> <span class="n">in_scope</span><span class="p">(</span><span class="n">key</span><span class="p">,</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">request</span><span class="o">.</span><span class="n">state</span><span class="p">,</span> <span class="s2">"store_scope"</span><span class="p">,</span> <span class="kc">None</span><span class="p">)):</span>
             <span class="k">raise</span> <span class="n">HTTPException</span><span class="p">(</span><span class="n">status_code</span><span class="o">=</span><span class="mi">404</span><span class="p">,</span> <span class="n">detail</span><span class="o">=</span><span class="n">NO_ACCESS</span><span class="p">)</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">_recheck</span><span class="p">(</span><span class="n">request</span><span class="p">:</span> <span class="n">Request</span><span class="p">,</span> <span class="n">app_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">key</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Ask again right before a write: a body can take its time to arrive, and the</span>
+<span class="sd">        share or the account it was let in for may be gone by then."""</span>
+        <span class="n">user_id</span> <span class="o">=</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">request</span><span class="o">.</span><span class="n">state</span><span class="p">,</span> <span class="s2">"user_id"</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">account_active</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">account_active</span><span class="p">(</span><span class="nb">str</span><span class="p">(</span><span class="n">user_id</span><span class="p">)):</span>
+            <span class="k">raise</span> <span class="n">HTTPException</span><span class="p">(</span><span class="n">status_code</span><span class="o">=</span><span class="mi">401</span><span class="p">,</span> <span class="n">detail</span><span class="o">=</span><span class="s2">"Not authenticated"</span><span class="p">)</span>
+        <span class="n">_scoped_store</span><span class="p">(</span><span class="n">request</span><span class="p">,</span> <span class="n">app_id</span><span class="p">,</span> <span class="n">write</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+        <span class="n">_check_scope</span><span class="p">(</span><span class="n">request</span><span class="p">,</span> <span class="n">key</span><span class="p">)</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">_over</span><span class="p">(</span><span class="n">limit</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">most</span><span class="p">:</span> <span class="nb">int</span><span class="p">,</span> <span class="n">message</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">HTTPException</span><span class="p">:</span>
         <span class="k">return</span> <span class="n">HTTPException</span><span class="p">(</span>
@@ -1247,6 +1300,9 @@ window.runMermaid = runMermaid;</script>
     <span class="nd">@router</span><span class="o">.</span><span class="n">put</span><span class="p">(</span><span class="s2">"/api/</span><span class="si">{app_id}</span><span class="s2">/store/{key:path}"</span><span class="p">)</span>
     <span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">put_value</span><span class="p">(</span><span class="n">app_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">key</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">request</span><span class="p">:</span> <span class="n">Request</span><span class="p">):</span>
         <span class="n">store</span> <span class="o">=</span> <span class="n">_scoped_store</span><span class="p">(</span><span class="n">request</span><span class="p">,</span> <span class="n">app_id</span><span class="p">,</span> <span class="n">write</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+        <span class="n">owner</span> <span class="o">=</span> <span class="n">request</span><span class="o">.</span><span class="n">state</span><span class="o">.</span><span class="n">store_owner</span>
+        <span class="c1"># Before anything is awaited: gone at any time from here on means deleted.</span>
+        <span class="n">there</span> <span class="o">=</span> <span class="n">account_exists</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">account_exists</span><span class="p">(</span><span class="n">owner</span><span class="p">)</span>
         <span class="n">_check_key</span><span class="p">(</span><span class="n">key</span><span class="p">)</span>
         <span class="n">_check_scope</span><span class="p">(</span><span class="n">request</span><span class="p">,</span> <span class="n">key</span><span class="p">)</span>
         <span class="k">try</span><span class="p">:</span>
@@ -1270,9 +1326,19 @@ window.runMermaid = runMermaid;</script>
         <span class="n">etag</span> <span class="o">=</span> <span class="n">etag_of</span><span class="p">(</span><span class="n">value</span><span class="p">)</span>
 
         <span class="k">def</span><span class="w"> </span><span class="nf">check_then_write</span><span class="p">()</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="n">_recheck</span><span class="p">(</span><span class="n">request</span><span class="p">,</span> <span class="n">app_id</span><span class="p">,</span> <span class="n">key</span><span class="p">)</span>
             <span class="n">_precondition</span><span class="p">(</span><span class="n">request</span><span class="p">,</span> <span class="n">store</span><span class="p">,</span> <span class="n">key</span><span class="p">)</span>
             <span class="n">_check_limits</span><span class="p">(</span><span class="n">store</span><span class="p">,</span> <span class="n">key</span><span class="p">,</span> <span class="n">value</span><span class="p">)</span>
-            <span class="n">store</span><span class="p">[</span><span class="n">key</span><span class="p">]</span> <span class="o">=</span> <span class="n">value</span>
+            <span class="k">try</span><span class="p">:</span>
+                <span class="n">store</span><span class="p">[</span><span class="n">key</span><span class="p">]</span> <span class="o">=</span> <span class="n">value</span>
+            <span class="k">except</span> <span class="p">(</span><span class="ne">KeyError</span><span class="p">,</span> <span class="ne">ValueError</span><span class="p">)</span> <span class="k">as</span> <span class="n">e</span><span class="p">:</span>
+                <span class="c1"># "a/b" beside a value "a", or the reverse; or too long in all.</span>
+                <span class="k">raise</span> <span class="n">HTTPException</span><span class="p">(</span><span class="n">status_code</span><span class="o">=</span><span class="mi">400</span><span class="p">,</span> <span class="n">detail</span><span class="o">=</span><span class="nb">str</span><span class="p">(</span><span class="n">e</span><span class="p">))</span> <span class="kn">from</span><span class="w"> </span><span class="nn">e</span>
+            <span class="k">if</span> <span class="n">there</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">account_exists</span><span class="p">(</span><span class="n">owner</span><span class="p">):</span>
+                <span class="n">store</span><span class="o">.</span><span class="n">pop</span><span class="p">(</span><span class="n">key</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span>  <span class="c1"># deleted meanwhile, perhaps cleared already</span>
+                <span class="k">if</span> <span class="n">owner</span> <span class="o">!=</span> <span class="nb">str</span><span class="p">(</span><span class="n">request</span><span class="o">.</span><span class="n">state</span><span class="o">.</span><span class="n">user_id</span><span class="p">)</span><span class="o">.</span><span class="n">lower</span><span class="p">():</span>
+                    <span class="k">raise</span> <span class="n">HTTPException</span><span class="p">(</span><span class="n">status_code</span><span class="o">=</span><span class="mi">404</span><span class="p">,</span> <span class="n">detail</span><span class="o">=</span><span class="n">NO_ACCESS</span><span class="p">)</span>
+                <span class="k">raise</span> <span class="n">HTTPException</span><span class="p">(</span><span class="n">status_code</span><span class="o">=</span><span class="mi">401</span><span class="p">,</span> <span class="n">detail</span><span class="o">=</span><span class="s2">"Not authenticated"</span><span class="p">)</span>
 
         <span class="c1"># One unit under the store's lock: no other write to this store can land</span>
         <span class="c1"># between the If-Match / cap checks and the write. The lock is awaited in</span>

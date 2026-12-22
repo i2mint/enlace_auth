@@ -818,6 +818,9 @@ window.runMermaid = runMermaid;</script>
 <span class="k">def</span><span class="w"> </span><span class="nf">_normalize_path</span><span class="p">(</span><span class="n">raw_path</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]:</span>
 <span class="w">    </span><span class="sd">"""Return a normalized path or None if the path contains a traversal marker.</span>
 
+<span class="sd">    A line break is refused too: a route's pattern matches before a final one, so the</span>
+<span class="sd">    path would reach a handler under a name no access rule was written for.</span>
+
 <span class="sd">    "Normalized" here means collapsed ``//`` and decoded once. We don't try to</span>
 <span class="sd">    canonicalize `.` vs `./` or case; the goal is to reject known attacks, not</span>
 <span class="sd">    to rewrite every input.</span>
@@ -829,6 +832,8 @@ window.runMermaid = runMermaid;</script>
         <span class="k">if</span> <span class="n">m</span> <span class="ow">in</span> <span class="n">lowered</span><span class="p">:</span>
             <span class="k">return</span> <span class="kc">None</span>
     <span class="n">decoded</span> <span class="o">=</span> <span class="n">unquote</span><span class="p">(</span><span class="n">raw_path</span><span class="p">)</span>
+    <span class="k">if</span> <span class="s2">"</span><span class="se">\n</span><span class="s2">"</span> <span class="ow">in</span> <span class="n">decoded</span> <span class="ow">or</span> <span class="s2">"</span><span class="se">\r</span><span class="s2">"</span> <span class="ow">in</span> <span class="n">decoded</span><span class="p">:</span>
+        <span class="k">return</span> <span class="kc">None</span>
     <span class="k">for</span> <span class="n">m</span> <span class="ow">in</span> <span class="n">_TRAVERSAL_MARKERS</span><span class="p">:</span>
         <span class="k">if</span> <span class="n">m</span> <span class="ow">in</span> <span class="n">decoded</span><span class="p">:</span>
             <span class="k">return</span> <span class="kc">None</span>

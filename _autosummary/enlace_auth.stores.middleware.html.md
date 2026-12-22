@@ -43,8 +43,9 @@ standalone mode).
 
 ### Classes
 
-| [`StoreInjectionMiddleware`](#enlace_auth.stores.middleware.StoreInjectionMiddleware)(app, \*[, base_store])   | Pure-ASGI middleware injecting `request.state.store` and `server_store`.   |
-|----------------------------------------------------------------------------------------------------|----------------------------------------------------------------------------|
+| [`StoreAndNothingElse`](#enlace_auth.stores.middleware.StoreAndNothingElse)(app_ids, \*, normalize)     | Refuses what the store's own routes, which come first, left under its path.   |
+|--------------------------------------------------------------------------------------------------|-------------------------------------------------------------------------------|
+| [`StoreInjectionMiddleware`](#enlace_auth.stores.middleware.StoreInjectionMiddleware)(app, \*[, base_store]) | Pure-ASGI middleware injecting `request.state.store` and `server_store`.      |
 
 ### enlace_auth.stores.middleware.DEFAULT_MAX_ITEMS *= 5000*
 
@@ -101,6 +102,18 @@ The header a share link’s token travels in (never the query string: logs, hist
 * **Type:**
   Request header
 
+### *class* enlace_auth.stores.middleware.StoreAndNothingElse(app_ids, `*`, normalize)
+
+Bases: `BaseRoute`
+
+Refuses what the store’s own routes, which come first, left under its path.
+
+For an app that is mounted elsewhere: `/api/{app}/store` is let in by that app’s
+rule, and `POST` there would go on to whichever app has `/api` or `/`,
+past the rule of that one. *normalize* is how the gate reads a path (it decodes once
+more than the router does), so that both mean the same paths; `None` for one that
+the gate refuses.
+
 ### *class* enlace_auth.stores.middleware.StoreInjectionMiddleware(app, `*`, base_store=None)
 
 Bases: [`object`](https://docs.python.org/3/builtins/functions.html#object)
@@ -114,7 +127,7 @@ A strong ETag for a stored JSON value: a hash of its canonical serialisation.
 * **Return type:**
   [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)
 
-### enlace_auth.stores.middleware.make_store_router(`*`, base_store_getter, protected_apps, share_access=None, share_scope=None, link_access=None, max_items=5000, owner_key=None, max_value_bytes=1000000, max_keys=10000, max_total_bytes=50000000)
+### enlace_auth.stores.middleware.make_store_router(`*`, base_store_getter, protected_apps, share_access=None, share_scope=None, link_access=None, account_active=None, account_exists=None, max_items=5000, owner_key=None, max_value_bytes=1000000, max_keys=10000, max_total_bytes=50000000)
 
 Return a router exposing the per-user store of each app that has one.
 
@@ -157,6 +170,12 @@ token)` opens a share link: a request carrying `X-Share-Token` is answered, for
 GET only, from the owner and prefixes the link names (`{"owner", "prefixes"}`),
 signed in or not; a bad, expired or other-app token is 404 `no_access`, and a
 link never writes. Both seams are optional: without them behaviour is as before.
+
+A write asks for the share again once its body has arrived, and
+`account_active(user_id)` whether that account may still be used (401 if not).
+`account_exists(owner)` (the owner in lower case) is asked right before and right
+after it: a value written while its owner’s account was being deleted is taken out
+again.
 
 The router assumes `PlatformAuthMiddleware` has set `request.state.user_id`
 (public apps get it too, when the visitor is signed in). CSRF on writes is the

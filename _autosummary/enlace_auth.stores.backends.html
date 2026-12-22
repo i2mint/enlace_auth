@@ -469,24 +469,61 @@ stdlib implementation so the core package keeps working.</p>
 <p class="rubric">Functions</p>
 <div class="pst-scrollable-table-container"><table class="autosummary longtable table">
 <tbody>
-<tr class="row-odd"><td><p><a class="reference internal" href="#enlace_auth.stores.backends.make_file_store_factory" title="enlace_auth.stores.backends.make_file_store_factory"><code class="xref py py-obj docutils literal notranslate"><span class="pre">make_file_store_factory</span></code></a>(root, *[, use_dol])</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#enlace_auth.stores.backends.is_temp_name" title="enlace_auth.stores.backends.is_temp_name"><code class="xref py py-obj docutils literal notranslate"><span class="pre">is_temp_name</span></code></a>(name)</p></td>
+<td><p>Whether a file of this name is one still being written, not a stored value.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#enlace_auth.stores.backends.make_file_store_factory" title="enlace_auth.stores.backends.make_file_store_factory"><code class="xref py py-obj docutils literal notranslate"><span class="pre">make_file_store_factory</span></code></a>(root, *[, use_dol, ...])</p></td>
 <td><p>Return a <code class="docutils literal notranslate"><span class="pre">StoreFactory</span></code> backed by JSON files under <code class="docutils literal notranslate"><span class="pre">root</span></code>.</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#enlace_auth.stores.backends.maybe_temp_name" title="enlace_auth.stores.backends.maybe_temp_name"><code class="xref py py-obj docutils literal notranslate"><span class="pre">maybe_temp_name</span></code></a>(name)</p></td>
+<td><p><a class="reference internal" href="#enlace_auth.stores.backends.is_temp_name" title="enlace_auth.stores.backends.is_temp_name"><code class="xref py py-func docutils literal notranslate"><span class="pre">is_temp_name()</span></code></a>, or as such files were named before: <code class="docutils literal notranslate"><span class="pre">&lt;key&gt;.&lt;8&gt;.tmp</span></code>.</p></td>
 </tr>
 </tbody>
 </table>
 </div>
 <dl class="py function">
+<dt class="sig sig-object py" id="enlace_auth.stores.backends.is_temp_name">
+<span class="sig-prename descclassname"><span class="pre">enlace_auth.stores.backends.</span></span><span class="sig-name descname"><span class="pre">is_temp_name</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">name</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/enlace_auth/stores/backends.html#is_temp_name"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#enlace_auth.stores.backends.is_temp_name" title="Link to this definition">#</a></dt>
+<dd><p>Whether a file of this name is one still being written, not a stored value.</p>
+<div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="n">is_temp_name</span><span class="p">(</span><span class="s2">"%00k3x1"</span><span class="p">),</span> <span class="n">is_temp_name</span><span class="p">(</span><span class="s2">"notes.tmp"</span><span class="p">)</span>
+<span class="go">(True, False)</span>
+</pre></div>
+</div>
+<dl class="field-list simple">
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">bool</span></code></a></span></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
 <dt class="sig sig-object py" id="enlace_auth.stores.backends.make_file_store_factory">
-<span class="sig-prename descclassname"><span class="pre">enlace_auth.stores.backends.</span></span><span class="sig-name descname"><span class="pre">make_file_store_factory</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">root</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">use_dol</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/enlace_auth/stores/backends.html#make_file_store_factory"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#enlace_auth.stores.backends.make_file_store_factory" title="Link to this definition">#</a></dt>
+<span class="sig-prename descclassname"><span class="pre">enlace_auth.stores.backends.</span></span><span class="sig-name descname"><span class="pre">make_file_store_factory</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">root</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">use_dol</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">any_key</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/enlace_auth/stores/backends.html#make_file_store_factory"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#enlace_auth.stores.backends.make_file_store_factory" title="Link to this definition">#</a></dt>
 <dd><p>Return a <code class="docutils literal notranslate"><span class="pre">StoreFactory</span></code> backed by JSON files under <code class="docutils literal notranslate"><span class="pre">root</span></code>.</p>
 <p><code class="docutils literal notranslate"><span class="pre">factory(name)</span></code> returns a <code class="docutils literal notranslate"><span class="pre">MutableMapping</span></code> rooted at <code class="docutils literal notranslate"><span class="pre">root/name/</span></code>.</p>
 <p>Defaults to a small stdlib implementation that auto-creates parent
-directories on write. Pass <code class="docutils literal notranslate"><span class="pre">use_dol=True</span></code> to use <code class="docutils literal notranslate"><span class="pre">dol.Files</span></code> instead
-(pulls in the soft dep). Both assume a case-sensitive POSIX filesystem (see
-<code class="docutils literal notranslate"><span class="pre">_FileDict</span></code>).</p>
+directories on write. Pass <code class="docutils literal notranslate"><span class="pre">any_key=True</span></code> for a store whose keys people choose:
+listings then also show one that is named as an interrupted write used to be
+(<code class="docutils literal notranslate"><span class="pre">x.k3x1ab_9.tmp</span></code>). Pass <code class="docutils literal notranslate"><span class="pre">use_dol=True</span></code> to use <code class="docutils literal notranslate"><span class="pre">dol.Files</span></code> instead (pulls in
+the soft dep; it has no <code class="docutils literal notranslate"><span class="pre">keys_under</span></code>, <code class="docutils literal notranslate"><span class="pre">usage_under</span></code> or <code class="docutils literal notranslate"><span class="pre">clear_under</span></code>, and
+<code class="docutils literal notranslate"><span class="pre">a</span></code> beside <code class="docutils literal notranslate"><span class="pre">a/b</span></code> is the filesystem’s own error). Both assume a case-sensitive
+POSIX filesystem (see <code class="docutils literal notranslate"><span class="pre">_FileDict</span></code>).</p>
 <dl class="field-list simple">
 <dt class="field-odd">Return type<span class="colon">:</span></dt>
 <dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Callable" title="(in Python v3.15)"><code class="xref py py-data docutils literal notranslate"><span class="pre">Callable</span></code></a>[[<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">str</span></code></a>], <a class="reference external" href="https://docs.python.org/3/library/collections.abc.html#collections.abc.MutableMapping" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">MutableMapping</span></code></a>]</span></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="enlace_auth.stores.backends.maybe_temp_name">
+<span class="sig-prename descclassname"><span class="pre">enlace_auth.stores.backends.</span></span><span class="sig-name descname"><span class="pre">maybe_temp_name</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">name</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/enlace_auth/stores/backends.html#maybe_temp_name"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#enlace_auth.stores.backends.maybe_temp_name" title="Link to this definition">#</a></dt>
+<dd><p><a class="reference internal" href="#enlace_auth.stores.backends.is_temp_name" title="enlace_auth.stores.backends.is_temp_name"><code class="xref py py-func docutils literal notranslate"><span class="pre">is_temp_name()</span></code></a>, or as such files were named before: <code class="docutils literal notranslate"><span class="pre">&lt;key&gt;.&lt;8&gt;.tmp</span></code>.</p>
+<p>In the platform’s own stores no key looks like that, and one read as a record would
+bring back what was removed since: a grant, an account, a share link.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">bool</span></code></a></span></p>
 </dd>
 </dl>
 </dd></dl>
@@ -540,7 +577,9 @@ directories on write. Pass <code class="docutils literal notranslate"><span clas
   </div>
   <nav id="pst-page-toc-nav" class="page-toc" aria-labelledby="pst-page-navigation-heading-2">
     <ul class="pst-show_toc_level nav section-nav flex-column">
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.stores.backends.is_temp_name"><code class="docutils literal notranslate"><span class="pre">is_temp_name()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.stores.backends.make_file_store_factory"><code class="docutils literal notranslate"><span class="pre">make_file_store_factory()</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.stores.backends.maybe_temp_name"><code class="docutils literal notranslate"><span class="pre">maybe_temp_name()</span></code></a></li>
 </ul>
   </nav></div>
 
