@@ -1,7 +1,7 @@
 """HTML pages for the enlace_auth browser-facing flows.
 
 Single source of truth for the auth UI: the sign-in page, the account page
-(change your own password), the password-recovery pages, and a generic notice
+(sign out, change your own password), the password-recovery pages, and a generic notice
 page. Pages are returned as plain HTML strings — the
 same inline-HTML, no-build-step pattern used elsewhere in enlace
 (``enlace.frontend._NOT_FOUND_PAGE``). All pages share one dark, minimal
@@ -101,6 +101,9 @@ a.alt{display:block;text-align:center;margin-top:12px;padding:10px;
 a.alt:hover{border-color:#7cc4ff;text-decoration:none}
 button.danger{background:#ff8a8a}
 button.danger:hover{background:#ffb0b0}
+button.quiet{width:auto;margin:0;padding:8px 16px;font-size:14px;font-weight:500;
+             background:transparent;color:#e6e8eb;border:1px solid #2a2e38}
+button.quiet:hover{background:transparent;border-color:#7cc4ff}
 """.strip()
 
 _SHELL = (
@@ -612,7 +615,7 @@ f.addEventListener('submit', async (e) => {{
 
 
 # --------------------------------------------------------------------------
-# Account — change your own password
+# Account — sign out, change your own password
 # --------------------------------------------------------------------------
 
 
@@ -622,8 +625,13 @@ def render_account_page(
     error: Optional[str] = None,
     extra_section: str = "",
     username_url: Optional[str] = None,
+    next_url: str = "/",
 ) -> str:
-    """Render the signed-in user's "change my password" form.
+    """Render the signed-in user's account page: "Sign out" and "change my password".
+
+    *next_url* is where "Sign out" leaves for, already sanitized by the caller
+    via :func:`safe_next`. The script replaces the page rather than leaving it in
+    the history, so Back does not show the signed-out person's account.
 
     *extra_section* is trusted markup appended as a second card (the account
     deletion step from :mod:`enlace_auth.signup.pages`). *username_url* adds a
@@ -652,6 +660,10 @@ def render_account_page(
     body = f"""<div class="card">
 <h1>Change your password</h1>
 {who}
+<div class="actions">
+  <button id="signout" class="quiet" type="button">Sign out</button>
+</div>
+<div id="signout-msg" class="msg" role="alert"></div>
 <form id="f">
   <label for="old">Current password</label>
   {old_field}
@@ -670,6 +682,20 @@ def render_account_page(
 <script>
 {_CSRF_JS}
 {_PW_TOGGLE_JS}
+const NEXT = {_js_string(next_url)};
+const signout = document.getElementById('signout');
+const signoutMsg = document.getElementById('signout-msg');
+signout.addEventListener('click', async () => {{
+  signoutMsg.className = 'msg'; signout.disabled = true;
+  try {{
+    const res = await postJSON('/auth/logout', {{}});
+    if (res.ok) {{ window.location.replace(NEXT); return; }}
+    signoutMsg.textContent = res.detail || ('Sign out failed (' + res.status + ').');
+  }} catch (err) {{
+    signoutMsg.textContent = err.message || 'Something went wrong.';
+  }}
+  signoutMsg.className = 'msg err'; signout.disabled = false;
+}});
 const f = document.getElementById('f');
 const msg = document.getElementById('msg');
 const submit = document.getElementById('submit');

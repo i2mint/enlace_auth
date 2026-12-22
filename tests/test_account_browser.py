@@ -1,0 +1,47 @@
+"""Signing out from ``/auth/account`` in a real browser (skipped without Playwright).
+
+The click ends the session on the server, lands on ``next``, and Back does not show
+the signed-out account; a refused sign-out is said on the page.
+"""
+
+from __future__ import annotations
+
+import pytest
+
+sync_api = pytest.importorskip("playwright.sync_api")
+
+from tests.test_choose_page_browser import (  # noqa: E402, F401
+    _browser,
+    _sign_in,
+    gateway,
+)
+
+_EMAIL = "ann@example.com"
+
+
+def test_sign_out_in_the_browser(gateway):  # noqa: F811
+    with sync_api.sync_playwright() as p:
+        browser = _browser(p)
+        page = browser.new_context(viewport={"width": 390, "height": 800}).new_page()
+        _sign_in(page, gateway, _EMAIL)
+        page.goto(f"{gateway}/auth/account?next=/auth/whoami")
+        session = page.context.cookies()
+
+        page.route("**/auth/logout", lambda r: r.fulfill(status=503, json={}))
+        page.get_by_role("button", name="Sign out").click()
+        sync_api.expect(page.locator("#signout-msg")).to_have_text(
+            "Sign out failed (503)."
+        )
+        page.unroute("**/auth/logout")
+
+        page.get_by_role("button", name="Sign out").click()
+        page.wait_for_url(f"{gateway}/auth/whoami")
+        assert '"email":null' in page.content().replace(" ", "")
+        page.go_back()
+        assert _EMAIL not in page.content()
+
+        # Ended on the server, not only forgotten by this browser.
+        page.context.add_cookies(session)
+        page.goto(f"{gateway}/auth/whoami")
+        assert '"email":null' in page.content().replace(" ", "")
+        browser.close()

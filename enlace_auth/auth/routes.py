@@ -7,7 +7,7 @@ from a bare URL with no app frontend in the way.
 
 The three ways a password can be set, and who can use each:
 
-- ``GET /auth/account`` — a signed-in user changing their own.
+- ``GET /auth/account`` — a signed-in user signing out, or changing their own.
 - ``GET /auth/forgot-password`` — a locked-out user, *if* SMTP is configured.
 - ``enlace-auth reset-link`` — an admin, handing a link over out-of-band.
 
@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import functools
 from typing import Any, Callable, Optional
+from urllib.parse import quote
 
 from fastapi import APIRouter, BackgroundTasks, HTTPException, Request, Response
 from fastapi.responses import HTMLResponse, RedirectResponse
@@ -347,20 +348,26 @@ def make_auth_router(
 
     @router.get("/account", response_class=HTMLResponse, include_in_schema=False)
     async def account_page(request: Request):
-        """Serve the signed-in user's 'change my password' form.
+        """Serve the signed-in user's account page: sign out, change my password.
 
-        The browser-facing counterpart to ``POST /auth/me/password``, which
-        until now had no UI — leaving a user who knew their password with no
-        way to change it, and an admin with no answer but to set one for them.
-        Unauthenticated visitors are bounced to sign-in and returned here.
+        The browser-facing counterpart to ``POST /auth/logout`` and ``POST
+        /auth/me/password``. ``?next=`` (same rules as the sign-in page) is where
+        "Sign out" goes. Unauthenticated visitors are bounced to sign-in and
+        returned here, with their ``next``.
         """
+        next_url = _safe_next(request)
         email = getattr(request.state, "user_email", None)
         if not email:
+            here = "/auth/account"
+            if next_url != "/":
+                here += "?next=" + quote(next_url, safe="")
             return RedirectResponse(
-                "/auth/login?next=%2Fauth%2Faccount", status_code=303
+                "/auth/login?next=" + quote(here, safe=""), status_code=303
             )
         extras = account_page_extras(request, email) if account_page_extras else {}
-        return HTMLResponse(pages.render_account_page(email=email, **extras))
+        return HTMLResponse(
+            pages.render_account_page(email=email, next_url=next_url, **extras)
+        )
 
     @router.get(
         "/forgot-password", response_class=HTMLResponse, include_in_schema=False
