@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import pytest
+from starlette.testclient import WebSocketDenialResponse
 from starlette.websockets import WebSocketDisconnect
 
 from enlace_auth.conditions import require_conditions
@@ -167,6 +168,25 @@ def test_an_app_that_refuses_for_its_own_reason_says_so(make_platform, status): 
         assert r.status_code == status
         assert r.json()["detail"] == "for the app's own reason"
         assert "x-conditions-refusal" not in r.headers
+
+
+def test_a_handler_that_leaves_the_headers_out_refuses_and_is_said(
+    make_platform,  # noqa: F811
+    caplog,
+):
+    client = sign_in(make_platform(NO_RULES))
+    r = client.get("/api/notes/plain/album")
+    assert r.status_code == 403 and "accept_url" not in r.json()
+    assert "must pass exc.headers on" in caplog.text
+
+
+def test_the_mark_of_a_refusal_stays_inside(make_platform):  # noqa: F811
+    client = sign_in(make_platform(NO_RULES))
+    with pytest.raises(WebSocketDenialResponse) as denied:
+        with client.websocket_connect("/api/notes/album/live"):
+            pass
+    assert denied.value.status_code == 403
+    assert "x-conditions-refusal" not in denied.value.headers
 
 
 def test_a_person_comes_back_to_the_address_they_asked_for(make_platform):  # noqa: F811

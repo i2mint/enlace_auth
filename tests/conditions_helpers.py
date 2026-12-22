@@ -27,6 +27,7 @@ RULES = {
 _SERVER = textwrap.dedent(
     """
     from fastapi import Depends, FastAPI, HTTPException, Request, WebSocket
+    from fastapi.responses import JSONResponse
     from enlace_auth.conditions import require_conditions, require_purposes
     class Versions:  # as some apps do: an address with a version is the one without
         def __init__(self, app):
@@ -77,6 +78,14 @@ _SERVER = textwrap.dedent(
     @app.get("/here")
     def here(request: Request):
         return repr(request.state.conditions)
+    plain = FastAPI()
+    @plain.exception_handler(HTTPException)
+    async def said_our_way(request, exc):  # and leaves its headers out
+        return JSONResponse({"error": exc.detail}, status_code=exc.status_code)
+    @plain.get("/album", dependencies=FAMILY)
+    def plain_album():
+        return "album"
+    app.mount("/plain", plain)
     @app.websocket("/album/live")
     async def album_live(ws: WebSocket, _=FAMILY[0]):
         await ws.accept()

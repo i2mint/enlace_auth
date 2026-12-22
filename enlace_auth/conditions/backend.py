@@ -18,7 +18,8 @@ An app without FastAPI calls ``request.state.conditions.require("notes.ai")``, a
 answers with the ``status_code`` and the ``headers`` of the
 :class:`~fastapi.HTTPException` it raises (Starlette's too, which that one extends). By
 those headers the gate knows the answer for the one to replace: an app that catches the
-refusal and goes on, or refuses for a reason of its own, is left alone.
+refusal and goes on, or refuses for a reason of its own, is left alone. So a handler of
+``HTTPException`` that an app writes must pass ``exc.headers`` on, or nobody is asked.
 """
 
 from __future__ import annotations
@@ -38,7 +39,7 @@ _logger = logging.getLogger("enlace_auth")
 
 #: What each kind of refusal is answered with.
 STATUS = {"pending": 403, "sign_in": 401, "unavailable": 503}
-#: What a refusal's exception carries, for the gate alone: it never leaves the platform.
+#: What a refusal's exception carries, for the gate alone, which takes it out.
 _REFUSAL_HEADER = "x-conditions-refusal"
 _SAID = {
     "pending": "There are conditions to accept first",
@@ -96,6 +97,16 @@ class HereAndNow:
         name = _REFUSAL_HEADER.encode()
         marks = (value for key, value in headers if key.lower() == name)
         return next(filter(None, map(self._refusals.get, marks)), None)
+
+    def passed_over(self, status: int) -> bool:
+        """Whether *status* is that of a refusal here, so that an answer without the
+        mark may be one whose headers an app's own handler left out."""
+        return any(STATUS[r.kind] == status for r in self._refusals.values())
+
+
+def without_mark(headers: Iterable[tuple[bytes, bytes]]) -> list:
+    """*headers* as they may leave the platform."""
+    return [h for h in headers if h[0].lower() != _REFUSAL_HEADER.encode()]
 
 
 def _requiring(conditions: tuple[str, ...], *, kind: Optional[str], name: str):

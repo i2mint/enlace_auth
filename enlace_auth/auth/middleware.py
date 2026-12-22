@@ -483,7 +483,7 @@ class PlatformAuthMiddleware:
         return the ``send`` that answers for it when they refuse."""
         if self._conditions is None or rule is None:
             return send
-        from enlace_auth.conditions.backend import HereAndNow
+        from enlace_auth.conditions.backend import HereAndNow, without_mark
 
         here = HereAndNow(
             self._conditions,
@@ -491,18 +491,31 @@ class PlatformAuthMiddleware:
             email=email if isinstance(email, str) and email else None,
         )
         scope["state"]["conditions"] = here
-        if scope["type"] != "http":
-            return send
         asked = dict(scope)  # as it came: an app may write to its own
         answered = False
 
         async def answering(message):
             nonlocal answered
             if message["type"] == "http.response.start":
-                refusal = here.instead(message.get("headers") or ())
+                headers, status = message.get("headers") or (), message["status"]
+                refusal = here.instead(headers)
                 if refusal is not None:
                     answered = True
                     await self._refuse(asked, send, refusal.kind, refusal)
+                elif here.passed_over(status):
+                    _logger.warning(
+                        "enlace_auth: %r answered %s after its code required a "
+                        "condition, without the headers of that refusal. If it is that "
+                        "refusal, a handler of HTTPException must pass exc.headers on: "
+                        "nobody is asked to accept otherwise",
+                        rule.app_id,
+                        status,
+                    )
+            if message["type"].endswith("http.response.start"):  # a websocket's too
+                message = {
+                    **message,
+                    "headers": without_mark(message.get("headers") or ()),
+                }
             if not answered:
                 await send(message)
 
