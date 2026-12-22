@@ -1148,7 +1148,7 @@ def wire(parent: "FastAPI", config) -> None:
         make_account_deleter,
         make_account_records,
     )
-    from enlace_auth.auth.middleware import AccessRule
+    from enlace_auth.auth.middleware import AccessRule, _normalize_path
     from enlace_auth.auth.share_links import ShareLinkStore
     from enlace_auth.auth.share_routes import make_share_router
     from enlace_auth.auth.shares import ShareStore
@@ -1157,7 +1157,7 @@ def wire(parent: "FastAPI", config) -> None:
         StoreInjectionMiddleware,
         make_file_store_factory,
     )
-    from enlace_auth.stores.middleware import make_store_router
+    from enlace_auth.stores.middleware import StoreAndNothingElse, make_store_router
 
     platform_factory = make_file_store_factory(auth_cfg.stores.path)
     session_backend = platform_factory("sessions")
@@ -1205,7 +1205,7 @@ def wire(parent: "FastAPI", config) -> None:
     user_data_cfg = stores_map.get("user_data")
     user_data_backend: Optional[object] = None
     if user_data_cfg is not None:
-        user_data_factory = make_file_store_factory(user_data_cfg.path)
+        user_data_factory = make_file_store_factory(user_data_cfg.path, any_key=True)
         user_data_backend = user_data_factory("user_data")
 
     invites = platform_factory("invites")
@@ -1235,6 +1235,7 @@ def wire(parent: "FastAPI", config) -> None:
     access_rules: list[AccessRule] = []
     protected_user_apps: set[str] = set()
     store_apps: set[str] = set()
+    stores_apart: list[str] = []
     for app in getattr(config, "apps", []):
         _require_user_gate_for_admins_alias(app)
         h: Optional[str] = None
@@ -1287,6 +1288,23 @@ def wire(parent: "FastAPI", config) -> None:
             access_rules.append(
                 AccessRule(
                     prefix=frontend_prefix,
+                    level=app.access,
+                    app_id=app.name,
+                    shared_password_hash=h,
+                    allowed_users=allowed,
+                )
+            )
+
+        if (
+            app.name in store_apps
+            and app.route_prefix.rstrip("/") != f"/api/{app.name}"
+        ):
+            # Its per-user store is served there wherever the app itself is, and
+            # whichever app has ``/api``; nothing else is (StoreAndNothingElse).
+            stores_apart.append(app.name)
+            access_rules.append(
+                AccessRule(
+                    prefix=f"/api/{app.name}/store",
                     level=app.access,
                     app_id=app.name,
                     shared_password_hash=h,
@@ -1574,10 +1592,16 @@ def wire(parent: "FastAPI", config) -> None:
         link_access=lambda app_id, token: (
             lambda rec: rec if rec and rec["owner"] in user_backend else None
         )(share_store.links.resolve(app_id, token)),
+        account_active=_make_is_active(user_backend),
+        account_exists=lambda email: email in user_backend,
         owner_key=signing_key,
         **auth_cfg.user_store_limits.as_router_kwargs(),
     )
     parent.include_router(store_router)
+    if stores_apart:
+        parent.router.routes.append(
+            StoreAndNothingElse(stores_apart, normalize=_normalize_path)
+        )
     parent.include_router(
         make_share_router(share_store=share_store, store_apps=store_apps)
     )

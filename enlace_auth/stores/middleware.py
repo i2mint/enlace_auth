@@ -32,6 +32,7 @@ from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import JSONResponse
 from fastapi.routing import APIRoute
 from starlette.concurrency import run_in_threadpool
+from starlette.routing import BaseRoute, Match, NoMatchFound
 
 from enlace_auth.stores.prefixed import PrefixedStore, json_size
 from enlace_auth.stores.scope import in_scope
@@ -225,6 +226,37 @@ def etag_of(value: Any) -> str:
     return '"' + hashlib.sha256(canonical.encode("utf-8")).hexdigest()[:32] + '"'
 
 
+class StoreAndNothingElse(BaseRoute):
+    """Refuses what the store's own routes, which come first, left under its path.
+
+    For an app that is mounted elsewhere: ``/api/{app}/store`` is let in by that app's
+    rule, and ``POST`` there would go on to whichever app has ``/api`` or ``/``,
+    past the rule of that one. *normalize* is how the gate reads a path (it decodes once
+    more than the router does), so that both mean the same paths; ``None`` for one that
+    the gate refuses.
+    """
+
+    def __init__(
+        self, app_ids: Iterable[str], *, normalize: Callable[[str], Optional[str]]
+    ):
+        self._prefixes = tuple(f"/api/{app_id}/store/" for app_id in app_ids)
+        self._normalize = normalize
+
+    def matches(self, scope) -> tuple[Match, dict]:
+        path = (self._normalize(scope.get("path", "")) or "").rstrip("/") + "/"
+        return (Match.FULL if path.startswith(self._prefixes) else Match.NONE), {}
+
+    def url_path_for(self, name: str, /, **path_params):
+        raise NoMatchFound(name, path_params)  # as every route that is not the one
+
+    async def handle(self, scope, receive, send) -> None:
+        if scope["type"] == "websocket":
+            await send({"type": "websocket.close", "code": 1008})
+            return
+        refusal = JSONResponse({"detail": "Method Not Allowed"}, status_code=405)
+        await refusal(scope, receive, send)
+
+
 def make_store_router(
     *,
     base_store_getter: Callable[[], Optional[MutableMapping]],
@@ -232,6 +264,8 @@ def make_store_router(
     share_access: Optional[Callable[[str, str, str], Optional[str]]] = None,
     share_scope: Optional[Callable[[str, str, str], Optional[Sequence[str]]]] = None,
     link_access: Optional[Callable[[str, str], Optional[dict]]] = None,
+    account_active: Optional[Callable[[str], bool]] = None,
+    account_exists: Optional[Callable[[str], bool]] = None,
     max_items: int = DEFAULT_MAX_ITEMS,
     owner_key: Optional[str] = None,
     max_value_bytes: Optional[int] = DEFAULT_MAX_VALUE_BYTES,
@@ -279,6 +313,12 @@ def make_store_router(
     GET only, from the owner and prefixes the link names (``{"owner", "prefixes"}``),
     signed in or not; a bad, expired or other-app token is 404 ``no_access``, and a
     link never writes. Both seams are optional: without them behaviour is as before.
+
+    A write asks for the share again once its body has arrived, and
+    ``account_active(user_id)`` whether that account may still be used (401 if not).
+    ``account_exists(owner)`` (the owner in lower case) is asked right before and right
+    after it: a value written while its owner's account was being deleted is taken out
+    again.
 
     The router assumes ``PlatformAuthMiddleware`` has set ``request.state.user_id``
     (public apps get it too, when the visitor is signed in). CSRF on writes is the
@@ -333,6 +373,7 @@ def make_store_router(
                 request.state.store_scope = None if scope is None else list(scope)
             else:
                 whose = me
+        request.state.store_owner = whose
         base = base_store_getter()
         try:
             prefix = user_store_prefix(whose, app_id)
@@ -363,6 +404,15 @@ def make_store_router(
         """404 ``no_access`` for a key outside a scoped share's prefixes."""
         if not in_scope(key, getattr(request.state, "store_scope", None)):
             raise HTTPException(status_code=404, detail=NO_ACCESS)
+
+    def _recheck(request: Request, app_id: str, key: str) -> None:
+        """Ask again right before a write: a body can take its time to arrive, and the
+        share or the account it was let in for may be gone by then."""
+        user_id = getattr(request.state, "user_id", None)
+        if account_active is not None and not account_active(str(user_id)):
+            raise HTTPException(status_code=401, detail="Not authenticated")
+        _scoped_store(request, app_id, write=True)
+        _check_scope(request, key)
 
     def _over(limit: str, most: int, message: str) -> HTTPException:
         return HTTPException(
@@ -516,6 +566,9 @@ def make_store_router(
     @router.put("/api/{app_id}/store/{key:path}")
     async def put_value(app_id: str, key: str, request: Request):
         store = _scoped_store(request, app_id, write=True)
+        owner = request.state.store_owner
+        # Before anything is awaited: gone at any time from here on means deleted.
+        there = account_exists is not None and account_exists(owner)
         _check_key(key)
         _check_scope(request, key)
         try:
@@ -539,9 +592,19 @@ def make_store_router(
         etag = etag_of(value)
 
         def check_then_write() -> None:
+            _recheck(request, app_id, key)
             _precondition(request, store, key)
             _check_limits(store, key, value)
-            store[key] = value
+            try:
+                store[key] = value
+            except (KeyError, ValueError) as e:
+                # "a/b" beside a value "a", or the reverse; or too long in all.
+                raise HTTPException(status_code=400, detail=str(e)) from e
+            if there and not account_exists(owner):
+                store.pop(key, None)  # deleted meanwhile, perhaps cleared already
+                if owner != str(request.state.user_id).lower():
+                    raise HTTPException(status_code=404, detail=NO_ACCESS)
+                raise HTTPException(status_code=401, detail="Not authenticated")
 
         # One unit under the store's lock: no other write to this store can land
         # between the If-Match / cap checks and the write. The lock is awaited in

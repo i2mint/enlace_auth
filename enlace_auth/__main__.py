@@ -365,7 +365,9 @@ def _load_user_data(toml_path: Path = Path("platform.toml")):
 
     config = PlatformConfig.from_toml(toml_path)
     cfg = coerce_stores_map(getattr(config, "stores", None)).get("user_data")
-    return None if cfg is None else make_file_store_factory(cfg.path)("user_data")
+    if cfg is None:
+        return None
+    return make_file_store_factory(cfg.path, any_key=True)("user_data")
 
 
 def delete_user(email: str, *, keep_data: bool = False, toml: str = "platform.toml"):

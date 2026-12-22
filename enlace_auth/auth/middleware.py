@@ -101,6 +101,9 @@ class AccessRule:
 def _normalize_path(raw_path: str) -> Optional[str]:
     """Return a normalized path or None if the path contains a traversal marker.
 
+    A line break is refused too: a route's pattern matches before a final one, so the
+    path would reach a handler under a name no access rule was written for.
+
     "Normalized" here means collapsed ``//`` and decoded once. We don't try to
     canonicalize `.` vs `./` or case; the goal is to reject known attacks, not
     to rewrite every input.
@@ -112,6 +115,8 @@ def _normalize_path(raw_path: str) -> Optional[str]:
         if m in lowered:
             return None
     decoded = unquote(raw_path)
+    if "\n" in decoded or "\r" in decoded:
+        return None
     for m in _TRAVERSAL_MARKERS:
         if m in decoded:
             return None

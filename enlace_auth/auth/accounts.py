@@ -461,6 +461,9 @@ def make_account_deleter(
         from enlace_auth.stores.validation import sanitize_key
 
         prefix = f"{sanitize_key(email)}/"
+        clear = getattr(user_data, "clear_under", None)
+        if callable(clear):
+            return clear(prefix)
         under = getattr(user_data, "keys_under", None)
         keys = list(under(prefix)) if callable(under) else list(user_data)
         gone = 0

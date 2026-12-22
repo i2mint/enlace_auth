@@ -36,6 +36,7 @@ from pathlib import Path
 from typing import Optional
 
 from enlace_auth.emails import account_spellings
+from enlace_auth.stores.backends import maybe_temp_name
 
 # Conservative email shape check. We only need to reject path-hostile input
 # (slashes, traversal, whitespace, control chars) before it becomes a store key;
@@ -280,7 +281,7 @@ class GrantStore:
             if not app_dir.is_dir():
                 return
             for child in app_dir.iterdir():
-                if child.is_file() and not child.name.endswith(".tmp"):
+                if child.is_file() and not maybe_temp_name(child.name):
                     yield child.name
             return
         prefix = f"{app_id}/"
