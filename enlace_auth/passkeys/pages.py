@@ -219,7 +219,7 @@ def render_confirm_section(
     (already checked with ``safe_next``) with the proof in its fragment, which
     never reaches a server log; with no *return_url* the page says it is done.
     """
-    texts = _script_texts(lang, "confirm_waiting", "confirm_done")
+    texts = _script_texts(lang, "confirm_waiting", "confirm_done", "unsupported")
     return f"""{_CSS}<div class="card" id="pk-confirm">
 <h1>{escape(t(lang, "confirm_title"))}</h1>
 <p>{escape(t(lang, "confirm_asks", audience=audience))}</p>
@@ -235,14 +235,15 @@ const P = window.enlacePasskeys;
 const REQ = {_js_string(request_id)}, BACK = {_js_string(return_url)};
 const btn = document.getElementById('pk-go'), msg = document.getElementById('pk-msg');
 function say(text, cls) {{ msg.textContent = text || ''; msg.className = 'msg ' + (cls || ''); }}
-if (!P || !P.supported()) return;
+if (!P || !P.supported()) {{ say(T.unsupported, 'err'); return; }}
 let prepared = null;
 // The button works once the request is ready, or could not be got: a tap then asks again.
+// Not when the server refused it for good: signed out, expired, no passkey yet.
 function arm() {{
   btn.disabled = true;
   P.prepareStepUp({{request: REQ}}).then(
     (p) => {{ prepared = p; btn.hidden = false; }},
-    (e) => say(whyNot(e), 'err')).then(() => {{ btn.disabled = false; }});
+    (e) => {{ say(whyNot(e), 'err'); btn.hidden = [400, 401, 409].includes(e.status); }}).then(() => {{ btn.disabled = false; }});
 }}
 btn.addEventListener('click', async () => {{
   if (!prepared) {{ say(''); arm(); return; }}

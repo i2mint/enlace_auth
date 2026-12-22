@@ -239,8 +239,10 @@ go.addEventListener('click', async () => {{
     const res = await postJSON('/auth/email/verify', {{token}});
     if (res.ok) {{ window.location.assign(res.body.next || '/'); return; }}
     const bad = res.status === 400 || res.status === 422;
+    // A 403 is about the account, or about the security cookie: then one may try again.
+    if (res.detail === 'CSRF check failed') res.detail = '';
     text = bad ? T.link_bad : res.status === 429 ? T.too_many : refused(res, T.failed);
-    go.disabled = bad || res.status === 403;
+    go.disabled = bad || (res.status === 403 && !!res.detail);
   }} catch (err) {{
     // Whatever it was, never "reload": the token is no longer in the address.
     text = T.no_answer; go.disabled = false;

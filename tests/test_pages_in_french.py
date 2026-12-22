@@ -235,6 +235,8 @@ ONLY_READ = {
     "return {ok:r.ok, status:r.status, detail:body.detail || '', body:body};",
     "const words = c.note ? T.free : T.available;",
     "const d = (body && body.detail) || {};",
+    "if (res.detail === 'CSRF check failed') res.detail = '';",
+    "go.disabled = bad || (res.status === 403 && !!res.detail);",
 }
 #: An error put on a page as it is.
 BARE_ERROR = (
@@ -591,13 +593,17 @@ def test_the_mail_with_a_reset_link_is_in_french_too():
 #: A page of its own for a script: elements by id, and one tap at a time.
 _DOM = """
 const window = globalThis, els = {}, went = [];
-const element = () => ({disabled: false, hidden: true, textContent: '', className: '',
+const element = (id) => ({disabled: false, hidden: HIDDEN.includes(id),
+  textContent: '', className: '',
   addEventListener(kind, f) { this[kind] = f; }});
-globalThis.document = {getElementById: (id) => els[id] ??= element()};
+globalThis.document = {getElementById: (id) => els[id] ??= element(id)};
 globalThis.location = {hash: '#t=tok', pathname: '/p', assign: (to) => went.push(to)};
 globalThis.history = {replaceState() {}};
 const rest = () => new Promise((done) => setTimeout(done, 5));
-const tap = async (id) => { if (!els[id].disabled) els[id].click(); await rest(); };
+const tap = async (id) => {
+  if (!els[id].disabled && !els[id].hidden) els[id].click();
+  await rest();
+};
 const seen = (id, msg) => [els[id].disabled, els[msg].textContent];
 """
 
@@ -605,6 +611,8 @@ const seen = (id, msg) => [els[id].disabled, els[msg].textContent];
 def _drive(tmp_path, html, before, steps):
     """What *steps* prints as JSON, on the page of *html* after *before*."""
     code = "\n".join(_Reader(html).scripts)
+    hidden = re.findall(r'<\w+ id="([^"]+)"[^>]*\shidden[\s>]', html)
+    before = f"const HIDDEN = {json.dumps(hidden)};\n{before}"
     script = tmp_path / "page.js"
     script.write_text(
         f"{_DOM}{before}\n{{{code}}}\n(async () => {{ await rest();\n{steps}\n}})();"
@@ -651,11 +659,43 @@ console.log(JSON.stringify([told, asked]));"""
 
 @needs_node
 @pytest.mark.parametrize(
+    "supported, status, hidden, said",
+    [
+        ("true", "undefined", False, "Pas de réponse du serveur. Veuillez réessayer."),
+        ("true", "503", False, "Pas de réponse du serveur. Veuillez réessayer."),
+        ("true", "409", True, "Pas de réponse du serveur. Veuillez réessayer."),
+        ("false", "undefined", True, "Ce navigateur ne gère pas les clés d'accès."),
+    ],
+)
+def test_the_confirm_page_that_got_no_request_leaves_a_way_on(
+    tmp_path, supported, status, hidden, said
+):
+    """It said "try again" beside a button that was still hidden."""
+    html = render_confirm_section(
+        lang="fr", request_id="r", action="42", audience="jobs", return_url=""
+    )
+    before = f"""
+window.enlacePasskeys = {{
+  supported: () => {supported},
+  prepareStepUp: async () => {{
+    throw Object.assign(
+      new Error('No answer from the server. Please try again.'), {{status: {status}}});
+  }},
+}};"""
+    steps = """
+console.log(JSON.stringify([els['pk-go'].hidden, els['pk-msg'].textContent]));"""
+    assert _drive(tmp_path, html, before, steps) == [hidden, said]
+
+
+@needs_node
+@pytest.mark.parametrize(
     "answer, spent, said",
     [
         ("{status: 400, body: {detail: 'x'}}", True, "link_bad"),
         ("{status: 422, body: {detail: [{}]}}", True, "link_bad"),
         ("{status: 403, body: {detail: 'This account is disabled.'}}", True, None),
+        ("{status: 403, body: {detail: 'CSRF check failed'}}", False, "failed"),
+        ("{status: 403}", False, "failed"),
         ("{status: 429, body: {detail: 'x'}}", False, "too_many"),
         ("{status: 502}", False, "no_answer"),
         ("{status: 200, csrf: true}", False, "no_answer"),
@@ -672,7 +712,7 @@ globalThis.fetch = async (url) => url === '/auth/csrf'
   : reply(answer.status, answer.body);"""
     steps = "await tap('go'); console.log(JSON.stringify(seen('go', 'msg')));"
     done, told = _drive(tmp_path, render_link_page(lang="fr"), before, steps)
-    want = texts.t("fr", said) if said else "This account is disabled."
+    want = texts.t("fr", said, status=403) if said else "This account is disabled."
     assert (done, told) == (spent, want)
 
 
