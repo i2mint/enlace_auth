@@ -1121,6 +1121,26 @@ def _with_username_link(account_page_extras, *, enabled: bool):
     return extras
 
 
+def _with_conditions_link(account_page_extras):
+    """The account page's extras, plus a link to what this account accepted."""
+    from enlace_auth.auth.pages import fill_template
+    from enlace_auth.conditions.pages import texts
+    from enlace_auth.conditions.service import CONDITIONS_PATH
+    from enlace_auth.signup.texts import pick_lang
+
+    def extras(request, email: str) -> dict:
+        out = dict(account_page_extras(request, email) if account_page_extras else {})
+        lang = pick_lang(request.headers.get("accept-language"))
+        out["extra_section"] = fill_template(
+            '<div class="card"><p><a href="{url}">{title}</a></p></div>',
+            url=CONDITIONS_PATH,
+            title=texts(lang)["mine_title"],
+        ) + out.get("extra_section", "")
+        return out
+
+    return extras
+
+
 def _host_of(origin: str) -> str:
     from urllib.parse import urlsplit
 
@@ -1423,6 +1443,14 @@ def wire(parent: "FastAPI", config) -> None:
         max_length=auth_cfg.handles.display_name_max_length,
     )
     handles = handles_registry if auth_cfg.handles.enabled else None
+    from enlace_auth.conditions.service import load_conditions, make_forgetter
+
+    conditions = load_conditions(
+        auth_cfg.conditions,
+        app_names=[app.name for app in getattr(config, "apps", [])],
+        store_root=auth_cfg.stores.path,
+        signing_key=signing_key,
+    )
     delete_account = make_account_deleter(
         user_store=user_backend,
         credentials_changed=on_credentials_changed,
@@ -1433,7 +1461,21 @@ def wire(parent: "FastAPI", config) -> None:
         passkeys=passkey_records,
         handles=handles_registry,
         display_names=display_names,
+        forget_conditions=make_forgetter(
+            auth_cfg.conditions, store_root=auth_cfg.stores.path
+        ),
     )
+    if conditions and conditions.ledger:
+        from enlace_auth.conditions.routes import make_conditions_router
+        from enlace_auth.ratelimit import SlidingWindowLimiter
+
+        parent.include_router(
+            make_conditions_router(
+                conditions,
+                cookie_domain=auth_cfg.cookie_domain,
+                rate_limiter=SlidingWindowLimiter(platform_factory("rate_limits")),
+            )
+        )
     if handles is not None:
         from enlace_auth.handles.routes import make_handle_router
         from enlace_auth.ratelimit import SlidingWindowLimiter
@@ -1463,6 +1505,10 @@ def wire(parent: "FastAPI", config) -> None:
         single_use=single_use,
     )
     passkey_pages = _passkey_page_extras(passkeys, signup)
+    if conditions and conditions.ledger:
+        passkey_pages["account_page_extras"] = _with_conditions_link(
+            passkey_pages["account_page_extras"]
+        )
 
     auth_router = make_auth_router(
         session_store=session_store,
@@ -1793,6 +1839,8 @@ def wire(parent: "FastAPI", config) -> None:
         groups_of=user_groups_resolver(auth_cfg.groups, admin_emails),
         # request.state.features: the app's [features] this account gets.
         features_of=features_of,
+        # What must be accepted first, once the gate said yes: [auth.conditions].
+        conditions=conditions,
     )
 
 

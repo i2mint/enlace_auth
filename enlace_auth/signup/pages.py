@@ -271,7 +271,12 @@ def render_delete_section(*, lang: str, email: str) -> str:
         confirm=t(lang, "delete_confirm"),
     )
     texts = _js_string(
-        _json({k: t(lang, k) for k in ("wrong_code", "too_many", "deleted")})
+        _json(
+            {
+                k: t(lang, k)
+                for k in ("wrong_code", "too_many", "deleted", "deleted_partly")
+            }
+        )
     )
     script = f"""<script>
 (function(){{
@@ -288,6 +293,7 @@ send.addEventListener('click', async () => {{
 df.addEventListener('submit', async (e) => {{
   e.preventDefault(); say('');
   const res = await postJSON('/auth/account/delete', {{code: document.getElementById('d-code').value}});
+  if (res.ok && (res.body.failed || []).length) {{ df.hidden = true; say(T.deleted_partly, 'err'); return; }}
   if (res.ok) {{ df.hidden = true; say(T.deleted, 'ok'); setTimeout(() => window.location.assign('/'), 1500); return; }}
   say(res.status === 429 ? T.too_many : res.status === 400 ? T.wrong_code : (res.detail || ('Error ' + res.status)), 'err');
 }});

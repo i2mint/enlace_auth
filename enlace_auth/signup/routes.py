@@ -494,17 +494,21 @@ def make_signup_router(
     async def delete_confirm(
         body: _DeleteBody, request: Request, response: Response
     ) -> dict[str, Any]:
-        """Delete the signed-in account, given the code mailed to it."""
+        """Delete the signed-in account, given the code mailed to it.
+
+        ``failed`` names what could not be removed with it (the log says why).
+        """
         email = _deletable_account(request)
         if not _verify_allowed(email, client_ip(request)):
             raise _too_many()
         if codes.check(email, body.code, purpose="delete") is None:
             raise _wrong_code()
         try:
-            delete_account(email)
+            removed = delete_account(email) or {}
         except KeyError:
             raise HTTPException(status_code=404, detail="User not found") from None
         session_cookies.clear_cookie(response, cookie_name)
-        return {"ok": True, "email": email}
+        failed = sorted(what for what, n in removed.items() if n is None)
+        return {"ok": True, "email": email, "failed": failed}
 
     return router

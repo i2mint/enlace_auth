@@ -1,0 +1,278 @@
+"""``/auth/conditions``: read what is asked, accept it, see it again, take it back.
+
+These routes speak of the signed-in account only, and of what the gate asked it: the
+page and the acceptance need the signed question (``ask``) that the gate gave, so nobody
+can list a platform's conditions, or learn what a path would ask for.
+
+The server names the person, the time and the method. The page names the words, by their
+hash, and they must be the ones in force.
+"""
+
+from __future__ import annotations
+
+import logging
+import uuid
+from typing import Any, Callable, Iterable, Optional
+from urllib.parse import quote
+
+from fastapi import APIRouter, HTTPException, Request
+from fastapi.responses import HTMLResponse, RedirectResponse
+from pydantic import BaseModel, Field
+
+from enlace_auth.auth.pages import (
+    PRIVATE_PAGE_HEADERS,
+    render_notice_page,
+    safe_next,
+)
+from enlace_auth.conditions.pages import render_ask_page, render_mine_page, texts
+from enlace_auth.conditions.service import CONDITIONS_PATH, AppConditions, Ask
+from enlace_auth.ratelimit import SlidingWindowLimiter
+from enlace_auth.signup.texts import pick_lang
+
+_logger = logging.getLogger("enlace_auth")
+_MOST = 100
+
+
+class _Shown(BaseModel):
+    condition: str = Field(max_length=200)
+    version: int
+    locale: str = Field(max_length=40)
+    content_hash: str = Field(max_length=100)
+    presentation_hash: str = Field(max_length=100)
+
+
+class _AcceptBody(BaseModel):
+    ask: str = Field(max_length=16_000)
+    accepted: list[_Shown] = Field(default_factory=list, max_length=_MOST)
+    declined: list[str] = Field(default_factory=list, max_length=_MOST)
+
+
+class _WithdrawBody(BaseModel):
+    condition: str = Field(max_length=200)
+
+
+def make_conditions_router(
+    conditions: AppConditions,
+    *,
+    cookie_domain: Optional[str] = None,
+    rate_limiter: Optional[Callable[..., bool]] = None,
+    change_limit: int = 60,
+    change_window_seconds: int = 3600,
+) -> APIRouter:
+    """The router over a platform's conditions (:func:`~.service.load_conditions`).
+
+    *rate_limiter* (``allow(key, *, limit, window)``) bounds how often one account may
+    answer: each answer is kept for good. The default counts in memory, per process.
+    """
+    from enlace_conditions import NotAcceptable, UnreadableLedger
+
+    router = APIRouter(prefix=CONDITIONS_PATH)
+    answers, registry = conditions.answers, conditions.registry
+    allow = rate_limiter or SlidingWindowLimiter({})
+
+    def _limit(subject: str) -> None:
+        key = f"conditions:{subject}"
+        if not allow(key, limit=change_limit, window=change_window_seconds):
+            raise HTTPException(status_code=429, detail="Too many requests; slow down.")
+
+    def _me(request: Request) -> str:
+        email = getattr(request.state, "user_email", None)
+        if not isinstance(email, str) or not email:
+            raise HTTPException(status_code=401, detail="Not authenticated")
+        return conditions.subject(email)
+
+    def _next(raw: Optional[str]) -> str:
+        return safe_next(raw, cookie_domain=cookie_domain)
+
+    def _standing(subject: str) -> dict:
+        try:
+            return conditions.ledger.standing(subject)
+        except UnreadableLedger:
+            _logger.exception("enlace_auth: what an account accepted cannot be read")
+            raise HTTPException(
+                status_code=503, detail="What you accepted cannot be read now"
+            ) from None
+
+    def _left(ids, subject: str) -> list[str]:
+        return [c for c in ids if not answers.has_accepted(subject, c)]
+
+    def _html(page: str, status: int = 200) -> HTMLResponse:
+        return HTMLResponse(page, status_code=status, headers=PRIVATE_PAGE_HEADERS)
+
+    @router.get("")
+    def page(request: Request, ask: Optional[str] = None, next: Optional[str] = None):
+        """What the gate asked; without ``ask``, what this account accepted."""
+        lang = pick_lang(request.headers.get("accept-language"))
+        languages = _languages(request)
+        try:
+            subject = _me(request)
+        except HTTPException:
+            here = CONDITIONS_PATH + (f"?{request.url.query}" if ask else "")
+            return RedirectResponse(
+                f"/auth/login?next={quote(here, safe='')}", status_code=303
+            )
+        if ask is None:
+            return _html(render_mine_page(lang=lang, mine=_mine(subject, languages)))
+        asked = conditions.unseal(ask)
+        say = texts(lang)
+        if asked is None:
+            return _old(say, link=(say["home"], "/", True), status=400)
+        going = _next(asked.next or next)
+        if not conditions.was_asked(asked, subject):
+            # Of another account. A link, not a redirect: where two hosts hold two
+            # sessions, the gate and this page would send each other round for ever.
+            return _old(say, link=(say["continue"], going, True), status=409)
+        standing = _standing(subject)
+        left = _left(asked.require, subject)
+        if not left:
+            return RedirectResponse(going, status_code=303)
+        required = [(_shown(c, languages), _changed(c, standing)) for c in left]
+        offers = [_shown(c, languages) for c in _left(asked.offer, subject)]
+        return _html(
+            render_ask_page(
+                lang=lang, ask=ask, required=required, offered=offers, next_url=going
+            )
+        )
+
+    def _old(say: dict[str, str], *, link, status: int) -> HTMLResponse:
+        title = say["old_title"]
+        return _html(
+            render_notice_page(
+                title=title, heading=title, message=say["old_body"], links=[link]
+            ),
+            status,
+        )
+
+    def _show(condition: str, version: int, languages: Iterable[str]) -> dict[str, Any]:
+        """A version in the first of *languages* it has words in, else in its own."""
+        for language in languages:
+            shown = registry.show(condition, version, locale=language)
+            if _main(shown["locale"]) == _main(language):
+                return shown
+        return registry.show(condition, version)
+
+    def _shown(condition: str, languages: Iterable[str]) -> dict[str, Any]:
+        version = registry[condition].current(answers.now()).version
+        return _show(condition, version, languages)
+
+    def _changed(condition: str, standing) -> bool:
+        """Whether they accepted older words than the ones shown now."""
+        before = standing[condition].version if condition in standing else None
+        now = registry[condition].current(answers.now()).version
+        return before is not None and before < now
+
+    def _mine(subject: str, languages: Iterable[str]) -> list[dict[str, Any]]:
+        out = []
+        for name, stands in sorted(_standing(subject).items()):
+            condition = registry.get(name)
+            if condition is None:
+                continue
+            version = stands.version or condition.versions[-1].version
+            try:
+                title = _show(name, version, languages)["title"]
+            except KeyError:  # a version that is no longer published
+                title = None
+            out.append(
+                {
+                    "condition": name,
+                    "title": title,
+                    "version": stands.version,
+                    "at": stands.at,
+                    "accepted": answers.has_accepted(subject, name),
+                    "revocable": condition.revocable,
+                }
+            )
+        return out
+
+    @router.get("/mine")
+    def mine(request: Request) -> dict:
+        """What this account answered, and whether it counts now."""
+        return {"conditions": _mine(_me(request), _languages(request))}
+
+    def _asked_of(subject: str, token: str) -> Ask:
+        asked = conditions.unseal(token)
+        if asked is None or not conditions.was_asked(asked, subject):
+            raise HTTPException(status_code=409, detail="Open the page again")
+        return asked
+
+    @router.post("/accept")
+    def accept(body: _AcceptBody, request: Request) -> dict:
+        """Accept what was on the page.
+
+        All of it is checked before any is recorded. What stands already is not
+        recorded again, so a second try after a failure is safe.
+        """
+        subject = _me(request)
+        _limit(subject)
+        asked = _asked_of(subject, body.ask)
+        given = [shown.condition for shown in body.accepted]
+        if not set(given) <= {*asked.require, *asked.offer} or not set(
+            body.declined
+        ) <= set(asked.offer):
+            raise HTTPException(status_code=403, detail="This was not asked of you")
+        if len(set(given + body.declined)) < len(given + body.declined):
+            raise HTTPException(status_code=422, detail="One answer to each, please")
+        try:
+            for shown in body.accepted:
+                _check(shown)
+            to_decline = [c for c in body.declined if not _said_no(subject, c)]
+            batch = uuid.uuid4().hex
+            for shown in body.accepted:
+                if answers.has_accepted(subject, shown.condition):
+                    continue
+                answers.accept(
+                    subject, **shown.model_dump(), context=asked.app, batch_id=batch
+                )
+            for condition in to_decline:
+                answers.decline(subject, condition, context=asked.app)
+        except NotAcceptable:
+            raise HTTPException(
+                status_code=409, detail="These words have changed: open the page again"
+            ) from None
+        return {"ok": True, "left": _left(asked.require, subject)}
+
+    def _said_no(subject: str, condition: str) -> bool:
+        stands = _standing(subject).get(condition)
+        current = registry[condition].current(answers.now())
+        if stands is None or stands.refused is None or current is None:
+            return False
+        return stands.refused >= current.version
+
+    def _check(shown: _Shown) -> None:
+        registry.check_acceptable(
+            shown.condition,
+            shown.version,
+            locale=shown.locale,
+            content_hash=shown.content_hash,
+            now=answers.now(),
+        )
+        around = registry[shown.condition].presentation_hash(shown.locale)
+        if shown.presentation_hash != around:
+            raise NotAcceptable("the title or label has changed")
+
+    @router.post("/withdraw")
+    def withdraw(body: _WithdrawBody, request: Request) -> dict:
+        """Take an acceptance back. It counts from the next request on."""
+        subject = _me(request)
+        _limit(subject)
+        try:
+            fact = answers.withdraw(subject, body.condition)
+        except NotAcceptable:
+            fact = None
+        if fact is None:
+            # The same for one that does not exist, was not accepted, or stays.
+            raise HTTPException(status_code=409, detail="There is nothing to withdraw")
+        return {"ok": True}
+
+    return router
+
+
+def _main(language: str) -> str:
+    """The language without its region: ``fr`` for ``fr-CA``."""
+    return language.replace("_", "-").partition("-")[0].lower()
+
+
+def _languages(request: Request) -> list[str]:
+    """The languages a browser asks for, in the order it writes them (ten at most)."""
+    asked = request.headers.get("accept-language", "").split(",")[:10]
+    return [tag for one in asked if (tag := one.partition(";")[0].strip()[:40])]

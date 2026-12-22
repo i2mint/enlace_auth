@@ -192,6 +192,31 @@ enabled = true
 - `required` accounts refuse every other sign-in method once they have `enforce_from` passkeys (or one synced passkey). A lost device is removed with `enlace-auth remove-passkey EMAIL --passkey-id ID`.
 - **A new password removes no passkey.** Not a reset, not one set by an admin, nor `enlace-auth set-password`: else whoever reads an account's mail could replace its passkeys with their own, and confirm things as its owner. The answer says how many are left (`passkeys_kept`). When somebody else had the password, look at `enlace-auth list-passkeys EMAIL` and remove what they may have added with `enlace-auth remove-passkey EMAIL --passkey-id ID`.
 
+### Conditions to accept first
+
+An app can ask for something to be accepted before it opens: terms, an agreement for one section, a notice. Somebody who opens a page is shown only what they have not accepted yet. Off by default.
+
+```toml
+[auth.conditions]
+enabled = true
+sources = { notes = "/srv/notes/conditions" }   # a folder of condition files; declares the "notes.*" ones
+
+[auth.conditions.rules.notes]                    # the app's own paths, wherever it is mounted
+"/" = ["notes.terms"]
+"/family/" = { require = ["notes.family"], offer = ["notes.share"] }
+```
+
+It needs the `enlace_conditions` package, which is not on PyPI yet, and a key of at least 32 characters in `ENLACE_CONDITIONS_KEY`: the record of who accepted what names nobody, only a keyed hash of the account. Keep that key: with another one, everybody is asked again.
+
+- **The gate's third answer.** Conditions are looked at once the app's own `access` said yes (a path with a `.` or `..` step is refused with 400 on an app that has rules), so who may not open an app never learns that it has any. A browser is sent to `/auth/conditions`; anything else gets 403 `{"auth": "conditions_required", "pending": [...], "accept_url": ...}`. On a public app, a rule means that visitors sign in.
+- **Rules add up.** A deeper prefix adds to those above it, under every prefix the app is served at (`/notes/`, `/api/notes/`, its store). `offer` is shown apart, unticked, and never needed: a consent to a use of data that the page can do without belongs there.
+- **`/auth/conditions`** shows an account what it accepted, and lets it withdraw what can be withdrawn. `GET /auth/conditions/mine` is the same as JSON.
+- **When something is wrong** (no package, no key, a file or a rule that cannot be read), the apps with rules answer 503 and the others go on. The log says why. A rule for a name that is no app is only logged.
+- **Deleting an account** removes what it accepted, also while `[auth.conditions]` is off. If that cannot be done (no key, no package), the answer names `conditions` under `failed`: put it right, then run `enlace-auth forget-conditions EMAIL`. A record made with another key cannot be found. Set `keep_facts = true` to keep it, without a name, when your retention rule asks for proof: an account made again with that address has then accepted it.
+- **An `offer` is only shown beside something to accept.** Alone, it stops nobody and is not shown.
+- **Connectors** (the authorization server below) are not covered: a token is given to an account that accepted nothing, and a connector on a public app that has a rule gets 401, since nobody is signed in to accept it. Write such an app's rules on the paths its pages use, not on `/`.
+- A condition asked each time (`mode = "per_use"`) cannot be used in a rule yet.
+
 ### OAuth 2.1 authorization server (MCP connectors)
 
 `enlace_auth` can act as the authorization server that issues the JWTs an MCP

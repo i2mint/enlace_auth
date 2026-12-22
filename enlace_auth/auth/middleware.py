@@ -37,6 +37,10 @@ somewhere meaningful instead of seeing a raw JSON error. Non-HTML requests
 (XHR, fetch with ``Accept: application/json``, curl, etc.) keep getting the
 machine-readable 401.
 
+Conditions (``[auth.conditions]``, :mod:`enlace_auth.conditions`) are looked at last,
+once the rule above admitted the request: something still to accept sends a browser to
+``/auth/conditions`` (303) and answers anything else 403 ``conditions_required``.
+
 Design notes:
 - Pure ASGI three-callable pattern. Never ``BaseHTTPMiddleware`` (see
   CLAUDE.md).
@@ -47,7 +51,7 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass
-from typing import Callable, Iterable, Mapping, Optional
+from typing import Any, Callable, Iterable, Mapping, Optional
 from urllib.parse import unquote
 
 from enlace.access import granted_users, is_user_allowed
@@ -161,6 +165,16 @@ def _longest_prefix(path: str, rules: Iterable[AccessRule]) -> Optional[AccessRu
                 best = r
                 best_len = len(r.prefix)
     return best
+
+
+def _mount_of(rule: AccessRule) -> str:
+    """Where the app that *rule* is for starts.
+
+    Its per-user store may have a rule of its own (an app mounted elsewhere), and is
+    still ``/store/`` in the app.
+    """
+    store = f"/api/{rule.app_id}/store"
+    return rule.prefix[: -len("/store")] if rule.prefix == store else rule.prefix
 
 
 async def _send_json_response(send, status: int, body: dict):
@@ -344,6 +358,7 @@ class PlatformAuthMiddleware:
         cookie_domain: Optional[str] = None,
         groups_of: Optional[Callable[[Optional[str]], frozenset[str]]] = None,
         features_of: Optional[Callable[..., frozenset]] = None,
+        conditions: Any = None,
     ):
         self.app = app
         self._rules = list(access_rules)
@@ -372,6 +387,99 @@ class PlatformAuthMiddleware:
         # app's [features] this account gets (enlace_auth.features). Set only once
         # the request has passed its app's gate; None means no features anywhere.
         self._features_of = features_of
+        # What else must hold once an app's gate said yes: a condition to accept
+        # (enlace_auth.conditions.service.AppConditions). None means nothing.
+        self._conditions = conditions
+        # Every prefix each app may be served at: an app at "/" also has a rule for
+        # "/{app}", and what is under that may be a path of its own.
+        self._mounts: dict[str, set[str]] = {}
+        for rule in self._rules:
+            self._mounts.setdefault(rule.app_id, set()).add(_mount_of(rule))
+
+    def _session_of(self, cookies: Mapping[str, str]) -> Optional[Mapping]:
+        """The live session of the request's cookie, or None."""
+        token = cookies.get(self._cookie)
+        if not token:
+            return None
+        session_id = verify_cookie(
+            token, self._signing_key, max_age=self._max_age, salt="session"
+        )
+        return self._sessions.get(session_id) if session_id else None
+
+    async def _kept_out(self, scope, send, rule, normalized, email) -> bool:
+        """Answer a request that its app's conditions keep out; False to let it go on.
+
+        Asked only once the gate said yes: a visitor who may not open the app never
+        learns that it has conditions. Whatever goes wrong here keeps out too.
+        """
+        if self._conditions is None or rule is None:
+            return False
+        try:
+            refusal = self._conditions.check(
+                rule.app_id,
+                mounts=self._mounts[rule.app_id],
+                path=scope.get("path", "/"),
+                normalized=normalized,
+                email=email if isinstance(email, str) else None,
+            )
+        except Exception:  # noqa: BLE001 - fail closed
+            _logger.exception("conditions of %r could not be checked", rule.app_id)
+            kind, refusal = "unavailable", None
+        else:
+            if refusal is None:
+                return False
+            kind = refusal.kind
+        if kind == "sign_in":
+            await self._deny(scope, send, "user")
+        elif scope["type"] == "websocket":
+            await _reject_websocket(send)
+        elif kind == "pending":
+            await self._ask(scope, send, refusal)
+        elif kind == "unclear":
+            await _send_json_response(send, 400, {"detail": "Bad request path"})
+        else:
+            await _send_json_response(
+                send,
+                503,
+                {
+                    "detail": "What this app asks you to accept cannot be read now",
+                    "auth": "conditions_unavailable",
+                },
+            )
+        return True
+
+    async def _ask(self, scope, send, refusal) -> None:
+        """Send a browser to the page that asks; tell anything else what is asked."""
+        from dataclasses import replace
+
+        from enlace_auth.conditions.service import CONDITIONS_PATH, LONGEST_ASK
+
+        page, going = "", _original_target(scope)
+        if origins := _sign_in_origins(scope, self._cookie_domain):
+            page, going = origins[1], origins[0] + going
+        # A fetch is no place to send a person back to: its page says where to go.
+        html = _wants_html(scope)
+        # Nor is an address too long to be sent on: they come back to the page alone.
+        for target in (going, going.partition("?")[0], None):
+            sealed = self._conditions.seal(
+                replace(refusal.ask, next=target if html else None)
+            )
+            if len(sealed) <= LONGEST_ASK:
+                break
+        url = f"{page}{CONDITIONS_PATH}?ask={sealed}"
+        if html:
+            await _send_redirect(send, url)
+            return
+        await _send_json_response(
+            send,
+            403,
+            {
+                "detail": "There are conditions to accept first",
+                "auth": "conditions_required",
+                "pending": list(refusal.pending),
+                "accept_url": url,
+            },
+        )
 
     def _set_identity(self, state, session) -> None:
         """Copy the session's account into *state*, with its groups and slug."""
@@ -463,6 +571,9 @@ class PlatformAuthMiddleware:
                 session = self._sessions.get(session_id) if session_id else None
                 if session is not None:
                     self._set_identity(state, session)
+            email = state["user_email"]
+            if await self._kept_out(scope, send, rule, normalized, email):
+                return
             self._set_features(state, rule)
             await self.app(scope, receive, send)
             return
@@ -478,6 +589,11 @@ class PlatformAuthMiddleware:
                 max_age=self._max_age,
             ):
                 return await self._deny(scope, send, "shared", app_id=app_id)
+            if self._conditions is not None:
+                # The app sees "shared", but only an account can accept something.
+                email = (self._session_of(cookies) or {}).get("email")
+                if await self._kept_out(scope, send, rule, normalized, email):
+                    return
             state["user_id"] = "shared"
             await self.app(scope, receive, send)
             return
@@ -509,6 +625,9 @@ class PlatformAuthMiddleware:
                 return await self._deny(
                     scope, send, "forbidden", signed_in_403=rule.deny_signed_in
                 )
+            email = state["user_email"]
+            if await self._kept_out(scope, send, rule, normalized, email):
+                return
             self._set_features(state, rule)
             await self.app(scope, receive, send)
             return
