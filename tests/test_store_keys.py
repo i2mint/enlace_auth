@@ -19,6 +19,7 @@ from enlace.base import PlatformConfig
 from enlace.compose import build_backend
 from enlace.discover import discover_apps
 from fastapi import FastAPI
+from starlette.routing import NoMatchFound
 from starlette.testclient import TestClient
 from starlette.websockets import WebSocketDisconnect
 
@@ -44,14 +45,14 @@ APP = textwrap.dedent(
 
 HUB = textwrap.dedent(
     """
-    from fastapi import FastAPI, Response
+    from fastapi import FastAPI, Response, WebSocket
     app = FastAPI()
     METHODS = ["GET", "POST", "PATCH", "HEAD", "OPTIONS", "BREW"]
     @app.api_route("/{path:path}", methods=METHODS)
     def anything(path: str):
         return Response(path, headers={"x-hub": path})
     @app.websocket("/{path:path}")
-    async def socket(ws, path: str):
+    async def socket(ws: WebSocket, path: str):
         await ws.accept()
     """
 )
@@ -403,6 +404,28 @@ def test_a_value_written_while_its_owner_is_deleted_does_not_stay(
     assert not list(platform.data.rglob("doc"))
 
 
+@pytest.mark.parametrize("who, answer", [(ANN, 401), (BOB, 404)])
+def test_nor_one_whose_owner_is_deleted_just_before(platform, monkeypatch, who, answer):
+    app = platform()
+    ann, writer, boss = (_login(app, one) for one in (ANN, who, BOSS))
+    r = ann.put(f"/auth/shares/desk/{BOB}", json={"access": "rw"})
+    assert r.status_code == 200
+    usage, once = _FileDict.usage_under, []
+
+    def counted(self, *args, **kw):
+        """The limits are counted after the last look at the account."""
+        if not once:
+            once.append(1)
+            assert boss.delete(f"/_admin/api/users/{ANN}").status_code == 200
+        return usage(self, *args, **kw)
+
+    monkeypatch.setattr(_FileDict, "usage_under", counted)
+    doc = "/api/desk/store/doc"
+    r = writer.put(doc, params={"owner": ANN}, json={"value": "late"})
+    assert once and r.status_code == answer
+    assert not list(platform.data.rglob("doc"))
+
+
 # ----- an app mounted somewhere else --------------------------------------------
 
 
@@ -438,6 +461,56 @@ def test_beside_the_store_nothing_passes_the_rule_of_whose_path_it_is(
         pass
     assert ann.put("/api/notes/store/x", json={"value": 1}).status_code == 200
     assert ann.get("/api/notes/store/x").json()["value"] == 1
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "/api/notes/stor%65/x",
+        "/api/note%73/store/x",
+        "/api/notes%2Fstore/x",
+        "/api/notes/store%2Fx",
+        "/api//notes/store",
+    ],
+)
+@pytest.mark.parametrize("kind, method", [("http", "GET"), ("websocket", "GET")])
+def test_what_the_gate_decodes_once_more_is_the_store_s_path_too(
+    platform, tmp_path, path, kind, method
+):
+    """A raw scope: the test client would decode the path once more itself."""
+    (tmp_path / "apps" / "wide" / "server.py").write_text(HUB)
+    sent = []
+
+    async def receive():
+        kinds = {"http": "http.request", "websocket": "websocket.connect"}
+        return {"type": kinds[kind], "body": b""}
+
+    async def send(message):
+        sent.append(message)
+
+    scope = {
+        "type": kind,
+        "method": method,
+        "path": path,
+        "raw_path": path.replace("%", "%25").encode(),
+        "root_path": "",
+        "query_string": b"",
+        "headers": [(b"host", b"testserver")],
+        "scheme": "https" if kind == "http" else "wss",
+        "server": ("testserver", 443),
+        "client": ("127.0.0.1", 1),
+        "subprotocols": [],
+        "http_version": "1.1",
+    }
+    asyncio.run(platform()(scope, receive, send))
+    assert sent[0].get("status") == 405 or sent[0]["type"] == "websocket.close"
+
+
+def test_a_page_can_still_be_found_by_its_name(platform):
+    app = platform()
+    assert app.url_path_for("apps_listing")
+    with pytest.raises(NoMatchFound):
+        app.url_path_for("nowhere")
 
 
 def test_a_host_whose_accounts_are_spelled_otherwise_loses_nothing():

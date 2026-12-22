@@ -25,7 +25,6 @@ import asyncio
 import hashlib
 import hmac
 import json
-import re
 from collections.abc import Iterable, MutableMapping, Sequence
 from typing import Any, Callable, Optional, Union
 
@@ -33,7 +32,7 @@ from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import JSONResponse
 from fastapi.routing import APIRoute
 from starlette.concurrency import run_in_threadpool
-from starlette.routing import BaseRoute, Match
+from starlette.routing import BaseRoute, Match, NoMatchFound
 
 from enlace_auth.stores.prefixed import PrefixedStore, json_size
 from enlace_auth.stores.scope import in_scope
@@ -232,15 +231,23 @@ class StoreAndNothingElse(BaseRoute):
 
     For an app that is mounted elsewhere: ``/api/{app}/store`` is let in by that app's
     rule, and ``POST`` there would go on to whichever app has ``/api`` or ``/``,
-    past the rule of that one.
+    past the rule of that one. *normalize* is how the gate reads a path (it decodes once
+    more than the router does), so that both mean the same paths; ``None`` for one that
+    the gate refuses.
     """
 
-    def __init__(self, app_ids: Iterable[str]):
+    def __init__(
+        self, app_ids: Iterable[str], *, normalize: Callable[[str], Optional[str]]
+    ):
         self._prefixes = tuple(f"/api/{app_id}/store/" for app_id in app_ids)
+        self._normalize = normalize
 
     def matches(self, scope) -> tuple[Match, dict]:
-        path = re.sub("/+", "/", scope.get("path", "") + "/")
+        path = (self._normalize(scope.get("path", "")) or "").rstrip("/") + "/"
         return (Match.FULL if path.startswith(self._prefixes) else Match.NONE), {}
+
+    def url_path_for(self, name: str, /, **path_params):
+        raise NoMatchFound(name, path_params)  # as every route that is not the one
 
     async def handle(self, scope, receive, send) -> None:
         if scope["type"] == "websocket":
@@ -559,6 +566,9 @@ def make_store_router(
     @router.put("/api/{app_id}/store/{key:path}")
     async def put_value(app_id: str, key: str, request: Request):
         store = _scoped_store(request, app_id, write=True)
+        owner = request.state.store_owner
+        # Before anything is awaited: gone at any time from here on means deleted.
+        there = account_exists is not None and account_exists(owner)
         _check_key(key)
         _check_scope(request, key)
         try:
@@ -585,8 +595,6 @@ def make_store_router(
             _recheck(request, app_id, key)
             _precondition(request, store, key)
             _check_limits(store, key, value)
-            owner = request.state.store_owner
-            there = account_exists is not None and account_exists(owner)
             try:
                 store[key] = value
             except (KeyError, ValueError) as e:

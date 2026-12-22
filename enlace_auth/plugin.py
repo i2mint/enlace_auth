@@ -1144,7 +1144,7 @@ def wire(parent: "FastAPI", config) -> None:
         make_auth_router,
     )
     from enlace_auth.auth.accounts import make_account_deleter, make_account_records
-    from enlace_auth.auth.middleware import AccessRule
+    from enlace_auth.auth.middleware import AccessRule, _normalize_path
     from enlace_auth.auth.share_links import ShareLinkStore
     from enlace_auth.auth.share_routes import make_share_router
     from enlace_auth.auth.shares import ShareStore
@@ -1593,7 +1593,9 @@ def wire(parent: "FastAPI", config) -> None:
     )
     parent.include_router(store_router)
     if stores_apart:
-        parent.router.routes.append(StoreAndNothingElse(stores_apart))
+        parent.router.routes.append(
+            StoreAndNothingElse(stores_apart, normalize=_normalize_path)
+        )
     parent.include_router(
         make_share_router(share_store=share_store, store_apps=store_apps)
     )
