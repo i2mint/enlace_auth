@@ -41,7 +41,7 @@
   <link rel="preload" as="script" href="../../../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../../../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../../../_static/documentation_options.js?v=3992526b"></script>
+    <script src="../../../_static/documentation_options.js?v=aa125c18"></script>
     <script src="../../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -411,7 +411,7 @@ window.runMermaid = runMermaid;</script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.1.110" />
+  <meta name="docsearch:version" content="0.1.112" />
   
     
     <script src="../../../_static/searchtools.js"></script>
@@ -821,8 +821,11 @@ window.runMermaid = runMermaid;</script>
             <span class="n">app</span><span class="p">:</span> <span class="n">_rules_of</span><span class="p">(</span><span class="n">tables</span><span class="p">[</span><span class="n">app</span><span class="p">])</span><span class="o">.</span><span class="n">shown</span> <span class="k">if</span> <span class="n">decides</span> <span class="k">else</span> <span class="nb">frozenset</span><span class="p">()</span>
             <span class="k">for</span> <span class="n">app</span><span class="p">,</span> <span class="n">decides</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">_apps</span><span class="o">.</span><span class="n">items</span><span class="p">()</span>
         <span class="p">}</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_make</span> <span class="o">=</span> <span class="n">make</span>
         <span class="c1">#: To record and to ask about answers, whatever the app.</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">answers</span> <span class="o">=</span> <span class="kc">None</span> <span class="k">if</span> <span class="n">make</span> <span class="ow">is</span> <span class="kc">None</span> <span class="k">else</span> <span class="n">make</span><span class="p">(</span><span class="n">_no_rules</span><span class="p">)</span>
+        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">answers</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>  <span class="c1"># the ledger as they read it: one way to count</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">ledger</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">answers</span><span class="o">.</span><span class="n">ledger</span>
 
     <span class="nd">@property</span>
     <span class="k">def</span><span class="w"> </span><span class="nf">apps</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">frozenset</span><span class="p">[</span><span class="nb">str</span><span class="p">]:</span>
@@ -872,8 +875,57 @@ window.runMermaid = runMermaid;</script>
         <span class="n">conditions</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_apps</span><span class="p">[</span><span class="n">app</span><span class="p">]</span>
         <span class="k">if</span> <span class="n">conditions</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
             <span class="k">return</span> <span class="n">Refusal</span><span class="p">(</span><span class="s2">"unavailable"</span><span class="p">)</span>
-        <span class="n">subject</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">subject</span><span class="p">(</span><span class="n">email</span><span class="p">)</span> <span class="k">if</span> <span class="n">email</span> <span class="k">else</span> <span class="kc">None</span>
         <span class="n">asked</span> <span class="o">=</span> <span class="s2">"</span><span class="se">\n</span><span class="s2">"</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">_under</span><span class="p">(</span><span class="n">mounts</span><span class="p">,</span> <span class="n">path</span><span class="p">,</span> <span class="n">normalized</span><span class="p">))</span>
+        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_refusal</span><span class="p">(</span><span class="n">app</span><span class="p">,</span> <span class="n">conditions</span><span class="p">,</span> <span class="n">asked</span><span class="p">,</span> <span class="n">email</span><span class="o">=</span><span class="n">email</span><span class="p">)</span></div>
+
+
+<div class="viewcode-block" id="AppConditions.missing">
+<a class="viewcode-back" href="../../../_autosummary/enlace_auth.conditions.service.html#enlace_auth.conditions.service.AppConditions.missing">[docs]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">missing</span><span class="p">(</span>
+        <span class="bp">self</span><span class="p">,</span>
+        <span class="n">app</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
+        <span class="n">conditions</span><span class="p">:</span> <span class="n">Iterable</span><span class="p">[</span><span class="nb">str</span><span class="p">],</span>
+        <span class="o">*</span><span class="p">,</span>
+        <span class="n">email</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">],</span>
+        <span class="n">kind</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Optional</span><span class="p">[</span><span class="n">Refusal</span><span class="p">]:</span>
+<span class="w">        </span><span class="sd">"""``None`` when *email* accepted all of these *conditions*, else why not.</span>
+
+<span class="sd">        For the code of *app*, which may ask for what its rules name and for what it</span>
+<span class="sd">        owns, and learns nothing of any other condition.</span>
+<span class="sd">        """</span>
+        <span class="n">conditions</span> <span class="o">=</span> <span class="nb">tuple</span><span class="p">(</span><span class="nb">dict</span><span class="o">.</span><span class="n">fromkeys</span><span class="p">(</span><span class="n">conditions</span><span class="p">))</span>
+        <span class="k">for</span> <span class="n">condition</span> <span class="ow">in</span> <span class="n">conditions</span><span class="p">:</span>
+            <span class="k">if</span> <span class="n">problem</span> <span class="o">:=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_not_for</span><span class="p">(</span><span class="n">app</span><span class="p">,</span> <span class="n">condition</span><span class="p">,</span> <span class="n">kind</span><span class="o">=</span><span class="n">kind</span><span class="p">):</span>
+                <span class="n">_logger</span><span class="o">.</span><span class="n">error</span><span class="p">(</span><span class="s2">"enlace_auth: </span><span class="si">%r</span><span class="s2"> requires </span><span class="si">%s</span><span class="s2">"</span><span class="p">,</span> <span class="n">app</span><span class="p">,</span> <span class="n">problem</span><span class="p">)</span>
+                <span class="k">return</span> <span class="n">Refusal</span><span class="p">(</span><span class="s2">"unavailable"</span><span class="p">)</span>
+        <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_conditions</span><span class="w"> </span><span class="kn">import</span> <span class="n">PathRules</span>
+
+        <span class="n">asked</span> <span class="o">=</span> <span class="n">PathRules</span><span class="p">(</span><span class="n">require</span><span class="o">=</span><span class="n">conditions</span><span class="p">)</span>
+        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_refusal</span><span class="p">(</span><span class="n">app</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">_make</span><span class="p">(</span><span class="k">lambda</span> <span class="n">_</span><span class="p">:</span> <span class="n">asked</span><span class="p">),</span> <span class="s2">"/"</span><span class="p">,</span> <span class="n">email</span><span class="o">=</span><span class="n">email</span><span class="p">)</span></div>
+
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">_not_for</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">app</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">condition</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">kind</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]):</span>
+<span class="w">        </span><span class="sd">"""Why the code of *app* cannot require *condition*; ``None`` when it can."""</span>
+        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">ledger</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="k">return</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">condition</span><span class="si">}</span><span class="s2">, but [auth.conditions] </span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">problem</span><span class="si">}</span><span class="s2">"</span>
+        <span class="n">declared</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">registry</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">condition</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">declared</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="k">return</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">condition</span><span class="si">}</span><span class="s2">, but no condition with that id is declared"</span>
+        <span class="k">if</span> <span class="n">condition</span> <span class="ow">not</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">named_by</span><span class="p">(</span><span class="n">app</span><span class="p">)</span> <span class="ow">and</span> <span class="n">declared</span><span class="o">.</span><span class="n">owner</span> <span class="o">!=</span> <span class="n">app</span><span class="p">:</span>
+            <span class="k">return</span> <span class="p">(</span>
+                <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">condition</span><span class="si">}</span><span class="s2">, which is not its own, and no rule of it asks for it "</span>
+                <span class="s2">"(an offer with nothing to accept beside it does not count)"</span>
+            <span class="p">)</span>
+        <span class="k">if</span> <span class="n">kind</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">declared</span><span class="o">.</span><span class="n">kind</span> <span class="o">!=</span> <span class="n">kind</span><span class="p">:</span>
+            <span class="k">return</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">condition</span><span class="si">}</span><span class="s2"> as a </span><span class="si">{</span><span class="n">kind</span><span class="si">}</span><span class="s2">, but it is declared as </span><span class="si">{</span><span class="n">declared</span><span class="o">.</span><span class="n">kind</span><span class="si">}</span><span class="s2">"</span>
+        <span class="k">if</span> <span class="n">declared</span><span class="o">.</span><span class="n">mode</span> <span class="o">!=</span> <span class="s2">"once"</span><span class="p">:</span>
+            <span class="k">return</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">condition</span><span class="si">}</span><span class="s2">, which is asked each time: that cannot be required yet"</span>
+        <span class="k">return</span> <span class="kc">None</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">_refusal</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">app</span><span class="p">,</span> <span class="n">conditions</span><span class="p">,</span> <span class="n">asked</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">email</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Optional</span><span class="p">[</span><span class="n">Refusal</span><span class="p">]:</span>
+<span class="w">        </span><span class="sd">"""What *conditions* answer to whoever has the account *email*, or to nobody."""</span>
+        <span class="n">subject</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">subject</span><span class="p">(</span><span class="n">email</span><span class="p">)</span> <span class="k">if</span> <span class="n">email</span> <span class="k">else</span> <span class="kc">None</span>
         <span class="n">decision</span> <span class="o">=</span> <span class="n">conditions</span><span class="o">.</span><span class="n">decide</span><span class="p">(</span><span class="n">subject</span><span class="p">,</span> <span class="n">asked</span><span class="p">,</span> <span class="n">allowed</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
         <span class="k">if</span> <span class="n">decision</span><span class="o">.</span><span class="n">outcome</span> <span class="o">==</span> <span class="s2">"allow"</span><span class="p">:</span>
             <span class="k">return</span> <span class="kc">None</span>
@@ -893,8 +945,7 @@ window.runMermaid = runMermaid;</script>
         <span class="k">if</span> <span class="n">decision</span><span class="o">.</span><span class="n">code</span> <span class="o">==</span> <span class="s2">"unclear_path"</span><span class="p">:</span>
             <span class="k">return</span> <span class="n">Refusal</span><span class="p">(</span><span class="s2">"unclear"</span><span class="p">)</span>
         <span class="n">_logger</span><span class="o">.</span><span class="n">error</span><span class="p">(</span><span class="s2">"enlace_auth: conditions of </span><span class="si">%r</span><span class="s2">: </span><span class="si">%s</span><span class="s2">"</span><span class="p">,</span> <span class="n">app</span><span class="p">,</span> <span class="n">decision</span><span class="o">.</span><span class="n">reasons</span><span class="p">)</span>
-        <span class="k">return</span> <span class="n">Refusal</span><span class="p">(</span><span class="s2">"unavailable"</span><span class="p">)</span></div>
-
+        <span class="k">return</span> <span class="n">Refusal</span><span class="p">(</span><span class="s2">"unavailable"</span><span class="p">)</span>
 
     <span class="c1"># --- the question sent to the page</span>
 

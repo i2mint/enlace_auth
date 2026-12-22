@@ -44,7 +44,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../_static/documentation_options.js?v=3992526b"></script>
+    <script src="../_static/documentation_options.js?v=aa125c18"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -58,7 +58,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.1.110" />
+  <meta name="docsearch:version" content="0.1.112" />
   
     
     <script src="../_static/searchtools.js"></script>
@@ -348,6 +348,7 @@
 </ul>
 </details></li>
 <li class="toctree-l2 current active has-children"><a class="reference internal" href="enlace_auth.conditions.html">enlace_auth.conditions</a><details open="open"><summary><span class="toctree-toggle" role="presentation"><i class="fa-solid fa-chevron-down"></i></span></summary><ul class="current">
+<li class="toctree-l3"><a class="reference internal" href="enlace_auth.conditions.backend.html">enlace_auth.conditions.backend</a></li>
 <li class="toctree-l3"><a class="reference internal" href="enlace_auth.conditions.pages.html">enlace_auth.conditions.pages</a></li>
 <li class="toctree-l3"><a class="reference internal" href="enlace_auth.conditions.routes.html">enlace_auth.conditions.routes</a></li>
 <li class="toctree-l3 current active"><a aria-current="page" class="current reference internal" href="#">enlace_auth.conditions.service</a></li>
@@ -597,6 +598,19 @@ not known here, so a rule holds when the path is under it from any of them.</p>
 </dd></dl>
 
 <dl class="py method">
+<dt class="sig sig-object py" id="enlace_auth.conditions.service.AppConditions.missing">
+<span class="sig-name descname"><span class="pre">missing</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">app</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">conditions</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">email</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">kind</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/enlace_auth/conditions/service.html#AppConditions.missing"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#enlace_auth.conditions.service.AppConditions.missing" title="Link to this definition">#</a></dt>
+<dd><p><code class="docutils literal notranslate"><span class="pre">None</span></code> when <em>email</em> accepted all of these <em>conditions</em>, else why not.</p>
+<p>For the code of <em>app</em>, which may ask for what its rules name and for what it
+owns, and learns nothing of any other condition.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Optional" title="(in Python v3.15)"><code class="xref py py-data docutils literal notranslate"><span class="pre">Optional</span></code></a>[<a class="reference internal" href="#enlace_auth.conditions.service.Refusal" title="enlace_auth.conditions.service.Refusal"><code class="xref py py-class docutils literal notranslate"><span class="pre">Refusal</span></code></a>]</span></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
 <dt class="sig sig-object py" id="enlace_auth.conditions.service.AppConditions.named_by">
 <span class="sig-name descname"><span class="pre">named_by</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">app</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/enlace_auth/conditions/service.html#AppConditions.named_by"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#enlace_auth.conditions.service.AppConditions.named_by" title="Link to this definition">#</a></dt>
 <dd><p>The conditions that <em>app</em>’s own rules ask for, or offer beside one they ask
@@ -802,6 +816,7 @@ if there is one.</p>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.conditions.service.AppConditions.apps"><code class="docutils literal notranslate"><span class="pre">AppConditions.apps</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.conditions.service.AppConditions.check"><code class="docutils literal notranslate"><span class="pre">AppConditions.check()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.conditions.service.AppConditions.lock"><code class="docutils literal notranslate"><span class="pre">AppConditions.lock</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.conditions.service.AppConditions.missing"><code class="docutils literal notranslate"><span class="pre">AppConditions.missing()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.conditions.service.AppConditions.named_by"><code class="docutils literal notranslate"><span class="pre">AppConditions.named_by()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.conditions.service.AppConditions.problem"><code class="docutils literal notranslate"><span class="pre">AppConditions.problem</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.conditions.service.AppConditions.seal"><code class="docutils literal notranslate"><span class="pre">AppConditions.seal()</span></code></a></li>

@@ -10,11 +10,45 @@ this package is what a platform adds: the settings, who is asking, and the pages
 - [`enlace_auth.conditions.service`](enlace_auth.conditions.service.html.md#module-enlace_auth.conditions.service): from `[auth.conditions]` to the check that
   the gate makes, and the signed question it sends a visitor to the page with;
 - [`enlace_auth.conditions.routes`](enlace_auth.conditions.routes.html.md#module-enlace_auth.conditions.routes): `/auth/conditions` and what it posts to;
-- [`enlace_auth.conditions.pages`](enlace_auth.conditions.pages.html.md#module-enlace_auth.conditions.pages): the two pages.
+- [`enlace_auth.conditions.pages`](enlace_auth.conditions.pages.html.md#module-enlace_auth.conditions.pages): the two pages;
+- [`enlace_auth.conditions.backend`](enlace_auth.conditions.backend.html.md#module-enlace_auth.conditions.backend): what an app’s own code asks,
+  [`require_conditions()`](#enlace_auth.conditions.require_conditions) and [`require_purposes()`](#enlace_auth.conditions.require_purposes).
+
+### Functions
+
+| [`require_conditions`](#enlace_auth.conditions.require_conditions)(\*conditions)   | A FastAPI dependency: whoever asks has accepted all of *conditions*.         |
+|-------------------------------------------------------------------------------------|------------------------------------------------------------------------------|
+| [`require_purposes`](#enlace_auth.conditions.require_purposes)(\*purposes)       | A FastAPI dependency: whoever asks agrees, now, to these uses of their data. |
+
+### enlace_auth.conditions.require_conditions(\*conditions)
+
+A FastAPI dependency: whoever asks has accepted all of *conditions*.
+
+```pycon
+>>> require_conditions()
+Traceback (most recent call last):
+...
+TypeError: require_conditions takes the ids of the conditions, at least one
+```
+
+* **Return type:**
+  [`Callable`](https://docs.python.org/3/library/typing.html#typing.Callable)[[`HTTPConnection`], [`None`](https://docs.python.org/3/builtins/constants.html#None)]
+
+### enlace_auth.conditions.require_purposes(\*purposes)
+
+A FastAPI dependency: whoever asks agrees, now, to these uses of their data.
+
+Like [`require_conditions()`](#enlace_auth.conditions.require_conditions), for conditions declared with `kind = "purpose"`
+and no other: those can always be taken back, so the answer is looked up at each
+request. Put it where the data is *used*, not only where it is collected.
+
+* **Return type:**
+  [`Callable`](https://docs.python.org/3/library/typing.html#typing.Callable)[[`HTTPConnection`], [`None`](https://docs.python.org/3/builtins/constants.html#None)]
 
 ### Modules
 
-| [`pages`](enlace_auth.conditions.pages.html.md#module-enlace_auth.conditions.pages)     | The two pages of conditions: what is asked before an app opens, and what was.   |
-|------------------------------------------------------------------------------------------------|---------------------------------------------------------------------------------|
-| [`routes`](enlace_auth.conditions.routes.html.md#module-enlace_auth.conditions.routes)   | `/auth/conditions`: read what is asked, accept it, see it again, take it back.  |
-| [`service`](enlace_auth.conditions.service.html.md#module-enlace_auth.conditions.service) | From `[auth.conditions]` to the check that the gate makes for each request.     |
+| [`backend`](enlace_auth.conditions.backend.html.md#module-enlace_auth.conditions.backend)   | What an app's own backend asks about conditions: `request.state.conditions`.   |
+|--------------------------------------------------------------------------------------------------|--------------------------------------------------------------------------------|
+| [`pages`](enlace_auth.conditions.pages.html.md#module-enlace_auth.conditions.pages)       | The two pages of conditions: what is asked before an app opens, and what was.  |
+| [`routes`](enlace_auth.conditions.routes.html.md#module-enlace_auth.conditions.routes)     | `/auth/conditions`: read what is asked, accept it, see it again, take it back. |
+| [`service`](enlace_auth.conditions.service.html.md#module-enlace_auth.conditions.service)   | From `[auth.conditions]` to the check that the gate makes for each request.    |

@@ -4,12 +4,20 @@ enlace\_auth.conditions
 .. automodule:: enlace_auth.conditions
 
    
+   .. rubric:: Functions
+
+   .. autosummary::
+   
+      require_conditions
+      require_purposes
+   
 .. rubric:: Modules
 
 .. autosummary::
    :toctree:
    :recursive:
 
+   backend
    pages
    routes
    service

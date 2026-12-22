@@ -5,7 +5,7 @@ orphan: true
 
 # About this build
 
-This documentation was built on **2026-12-22 23:39 UTC** from commit <a href="https://github.com/i2mint/enlace_auth/commit/d6be26bb1094c201580473beaf99f453e88c4e5b"><code>d6be26b</code></a> on branch <code>main</code>, for **enlace&#95;auth 0.1.110** (from <code>pyproject.toml</code>).
+This documentation was built on **2026-12-22 23:47 UTC** from commit <a href="https://github.com/i2mint/enlace_auth/commit/3d161705771b51833bf502b9909c02b7cc7b5d36"><code>3d16170</code></a> on branch <code>main</code>, for **enlace&#95;auth 0.1.112** (from <code>pyproject.toml</code>).
 
 :::{note}
 Nothing suggests a mismatch: the tree was clean at the commit above, and the documented version is the one on PyPI.
@@ -15,9 +15,9 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 
 | | |
 |---|---|
-| Commit | <a href="https://github.com/i2mint/enlace_auth/commit/d6be26bb1094c201580473beaf99f453e88c4e5b"><code>d6be26bb1094c201580473beaf99f453e88c4e5b</code></a> |
+| Commit | <a href="https://github.com/i2mint/enlace_auth/commit/3d161705771b51833bf502b9909c02b7cc7b5d36"><code>3d161705771b51833bf502b9909c02b7cc7b5d36</code></a> |
 | Branch | <code>main</code> |
-| Tags at this commit | none |
+| Tags at this commit | <code>0.1.112</code> |
 | Working tree | clean |
 | Remote | <code>https://github.com/i2mint/enlace&#95;auth</code> |
 
@@ -26,9 +26,9 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 | | |
 |---|---|
 | Repository | <code>i2mint/enlace&#95;auth</code> |
-| Run | <a href="https://github.com/i2mint/enlace_auth/actions/runs/51198826297">51198826297</a> |
+| Run | <a href="https://github.com/i2mint/enlace_auth/actions/runs/51199988375">51199988375</a> |
 | Ref | <code>refs/heads/main</code> |
-| Event commit | <code>d6be26bb1094c201580473beaf99f453e88c4e5b</code> (in the history of the built commit) |
+| Event commit | <code>44b114b0dd573197c748688a33127cb822e6b5f3</code> (in the history of the built commit) |
 
 ## Tools
 
@@ -53,13 +53,13 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 
 ## Package on PyPI
 
-Latest release: <a href="https://pypi.org/project/enlace_auth/0.1.110/">0.1.110</a>, the same as the documented version.
+Latest release: <a href="https://pypi.org/project/enlace_auth/0.1.112/">0.1.112</a>, the same as the documented version.
 
 ## Reproduce
 
 ```bash
 git clone https://github.com/i2mint/enlace_auth && cd enlace_auth
-git checkout d6be26bb1094c201580473beaf99f453e88c4e5b
+git checkout 3d161705771b51833bf502b9909c02b7cc7b5d36
 pip install "epythet==0.2.26"
 epythet quickstart . --ignore tests/ scrap/ examples/
 ```

@@ -1,0 +1,26 @@
+enlace\_auth.conditions.backend
+===============================
+
+.. automodule:: enlace_auth.conditions.backend
+
+   
+   .. rubric:: Module Attributes
+
+   .. autosummary::
+   
+      STATUS
+   
+   .. rubric:: Functions
+
+   .. autosummary::
+   
+      require_conditions
+      require_purposes
+      without_mark
+   
+   .. rubric:: Classes
+
+   .. autosummary::
+   
+      HereAndNow
+   

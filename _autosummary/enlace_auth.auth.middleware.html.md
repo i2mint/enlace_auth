@@ -41,7 +41,10 @@ machine-readable 401.
 
 Conditions (`[auth.conditions]`, [`enlace_auth.conditions`](enlace_auth.conditions.html.md#module-enlace_auth.conditions)) are looked at last,
 once the rule above admitted the request: something still to accept sends a browser to
-`/auth/conditions` (303) and answers anything else 403 `conditions_required`.
+`/auth/conditions` (303) and answers anything else 403 `conditions_required`. The
+app’s own code asks for more through `request.state.conditions`
+([`enlace_auth.conditions.backend`](enlace_auth.conditions.backend.html.md#module-enlace_auth.conditions.backend); `None` when they are off), and is answered for
+in the same way.
 
 Design notes:
 

@@ -1,32 +1,34 @@
 {
   "schema_version": 1,
-  "built_at": "2026-12-22T23:39:16Z",
+  "built_at": "2026-12-22T23:47:00Z",
   "package": {
     "name": "enlace_auth",
-    "version": "0.1.110",
+    "version": "0.1.112",
     "display_name": "enlace_auth",
     "source": "pyproject.toml"
   },
   "git": {
     "available": true,
-    "commit": "d6be26bb1094c201580473beaf99f453e88c4e5b",
-    "short_commit": "d6be26b",
+    "commit": "3d161705771b51833bf502b9909c02b7cc7b5d36",
+    "short_commit": "3d16170",
     "branch": "main",
-    "tags": [],
+    "tags": [
+      "0.1.112"
+    ],
     "dirty": false,
     "remote_url": "https://github.com/i2mint/enlace_auth",
-    "commit_url": "https://github.com/i2mint/enlace_auth/commit/d6be26bb1094c201580473beaf99f453e88c4e5b",
+    "commit_url": "https://github.com/i2mint/enlace_auth/commit/3d161705771b51833bf502b9909c02b7cc7b5d36",
     "error": null
   },
   "ci": {
     "provider": "github",
     "repository": "i2mint/enlace_auth",
-    "sha": "d6be26bb1094c201580473beaf99f453e88c4e5b",
+    "sha": "44b114b0dd573197c748688a33127cb822e6b5f3",
     "sha_in_history": true,
     "ref": "refs/heads/main",
     "ref_name": "main",
-    "run_id": "51198826297",
-    "run_url": "https://github.com/i2mint/enlace_auth/actions/runs/51198826297",
+    "run_id": "51199988375",
+    "run_url": "https://github.com/i2mint/enlace_auth/actions/runs/51199988375",
     "server_url": "https://github.com"
   },
   "tools": {
@@ -55,16 +57,16 @@
     "docs_dir": "docsrc"
   },
   "site": {
-    "modules_documented": 66,
-    "objects_documented": 628
+    "modules_documented": 67,
+    "objects_documented": 639
   },
   "pypi": {
     "checked": true,
-    "latest": "0.1.110",
+    "latest": "0.1.112",
     "relation": "same",
     "error": null
   },
-  "reproduce": "git clone https://github.com/i2mint/enlace_auth && cd enlace_auth\ngit checkout d6be26bb1094c201580473beaf99f453e88c4e5b\npip install \"epythet==0.2.26\"\nepythet quickstart . --ignore tests/ scrap/ examples/",
+  "reproduce": "git clone https://github.com/i2mint/enlace_auth && cd enlace_auth\ngit checkout 3d161705771b51833bf502b9909c02b7cc7b5d36\npip install \"epythet==0.2.26\"\nepythet quickstart . --ignore tests/ scrap/ examples/",
   "warnings": [],
   "alignment": {
     "aligned": true,

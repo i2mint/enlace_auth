@@ -216,8 +216,23 @@ It needs the `enlace_conditions` package, which is not on PyPI yet, and a key of
 - **Deleting an account** removes what it accepted, also while `[auth.conditions]` is off. If that cannot be done (no key, no package), the answer names `conditions` under `failed`: put it right, then finish the deletion as for any other step. (`enlace-auth forget-conditions EMAIL` removes only what an account accepted; it exits with 1 when nothing is recorded, which is also so of an account that never accepted anything.) A record made with another key cannot be found. Set `keep_facts = true` to keep it, without a name, when your retention rule asks for proof: an account made again with that address has then accepted it.
 - **An `offer` is only shown beside something to accept.** Alone, it stops nobody and is not shown.
 - **A feature for who accepted.** `[features] ai_tips = "accepted:notes.ai"` in the app’s `app.toml` turns the feature on for the accounts whose acceptance of `notes.ai` counts now, and off from the next request once they take it back. The app’s own rules must ask for `notes.ai`, or offer it beside one they ask for; any other name admits nobody, and the log and `enlace-auth features` say why. **Ask for it on a path of its own**, `"/ai/" = ["notes.ai"]`: whoever goes there can accept it, now or later. Declare it with `kind = "purpose"` (or `revocable = true`), or it cannot be taken back. An `offer` is no place for it: it is made once, beside something still to accept, so whoever said no, or accepted older words, may never see it again.
+- **From an app’s own code**, for what has no path of its own (an album that somebody made, a button that uses their data):
+  ```python
+  from fastapi import Depends
+  from enlace_auth.conditions import require_conditions, require_purposes
+
+
+  @app.get("/albums/{id}", dependencies=[Depends(require_conditions("notes.family"))])
+  def album(id: str): ...
+
+
+  @app.post("/summary", dependencies=[Depends(require_purposes("notes.ai"))])  # a fetch
+  def summarize(): ...
+  ```
+
+  Whoever has not accepted gets the gate’s own answer: a browser is sent to the page that asks for just that, anything else gets the 403 with `accept_url`. An app may name its own conditions (`notes.*`), and any that its rules name; another one, or one of the wrong kind, answers 503 and the log says why. `require_purposes` takes only conditions with `kind = "purpose"`: put it where the data is used, so that taking the consent back holds from the next request. A form that a page posts gets the 403 as JSON, like the path rules’ own: ask on the page that holds the form too. If the app has a handler of its own for `HTTPException`, it must pass `exc.headers` on: the gate knows the refusal by them, and without them the person gets a bare refusal and is never asked (the log says so). Without FastAPI: `request.state.conditions.require("notes.ai")`, and answer with the `status_code` and the `headers` of the exception it raises; it is `None` when `[auth.conditions]` is off, which is a no. An app that runs in a process of its own (`mode = "process"`) has no `request.state` from the platform, so there these answer 503: use path rules.
 - **Connectors** (the authorization server below) are not covered: a token is given to an account that accepted nothing, and a connector on a public app that has a rule gets 401, since nobody is signed in to accept it. Write such an app’s rules on the paths its pages use, not on `/`.
-- A condition asked each time (`mode = "per_use"`) cannot be used in a rule yet.
+- A condition asked each time (`mode = "per_use"`) cannot be used in a rule yet, nor required by an app’s code (503).
 
 ### OAuth 2.1 authorization server (MCP connectors)
 

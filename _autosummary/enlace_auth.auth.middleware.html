@@ -44,7 +44,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../_static/documentation_options.js?v=3992526b"></script>
+    <script src="../_static/documentation_options.js?v=aa125c18"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -58,7 +58,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.1.110" />
+  <meta name="docsearch:version" content="0.1.112" />
   
     
     <script src="../_static/searchtools.js"></script>
@@ -348,6 +348,7 @@
 </ul>
 </details></li>
 <li class="toctree-l2 has-children"><a class="reference internal" href="enlace_auth.conditions.html">enlace_auth.conditions</a><details><summary><span class="toctree-toggle" role="presentation"><i class="fa-solid fa-chevron-down"></i></span></summary><ul>
+<li class="toctree-l3"><a class="reference internal" href="enlace_auth.conditions.backend.html">enlace_auth.conditions.backend</a></li>
 <li class="toctree-l3"><a class="reference internal" href="enlace_auth.conditions.pages.html">enlace_auth.conditions.pages</a></li>
 <li class="toctree-l3"><a class="reference internal" href="enlace_auth.conditions.routes.html">enlace_auth.conditions.routes</a></li>
 <li class="toctree-l3"><a class="reference internal" href="enlace_auth.conditions.service.html">enlace_auth.conditions.service</a></li>
@@ -506,7 +507,10 @@ somewhere meaningful instead of seeing a raw JSON error. Non-HTML requests
 machine-readable 401.</p>
 <p>Conditions (<code class="docutils literal notranslate"><span class="pre">[auth.conditions]</span></code>, <a class="reference internal" href="enlace_auth.conditions.html#module-enlace_auth.conditions" title="enlace_auth.conditions"><code class="xref py py-mod docutils literal notranslate"><span class="pre">enlace_auth.conditions</span></code></a>) are looked at last,
 once the rule above admitted the request: something still to accept sends a browser to
-<code class="docutils literal notranslate"><span class="pre">/auth/conditions</span></code> (303) and answers anything else 403 <code class="docutils literal notranslate"><span class="pre">conditions_required</span></code>.</p>
+<code class="docutils literal notranslate"><span class="pre">/auth/conditions</span></code> (303) and answers anything else 403 <code class="docutils literal notranslate"><span class="pre">conditions_required</span></code>. The
+app’s own code asks for more through <code class="docutils literal notranslate"><span class="pre">request.state.conditions</span></code>
+(<a class="reference internal" href="enlace_auth.conditions.backend.html#module-enlace_auth.conditions.backend" title="enlace_auth.conditions.backend"><code class="xref py py-mod docutils literal notranslate"><span class="pre">enlace_auth.conditions.backend</span></code></a>; <code class="docutils literal notranslate"><span class="pre">None</span></code> when they are off), and is answered for
+in the same way.</p>
 <p>Design notes:</p>
 <ul class="simple">
 <li><p>Pure ASGI three-callable pattern. Never <code class="docutils literal notranslate"><span class="pre">BaseHTTPMiddleware</span></code> (see

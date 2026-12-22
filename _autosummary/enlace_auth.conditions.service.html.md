@@ -89,6 +89,16 @@ not known here, so a rule holds when the path is under it from any of them.
 
 Held from reading what somebody answered to writing what follows.
 
+#### missing(app, conditions, `*`, email, kind=None)
+
+`None` when *email* accepted all of these *conditions*, else why not.
+
+For the code of *app*, which may ask for what its rules name and for what it
+owns, and learns nothing of any other condition.
+
+* **Return type:**
+  [`Optional`](https://docs.python.org/3/library/typing.html#typing.Optional)[[`Refusal`](#enlace_auth.conditions.service.Refusal)]
+
 #### named_by(app)
 
 The conditions that *app*’s own rules ask for, or offer beside one they ask
