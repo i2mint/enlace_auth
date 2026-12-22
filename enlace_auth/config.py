@@ -304,7 +304,7 @@ class SignupConfig(_StrictModel):
     terms_url: Optional[str] = None
     terms_version: Optional[str] = Field(
         default=None,
-        description="Stored on each account created, as the terms it accepted.",
+        description="Stored on each account created, as the terms there were then.",
     )
     terms_condition: Optional[str] = Field(
         default=None,

@@ -65,8 +65,27 @@ def test_an_account_keeps_the_version_in_force_when_it_was_made(
     client, record = _sign_up(make_platform, monkeypatch)
     assert record["terms_version"] == "notes.terms@1"
     assert record["terms_accepted_at"] == record["created_at"]
-    # A note and no acceptance: nobody ticked anything.
+    # Nothing in the ledger: nobody ticked anything.
     assert client.get("/auth/conditions/mine").json()["conditions"] == []
+
+
+def test_a_sign_in_with_a_provider_is_told_the_terms_too(
+    make_platform,  # noqa: F811
+    monkeypatch,
+):
+    pytest.importorskip("enlace_conditions")
+    from enlace_auth.auth import oauth
+
+    given = {}
+    monkeypatch.setattr(oauth, "make_oauth_router", lambda **kw: given.update(kw))
+    provider = {
+        "client_id_env": "CLIENT_ID",
+        "client_secret_env": "SECRET",
+        "server_metadata_url": "https://idp.example/openid",
+    }
+    signup = {"terms_condition": "notes.terms"}
+    make_platform({}, signup=signup, oauth={"idp": provider})
+    assert given["terms_version"]() == "notes.terms@1"
 
 
 @pytest.mark.parametrize("when, version", [("2026-01-01", 2), ("2999-01-01", 1)])
@@ -94,3 +113,24 @@ def test_an_unknown_condition_is_said_at_the_start(
     assert "notes.gone" in caplog.text and "no condition is declared" in caplog.text
     _, record = _sign_up(make_platform, monkeypatch, terms="notes.gone")
     assert record["terms_version"] == "notes.gone"
+
+
+@pytest.mark.parametrize(
+    "terms, url, said",
+    [
+        ("notes.terms", None, "names no terms"),
+        ("notes.share", "/terms", "it is a purpose"),
+        ("notes.terms", "/terms", None),
+    ],
+)
+def test_terms_that_nobody_is_shown_or_that_are_none_are_said_at_the_start(
+    make_platform,  # noqa: F811
+    caplog,
+    terms,
+    url,
+    said,
+):
+    pytest.importorskip("enlace_conditions")
+    with caplog.at_level(logging.ERROR):
+        make_platform(None, signup={"terms_condition": terms, "terms_url": url})
+    assert said in caplog.text if said else "terms_condition" not in caplog.text

@@ -228,7 +228,7 @@ def make_signup_router(
             URL under it (see :mod:`enlace_auth.auth.cookie_policy`).
         public_base_url: the origin put in mailed links. Without it the link is
             built from the request's ``Host``, which the requester controls.
-        terms_version: stored on each account created, as the terms accepted; or
+        terms_version: stored on each account created, as the terms there were; or
             what says so when the account is made.
     """
     router = APIRouter(prefix="/auth")

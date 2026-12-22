@@ -147,6 +147,24 @@ class AppConditions:
         )
         return condition
 
+    def check_terms(self, condition: str, *, url: Optional[str]) -> None:
+        """Say at the start what is wrong with *condition* as the terms of sign-up,
+        which are read at *url*. Sign-up goes on: what an account keeps is a note."""
+        self.in_force(condition)
+        declared = None if self.registry is None else self.registry.get(condition)
+        wrong = []
+        if declared is not None and (declared.kind, declared.mode) != (
+            "agreement",
+            "once",
+        ):
+            wrong.append(f"it is a {declared.kind}, asked {declared.mode}, not terms")
+        if not url:
+            wrong.append("without terms_url, the sign-in page names no terms")
+        for problem in wrong:
+            _logger.error(
+                "enlace_auth: [auth.signup] terms_condition %r: %s", condition, problem
+            )
+
     # --- the gate
 
     def check(

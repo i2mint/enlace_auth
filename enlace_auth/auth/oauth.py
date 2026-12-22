@@ -309,8 +309,8 @@ def make_oauth_router(
     without one it answers the JSON it always did. The provider-verified-email
     requirement is unchanged.
 
-    *terms_version* is stored on an account made from an app, as the terms it accepted;
-    or it is called to say which they are, when the account is made.
+    *terms_version* is stored on each account made, as the terms there were then; or it
+    is called to say which they are, when the account is made.
 
     *admin_emails* may create their account by a first sign-in, whatever
     *can_register* says, but only when the provider itself verified the address
@@ -575,10 +575,11 @@ def make_oauth_router(
                 "oauth_provider": provider,
                 "oauth_links": {provider: subject} if subject else {},
             }
-            if app is not None and terms_version:
-                # Like the email-code sign-up: where, and which terms, it came from.
+            # Like the email-code sign-up: where, and which terms, it came from.
+            if app is not None:
+                created["signup_app"] = app
+            if terms_version:
                 created.update(
-                    signup_app=app,
                     terms_version=(
                         terms_version() if callable(terms_version) else terms_version
                     ),

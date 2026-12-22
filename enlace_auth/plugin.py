@@ -1594,7 +1594,7 @@ def wire(parent: "FastAPI", config) -> None:
     terms_version = auth_cfg.signup.terms_version
     if (terms := auth_cfg.signup.terms_condition) is not None:
         terms_version = partial(conditions.in_force, terms)
-        terms_version()  # what is wrong with it is said at the start, too
+        conditions.check_terms(terms, url=auth_cfg.signup.terms_url)
     signup = _wire_signup(
         config,
         auth_cfg,
