@@ -82,7 +82,7 @@ def test_what_one_accepted_opens_nothing_to_another(make_platform):  # noqa: F81
     "path, said",
     [
         ("/api/notes/wrong", "notes.family as a purpose, but it is declared as agre"),
-        ("/api/notes/unknown", "notes.nothing, which is not its own"),
+        ("/api/notes/unknown", "notes.nothing, but no condition with that id"),
         ("/api/open/album", "'open' requires notes.family, which is not its own"),
     ],
 )
@@ -96,6 +96,36 @@ def test_a_mistake_of_the_app_keeps_everybody_out_and_is_said(
     r = client.get(path)
     assert (r.status_code, r.json()["auth"]) == (503, "conditions_unavailable")
     assert said in caplog.text
+
+
+def test_newer_words_are_asked_for_again(make_platform):  # noqa: F811
+    client = sign_in(make_platform(NO_RULES))
+    _, ask, shown = _asked(client, "/api/notes/album")
+    _accept(client, ask, shown["notes.family"][0])
+    words = make_platform.words / "family.toml"
+    words.write_text(
+        words.read_text()
+        + '[[versions]]\nversion = 2\nmaterial = true\ntexts = { en = "New." }\n'
+    )
+    client = sign_in(make_platform(NO_RULES))
+    _needs(client, "/api/notes/album", "notes.family")
+
+
+def test_what_is_asked_each_time_cannot_be_required_yet(make_platform, caplog):  # noqa: F811
+    words = (make_platform.words / "family.toml").read_text()
+    (make_platform.words / "each.toml").write_text(
+        'mode = "per_use"\n' + words.replace("notes.family", "notes.each")
+    )
+    client = sign_in(make_platform(NO_RULES))
+    assert client.get("/api/notes/each").status_code == 503
+    assert "notes.each, which is asked each time" in caplog.text
+
+
+def test_with_conditions_off_nobody_is_let_through(make_platform, caplog):  # noqa: F811
+    client = sign_in(make_platform(False))
+    assert client.get("/api/notes/here").json() == "None"
+    assert client.get("/api/notes/album").status_code == 503
+    assert "[auth.conditions] is off, or the app runs" in caplog.text
 
 
 def test_an_app_may_ask_for_what_its_rules_name(make_platform):  # noqa: F811

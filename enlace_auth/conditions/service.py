@@ -176,10 +176,13 @@ class AppConditions:
         if self.ledger is None:
             return f"{condition}, but [auth.conditions] {self.problem}"
         declared = self.registry.get(condition)
-        if condition not in self.named_by(app) and (
-            declared is None or declared.owner != app
-        ):
-            return f"{condition}, which is not its own, and no rule of it names it"
+        if declared is None:
+            return f"{condition}, but no condition with that id is declared"
+        if condition not in self.named_by(app) and declared.owner != app:
+            return (
+                f"{condition}, which is not its own, and no rule of it asks for it "
+                "(an offer with nothing to accept beside it does not count)"
+            )
         if kind is not None and declared.kind != kind:
             return f"{condition} as a {kind}, but it is declared as {declared.kind}"
         if declared.mode != "once":

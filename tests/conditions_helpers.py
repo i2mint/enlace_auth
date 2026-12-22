@@ -71,6 +71,12 @@ _SERVER = textwrap.dedent(
         except HTTPException:
             pass
         raise HTTPException(status, "for the app's own reason")
+    @app.get("/each", dependencies=[Depends(require_conditions("notes.each"))])
+    def each():
+        return "each"
+    @app.get("/here")
+    def here(request: Request):
+        return repr(request.state.conditions)
     @app.websocket("/album/live")
     async def album_live(ws: WebSocket, _=FAMILY[0]):
         await ws.accept()
