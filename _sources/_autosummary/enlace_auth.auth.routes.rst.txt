@@ -4,6 +4,12 @@ enlace\_auth.auth.routes
 .. automodule:: enlace_auth.auth.routes
 
    
+   .. rubric:: Module Attributes
+
+   .. autosummary::
+   
+      Counts
+   
    .. rubric:: Functions
 
    .. autosummary::

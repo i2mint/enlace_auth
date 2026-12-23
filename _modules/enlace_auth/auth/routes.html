@@ -41,7 +41,7 @@
   <link rel="preload" as="script" href="../../../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../../../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../../../_static/documentation_options.js?v=a33aa8cd"></script>
+    <script src="../../../_static/documentation_options.js?v=68b33800"></script>
     <script src="../../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -411,7 +411,7 @@ window.runMermaid = runMermaid;</script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.1.123" />
+  <meta name="docsearch:version" content="0.1.124" />
   
     
     <script src="../../../_static/searchtools.js"></script>
@@ -738,7 +738,9 @@ window.runMermaid = runMermaid;</script>
 <span class="kn">from</span><span class="w"> </span><span class="nn">__future__</span><span class="w"> </span><span class="kn">import</span> <span class="n">annotations</span>
 
 <span class="kn">import</span><span class="w"> </span><span class="nn">functools</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">logging</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">math</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">time</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Any</span><span class="p">,</span> <span class="n">Callable</span><span class="p">,</span> <span class="n">Optional</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">urllib.parse</span><span class="w"> </span><span class="kn">import</span> <span class="n">quote</span>
 
@@ -789,6 +791,14 @@ window.runMermaid = runMermaid;</script>
 <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.features</span><span class="w"> </span><span class="kn">import</span> <span class="n">Principal</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.ratelimit</span><span class="w"> </span><span class="kn">import</span> <span class="n">AccountKey</span><span class="p">,</span> <span class="n">FailureLimit</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.signup.texts</span><span class="w"> </span><span class="kn">import</span> <span class="n">pick_lang</span><span class="p">,</span> <span class="n">t</span>
+
+<span class="n">_logger</span> <span class="o">=</span> <span class="n">logging</span><span class="o">.</span><span class="n">getLogger</span><span class="p">(</span><span class="s2">"enlace_auth"</span><span class="p">)</span>
+
+<span class="c1">#: What a failed password adds to: each limit, and the key it is counted under there.</span>
+<span class="n">Counts</span> <span class="o">=</span> <span class="nb">list</span><span class="p">[</span><span class="nb">tuple</span><span class="p">[</span><span class="n">FailureLimit</span><span class="p">,</span> <span class="nb">str</span><span class="p">]]</span>
+
+<span class="c1">#: Seconds between two lines of the log about addresses that are refused.</span>
+<span class="n">_SAY_AGAIN_AFTER</span> <span class="o">=</span> <span class="mi">300</span>
 
 <span class="c1">#: A page is in the browser's language: a cache keeps one of each.</span>
 <span class="n">_BY_LANGUAGE</span> <span class="o">=</span> <span class="p">{</span><span class="s2">"Vary"</span><span class="p">:</span> <span class="s2">"Accept-Language"</span><span class="p">}</span>
@@ -848,7 +858,9 @@ window.runMermaid = runMermaid;</script>
     <span class="n">reset_allowed</span><span class="p">:</span> <span class="n">Callable</span><span class="p">[[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Request</span><span class="p">],</span> <span class="nb">bool</span><span class="p">]</span> <span class="o">=</span> <span class="k">lambda</span> <span class="n">_email</span><span class="p">,</span> <span class="n">_request</span><span class="p">:</span> <span class="kc">True</span><span class="p">,</span>
     <span class="n">account_failures</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">FailureLimit</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="n">shared_failures</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">FailureLimit</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="n">address_failures</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">FailureLimit</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="n">client_ip</span><span class="p">:</span> <span class="n">Callable</span><span class="p">[[</span><span class="n">Request</span><span class="p">],</span> <span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="n">_peer_host</span><span class="p">,</span>
+    <span class="n">is_everybody</span><span class="p">:</span> <span class="n">Callable</span><span class="p">[[</span><span class="n">Request</span><span class="p">],</span> <span class="nb">bool</span><span class="p">]</span> <span class="o">=</span> <span class="k">lambda</span> <span class="n">_request</span><span class="p">:</span> <span class="kc">False</span><span class="p">,</span>
     <span class="n">login_page_extras</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">Callable</span><span class="p">[[</span><span class="n">Request</span><span class="p">,</span> <span class="nb">str</span><span class="p">],</span> <span class="nb">dict</span><span class="p">]]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="n">link_previews</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">LinkPreviews</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="n">account_page_extras</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">Callable</span><span class="p">[[</span><span class="n">Request</span><span class="p">,</span> <span class="nb">str</span><span class="p">],</span> <span class="nb">dict</span><span class="p">]]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
@@ -893,8 +905,14 @@ window.runMermaid = runMermaid;</script>
 <span class="sd">            send for one account, and for one ``protected:shared`` app; over it the</span>
 <span class="sd">            answer is 429, whatever the password (default: 10, and 100, in 5 minutes,</span>
 <span class="sd">            counted in memory).</span>
+<span class="sd">        address_failures: how many wrong passwords one client may send for all accounts</span>
+<span class="sd">            together, but for those that its browsers are signed in to. None: no limit.</span>
+<span class="sd">            Pass *is_everybody* with it.</span>
 <span class="sd">        client_ip: ``(request) -&gt; str``, the client those count (the plugin reads</span>
 <span class="sd">            ``X-Forwarded-For`` only from a trusted proxy).</span>
+<span class="sd">        is_everybody: ``(request) -&gt; bool``, whether that address may be every client's</span>
+<span class="sd">            (a proxy's). *address_failures* does not apply then: anybody could shut</span>
+<span class="sd">            everybody out.</span>
 <span class="sd">        login_page_extras / account_page_extras: ``(request, next_url or</span>
 <span class="sd">            email) -&gt; kwargs`` added to the sign-in and account pages (the</span>
 <span class="sd">            sign-up router's "continue with email" step and deletion card).</span>
@@ -930,6 +948,7 @@ window.runMermaid = runMermaid;</script>
 
     <span class="n">account_failures</span> <span class="o">=</span> <span class="n">account_failures</span> <span class="ow">or</span> <span class="n">FailureLimit</span><span class="p">()</span>
     <span class="n">shared_failures</span> <span class="o">=</span> <span class="n">shared_failures</span> <span class="ow">or</span> <span class="n">FailureLimit</span><span class="p">(</span><span class="n">limit</span><span class="o">=</span><span class="mi">100</span><span class="p">)</span>
+    <span class="n">address_limit_said</span> <span class="o">=</span> <span class="o">-</span><span class="n">math</span><span class="o">.</span><span class="n">inf</span>  <span class="c1"># when the log last told that it was reached</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">_live_session</span><span class="p">(</span><span class="n">request</span><span class="p">:</span> <span class="n">Request</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">tuple</span><span class="p">[</span><span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">],</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]]:</span>
 <span class="w">        </span><span class="sd">"""``(id, email)`` of the live session this browser holds, if any."""</span>
@@ -938,10 +957,8 @@ window.runMermaid = runMermaid;</script>
         <span class="n">email</span> <span class="o">=</span> <span class="p">(</span><span class="n">session</span> <span class="ow">or</span> <span class="p">{})</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"email"</span><span class="p">)</span>
         <span class="k">return</span> <span class="p">(</span><span class="n">session_id</span><span class="p">,</span> <span class="n">email</span><span class="p">)</span> <span class="k">if</span> <span class="n">email</span> <span class="k">else</span> <span class="p">(</span><span class="kc">None</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span>
 
-    <span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">_matches</span><span class="p">(</span>
-        <span class="n">password</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">hashed</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">],</span> <span class="o">*</span><span class="p">,</span> <span class="n">tries</span><span class="p">:</span> <span class="n">FailureLimit</span><span class="p">,</span> <span class="n">who</span><span class="p">:</span> <span class="nb">str</span>
-    <span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
-<span class="w">        </span><span class="sd">"""Whether *password* is the one of *hashed*; 429 when *who* failed too often.</span>
+    <span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">_matches</span><span class="p">(</span><span class="n">password</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">hashed</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">],</span> <span class="o">*</span><span class="p">,</span> <span class="n">counts</span><span class="p">:</span> <span class="n">Counts</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Whether *password* is the one of *hashed*; 429 when one of *counts* is over.</span>
 
 <span class="sd">        Without a hash there is nothing to match, which takes as long to say, and</span>
 <span class="sd">        counts as much, as a wrong password: neither tells whether there is one.</span>
@@ -950,15 +967,17 @@ window.runMermaid = runMermaid;</script>
         <span class="k">def</span><span class="w"> </span><span class="nf">check</span><span class="p">()</span> <span class="o">-&gt;</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">float</span><span class="p">,</span> <span class="nb">bool</span><span class="p">]:</span>
             <span class="c1"># Asked here and not before the wait for a thread: of many tries sent at</span>
             <span class="c1"># once, those that come after the last one allowed are refused too.</span>
-            <span class="k">if</span> <span class="n">wait</span> <span class="o">:=</span> <span class="n">tries</span><span class="o">.</span><span class="n">wait</span><span class="p">(</span><span class="n">who</span><span class="p">):</span>
+            <span class="k">if</span> <span class="n">wait</span> <span class="o">:=</span> <span class="nb">max</span><span class="p">(</span><span class="n">tries</span><span class="o">.</span><span class="n">wait</span><span class="p">(</span><span class="n">who</span><span class="p">)</span> <span class="k">for</span> <span class="n">tries</span><span class="p">,</span> <span class="n">who</span> <span class="ow">in</span> <span class="n">counts</span><span class="p">):</span>
                 <span class="k">return</span> <span class="n">wait</span><span class="p">,</span> <span class="kc">False</span>
             <span class="n">right</span> <span class="o">=</span> <span class="n">verify_password</span><span class="p">(</span><span class="n">hashed</span> <span class="ow">or</span> <span class="n">_dummy_hash</span><span class="p">(),</span> <span class="n">password</span><span class="p">)</span> <span class="ow">and</span> <span class="nb">bool</span><span class="p">(</span><span class="n">hashed</span><span class="p">)</span>
             <span class="k">if</span> <span class="ow">not</span> <span class="n">right</span><span class="p">:</span>
-                <span class="n">tries</span><span class="o">.</span><span class="n">failed</span><span class="p">(</span><span class="n">who</span><span class="p">)</span>
+                <span class="k">for</span> <span class="n">tries</span><span class="p">,</span> <span class="n">who</span> <span class="ow">in</span> <span class="n">counts</span><span class="p">:</span>
+                    <span class="n">tries</span><span class="o">.</span><span class="n">failed</span><span class="p">(</span><span class="n">who</span><span class="p">)</span>
             <span class="k">return</span> <span class="mf">0.0</span><span class="p">,</span> <span class="n">right</span>
 
         <span class="n">wait</span><span class="p">,</span> <span class="n">right</span> <span class="o">=</span> <span class="k">await</span> <span class="n">in_password_thread</span><span class="p">(</span><span class="n">check</span><span class="p">)</span>
         <span class="k">if</span> <span class="n">wait</span><span class="p">:</span>
+            <span class="n">_say_address_limit</span><span class="p">(</span><span class="n">counts</span><span class="p">)</span>
             <span class="n">mins</span> <span class="o">=</span> <span class="n">math</span><span class="o">.</span><span class="n">ceil</span><span class="p">(</span><span class="n">wait</span> <span class="o">/</span> <span class="mi">60</span><span class="p">)</span>
             <span class="k">raise</span> <span class="n">HTTPException</span><span class="p">(</span>
                 <span class="n">status_code</span><span class="o">=</span><span class="mi">429</span><span class="p">,</span>
@@ -967,28 +986,51 @@ window.runMermaid = runMermaid;</script>
             <span class="p">)</span>
         <span class="k">return</span> <span class="n">right</span>
 
-    <span class="k">def</span><span class="w"> </span><span class="nf">_account_try</span><span class="p">(</span><span class="n">request</span><span class="p">:</span> <span class="n">Request</span><span class="p">,</span> <span class="n">email</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
-<span class="w">        </span><span class="sd">"""Whose failures a try at *email* adds to: this client's at this account.</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">_account_try</span><span class="p">(</span><span class="n">request</span><span class="p">:</span> <span class="n">Request</span><span class="p">,</span> <span class="n">email</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Counts</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""What a failed try at *email* adds to: this client's count at this account,</span>
+<span class="sd">        and at all of them, for who tries one password on many.</span>
 
 <span class="sd">        A browser signed in to the account has its own count, so that nobody who shares</span>
 <span class="sd">        its address can keep its person from signing in again.</span>
 <span class="sd">        """</span>
         <span class="n">session_id</span><span class="p">,</span> <span class="n">signed_in</span> <span class="o">=</span> <span class="n">_live_session</span><span class="p">(</span><span class="n">request</span><span class="p">)</span>
         <span class="k">if</span> <span class="n">session_id</span> <span class="ow">and</span> <span class="n">signed_in</span> <span class="o">==</span> <span class="n">email</span><span class="p">:</span>
-            <span class="k">return</span> <span class="n">AccountKey</span><span class="p">(</span><span class="sa">f</span><span class="s2">"session:</span><span class="si">{</span><span class="n">session_id</span><span class="si">}</span><span class="s2">"</span><span class="p">,</span> <span class="n">account</span><span class="o">=</span><span class="n">email</span><span class="p">)</span>
-        <span class="k">return</span> <span class="n">AccountKey</span><span class="p">(</span><span class="sa">f</span><span class="s2">"account:</span><span class="si">{</span><span class="n">email</span><span class="si">}</span><span class="s2">:</span><span class="si">{</span><span class="n">client_ip</span><span class="p">(</span><span class="n">request</span><span class="p">)</span><span class="si">}</span><span class="s2">"</span><span class="p">,</span> <span class="n">account</span><span class="o">=</span><span class="n">email</span><span class="p">)</span>
+            <span class="n">own</span> <span class="o">=</span> <span class="n">AccountKey</span><span class="p">(</span><span class="sa">f</span><span class="s2">"session:</span><span class="si">{</span><span class="n">session_id</span><span class="si">}</span><span class="s2">"</span><span class="p">,</span> <span class="n">account</span><span class="o">=</span><span class="n">email</span><span class="p">)</span>
+            <span class="k">return</span> <span class="p">[(</span><span class="n">account_failures</span><span class="p">,</span> <span class="n">own</span><span class="p">)]</span>
+        <span class="n">address</span> <span class="o">=</span> <span class="n">client_ip</span><span class="p">(</span><span class="n">request</span><span class="p">)</span>
+        <span class="n">here</span> <span class="o">=</span> <span class="n">AccountKey</span><span class="p">(</span><span class="sa">f</span><span class="s2">"account:</span><span class="si">{</span><span class="n">email</span><span class="si">}</span><span class="s2">:</span><span class="si">{</span><span class="n">address</span><span class="si">}</span><span class="s2">"</span><span class="p">,</span> <span class="n">account</span><span class="o">=</span><span class="n">email</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">address_failures</span> <span class="ow">is</span> <span class="kc">None</span> <span class="ow">or</span> <span class="n">is_everybody</span><span class="p">(</span><span class="n">request</span><span class="p">):</span>
+            <span class="k">return</span> <span class="p">[(</span><span class="n">account_failures</span><span class="p">,</span> <span class="n">here</span><span class="p">)]</span>
+        <span class="k">return</span> <span class="p">[(</span><span class="n">account_failures</span><span class="p">,</span> <span class="n">here</span><span class="p">),</span> <span class="p">(</span><span class="n">address_failures</span><span class="p">,</span> <span class="sa">f</span><span class="s2">"accounts:</span><span class="si">{</span><span class="n">address</span><span class="si">}</span><span class="s2">"</span><span class="p">)]</span>
 
-    <span class="k">def</span><span class="w"> </span><span class="nf">_shared_try</span><span class="p">(</span><span class="n">request</span><span class="p">:</span> <span class="n">Request</span><span class="p">,</span> <span class="n">app</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
-<span class="w">        </span><span class="sd">"""Whose failures a try at the password of *app* adds to.</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">_say_address_limit</span><span class="p">(</span><span class="n">counts</span><span class="p">:</span> <span class="n">Counts</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Tell the operator, once in a while, that a whole address is refused."""</span>
+        <span class="k">nonlocal</span> <span class="n">address_limit_said</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="nb">any</span><span class="p">(</span><span class="n">t</span> <span class="ow">is</span> <span class="n">address_failures</span> <span class="ow">and</span> <span class="n">t</span><span class="o">.</span><span class="n">wait</span><span class="p">(</span><span class="n">who</span><span class="p">)</span> <span class="k">for</span> <span class="n">t</span><span class="p">,</span> <span class="n">who</span> <span class="ow">in</span> <span class="n">counts</span><span class="p">):</span>
+            <span class="k">return</span>
+        <span class="n">now</span> <span class="o">=</span> <span class="n">time</span><span class="o">.</span><span class="n">monotonic</span><span class="p">()</span>
+        <span class="k">if</span> <span class="n">now</span> <span class="o">-</span> <span class="n">address_limit_said</span> <span class="o">&gt;=</span> <span class="n">_SAY_AGAIN_AFTER</span><span class="p">:</span>
+            <span class="n">address_limit_said</span> <span class="o">=</span> <span class="n">now</span>
+            <span class="n">_logger</span><span class="o">.</span><span class="n">warning</span><span class="p">(</span>
+                <span class="s2">"enlace_auth: a client sent too many wrong passwords for all accounts "</span>
+                <span class="s2">"together, so nobody at its address can sign in with one for now. If "</span>
+                <span class="s2">"many people share that address, raise failures_per_address in "</span>
+                <span class="s2">"[auth.signin_limits]; if it is a proxy's, name it in [platform] "</span>
+                <span class="s2">"trusted_proxies"</span>
+            <span class="p">)</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">_shared_try</span><span class="p">(</span><span class="n">request</span><span class="p">:</span> <span class="n">Request</span><span class="p">,</span> <span class="n">app</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Counts</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""What a failed try at the password of *app* adds to.</span>
 
 <span class="sd">        The account's, for a browser signed in to any (not the session's: one account</span>
 <span class="sd">        may open many), else this client's, which a room behind one address shares.</span>
 <span class="sd">        """</span>
         <span class="n">_</span><span class="p">,</span> <span class="n">signed_in</span> <span class="o">=</span> <span class="n">_live_session</span><span class="p">(</span><span class="n">request</span><span class="p">)</span>
+        <span class="n">who</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"app:</span><span class="si">{</span><span class="n">app</span><span class="si">}</span><span class="s2">:</span><span class="si">{</span><span class="n">client_ip</span><span class="p">(</span><span class="n">request</span><span class="p">)</span><span class="si">}</span><span class="s2">"</span>
         <span class="k">if</span> <span class="n">signed_in</span><span class="p">:</span>
             <span class="c1"># No AccountKey: it guards the app, so deleting the account does not end it.</span>
-            <span class="k">return</span> <span class="sa">f</span><span class="s2">"app:</span><span class="si">{</span><span class="n">app</span><span class="si">}</span><span class="s2">:user:</span><span class="si">{</span><span class="n">signed_in</span><span class="si">}</span><span class="s2">"</span>
-        <span class="k">return</span> <span class="sa">f</span><span class="s2">"app:</span><span class="si">{</span><span class="n">app</span><span class="si">}</span><span class="s2">:</span><span class="si">{</span><span class="n">client_ip</span><span class="p">(</span><span class="n">request</span><span class="p">)</span><span class="si">}</span><span class="s2">"</span>
+            <span class="n">who</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"app:</span><span class="si">{</span><span class="n">app</span><span class="si">}</span><span class="s2">:user:</span><span class="si">{</span><span class="n">signed_in</span><span class="si">}</span><span class="s2">"</span>
+        <span class="k">return</span> <span class="p">[(</span><span class="n">shared_failures</span><span class="p">,</span> <span class="n">who</span><span class="p">)]</span>
 
     <span class="nd">@router</span><span class="o">.</span><span class="n">post</span><span class="p">(</span><span class="s2">"/login"</span><span class="p">)</span>
     <span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">login</span><span class="p">(</span>
@@ -1000,8 +1042,8 @@ window.runMermaid = runMermaid;</script>
         <span class="k">except</span> <span class="ne">KeyError</span><span class="p">:</span>
             <span class="n">record</span> <span class="o">=</span> <span class="kc">None</span>
         <span class="n">stored</span> <span class="o">=</span> <span class="n">record</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"password_hash"</span><span class="p">)</span> <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">record</span><span class="p">,</span> <span class="nb">dict</span><span class="p">)</span> <span class="k">else</span> <span class="kc">None</span>
-        <span class="n">who</span> <span class="o">=</span> <span class="n">_account_try</span><span class="p">(</span><span class="n">request</span><span class="p">,</span> <span class="n">email</span><span class="p">)</span>
-        <span class="k">if</span> <span class="ow">not</span> <span class="k">await</span> <span class="n">_matches</span><span class="p">(</span><span class="n">body</span><span class="o">.</span><span class="n">password</span><span class="p">,</span> <span class="n">stored</span><span class="p">,</span> <span class="n">tries</span><span class="o">=</span><span class="n">account_failures</span><span class="p">,</span> <span class="n">who</span><span class="o">=</span><span class="n">who</span><span class="p">):</span>
+        <span class="n">counts</span> <span class="o">=</span> <span class="n">_account_try</span><span class="p">(</span><span class="n">request</span><span class="p">,</span> <span class="n">email</span><span class="p">)</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="k">await</span> <span class="n">_matches</span><span class="p">(</span><span class="n">body</span><span class="o">.</span><span class="n">password</span><span class="p">,</span> <span class="n">stored</span><span class="p">,</span> <span class="n">counts</span><span class="o">=</span><span class="n">counts</span><span class="p">):</span>
             <span class="k">raise</span> <span class="n">HTTPException</span><span class="p">(</span><span class="n">status_code</span><span class="o">=</span><span class="mi">401</span><span class="p">,</span> <span class="n">detail</span><span class="o">=</span><span class="s2">"Invalid credentials"</span><span class="p">)</span>
         <span class="c1"># Only after the password checks out, so "disabled" reveals nothing</span>
         <span class="c1"># to someone who does not already hold the credentials.</span>
@@ -1077,10 +1119,8 @@ window.runMermaid = runMermaid;</script>
         <span class="n">stored_hash</span> <span class="o">=</span> <span class="n">shared_password_for</span><span class="p">(</span><span class="n">body</span><span class="o">.</span><span class="n">app</span><span class="p">)</span>
         <span class="k">if</span> <span class="ow">not</span> <span class="n">stored_hash</span><span class="p">:</span>
             <span class="k">raise</span> <span class="n">HTTPException</span><span class="p">(</span><span class="n">status_code</span><span class="o">=</span><span class="mi">404</span><span class="p">,</span> <span class="n">detail</span><span class="o">=</span><span class="sa">f</span><span class="s2">"Unknown app '</span><span class="si">{</span><span class="n">body</span><span class="o">.</span><span class="n">app</span><span class="si">}</span><span class="s2">'"</span><span class="p">)</span>
-        <span class="n">who</span> <span class="o">=</span> <span class="n">_shared_try</span><span class="p">(</span><span class="n">request</span><span class="p">,</span> <span class="n">body</span><span class="o">.</span><span class="n">app</span><span class="p">)</span>
-        <span class="k">if</span> <span class="ow">not</span> <span class="k">await</span> <span class="n">_matches</span><span class="p">(</span>
-            <span class="n">body</span><span class="o">.</span><span class="n">password</span><span class="p">,</span> <span class="n">stored_hash</span><span class="p">,</span> <span class="n">tries</span><span class="o">=</span><span class="n">shared_failures</span><span class="p">,</span> <span class="n">who</span><span class="o">=</span><span class="n">who</span>
-        <span class="p">):</span>
+        <span class="n">counts</span> <span class="o">=</span> <span class="n">_shared_try</span><span class="p">(</span><span class="n">request</span><span class="p">,</span> <span class="n">body</span><span class="o">.</span><span class="n">app</span><span class="p">)</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="k">await</span> <span class="n">_matches</span><span class="p">(</span><span class="n">body</span><span class="o">.</span><span class="n">password</span><span class="p">,</span> <span class="n">stored_hash</span><span class="p">,</span> <span class="n">counts</span><span class="o">=</span><span class="n">counts</span><span class="p">):</span>
             <span class="k">raise</span> <span class="n">HTTPException</span><span class="p">(</span><span class="n">status_code</span><span class="o">=</span><span class="mi">401</span><span class="p">,</span> <span class="n">detail</span><span class="o">=</span><span class="s2">"Invalid password"</span><span class="p">)</span>
         <span class="c1"># The cookie carries a fingerprint of the CURRENT password hash, so</span>
         <span class="c1"># rotating the shared password ends every cookie minted under the old.</span>
@@ -1135,8 +1175,7 @@ window.runMermaid = runMermaid;</script>
         <span class="k">if</span> <span class="ow">not</span> <span class="k">await</span> <span class="n">_matches</span><span class="p">(</span>
             <span class="n">body</span><span class="o">.</span><span class="n">old_password</span><span class="p">,</span>
             <span class="n">record</span><span class="p">[</span><span class="s2">"password_hash"</span><span class="p">],</span>
-            <span class="n">tries</span><span class="o">=</span><span class="n">account_failures</span><span class="p">,</span>
-            <span class="n">who</span><span class="o">=</span><span class="n">_account_try</span><span class="p">(</span><span class="n">request</span><span class="p">,</span> <span class="n">email</span><span class="p">),</span>
+            <span class="n">counts</span><span class="o">=</span><span class="n">_account_try</span><span class="p">(</span><span class="n">request</span><span class="p">,</span> <span class="n">email</span><span class="p">),</span>
         <span class="p">):</span>
             <span class="k">raise</span> <span class="n">HTTPException</span><span class="p">(</span><span class="n">status_code</span><span class="o">=</span><span class="mi">401</span><span class="p">,</span> <span class="n">detail</span><span class="o">=</span><span class="s2">"Invalid current password"</span><span class="p">)</span>
         <span class="n">change</span> <span class="o">=</span> <span class="n">with_new_password</span><span class="p">(</span>

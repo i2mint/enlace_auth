@@ -41,7 +41,7 @@
   <link rel="preload" as="script" href="../../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../../_static/documentation_options.js?v=a33aa8cd"></script>
+    <script src="../../_static/documentation_options.js?v=68b33800"></script>
     <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -411,7 +411,7 @@ window.runMermaid = runMermaid;</script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.1.123" />
+  <meta name="docsearch:version" content="0.1.124" />
   
     
     <script src="../../_static/searchtools.js"></script>
@@ -735,6 +735,7 @@ window.runMermaid = runMermaid;</script>
     <span class="n">Field</span><span class="p">,</span>
     <span class="n">StrictBool</span><span class="p">,</span>
     <span class="n">field_validator</span><span class="p">,</span>
+    <span class="n">model_serializer</span><span class="p">,</span>
     <span class="n">model_validator</span><span class="p">,</span>
 <span class="p">)</span>
 
@@ -1002,6 +1003,10 @@ window.runMermaid = runMermaid;</script>
 
 
 
+<span class="c1">#: A class or an office: how many people a limit per client address leaves room for.</span>
+<span class="n">PEOPLE_BEHIND_ONE_ADDRESS</span> <span class="o">=</span> <span class="mi">30</span>
+
+
 <div class="viewcode-block" id="SigninLimitsConfig">
 <a class="viewcode-back" href="../../_autosummary/enlace_auth.config.html#enlace_auth.SigninLimitsConfig">[docs]</a>
 <span class="k">class</span><span class="w"> </span><span class="nc">SigninLimitsConfig</span><span class="p">(</span><span class="n">_StrictModel</span><span class="p">):</span>
@@ -1009,7 +1014,8 @@ window.runMermaid = runMermaid;</script>
 
 <span class="sd">    Counted per client address AND account (or shared-password app) together, so that</span>
 <span class="sd">    nobody can shut the owner of an account out from elsewhere; a browser already signed</span>
-<span class="sd">    in to the account has a count of its own. Right passwords are not counted. Behind a</span>
+<span class="sd">    in to the account has a count of its own. Right passwords are not counted. What one</span>
+<span class="sd">    address may send for all accounts together is ``failures_per_address``. Behind a</span>
 <span class="sd">    proxy, ``[platform] trusted_proxies`` (or ``trust_unix_socket``) tells one client</span>
 <span class="sd">    from another, unless the server already does (uvicorn's ``--forwarded-allow-ips``):</span>
 <span class="sd">    with neither they all share one count per account.</span>
@@ -1021,7 +1027,41 @@ window.runMermaid = runMermaid;</script>
         <span class="n">default</span><span class="o">=</span><span class="mi">100</span><span class="p">,</span>
         <span class="n">ge</span><span class="o">=</span><span class="mi">1</span><span class="p">,</span>
         <span class="n">description</span><span class="o">=</span><span class="s2">"Higher: a room behind one address shares it, typos included."</span><span class="p">,</span>
-    <span class="p">)</span></div>
+    <span class="p">)</span>
+
+    <span class="n">failures_per_address</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">int</span><span class="p">]</span> <span class="o">=</span> <span class="n">Field</span><span class="p">(</span>
+        <span class="n">default</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
+        <span class="n">ge</span><span class="o">=</span><span class="mi">1</span><span class="p">,</span>
+        <span class="n">description</span><span class="o">=</span><span class="p">(</span>
+            <span class="s2">"For all accounts together. Unset: see `address_limit`. Raise it where "</span>
+            <span class="s2">"many people sign in from one address (a school, a mobile carrier)."</span>
+        <span class="p">),</span>
+    <span class="p">)</span>
+
+    <span class="nd">@property</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">address_limit</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">int</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""``failures_per_address``, or as many as a room of 30 people can use up, each</span>
+<span class="sd">        at an account of their own; never below 300, so that a strict limit per account</span>
+<span class="sd">        does not shut a room out for its typos.</span>
+
+<span class="sd">        &gt;&gt;&gt; SigninLimitsConfig().address_limit</span>
+<span class="sd">        300</span>
+<span class="sd">        &gt;&gt;&gt; SigninLimitsConfig(failures_per_account=20).address_limit</span>
+<span class="sd">        600</span>
+<span class="sd">        &gt;&gt;&gt; SigninLimitsConfig(failures_per_address=1000).address_limit</span>
+<span class="sd">        1000</span>
+<span class="sd">        """</span>
+        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">failures_per_address</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">failures_per_address</span>
+        <span class="k">return</span> <span class="nb">max</span><span class="p">(</span><span class="mi">300</span><span class="p">,</span> <span class="n">PEOPLE_BEHIND_ONE_ADDRESS</span> <span class="o">*</span> <span class="bp">self</span><span class="o">.</span><span class="n">failures_per_account</span><span class="p">)</span>
+
+    <span class="nd">@model_serializer</span><span class="p">(</span><span class="n">mode</span><span class="o">=</span><span class="s2">"wrap"</span><span class="p">)</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">_without_unset</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">dump</span><span class="p">):</span>
+<span class="w">        </span><span class="sd">"""Leave ``failures_per_address`` out while it is not set."""</span>
+        <span class="n">fields</span> <span class="o">=</span> <span class="n">dump</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">fields</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"failures_per_address"</span><span class="p">,</span> <span class="mi">0</span><span class="p">)</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="k">del</span> <span class="n">fields</span><span class="p">[</span><span class="s2">"failures_per_address"</span><span class="p">]</span>
+        <span class="k">return</span> <span class="n">fields</span></div>
 
 
 

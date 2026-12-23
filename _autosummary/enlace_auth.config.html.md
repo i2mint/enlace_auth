@@ -14,8 +14,9 @@ we just deserialize them into typed objects here when the plugin runs.
 
 ### Module Attributes
 
-| [`SignupMode`](#enlace_auth.config.SignupMode)   | nobody, the listed addresses, the invited addresses (an allowlisted address counts as invited), or anyone.   |
-|---------------------------------------------------------------|--------------------------------------------------------------------------------------------------------------|
+| [`SignupMode`](#enlace_auth.config.SignupMode)                | nobody, the listed addresses, the invited addresses (an allowlisted address counts as invited), or anyone.   |
+|----------------------------------------------------------------------------|--------------------------------------------------------------------------------------------------------------|
+| [`PEOPLE_BEHIND_ONE_ADDRESS`](#enlace_auth.config.PEOPLE_BEHIND_ONE_ADDRESS) | how many people a limit per client address leaves room for.                                                  |
 
 ### Functions
 
@@ -117,6 +118,13 @@ session login. See [`enlace_auth.auth.oauth_server`](enlace_auth.auth.oauth_serv
 
 Configuration for the model, should be a dictionary conforming to [`ConfigDict`][pydantic.config.ConfigDict].
 
+### enlace_auth.config.PEOPLE_BEHIND_ONE_ADDRESS *= 30*
+
+how many people a limit per client address leaves room for.
+
+* **Type:**
+  A class or an office
+
 ### *class* enlace_auth.config.PasskeysConfig(\*, enabled=False, rp_id=None, rp_name=None, origins=<factory>, required=<factory>, enforce_from=2, fresh_seconds=900, challenge_ttl_seconds=300, step_up_ttl_seconds=120, step_up_request_ttl_seconds=900)
 
 Bases: `_StrictModel`
@@ -130,7 +138,7 @@ Off unless `enabled`. See
 
 Configuration for the model, should be a dictionary conforming to [`ConfigDict`][pydantic.config.ConfigDict].
 
-### *class* enlace_auth.config.SigninLimitsConfig(`*`, window_seconds=300, failures_per_account=10, failures_per_shared_app=100)
+### *class* enlace_auth.config.SigninLimitsConfig(`*`, window_seconds=300, failures_per_account=10, failures_per_shared_app=100, failures_per_address=None)
 
 Bases: `_StrictModel`
 
@@ -138,10 +146,26 @@ How many wrong passwords one client may send (`[auth.signin_limits]`).
 
 Counted per client address AND account (or shared-password app) together, so that
 nobody can shut the owner of an account out from elsewhere; a browser already signed
-in to the account has a count of its own. Right passwords are not counted. Behind a
+in to the account has a count of its own. Right passwords are not counted. What one
+address may send for all accounts together is `failures_per_address`. Behind a
 proxy, `[platform] trusted_proxies` (or `trust_unix_socket`) tells one client
 from another, unless the server already does (uvicorn’s `--forwarded-allow-ips`):
 with neither they all share one count per account.
+
+#### *property* address_limit *: [int](https://docs.python.org/3/builtins/functions.html#int)*
+
+`failures_per_address`, or as many as a room of 30 people can use up, each
+at an account of their own; never below 300, so that a strict limit per account
+does not shut a room out for its typos.
+
+```pycon
+>>> SigninLimitsConfig().address_limit
+300
+>>> SigninLimitsConfig(failures_per_account=20).address_limit
+600
+>>> SigninLimitsConfig(failures_per_address=1000).address_limit
+1000
+```
 
 #### model_config *: [ClassVar](https://docs.python.org/3/library/typing.html#typing.ClassVar)[ConfigDict]* *= {'extra': 'forbid'}*
 

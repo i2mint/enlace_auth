@@ -44,7 +44,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../_static/documentation_options.js?v=a33aa8cd"></script>
+    <script src="../_static/documentation_options.js?v=68b33800"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -58,7 +58,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.1.123" />
+  <meta name="docsearch:version" content="0.1.124" />
   
     
     <script src="../_static/searchtools.js"></script>
@@ -484,6 +484,9 @@ we just deserialize them into typed objects here when the plugin runs.</p>
 <tr class="row-odd"><td><p><a class="reference internal" href="#enlace_auth.config.SignupMode" title="enlace_auth.config.SignupMode"><code class="xref py py-obj docutils literal notranslate"><span class="pre">SignupMode</span></code></a></p></td>
 <td><p>nobody, the listed addresses, the invited addresses (an allowlisted address counts as invited), or anyone.</p></td>
 </tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#enlace_auth.config.PEOPLE_BEHIND_ONE_ADDRESS" title="enlace_auth.config.PEOPLE_BEHIND_ONE_ADDRESS"><code class="xref py py-obj docutils literal notranslate"><span class="pre">PEOPLE_BEHIND_ONE_ADDRESS</span></code></a></p></td>
+<td><p>how many people a limit per client address leaves room for.</p></td>
+</tr>
 </tbody>
 </table>
 </div>
@@ -649,6 +652,17 @@ session login. See <a class="reference internal" href="enlace_auth.auth.oauth_se
 
 </dd></dl>
 
+<dl class="py data">
+<dt class="sig sig-object py" id="enlace_auth.config.PEOPLE_BEHIND_ONE_ADDRESS">
+<span class="sig-prename descclassname"><span class="pre">enlace_auth.config.</span></span><span class="sig-name descname"><span class="pre">PEOPLE_BEHIND_ONE_ADDRESS</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">30</span></span><a class="headerlink" href="#enlace_auth.config.PEOPLE_BEHIND_ONE_ADDRESS" title="Link to this definition">#</a></dt>
+<dd><p>how many people a limit per client address leaves room for.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>A class or an office</p>
+</dd>
+</dl>
+</dd></dl>
+
 <dl class="py class">
 <dt class="sig sig-object py" id="enlace_auth.config.PasskeysConfig">
 <span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">enlace_auth.config.</span></span><span class="sig-name descname"><span class="pre">PasskeysConfig</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">*</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">enabled</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">rp_id</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">rp_name</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">origins</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">&lt;factory&gt;</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">required</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">&lt;factory&gt;</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">enforce_from</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">2</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">fresh_seconds</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">900</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">challenge_ttl_seconds</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">300</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">step_up_ttl_seconds</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">120</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">step_up_request_ttl_seconds</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">900</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/enlace_auth/config.html#PasskeysConfig"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#enlace_auth.config.PasskeysConfig" title="Link to this definition">#</a></dt>
@@ -668,17 +682,34 @@ session login. See <a class="reference internal" href="enlace_auth.auth.oauth_se
 
 <dl class="py class">
 <dt class="sig sig-object py" id="enlace_auth.config.SigninLimitsConfig">
-<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">enlace_auth.config.</span></span><span class="sig-name descname"><span class="pre">SigninLimitsConfig</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">window_seconds</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">300</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">failures_per_account</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">10</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">failures_per_shared_app</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">100</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/enlace_auth/config.html#SigninLimitsConfig"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#enlace_auth.config.SigninLimitsConfig" title="Link to this definition">#</a></dt>
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">enlace_auth.config.</span></span><span class="sig-name descname"><span class="pre">SigninLimitsConfig</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">window_seconds</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">300</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">failures_per_account</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">10</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">failures_per_shared_app</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">100</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">failures_per_address</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/enlace_auth/config.html#SigninLimitsConfig"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#enlace_auth.config.SigninLimitsConfig" title="Link to this definition">#</a></dt>
 <dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">_StrictModel</span></code></p>
 <p>How many wrong passwords one client may send (<code class="docutils literal notranslate"><span class="pre">[auth.signin_limits]</span></code>).</p>
 <p>Counted per client address AND account (or shared-password app) together, so that
 nobody can shut the owner of an account out from elsewhere; a browser already signed
-in to the account has a count of its own. Right passwords are not counted. Behind a
+in to the account has a count of its own. Right passwords are not counted. What one
+address may send for all accounts together is <code class="docutils literal notranslate"><span class="pre">failures_per_address</span></code>. Behind a
 proxy, <code class="docutils literal notranslate"><span class="pre">[platform]</span> <span class="pre">trusted_proxies</span></code> (or <code class="docutils literal notranslate"><span class="pre">trust_unix_socket</span></code>) tells one client
 from another, unless the server already does (uvicorn’s <code class="docutils literal notranslate"><span class="pre">--forwarded-allow-ips</span></code>):
 with neither they all share one count per account.</p>
 <dl class="field-list simple">
 </dl>
+<dl class="py property">
+<dt class="sig sig-object py" id="enlace_auth.config.SigninLimitsConfig.address_limit">
+<span class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">address_limit</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#int" title="(in Python v3.15)"><span class="pre">int</span></a></span><a class="headerlink" href="#enlace_auth.config.SigninLimitsConfig.address_limit" title="Link to this definition">#</a></dt>
+<dd><p><code class="docutils literal notranslate"><span class="pre">failures_per_address</span></code>, or as many as a room of 30 people can use up, each
+at an account of their own; never below 300, so that a strict limit per account
+does not shut a room out for its typos.</p>
+<div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="n">SigninLimitsConfig</span><span class="p">()</span><span class="o">.</span><span class="n">address_limit</span>
+<span class="go">300</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">SigninLimitsConfig</span><span class="p">(</span><span class="n">failures_per_account</span><span class="o">=</span><span class="mi">20</span><span class="p">)</span><span class="o">.</span><span class="n">address_limit</span>
+<span class="go">600</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">SigninLimitsConfig</span><span class="p">(</span><span class="n">failures_per_address</span><span class="o">=</span><span class="mi">1000</span><span class="p">)</span><span class="o">.</span><span class="n">address_limit</span>
+<span class="go">1000</span>
+</pre></div>
+</div>
+</dd></dl>
+
 <dl class="py attribute">
 <dt class="sig sig-object py" id="enlace_auth.config.SigninLimitsConfig.model_config">
 <span class="sig-name descname"><span class="pre">model_config</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.ClassVar" title="(in Python v3.15)"><span class="pre">ClassVar</span></a><span class="p"><span class="pre">[</span></span><span class="pre">ConfigDict</span><span class="p"><span class="pre">]</span></span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">{'extra':</span> <span class="pre">'forbid'}</span></span><a class="headerlink" href="#enlace_auth.config.SigninLimitsConfig.model_config" title="Link to this definition">#</a></dt>
@@ -878,11 +909,13 @@ hold without forcing enlace to know about <code class="docutils literal notransl
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.config.OAuthServerConfig.model_config"><code class="docutils literal notranslate"><span class="pre">OAuthServerConfig.model_config</span></code></a></li>
 </ul>
 </li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.config.PEOPLE_BEHIND_ONE_ADDRESS"><code class="docutils literal notranslate"><span class="pre">PEOPLE_BEHIND_ONE_ADDRESS</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.config.PasskeysConfig"><code class="docutils literal notranslate"><span class="pre">PasskeysConfig</span></code></a><ul class="nav section-nav flex-column">
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.config.PasskeysConfig.model_config"><code class="docutils literal notranslate"><span class="pre">PasskeysConfig.model_config</span></code></a></li>
 </ul>
 </li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.config.SigninLimitsConfig"><code class="docutils literal notranslate"><span class="pre">SigninLimitsConfig</span></code></a><ul class="nav section-nav flex-column">
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.config.SigninLimitsConfig.address_limit"><code class="docutils literal notranslate"><span class="pre">SigninLimitsConfig.address_limit</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.config.SigninLimitsConfig.model_config"><code class="docutils literal notranslate"><span class="pre">SigninLimitsConfig.model_config</span></code></a></li>
 </ul>
 </li>

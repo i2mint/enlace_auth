@@ -9,6 +9,7 @@ enlace\_auth.config
    .. autosummary::
    
       SignupMode
+      PEOPLE_BEHIND_ONE_ADDRESS
    
    .. rubric:: Functions
 
