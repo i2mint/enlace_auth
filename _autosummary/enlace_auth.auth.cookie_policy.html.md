@@ -40,8 +40,9 @@ the platform serves: an outside service on a sibling subdomain would see it.
 
 ### Classes
 
-| [`CookiePolicy`](#enlace_auth.auth.cookie_policy.CookiePolicy)([secure, domain])   | The attributes of the platform's sign-in cookies.   |
-|-----------------------------------------------------------------------------------|-----------------------------------------------------|
+| [`CookiePolicy`](#enlace_auth.auth.cookie_policy.CookiePolicy)([secure, domain])                    | The attributes of the platform's sign-in cookies.                               |
+|----------------------------------------------------------------------------------------------------|---------------------------------------------------------------------------------|
+| [`SessionCookies`](#enlace_auth.auth.cookie_policy.SessionCookies)(name, signing_key[, max_age, ...]) | The platform's session cookie: whose session a request carries, and setting it. |
 
 ### *class* enlace_auth.auth.cookie_policy.CookiePolicy(secure=True, domain=None)
 
@@ -75,6 +76,17 @@ The `Domain` to set for a request to *host*, or None (host-only).
 * **Return type:**
   [`Optional`](https://docs.python.org/3/library/typing.html#typing.Optional)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str)]
 
+#### move_to_domain(request, response, name, value, `*`, max_age)
+
+Put a host-only *name* cookie of *request*, still good, on the domain.
+
+One from before `cookie_domain` was set never reaches the apps’ own hosts.
+The signed *value* stays as it is, so its age does too. Off the domain, or
+with none set, there is nothing to do.
+
+* **Return type:**
+  [`None`](https://docs.python.org/3/builtins/constants.html#None)
+
 #### set_cookie(response, name, value, \*\*kwargs)
 
 Append [`set_headers()`](#enlace_auth.auth.cookie_policy.CookiePolicy.set_headers) to a Starlette *response*.
@@ -99,6 +111,53 @@ reading the first, would keep seeing a session that may be dead.
 
 * **Return type:**
   [`list`](https://docs.python.org/3/builtins/stdtypes.html#list)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str)]
+
+### *class* enlace_auth.auth.cookie_policy.SessionCookies(name, signing_key, max_age=86400, policy=CookiePolicy(secure=True, domain=None))
+
+Bases: [`object`](https://docs.python.org/3/builtins/functions.html#object)
+
+The platform’s session cookie: whose session a request carries, and setting it.
+
+One reader for the gate and every router, so that they cannot disagree on who is
+asking: the session of a request is the one its FIRST session cookie names
+([`first_cookie()`](#enlace_auth.auth.cookie_policy.first_cookie)), and a later one names nobody.
+
+```pycon
+>>> cookies = SessionCookies("s", signing_key="k" * 32)
+>>> value = cookies.sign("session-1")
+>>> cookies.session_id({"cookie": f"s={value}; s={cookies.sign('session-2')}"})
+'session-1'
+>>> cookies.session_id({"cookie": f"s=damaged; s={value}"}) is None
+True
+```
+
+#### session_id(headers)
+
+The id of the session a request is made with, or None.
+
+* **Return type:**
+  [`Optional`](https://docs.python.org/3/library/typing.html#typing.Optional)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str)]
+
+#### set(request, response, session_id)
+
+Give the browser behind *request* the session *session_id*.
+
+* **Return type:**
+  [`None`](https://docs.python.org/3/builtins/constants.html#None)
+
+#### sign(session_id)
+
+The cookie value that names *session_id*.
+
+* **Return type:**
+  [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)
+
+#### verify(value)
+
+The session id in a cookie *value*, or None when it does not verify.
+
+* **Return type:**
+  [`Optional`](https://docs.python.org/3/library/typing.html#typing.Optional)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str)]
 
 ### enlace_auth.auth.cookie_policy.absolute_next_problem(raw, domain)
 
@@ -136,8 +195,13 @@ True
 
 Every *name* cookie a request carries, in the order the browser sent them.
 
+*headers* is an ASGI header list or a mapping. As the gate, it reads one `Cookie`
+header, and a value as it is written (quotes are part of it).
+
 ```pycon
 >>> cookies_named({"cookie": "s=a; t=x; s=b"}, "s")
+['a', 'b']
+>>> cookies_named([(b"Cookie", b"s=a; t=x; s=b")], "s")
 ['a', 'b']
 ```
 

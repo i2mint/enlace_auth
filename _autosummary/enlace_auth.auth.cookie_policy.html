@@ -44,7 +44,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../_static/documentation_options.js?v=f21bc2a6"></script>
+    <script src="../_static/documentation_options.js?v=1a016164"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -58,7 +58,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.1.117" />
+  <meta name="docsearch:version" content="0.1.118" />
   
     
     <script src="../_static/searchtools.js"></script>
@@ -527,6 +527,9 @@ the platform serves: an outside service on a sibling subdomain would see it.</p>
 <tr class="row-odd"><td><p><a class="reference internal" href="#enlace_auth.auth.cookie_policy.CookiePolicy" title="enlace_auth.auth.cookie_policy.CookiePolicy"><code class="xref py py-obj docutils literal notranslate"><span class="pre">CookiePolicy</span></code></a>([secure, domain])</p></td>
 <td><p>The attributes of the platform's sign-in cookies.</p></td>
 </tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#enlace_auth.auth.cookie_policy.SessionCookies" title="enlace_auth.auth.cookie_policy.SessionCookies"><code class="xref py py-obj docutils literal notranslate"><span class="pre">SessionCookies</span></code></a>(name, signing_key[, max_age, ...])</p></td>
+<td><p>The platform's session cookie: whose session a request carries, and setting it.</p></td>
+</tr>
 </tbody>
 </table>
 </div>
@@ -574,6 +577,20 @@ the platform serves: an outside service on a sibling subdomain would see it.</p>
 </dd></dl>
 
 <dl class="py method">
+<dt class="sig sig-object py" id="enlace_auth.auth.cookie_policy.CookiePolicy.move_to_domain">
+<span class="sig-name descname"><span class="pre">move_to_domain</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">request</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">response</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">name</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">value</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">max_age</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/enlace_auth/auth/cookie_policy.html#CookiePolicy.move_to_domain"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#enlace_auth.auth.cookie_policy.CookiePolicy.move_to_domain" title="Link to this definition">#</a></dt>
+<dd><p>Put a host-only <em>name</em> cookie of <em>request</em>, still good, on the domain.</p>
+<p>One from before <code class="docutils literal notranslate"><span class="pre">cookie_domain</span></code> was set never reaches the apps’ own hosts.
+The signed <em>value</em> stays as it is, so its age does too. Off the domain, or
+with none set, there is nothing to do.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><span class="highlight sphinx_autodoc_typehints-value"><a class="reference external" href="https://docs.python.org/3/builtins/constants.html#None" title="(in Python v3.15)"><code class="xref py py-obj docutils literal notranslate"><span class="kc"><span class="pre">None</span></span></code></a></span></span></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
 <dt class="sig sig-object py" id="enlace_auth.auth.cookie_policy.CookiePolicy.set_cookie">
 <span class="sig-name descname"><span class="pre">set_cookie</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">response</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">name</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">value</span></span></em>, <em class="sig-param"><span class="o"><span class="pre">**</span></span><span class="n"><span class="pre">kwargs</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/enlace_auth/auth/cookie_policy.html#CookiePolicy.set_cookie"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#enlace_auth.auth.cookie_policy.CookiePolicy.set_cookie" title="Link to this definition">#</a></dt>
 <dd><p>Append <a class="reference internal" href="#enlace_auth.auth.cookie_policy.CookiePolicy.set_headers" title="enlace_auth.auth.cookie_policy.CookiePolicy.set_headers"><code class="xref py py-meth docutils literal notranslate"><span class="pre">set_headers()</span></code></a> to a Starlette <em>response</em>.</p>
@@ -605,6 +622,70 @@ reading the first, would keep seeing a session that may be dead.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Return type<span class="colon">:</span></dt>
 <dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">list</span></code></a>[<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">str</span></code></a>]</span></p>
+</dd>
+</dl>
+</dd></dl>
+
+</dd></dl>
+
+<dl class="py class">
+<dt class="sig sig-object py" id="enlace_auth.auth.cookie_policy.SessionCookies">
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">enlace_auth.auth.cookie_policy.</span></span><span class="sig-name descname"><span class="pre">SessionCookies</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">name</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">signing_key</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">max_age</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">86400</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">policy</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">CookiePolicy(secure=True,</span> <span class="pre">domain=None)</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/enlace_auth/auth/cookie_policy.html#SessionCookies"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#enlace_auth.auth.cookie_policy.SessionCookies" title="Link to this definition">#</a></dt>
+<dd><p>Bases: <a class="reference external" href="https://docs.python.org/3/builtins/functions.html#object" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">object</span></code></a></p>
+<p>The platform’s session cookie: whose session a request carries, and setting it.</p>
+<p>One reader for the gate and every router, so that they cannot disagree on who is
+asking: the session of a request is the one its FIRST session cookie names
+(<a class="reference internal" href="#enlace_auth.auth.cookie_policy.first_cookie" title="enlace_auth.auth.cookie_policy.first_cookie"><code class="xref py py-func docutils literal notranslate"><span class="pre">first_cookie()</span></code></a>), and a later one names nobody.</p>
+<div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="n">cookies</span> <span class="o">=</span> <span class="n">SessionCookies</span><span class="p">(</span><span class="s2">"s"</span><span class="p">,</span> <span class="n">signing_key</span><span class="o">=</span><span class="s2">"k"</span> <span class="o">*</span> <span class="mi">32</span><span class="p">)</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">value</span> <span class="o">=</span> <span class="n">cookies</span><span class="o">.</span><span class="n">sign</span><span class="p">(</span><span class="s2">"session-1"</span><span class="p">)</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">cookies</span><span class="o">.</span><span class="n">session_id</span><span class="p">({</span><span class="s2">"cookie"</span><span class="p">:</span> <span class="sa">f</span><span class="s2">"s=</span><span class="si">{</span><span class="n">value</span><span class="si">}</span><span class="s2">; s=</span><span class="si">{</span><span class="n">cookies</span><span class="o">.</span><span class="n">sign</span><span class="p">(</span><span class="s1">'session-2'</span><span class="p">)</span><span class="si">}</span><span class="s2">"</span><span class="p">})</span>
+<span class="go">'session-1'</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">cookies</span><span class="o">.</span><span class="n">session_id</span><span class="p">({</span><span class="s2">"cookie"</span><span class="p">:</span> <span class="sa">f</span><span class="s2">"s=damaged; s=</span><span class="si">{</span><span class="n">value</span><span class="si">}</span><span class="s2">"</span><span class="p">})</span> <span class="ow">is</span> <span class="kc">None</span>
+<span class="go">True</span>
+</pre></div>
+</div>
+<dl class="field-list simple">
+</dl>
+<dl class="py method">
+<dt class="sig sig-object py" id="enlace_auth.auth.cookie_policy.SessionCookies.session_id">
+<span class="sig-name descname"><span class="pre">session_id</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">headers</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/enlace_auth/auth/cookie_policy.html#SessionCookies.session_id"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#enlace_auth.auth.cookie_policy.SessionCookies.session_id" title="Link to this definition">#</a></dt>
+<dd><p>The id of the session a request is made with, or None.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Optional" title="(in Python v3.15)"><code class="xref py py-data docutils literal notranslate"><span class="pre">Optional</span></code></a>[<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">str</span></code></a>]</span></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="enlace_auth.auth.cookie_policy.SessionCookies.set">
+<span class="sig-name descname"><span class="pre">set</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">request</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">response</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">session_id</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/enlace_auth/auth/cookie_policy.html#SessionCookies.set"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#enlace_auth.auth.cookie_policy.SessionCookies.set" title="Link to this definition">#</a></dt>
+<dd><p>Give the browser behind <em>request</em> the session <em>session_id</em>.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><span class="highlight sphinx_autodoc_typehints-value"><a class="reference external" href="https://docs.python.org/3/builtins/constants.html#None" title="(in Python v3.15)"><code class="xref py py-obj docutils literal notranslate"><span class="kc"><span class="pre">None</span></span></code></a></span></span></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="enlace_auth.auth.cookie_policy.SessionCookies.sign">
+<span class="sig-name descname"><span class="pre">sign</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">session_id</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/enlace_auth/auth/cookie_policy.html#SessionCookies.sign"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#enlace_auth.auth.cookie_policy.SessionCookies.sign" title="Link to this definition">#</a></dt>
+<dd><p>The cookie value that names <em>session_id</em>.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">str</span></code></a></span></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="enlace_auth.auth.cookie_policy.SessionCookies.verify">
+<span class="sig-name descname"><span class="pre">verify</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">value</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/enlace_auth/auth/cookie_policy.html#SessionCookies.verify"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#enlace_auth.auth.cookie_policy.SessionCookies.verify" title="Link to this definition">#</a></dt>
+<dd><p>The session id in a cookie <em>value</em>, or None when it does not verify.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Optional" title="(in Python v3.15)"><code class="xref py py-data docutils literal notranslate"><span class="pre">Optional</span></code></a>[<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">str</span></code></a>]</span></p>
 </dd>
 </dl>
 </dd></dl>
@@ -652,7 +733,11 @@ Python is refused, not parsed.</p>
 <dt class="sig sig-object py" id="enlace_auth.auth.cookie_policy.cookies_named">
 <span class="sig-prename descclassname"><span class="pre">enlace_auth.auth.cookie_policy.</span></span><span class="sig-name descname"><span class="pre">cookies_named</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">headers</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">name</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/enlace_auth/auth/cookie_policy.html#cookies_named"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#enlace_auth.auth.cookie_policy.cookies_named" title="Link to this definition">#</a></dt>
 <dd><p>Every <em>name</em> cookie a request carries, in the order the browser sent them.</p>
+<p><em>headers</em> is an ASGI header list or a mapping. As the gate, it reads one <code class="docutils literal notranslate"><span class="pre">Cookie</span></code>
+header, and a value as it is written (quotes are part of it).</p>
 <div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="n">cookies_named</span><span class="p">({</span><span class="s2">"cookie"</span><span class="p">:</span> <span class="s2">"s=a; t=x; s=b"</span><span class="p">},</span> <span class="s2">"s"</span><span class="p">)</span>
+<span class="go">['a', 'b']</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">cookies_named</span><span class="p">([(</span><span class="sa">b</span><span class="s2">"Cookie"</span><span class="p">,</span> <span class="sa">b</span><span class="s2">"s=a; t=x; s=b"</span><span class="p">)],</span> <span class="s2">"s"</span><span class="p">)</span>
 <span class="go">['a', 'b']</span>
 </pre></div>
 </div>
@@ -774,9 +859,17 @@ is not a plain host name.</p>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.auth.cookie_policy.CookiePolicy.clear_cookie"><code class="docutils literal notranslate"><span class="pre">CookiePolicy.clear_cookie()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.auth.cookie_policy.CookiePolicy.clear_headers"><code class="docutils literal notranslate"><span class="pre">CookiePolicy.clear_headers()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.auth.cookie_policy.CookiePolicy.domain_for"><code class="docutils literal notranslate"><span class="pre">CookiePolicy.domain_for()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.auth.cookie_policy.CookiePolicy.move_to_domain"><code class="docutils literal notranslate"><span class="pre">CookiePolicy.move_to_domain()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.auth.cookie_policy.CookiePolicy.set_cookie"><code class="docutils literal notranslate"><span class="pre">CookiePolicy.set_cookie()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.auth.cookie_policy.CookiePolicy.set_header"><code class="docutils literal notranslate"><span class="pre">CookiePolicy.set_header()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.auth.cookie_policy.CookiePolicy.set_headers"><code class="docutils literal notranslate"><span class="pre">CookiePolicy.set_headers()</span></code></a></li>
+</ul>
+</li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.auth.cookie_policy.SessionCookies"><code class="docutils literal notranslate"><span class="pre">SessionCookies</span></code></a><ul class="nav section-nav flex-column">
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.auth.cookie_policy.SessionCookies.session_id"><code class="docutils literal notranslate"><span class="pre">SessionCookies.session_id()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.auth.cookie_policy.SessionCookies.set"><code class="docutils literal notranslate"><span class="pre">SessionCookies.set()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.auth.cookie_policy.SessionCookies.sign"><code class="docutils literal notranslate"><span class="pre">SessionCookies.sign()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.auth.cookie_policy.SessionCookies.verify"><code class="docutils literal notranslate"><span class="pre">SessionCookies.verify()</span></code></a></li>
 </ul>
 </li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.auth.cookie_policy.absolute_next_problem"><code class="docutils literal notranslate"><span class="pre">absolute_next_problem()</span></code></a></li>

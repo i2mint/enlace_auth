@@ -41,7 +41,7 @@
   <link rel="preload" as="script" href="../../../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../../../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../../../_static/documentation_options.js?v=f21bc2a6"></script>
+    <script src="../../../_static/documentation_options.js?v=1a016164"></script>
     <script src="../../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -411,7 +411,7 @@ window.runMermaid = runMermaid;</script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.1.117" />
+  <meta name="docsearch:version" content="0.1.118" />
   
     
     <script src="../../../_static/searchtools.js"></script>
@@ -775,6 +775,7 @@ window.runMermaid = runMermaid;</script>
 <span class="kn">from</span><span class="w"> </span><span class="nn">enlace.identity</span><span class="w"> </span><span class="kn">import</span> <span class="n">user_slug_from_state</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">starlette.datastructures</span><span class="w"> </span><span class="kn">import</span> <span class="n">Headers</span>
 
+<span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.auth.cookie_policy</span><span class="w"> </span><span class="kn">import</span> <span class="n">SessionCookies</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.auth.cookies</span><span class="w"> </span><span class="kn">import</span> <span class="n">verify_cookie</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.auth.revocation</span><span class="w"> </span><span class="kn">import</span> <span class="n">shared_cookie_valid</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.auth.sessions</span><span class="w"> </span><span class="kn">import</span> <span class="n">SessionStore</span>
@@ -1115,6 +1116,9 @@ window.runMermaid = runMermaid;</script>
         <span class="bp">self</span><span class="o">.</span><span class="n">_signing_key</span> <span class="o">=</span> <span class="n">signing_key</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">_cookie</span> <span class="o">=</span> <span class="n">cookie_name</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">_max_age</span> <span class="o">=</span> <span class="n">max_age</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_session_cookies</span> <span class="o">=</span> <span class="n">SessionCookies</span><span class="p">(</span>
+            <span class="n">cookie_name</span><span class="p">,</span> <span class="n">signing_key</span><span class="o">=</span><span class="n">signing_key</span><span class="p">,</span> <span class="n">max_age</span><span class="o">=</span><span class="n">max_age</span>
+        <span class="p">)</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">_auth_prefix</span> <span class="o">=</span> <span class="n">auth_path_prefix</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">_login_redirect</span> <span class="o">=</span> <span class="n">login_redirect_path</span>
         <span class="c1"># Where a browser denied a ``protected:shared`` app goes: that app's</span>
@@ -1150,12 +1154,7 @@ window.runMermaid = runMermaid;</script>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">_session_of</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">cookies</span><span class="p">:</span> <span class="n">Mapping</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">str</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="n">Optional</span><span class="p">[</span><span class="n">Mapping</span><span class="p">]:</span>
 <span class="w">        </span><span class="sd">"""The live session of the request's cookie, or None."""</span>
-        <span class="n">token</span> <span class="o">=</span> <span class="n">cookies</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_cookie</span><span class="p">)</span>
-        <span class="k">if</span> <span class="ow">not</span> <span class="n">token</span><span class="p">:</span>
-            <span class="k">return</span> <span class="kc">None</span>
-        <span class="n">session_id</span> <span class="o">=</span> <span class="n">verify_cookie</span><span class="p">(</span>
-            <span class="n">token</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">_signing_key</span><span class="p">,</span> <span class="n">max_age</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">_max_age</span><span class="p">,</span> <span class="n">salt</span><span class="o">=</span><span class="s2">"session"</span>
-        <span class="p">)</span>
+        <span class="n">session_id</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_session_cookies</span><span class="o">.</span><span class="n">verify</span><span class="p">(</span><span class="n">cookies</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_cookie</span><span class="p">))</span>
         <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_sessions</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">session_id</span><span class="p">)</span> <span class="k">if</span> <span class="n">session_id</span> <span class="k">else</span> <span class="kc">None</span>
 
     <span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">_kept_out</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">scope</span><span class="p">,</span> <span class="n">send</span><span class="p">,</span> <span class="n">rule</span><span class="p">,</span> <span class="n">normalized</span><span class="p">,</span> <span class="n">email</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
@@ -1340,14 +1339,9 @@ window.runMermaid = runMermaid;</script>
             <span class="ow">or</span> <span class="n">normalized</span> <span class="o">==</span> <span class="bp">self</span><span class="o">.</span><span class="n">_auth_prefix</span>
         <span class="p">):</span>
             <span class="n">cookies</span> <span class="o">=</span> <span class="n">_get_cookies</span><span class="p">(</span><span class="n">scope</span><span class="p">)</span>
-            <span class="n">token</span> <span class="o">=</span> <span class="n">cookies</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_cookie</span><span class="p">)</span>
-            <span class="k">if</span> <span class="n">token</span><span class="p">:</span>
-                <span class="n">session_id</span> <span class="o">=</span> <span class="n">verify_cookie</span><span class="p">(</span>
-                    <span class="n">token</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">_signing_key</span><span class="p">,</span> <span class="n">max_age</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">_max_age</span><span class="p">,</span> <span class="n">salt</span><span class="o">=</span><span class="s2">"session"</span>
-                <span class="p">)</span>
-                <span class="n">session</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_sessions</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">session_id</span><span class="p">)</span> <span class="k">if</span> <span class="n">session_id</span> <span class="k">else</span> <span class="kc">None</span>
-                <span class="k">if</span> <span class="n">session</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
-                    <span class="bp">self</span><span class="o">.</span><span class="n">_set_identity</span><span class="p">(</span><span class="n">state</span><span class="p">,</span> <span class="n">session</span><span class="p">)</span>
+            <span class="n">session</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_session_of</span><span class="p">(</span><span class="n">cookies</span><span class="p">)</span>
+            <span class="k">if</span> <span class="n">session</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+                <span class="bp">self</span><span class="o">.</span><span class="n">_set_identity</span><span class="p">(</span><span class="n">state</span><span class="p">,</span> <span class="n">session</span><span class="p">)</span>
             <span class="k">await</span> <span class="bp">self</span><span class="o">.</span><span class="n">app</span><span class="p">(</span><span class="n">scope</span><span class="p">,</span> <span class="n">receive</span><span class="p">,</span> <span class="n">send</span><span class="p">)</span>
             <span class="k">return</span>
 
@@ -1363,14 +1357,9 @@ window.runMermaid = runMermaid;</script>
             <span class="c1"># Public paths still opportunistically populate user_id if the</span>
             <span class="c1"># session cookie is valid, so downstream handlers (e.g. /_apps)</span>
             <span class="c1"># can filter by access level for authenticated users.</span>
-            <span class="n">token</span> <span class="o">=</span> <span class="n">cookies</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_cookie</span><span class="p">)</span>
-            <span class="k">if</span> <span class="n">token</span><span class="p">:</span>
-                <span class="n">session_id</span> <span class="o">=</span> <span class="n">verify_cookie</span><span class="p">(</span>
-                    <span class="n">token</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">_signing_key</span><span class="p">,</span> <span class="n">max_age</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">_max_age</span><span class="p">,</span> <span class="n">salt</span><span class="o">=</span><span class="s2">"session"</span>
-                <span class="p">)</span>
-                <span class="n">session</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_sessions</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">session_id</span><span class="p">)</span> <span class="k">if</span> <span class="n">session_id</span> <span class="k">else</span> <span class="kc">None</span>
-                <span class="k">if</span> <span class="n">session</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
-                    <span class="bp">self</span><span class="o">.</span><span class="n">_set_identity</span><span class="p">(</span><span class="n">state</span><span class="p">,</span> <span class="n">session</span><span class="p">)</span>
+            <span class="n">session</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_session_of</span><span class="p">(</span><span class="n">cookies</span><span class="p">)</span>
+            <span class="k">if</span> <span class="n">session</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+                <span class="bp">self</span><span class="o">.</span><span class="n">_set_identity</span><span class="p">(</span><span class="n">state</span><span class="p">,</span> <span class="n">session</span><span class="p">)</span>
             <span class="n">email</span> <span class="o">=</span> <span class="n">state</span><span class="p">[</span><span class="s2">"user_email"</span><span class="p">]</span>
             <span class="k">if</span> <span class="k">await</span> <span class="bp">self</span><span class="o">.</span><span class="n">_kept_out</span><span class="p">(</span><span class="n">scope</span><span class="p">,</span> <span class="n">send</span><span class="p">,</span> <span class="n">rule</span><span class="p">,</span> <span class="n">normalized</span><span class="p">,</span> <span class="n">email</span><span class="p">):</span>
                 <span class="k">return</span>
@@ -1401,13 +1390,7 @@ window.runMermaid = runMermaid;</script>
             <span class="k">return</span>
 
         <span class="k">if</span> <span class="n">level</span> <span class="o">==</span> <span class="s2">"protected:user"</span><span class="p">:</span>
-            <span class="n">token</span> <span class="o">=</span> <span class="n">cookies</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_cookie</span><span class="p">)</span>
-            <span class="n">session_id</span> <span class="o">=</span> <span class="kc">None</span>
-            <span class="k">if</span> <span class="n">token</span><span class="p">:</span>
-                <span class="n">session_id</span> <span class="o">=</span> <span class="n">verify_cookie</span><span class="p">(</span>
-                    <span class="n">token</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">_signing_key</span><span class="p">,</span> <span class="n">max_age</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">_max_age</span><span class="p">,</span> <span class="n">salt</span><span class="o">=</span><span class="s2">"session"</span>
-                <span class="p">)</span>
-            <span class="n">session</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_sessions</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">session_id</span><span class="p">)</span> <span class="k">if</span> <span class="n">session_id</span> <span class="k">else</span> <span class="kc">None</span>
+            <span class="n">session</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_session_of</span><span class="p">(</span><span class="n">cookies</span><span class="p">)</span>
             <span class="k">if</span> <span class="n">session</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
                 <span class="k">return</span> <span class="k">await</span> <span class="bp">self</span><span class="o">.</span><span class="n">_deny</span><span class="p">(</span><span class="n">scope</span><span class="p">,</span> <span class="n">send</span><span class="p">,</span> <span class="s2">"user"</span><span class="p">)</span>
             <span class="bp">self</span><span class="o">.</span><span class="n">_set_identity</span><span class="p">(</span><span class="n">state</span><span class="p">,</span> <span class="n">session</span><span class="p">)</span>

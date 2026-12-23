@@ -41,7 +41,7 @@
   <link rel="preload" as="script" href="../../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../../_static/documentation_options.js?v=f21bc2a6"></script>
+    <script src="../../_static/documentation_options.js?v=1a016164"></script>
     <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -411,7 +411,7 @@ window.runMermaid = runMermaid;</script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.1.117" />
+  <meta name="docsearch:version" content="0.1.118" />
   
     
     <script src="../../_static/searchtools.js"></script>
@@ -775,12 +775,12 @@ window.runMermaid = runMermaid;</script>
 <span class="k">def</span><span class="w"> </span><span class="nf">_make_signed_in</span><span class="p">(</span><span class="n">session_store</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">cookie_name</span><span class="p">,</span> <span class="n">signing_key</span><span class="p">,</span> <span class="n">max_age</span><span class="p">):</span>
 <span class="w">    </span><span class="sd">"""Return ``signed_in(request)``: whether the session that the gate let this request</span>
 <span class="sd">    in with is there now. A store that cannot be read raises: it is no yes."""</span>
-    <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.auth.cookie_policy</span><span class="w"> </span><span class="kn">import</span> <span class="n">first_cookie</span>
-    <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.auth.cookies</span><span class="w"> </span><span class="kn">import</span> <span class="n">verify_cookie</span>
+    <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.auth.cookie_policy</span><span class="w"> </span><span class="kn">import</span> <span class="n">SessionCookies</span>
+
+    <span class="n">cookies</span> <span class="o">=</span> <span class="n">SessionCookies</span><span class="p">(</span><span class="n">cookie_name</span><span class="p">,</span> <span class="n">signing_key</span><span class="o">=</span><span class="n">signing_key</span><span class="p">,</span> <span class="n">max_age</span><span class="o">=</span><span class="n">max_age</span><span class="p">)</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">signed_in</span><span class="p">(</span><span class="n">request</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
-        <span class="n">cookie</span> <span class="o">=</span> <span class="n">first_cookie</span><span class="p">(</span><span class="n">request</span><span class="o">.</span><span class="n">headers</span><span class="p">,</span> <span class="n">cookie_name</span><span class="p">)</span> <span class="ow">or</span> <span class="s2">""</span>  <span class="c1"># as the gate does</span>
-        <span class="n">session_id</span> <span class="o">=</span> <span class="n">verify_cookie</span><span class="p">(</span><span class="n">cookie</span><span class="p">,</span> <span class="n">signing_key</span><span class="p">,</span> <span class="n">max_age</span><span class="o">=</span><span class="n">max_age</span><span class="p">,</span> <span class="n">salt</span><span class="o">=</span><span class="s2">"session"</span><span class="p">)</span>
+        <span class="n">session_id</span> <span class="o">=</span> <span class="n">cookies</span><span class="o">.</span><span class="n">session_id</span><span class="p">(</span><span class="n">request</span><span class="o">.</span><span class="n">headers</span><span class="p">)</span>
         <span class="n">session</span> <span class="o">=</span> <span class="n">session_store</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">session_id</span><span class="p">)</span> <span class="k">if</span> <span class="n">session_id</span> <span class="k">else</span> <span class="kc">None</span>
         <span class="n">email</span> <span class="o">=</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">request</span><span class="o">.</span><span class="n">state</span><span class="p">,</span> <span class="s2">"user_email"</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span>
         <span class="k">return</span> <span class="nb">bool</span><span class="p">(</span><span class="n">email</span><span class="p">)</span> <span class="ow">and</span> <span class="p">(</span><span class="n">session</span> <span class="ow">or</span> <span class="p">{})</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"email"</span><span class="p">)</span> <span class="o">==</span> <span class="n">email</span>

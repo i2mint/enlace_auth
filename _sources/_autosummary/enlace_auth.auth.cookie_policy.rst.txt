@@ -21,4 +21,5 @@ enlace\_auth.auth.cookie\_policy
    .. autosummary::
    
       CookiePolicy
+      SessionCookies
    
