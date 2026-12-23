@@ -42,6 +42,7 @@ from enlace_auth.auth.accounts import (
 )
 from enlace_auth.auth.cookie_policy import (
     CookiePolicy,
+    SessionCookies,
     cookies_named,
     first_cookie,
     request_host,
@@ -49,6 +50,7 @@ from enlace_auth.auth.cookie_policy import (
 from enlace_auth.auth.cookies import sign_cookie, verify_cookie
 from enlace_auth.auth.email import EmailSender, make_console_sender
 from enlace_auth.auth.link_previews import LinkPreviews, head_tags
+from enlace_auth.auth.middleware import holds_shared_pass, shared_cookie_name
 from enlace_auth.auth.passwords import (
     hash_password,
     password_length_problem,
@@ -65,7 +67,6 @@ from enlace_auth.auth.reset_tokens import (
 from enlace_auth.auth.revocation import (
     CredentialsChanged,
     make_on_credentials_changed,
-    shared_cookie_valid,
     shared_password_fingerprint,
 )
 from enlace_auth.auth.sessions import SessionStore
@@ -182,18 +183,10 @@ def make_auth_router(
     email_sender: EmailSender = send_email or make_console_sender()
 
     cookies = CookiePolicy(secure=secure_cookies, domain=cookie_domain)
+    session_cookies = SessionCookies(
+        cookie_name, signing_key=signing_key, max_age=session_max_age, policy=cookies
+    )
     previews = link_previews or LinkPreviews()
-
-    def _set_session_cookie(
-        request: Request, response: Response, session_id: str
-    ) -> None:
-        cookies.set_cookie(
-            response,
-            cookie_name,
-            sign_cookie(session_id, signing_key, salt="session"),
-            max_age=session_max_age,
-            host=request_host(request.headers),
-        )
 
     def _safe_next(request: Request) -> str:
         return pages.safe_next(
@@ -202,15 +195,6 @@ def make_auth_router(
 
     def _lang(request: Request) -> str:
         return pick_lang(request.headers.get("accept-language"))
-
-    def _current_session_id(request: Request) -> Optional[str]:
-        """The session id carried by this request's cookie, if it verifies."""
-        token = request.cookies.get(cookie_name)
-        if not token:
-            return None
-        return verify_cookie(
-            token, signing_key, max_age=session_max_age, salt="session"
-        )
 
     @router.post("/login")
     async def login(
@@ -237,7 +221,7 @@ def make_auth_router(
             method="password",
             still=lambda now: now.get("password_hash") == stored,
         )
-        _set_session_cookie(request, response, session_id)
+        session_cookies.set(request, response, session_id)
         return {"ok": True, "email": email}
 
     @router.post("/logout")
@@ -273,13 +257,16 @@ def make_auth_router(
                 status_code=404,
                 headers=_BY_LANGUAGE,
             )
-        existing = request.cookies.get(f"shared_auth_{app}")
-        if existing and shared_cookie_valid(
-            verify_cookie(
-                existing, signing_key, max_age=session_max_age, salt=f"shared:{app}"
-            ),
-            shared_password_for(app),
-            signing_key,
+        # The gate's own check, on the cookie it reads (the first): were this page to
+        # see a pass where the gate sees none, they would send the browser back and
+        # forth for ever.
+        pass_name = shared_cookie_name(app)
+        if holds_shared_pass(
+            {pass_name: first_cookie(request.headers, pass_name) or ""},
+            app_id=app,
+            password_hash=shared_password_for(app),
+            signing_key=signing_key,
+            max_age=session_max_age,
         ):
             return RedirectResponse(next_url, status_code=303)
         return HTMLResponse(
@@ -305,7 +292,7 @@ def make_auth_router(
         )
         cookies.set_cookie(
             response,
-            f"shared_auth_{body.app}",
+            shared_cookie_name(body.app),
             token,
             max_age=session_max_age,
             host=request_host(request.headers),
@@ -363,7 +350,7 @@ def make_auth_router(
             ) from None
         # Log out every OTHER browser holding this account: a password change
         # is what a user does when they suspect someone else is signed in.
-        credentials_changed(email, keep=_current_session_id(request))
+        credentials_changed(email, keep=session_cookies.session_id(request.headers))
         return {"ok": True, "email": email}
 
     # ----- Password recovery ---------------------------------------------
@@ -580,7 +567,7 @@ def make_auth_router(
             method="password-reset",
             still=lambda now: now.get("password_hash") == password_hash,
         )
-        _set_session_cookie(request, response, session_id)
+        session_cookies.set(request, response, session_id)
         kept = count_passkeys(email)
         return {
             "ok": True,
@@ -605,7 +592,8 @@ def make_auth_router(
         minted = getattr(request.state, "csrf_token", None)
         if minted:
             return {"csrf": minted}
-        existing = request.cookies.get("enlace_csrf")
+        # The first, which is the one the check compares the header with.
+        existing = first_cookie(request.headers, "enlace_csrf")
         if existing:
             token = verify_cookie(existing, signing_key, salt="csrf")
             if token:

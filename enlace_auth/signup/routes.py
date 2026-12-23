@@ -56,8 +56,7 @@ from enlace_auth.auth.accounts import (
     check_address_is_free,
     open_session,
 )
-from enlace_auth.auth.cookie_policy import CookiePolicy, request_host
-from enlace_auth.auth.cookies import sign_cookie
+from enlace_auth.auth.cookie_policy import CookiePolicy, SessionCookies
 from enlace_auth.auth.email import EmailSender
 from enlace_auth.auth.pages import safe_next
 from enlace_auth.auth.passwords import (
@@ -264,7 +263,12 @@ def make_signup_router(
     def _base(request: Request) -> str:
         return (public_base_url or str(request.base_url)).rstrip("/")
 
-    session_cookies = CookiePolicy(secure=secure_cookies, domain=cookie_domain)
+    session_cookies = SessionCookies(
+        cookie_name,
+        signing_key=signing_key,
+        max_age=session_max_age,
+        policy=CookiePolicy(secure=secure_cookies, domain=cookie_domain),
+    )
 
     def _safe_next(raw) -> str:
         return safe_next(raw, cookie_domain=cookie_domain)
@@ -456,13 +460,7 @@ def make_signup_router(
                 on_created(email)
             key = email
         session_id = open_session(session_store, user_store, key, method="email-code")
-        session_cookies.set_cookie(
-            response,
-            cookie_name,
-            sign_cookie(session_id, signing_key, salt="session"),
-            max_age=session_max_age,
-            host=request_host(request.headers),
-        )
+        session_cookies.set(request, response, session_id)
         _cookie(response, NONCE_COOKIE, "", max_age=0, path="/auth")
         return {
             "ok": True,
@@ -528,7 +526,7 @@ def make_signup_router(
             removed = await run_in_threadpool(delete_account, email) or {}
         except KeyError:
             raise HTTPException(status_code=404, detail="User not found") from None
-        session_cookies.clear_cookie(response, cookie_name)
+        session_cookies.policy.clear_cookie(response, cookie_name)
         failed = sorted(what for what, n in removed.items() if n is None)
         return {"ok": True, "email": email, "failed": failed}
 

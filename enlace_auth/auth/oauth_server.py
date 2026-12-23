@@ -56,6 +56,7 @@ from fastapi import APIRouter, Form, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 
 from enlace_auth.auth import pages
+from enlace_auth.auth.cookie_policy import SessionCookies
 from enlace_auth.auth.cookies import sign_cookie, verify_cookie
 from enlace_auth.auth.revocation import (
     refresh_tombstone_ttl,
@@ -102,7 +103,6 @@ _NO_FRAMING = {
     "X-Frame-Options": "DENY",
     "Cache-Control": "no-store",
 }
-_SESSION_SALT = "session"  # must match make_auth_router's session-cookie salt
 
 
 def _lang(request: Request) -> str:
@@ -546,18 +546,16 @@ def make_oauth_server_router(
         )
 
     router = APIRouter(tags=["oauth-server"])
+    session_cookies = SessionCookies(
+        cookie_name, signing_key=signing_key, max_age=session_max_age
+    )
 
     def _issuer(request: Request) -> str:
         return (issuer or str(request.base_url)).rstrip("/")
 
     def _current_session(request: Request) -> tuple[Optional[str], Optional[str]]:
         """Return ``(session_id, email)`` when signed in, else ``(None, None)``."""
-        token = request.cookies.get(cookie_name)
-        if not token:
-            return None, None
-        sid = verify_cookie(
-            token, signing_key, max_age=session_max_age, salt=_SESSION_SALT
-        )
+        sid = session_cookies.session_id(request.headers)
         if not sid:
             return None, None
         session = session_store.get(sid)

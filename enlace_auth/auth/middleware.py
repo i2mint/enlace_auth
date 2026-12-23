@@ -61,6 +61,7 @@ from enlace.access import granted_users, is_user_allowed
 from enlace.identity import user_slug_from_state
 from starlette.datastructures import Headers
 
+from enlace_auth.auth.cookie_policy import SessionCookies
 from enlace_auth.auth.cookies import verify_cookie
 from enlace_auth.auth.revocation import shared_cookie_valid
 from enlace_auth.auth.sessions import SessionStore
@@ -390,6 +391,9 @@ class PlatformAuthMiddleware:
         self._signing_key = signing_key
         self._cookie = cookie_name
         self._max_age = max_age
+        self._session_cookies = SessionCookies(
+            cookie_name, signing_key=signing_key, max_age=max_age
+        )
         self._auth_prefix = auth_path_prefix
         self._login_redirect = login_redirect_path
         # Where a browser denied a ``protected:shared`` app goes: that app's
@@ -425,12 +429,7 @@ class PlatformAuthMiddleware:
 
     def _session_of(self, cookies: Mapping[str, str]) -> Optional[Mapping]:
         """The live session of the request's cookie, or None."""
-        token = cookies.get(self._cookie)
-        if not token:
-            return None
-        session_id = verify_cookie(
-            token, self._signing_key, max_age=self._max_age, salt="session"
-        )
+        session_id = self._session_cookies.verify(cookies.get(self._cookie))
         return self._sessions.get(session_id) if session_id else None
 
     async def _kept_out(self, scope, send, rule, normalized, email) -> bool:
@@ -615,14 +614,9 @@ class PlatformAuthMiddleware:
             or normalized == self._auth_prefix
         ):
             cookies = _get_cookies(scope)
-            token = cookies.get(self._cookie)
-            if token:
-                session_id = verify_cookie(
-                    token, self._signing_key, max_age=self._max_age, salt="session"
-                )
-                session = self._sessions.get(session_id) if session_id else None
-                if session is not None:
-                    self._set_identity(state, session)
+            session = self._session_of(cookies)
+            if session is not None:
+                self._set_identity(state, session)
             await self.app(scope, receive, send)
             return
 
@@ -638,14 +632,9 @@ class PlatformAuthMiddleware:
             # Public paths still opportunistically populate user_id if the
             # session cookie is valid, so downstream handlers (e.g. /_apps)
             # can filter by access level for authenticated users.
-            token = cookies.get(self._cookie)
-            if token:
-                session_id = verify_cookie(
-                    token, self._signing_key, max_age=self._max_age, salt="session"
-                )
-                session = self._sessions.get(session_id) if session_id else None
-                if session is not None:
-                    self._set_identity(state, session)
+            session = self._session_of(cookies)
+            if session is not None:
+                self._set_identity(state, session)
             email = state["user_email"]
             if await self._kept_out(scope, send, rule, normalized, email):
                 return
@@ -676,13 +665,7 @@ class PlatformAuthMiddleware:
             return
 
         if level == "protected:user":
-            token = cookies.get(self._cookie)
-            session_id = None
-            if token:
-                session_id = verify_cookie(
-                    token, self._signing_key, max_age=self._max_age, salt="session"
-                )
-            session = self._sessions.get(session_id) if session_id else None
+            session = self._session_of(cookies)
             if session is None:
                 return await self._deny(scope, send, "user")
             self._set_identity(state, session)

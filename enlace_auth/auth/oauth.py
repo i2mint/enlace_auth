@@ -53,7 +53,7 @@ from enlace_auth.auth.accounts import (
     open_session,
     revise_account,
 )
-from enlace_auth.auth.cookie_policy import CookiePolicy, request_host
+from enlace_auth.auth.cookie_policy import CookiePolicy, SessionCookies
 from enlace_auth.auth.cookies import sign_cookie, verify_cookie
 from enlace_auth.auth.pages import safe_next
 from enlace_auth.auth.sessions import SessionStore
@@ -326,16 +326,12 @@ def make_oauth_router(
     oauth = _build_oauth_registry(providers)
     router = APIRouter(prefix="/auth")
 
-    cookies = CookiePolicy(secure=secure_cookies, domain=cookie_domain)
-
-    def _set_session_cookie(request: Request, response: Response, session_id: str):
-        cookies.set_cookie(
-            response,
-            cookie_name,
-            sign_cookie(session_id, signing_key, salt="session"),
-            max_age=session_max_age,
-            host=request_host(request.headers),
-        )
+    session_cookies = SessionCookies(
+        cookie_name,
+        signing_key=signing_key,
+        max_age=session_max_age,
+        policy=CookiePolicy(secure=secure_cookies, domain=cookie_domain),
+    )
 
     _state_salt = "oauth-state"
     _NEXT_KEY = "enlace_next"
@@ -647,7 +643,7 @@ def make_oauth_router(
             resp = RedirectResponse(wanted, status_code=303)
         else:
             resp = JSONResponse({"ok": True, "email": email})
-        _set_session_cookie(request, resp, session_id)
+        session_cookies.set(request, resp, session_id)
         return resp
 
     return router

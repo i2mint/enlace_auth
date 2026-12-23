@@ -27,9 +27,11 @@ the platform serves: an outside service on a sibling subdomain would see it.
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Optional
 from urllib.parse import urlsplit
+
+from enlace_auth.auth.cookies import sign_cookie, verify_cookie
 
 # A host name as a cookie Domain or an allowed ``next`` host: lower-case labels of
 # letters, digits and hyphens. Anything else (a backslash, ``@``, ``%``, a space)
@@ -232,3 +234,51 @@ class CookiePolicy:
         """Append :meth:`clear_headers` to a Starlette *response*."""
         for header in self.clear_headers(name, path=path):
             response.headers.append("set-cookie", header)
+
+
+@dataclass(frozen=True)
+class SessionCookies:
+    """The platform's session cookie: whose session a request carries, and setting it.
+
+    One reader for the gate and every router, so that they cannot disagree on who is
+    asking: the session of a request is the one its FIRST session cookie names
+    (:func:`first_cookie`), and a later one names nobody.
+
+    >>> cookies = SessionCookies("s", signing_key="k" * 32)
+    >>> value = cookies.sign("session-1")
+    >>> cookies.session_id({"cookie": f"s={value}; s={cookies.sign('session-2')}"})
+    'session-1'
+    >>> cookies.session_id({"cookie": f"s=damaged; s={value}"}) is None
+    True
+    """
+
+    name: str
+    signing_key: str = field(repr=False)
+    max_age: int = 86400
+    policy: CookiePolicy = CookiePolicy()
+
+    def sign(self, session_id: str) -> str:
+        """The cookie value that names *session_id*."""
+        return sign_cookie(session_id, self.signing_key, salt="session")
+
+    def verify(self, value: Optional[str]) -> Optional[str]:
+        """The session id in a cookie *value*, or None when it does not verify."""
+        if not value:
+            return None
+        return verify_cookie(
+            value, self.signing_key, max_age=self.max_age, salt="session"
+        )
+
+    def session_id(self, headers) -> Optional[str]:
+        """The id of the session a request is made with, or None."""
+        return self.verify(first_cookie(headers, self.name))
+
+    def set(self, request, response, session_id: str) -> None:
+        """Give the browser behind *request* the session *session_id*."""
+        self.policy.set_cookie(
+            response,
+            self.name,
+            self.sign(session_id),
+            max_age=self.max_age,
+            host=request_host(request.headers),
+        )
