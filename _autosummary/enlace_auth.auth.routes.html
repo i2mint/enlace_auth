@@ -44,7 +44,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../_static/documentation_options.js?v=619bccd5"></script>
+    <script src="../_static/documentation_options.js?v=566346bf"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -58,7 +58,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.1.115" />
+  <meta name="docsearch:version" content="0.1.116" />
   
     
     <script src="../_static/searchtools.js"></script>
@@ -527,7 +527,7 @@ deployment: without it the link is built from the request’s
 <code class="docutils literal notranslate"><span class="pre">Host</span></code> header, which the requester controls – a forged <code class="docutils literal notranslate"><span class="pre">Host</span></code>
 would mail the victim a link that hands their reset token to
 another site, unless a proxy in front only forwards known hosts.</p></li>
-<li><p><strong>on_credentials_changed</strong> (<span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Optional" title="(in Python v3.15)"><code class="xref py py-data docutils literal notranslate"><span class="pre">Optional</span></code></a>[<a class="reference internal" href="enlace_auth.auth.revocation.html#enlace_auth.auth.revocation.CredentialsChanged" title="enlace_auth.auth.revocation.CredentialsChanged"><code class="xref py py-class docutils literal notranslate"><span class="pre">CredentialsChanged</span></code></a>]</span>) – <code class="docutils literal notranslate"><span class="pre">hook(email,</span> <span class="pre">*,</span> <span class="pre">keep=None)</span></code> called after a
+<li><p><strong>on_credentials_changed</strong> (<span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Optional" title="(in Python v3.15)"><code class="xref py py-data docutils literal notranslate"><span class="pre">Optional</span></code></a>[<a class="reference internal" href="enlace_auth.auth.revocation.html#enlace_auth.auth.revocation.CredentialsChanged" title="enlace_auth.auth.revocation.CredentialsChanged"><code class="xref py py-class docutils literal notranslate"><span class="pre">CredentialsChanged</span></code></a>]</span>) – <code class="docutils literal notranslate"><span class="pre">hook(email,</span> <span class="pre">*,</span> <span class="pre">keep=None,</span> <span class="pre">...)</span></code> called after a
 password change or reset. Defaults to revoking the account’s
 browser sessions only; the plugin injects one that also revokes the
 account’s OAuth connector refresh families (see

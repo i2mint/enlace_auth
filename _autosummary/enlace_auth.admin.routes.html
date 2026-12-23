@@ -44,7 +44,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../_static/documentation_options.js?v=619bccd5"></script>
+    <script src="../_static/documentation_options.js?v=566346bf"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -58,7 +58,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.1.115" />
+  <meta name="docsearch:version" content="0.1.116" />
   
     
     <script src="../_static/searchtools.js"></script>
@@ -552,7 +552,8 @@ would be). Passing the allow-list lets the dashboard show who can actually
 reach each one. <code class="docutils literal notranslate"><span class="pre">oauth_server_enabled</span></code> lets it also say what happens to a
 resource that is NOT listed: refused to everyone while an allowlist is set,
 open to every account when the server runs without one.</p>
-<p><code class="docutils literal notranslate"><span class="pre">on_credentials_changed</span></code> (<code class="docutils literal notranslate"><span class="pre">hook(email,</span> <span class="pre">*,</span> <span class="pre">keep=None)</span></code>) runs after a
+<p><code class="docutils literal notranslate"><span class="pre">on_credentials_changed</span></code> (<code class="docutils literal notranslate"><span class="pre">hook(email,</span> <span class="pre">*,</span> <span class="pre">keep=None,</span> <span class="pre">exact=False)</span></code>, see
+<a class="reference internal" href="enlace_auth.auth.revocation.html#enlace_auth.auth.revocation.CredentialsChanged" title="enlace_auth.auth.revocation.CredentialsChanged"><code class="xref py py-class docutils literal notranslate"><span class="pre">CredentialsChanged</span></code></a>) runs after a
 user is deleted or has their password set. The default revokes the
 account’s browser sessions; the plugin injects one that also revokes its
 OAuth connector refresh families (<code class="docutils literal notranslate"><span class="pre">enlace_auth.auth.revocation</span></code>).</p>

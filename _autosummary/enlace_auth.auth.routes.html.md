@@ -54,7 +54,7 @@ Build a FastAPI router exposing `/auth/*` endpoints.
     `Host` header, which the requester controls – a forged `Host`
     would mail the victim a link that hands their reset token to
     another site, unless a proxy in front only forwards known hosts.
-  * **on_credentials_changed** ([`Optional`](https://docs.python.org/3/library/typing.html#typing.Optional)[[`CredentialsChanged`](enlace_auth.auth.revocation.html.md#enlace_auth.auth.revocation.CredentialsChanged)]) – `hook(email, *, keep=None)` called after a
+  * **on_credentials_changed** ([`Optional`](https://docs.python.org/3/library/typing.html#typing.Optional)[[`CredentialsChanged`](enlace_auth.auth.revocation.html.md#enlace_auth.auth.revocation.CredentialsChanged)]) – `hook(email, *, keep=None, ...)` called after a
     password change or reset. Defaults to revoking the account’s
     browser sessions only; the plugin injects one that also revokes the
     account’s OAuth connector refresh families (see

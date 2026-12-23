@@ -41,7 +41,7 @@
   <link rel="preload" as="script" href="../../../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../../../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../../../_static/documentation_options.js?v=619bccd5"></script>
+    <script src="../../../_static/documentation_options.js?v=566346bf"></script>
     <script src="../../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -411,7 +411,7 @@ window.runMermaid = runMermaid;</script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.1.115" />
+  <meta name="docsearch:version" content="0.1.116" />
   
     
     <script src="../../../_static/searchtools.js"></script>
@@ -749,7 +749,11 @@ window.runMermaid = runMermaid;</script>
         <span class="n">sweep_interval</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="mf">3600.0</span><span class="p">,</span>
         <span class="n">sign_ins</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">MutableMapping</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
         <span class="n">admit</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">Callable</span><span class="p">[[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">str</span><span class="p">],</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]]]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+        <span class="n">usable</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">Callable</span><span class="p">[[</span><span class="nb">str</span><span class="p">],</span> <span class="nb">bool</span><span class="p">]]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="p">):</span>
+        <span class="c1"># *usable* ``(email) -&gt; bool``: a session of an account that is not is no</span>
+        <span class="c1"># session (:meth:`get`), though it is still listed and revoked.</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_usable</span> <span class="o">=</span> <span class="n">usable</span>
         <span class="c1"># *admit* ``(email, method) -&gt; None | reason`` may refuse a sign-in</span>
         <span class="c1"># before its session exists (see ``accounts.open_session``); the</span>
         <span class="c1"># platform passes the passkey-required policy.</span>
@@ -840,6 +844,18 @@ window.runMermaid = runMermaid;</script>
             <span class="k">pass</span></div>
 
 
+<div class="viewcode-block" id="SessionStore.forget_sign_in">
+<a class="viewcode-back" href="../../../_autosummary/enlace_auth.auth.sessions.html#enlace_auth.auth.SessionStore.forget_sign_in">[docs]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">forget_sign_in</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">user</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Take back what :meth:`note_sign_in` wrote, for an account that is gone."""</span>
+        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">_sign_ins</span> <span class="ow">is</span> <span class="kc">None</span> <span class="ow">or</span> <span class="ow">not</span> <span class="n">user</span><span class="p">:</span>
+            <span class="k">return</span>
+        <span class="k">try</span><span class="p">:</span>
+            <span class="k">del</span> <span class="bp">self</span><span class="o">.</span><span class="n">_sign_ins</span><span class="p">[</span><span class="nb">str</span><span class="p">(</span><span class="n">user</span><span class="p">)</span><span class="o">.</span><span class="n">lower</span><span class="p">()]</span>
+        <span class="k">except</span> <span class="ne">Exception</span><span class="p">:</span>  <span class="c1"># noqa: BLE001 - as when it is noted</span>
+            <span class="k">pass</span></div>
+
+
 <div class="viewcode-block" id="SessionStore.last_sign_in">
 <a class="viewcode-back" href="../../../_autosummary/enlace_auth.auth.sessions.html#enlace_auth.auth.SessionStore.last_sign_in">[docs]</a>
     <span class="k">def</span><span class="w"> </span><span class="nf">last_sign_in</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">user</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">float</span><span class="p">]:</span>
@@ -860,6 +876,10 @@ window.runMermaid = runMermaid;</script>
             <span class="k">return</span> <span class="kc">None</span>
         <span class="k">if</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">value</span><span class="p">,</span> <span class="nb">dict</span><span class="p">):</span>
             <span class="k">return</span> <span class="kc">None</span>
+        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">_usable</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="k">for</span> <span class="n">named</span> <span class="ow">in</span> <span class="p">{</span><span class="n">value</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"email"</span><span class="p">),</span> <span class="n">value</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"user_id"</span><span class="p">)}:</span>
+                <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">named</span><span class="p">,</span> <span class="nb">str</span><span class="p">)</span> <span class="ow">and</span> <span class="ow">not</span> <span class="bp">self</span><span class="o">.</span><span class="n">_usable</span><span class="p">(</span><span class="n">named</span><span class="p">):</span>
+                    <span class="k">return</span> <span class="kc">None</span>
         <span class="k">return</span> <span class="n">value</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">delete</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">session_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
@@ -871,7 +891,9 @@ window.runMermaid = runMermaid;</script>
 
 <div class="viewcode-block" id="SessionStore.revoke_user">
 <a class="viewcode-back" href="../../../_autosummary/enlace_auth.auth.sessions.html#enlace_auth.auth.SessionStore.revoke_user">[docs]</a>
-    <span class="k">def</span><span class="w"> </span><span class="nf">revoke_user</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">user</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">],</span> <span class="o">*</span><span class="p">,</span> <span class="n">keep</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">int</span><span class="p">:</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">revoke_user</span><span class="p">(</span>
+        <span class="bp">self</span><span class="p">,</span> <span class="n">user</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">],</span> <span class="o">*</span><span class="p">,</span> <span class="n">keep</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span> <span class="n">exact</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span>
+    <span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">int</span><span class="p">:</span>
 <span class="w">        </span><span class="sd">"""Delete every session belonging to *user*; return how many went.</span>
 
 <span class="sd">        A session is matched on its ``user_id`` or its ``email``,</span>
@@ -880,6 +902,8 @@ window.runMermaid = runMermaid;</script>
 <span class="sd">        *keep* names one session id to spare -- the browser that just changed</span>
 <span class="sd">        its own password stays signed in while every other copy of the</span>
 <span class="sd">        account is logged out.</span>
+<span class="sd">        *exact* matches letter for letter: for an account whose key reads, but for</span>
+<span class="sd">        capitals or spaces, as another account's.</span>
 
 <span class="sd">        Call this whenever an account's credentials change hands: deletion,</span>
 <span class="sd">        an admin password reset, a self-service change, a reset-link redemption.</span>
@@ -887,13 +911,14 @@ window.runMermaid = runMermaid;</script>
 <span class="sd">        """</span>
         <span class="k">if</span> <span class="ow">not</span> <span class="n">user</span><span class="p">:</span>
             <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s2">"revoke_user needs a non-empty user id"</span><span class="p">)</span>
-        <span class="n">target</span> <span class="o">=</span> <span class="n">user</span><span class="o">.</span><span class="n">lower</span><span class="p">()</span>
+        <span class="n">read</span> <span class="o">=</span> <span class="nb">str</span> <span class="k">if</span> <span class="n">exact</span> <span class="k">else</span> <span class="nb">str</span><span class="o">.</span><span class="n">lower</span>
+        <span class="n">target</span> <span class="o">=</span> <span class="n">read</span><span class="p">(</span><span class="n">user</span><span class="p">)</span>
         <span class="n">revoked</span> <span class="o">=</span> <span class="mi">0</span>
         <span class="k">for</span> <span class="n">sid</span><span class="p">,</span> <span class="n">record</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">list_all</span><span class="p">():</span>
             <span class="k">if</span> <span class="n">sid</span> <span class="o">==</span> <span class="n">keep</span><span class="p">:</span>
                 <span class="k">continue</span>
             <span class="n">ids</span> <span class="o">=</span> <span class="p">(</span><span class="n">record</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"user_id"</span><span class="p">),</span> <span class="n">record</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"email"</span><span class="p">))</span>
-            <span class="k">if</span> <span class="nb">any</span><span class="p">(</span><span class="nb">isinstance</span><span class="p">(</span><span class="n">i</span><span class="p">,</span> <span class="nb">str</span><span class="p">)</span> <span class="ow">and</span> <span class="n">i</span><span class="o">.</span><span class="n">lower</span><span class="p">()</span> <span class="o">==</span> <span class="n">target</span> <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="n">ids</span><span class="p">):</span>
+            <span class="k">if</span> <span class="nb">any</span><span class="p">(</span><span class="nb">isinstance</span><span class="p">(</span><span class="n">i</span><span class="p">,</span> <span class="nb">str</span><span class="p">)</span> <span class="ow">and</span> <span class="n">read</span><span class="p">(</span><span class="n">i</span><span class="p">)</span> <span class="o">==</span> <span class="n">target</span> <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="n">ids</span><span class="p">):</span>
                 <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">delete</span><span class="p">(</span><span class="n">sid</span><span class="p">):</span>
                     <span class="n">revoked</span> <span class="o">+=</span> <span class="mi">1</span>
         <span class="k">return</span> <span class="n">revoked</span></div>

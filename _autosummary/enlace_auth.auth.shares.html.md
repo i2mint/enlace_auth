@@ -146,7 +146,7 @@ something.
 * **Return type:**
   [`list`](https://docs.python.org/3/builtins/stdtypes.html#list)[[`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)]
 
-#### remove_account(email)
+#### remove_account(email, `*`, exact=False)
 
 Delete every share `email` is part of, either side. Returns how many.
 
@@ -154,6 +154,9 @@ Anything stored under a key `{app_id}/{owner}/{grantee}` that names
 `email` goes, whatever the record holds (a damaged or null record
 included), and so does a complete record whose fields name `email`.
 Account deletion never raises on a damaged record.
+
+Shares are kept under the address in lower case. *exact* takes *email* as it is,
+for an account whose key reads as another account’s: those are the other’s.
 
 * **Return type:**
   [`int`](https://docs.python.org/3/builtins/functions.html#int)

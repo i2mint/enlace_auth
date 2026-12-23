@@ -140,7 +140,7 @@ Bases: [`object`](https://docs.python.org/3/builtins/functions.html#object)
 
 Pure-ASGI auth middleware. See module docstring for behavior.
 
-### *class* enlace_auth.auth.SessionStore(store, `*`, max_age=None, sweep_batch=100, sweep_interval=3600.0, sign_ins=None, admit=None)
+### *class* enlace_auth.auth.SessionStore(store, `*`, max_age=None, sweep_batch=100, sweep_interval=3600.0, sign_ins=None, admit=None, usable=None)
 
 Bases: [`object`](https://docs.python.org/3/builtins/functions.html#object)
 
@@ -156,6 +156,13 @@ caller to [`note_sign_in()`](#enlace_auth.auth.SessionStore.note_sign_in) once i
 * **Return type:**
   [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)
 
+#### forget_sign_in(user)
+
+Take back what [`note_sign_in()`](#enlace_auth.auth.SessionStore.note_sign_in) wrote, for an account that is gone.
+
+* **Return type:**
+  [`None`](https://docs.python.org/3/builtins/constants.html#None)
+
 #### last_sign_in(user)
 
 When *user* last opened a session (epoch seconds), if recorded.
@@ -170,7 +177,7 @@ Remember that *user* signed in now ([`last_sign_in()`](#enlace_auth.auth.Session
 * **Return type:**
   [`None`](https://docs.python.org/3/builtins/constants.html#None)
 
-#### revoke_user(user, `*`, keep=None)
+#### revoke_user(user, `*`, keep=None, exact=False)
 
 Delete every session belonging to *user*; return how many went.
 
@@ -180,6 +187,8 @@ written before lower-casing was consistent must still be caught).
 *keep* names one session id to spare – the browser that just changed
 its own password stays signed in while every other copy of the
 account is logged out.
+*exact* matches letter for letter: for an account whose key reads, but for
+capitals or spaces, as another account’s.
 
 Call this whenever an account’s credentials change hands: deletion,
 an admin password reset, a self-service change, a reset-link redemption.
@@ -315,7 +324,7 @@ something.
 * **Return type:**
   [`list`](https://docs.python.org/3/builtins/stdtypes.html#list)[[`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)]
 
-#### remove_account(email)
+#### remove_account(email, `*`, exact=False)
 
 Delete every share `email` is part of, either side. Returns how many.
 
@@ -323,6 +332,9 @@ Anything stored under a key `{app_id}/{owner}/{grantee}` that names
 `email` goes, whatever the record holds (a damaged or null record
 included), and so does a complete record whose fields name `email`.
 Account deletion never raises on a damaged record.
+
+Shares are kept under the address in lower case. *exact* takes *email* as it is,
+for an account whose key reads as another account’s: those are the other’s.
 
 * **Return type:**
   [`int`](https://docs.python.org/3/builtins/functions.html#int)
@@ -415,7 +427,7 @@ Build a FastAPI router exposing `/auth/*` endpoints.
     `Host` header, which the requester controls – a forged `Host`
     would mail the victim a link that hands their reset token to
     another site, unless a proxy in front only forwards known hosts.
-  * **on_credentials_changed** ([`Optional`](https://docs.python.org/3/library/typing.html#typing.Optional)[[`CredentialsChanged`](enlace_auth.auth.revocation.html.md#enlace_auth.auth.revocation.CredentialsChanged)]) – `hook(email, *, keep=None)` called after a
+  * **on_credentials_changed** ([`Optional`](https://docs.python.org/3/library/typing.html#typing.Optional)[[`CredentialsChanged`](enlace_auth.auth.revocation.html.md#enlace_auth.auth.revocation.CredentialsChanged)]) – `hook(email, *, keep=None, ...)` called after a
     password change or reset. Defaults to revoking the account’s
     browser sessions only; the plugin injects one that also revokes the
     account’s OAuth connector refresh families (see

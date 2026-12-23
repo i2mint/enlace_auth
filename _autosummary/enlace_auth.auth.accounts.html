@@ -44,7 +44,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../_static/documentation_options.js?v=619bccd5"></script>
+    <script src="../_static/documentation_options.js?v=566346bf"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -58,7 +58,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.1.115" />
+  <meta name="docsearch:version" content="0.1.116" />
   
     
     <script src="../_static/searchtools.js"></script>
@@ -549,16 +549,19 @@ it in its own mapping (<code class="docutils literal notranslate"><span class="p
 <tr class="row-odd"><td><p><a class="reference internal" href="#enlace_auth.auth.accounts.open_session" title="enlace_auth.auth.accounts.open_session"><code class="xref py py-obj docutils literal notranslate"><span class="pre">open_session</span></code></a>(session_store, user_store, email, *)</p></td>
 <td><p>Create a session for <em>email</em> and return its id, unless it is disabled.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#enlace_auth.auth.accounts.revise_account" title="enlace_auth.auth.accounts.revise_account"><code class="xref py py-obj docutils literal notranslate"><span class="pre">revise_account</span></code></a>(user_store, email, change)</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#enlace_auth.auth.accounts.reads_as_another" title="enlace_auth.auth.accounts.reads_as_another"><code class="xref py py-obj docutils literal notranslate"><span class="pre">reads_as_another</span></code></a>(user_store, key)</p></td>
+<td><p>Whether <em>key</em> is an old one (capitals, a space) beside the account it reads as.</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#enlace_auth.auth.accounts.revise_account" title="enlace_auth.auth.accounts.revise_account"><code class="xref py py-obj docutils literal notranslate"><span class="pre">revise_account</span></code></a>(user_store, email, change)</p></td>
 <td><p>Write <code class="docutils literal notranslate"><span class="pre">change(record)</span></code> over the account's record as it is now; return it.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#enlace_auth.auth.accounts.set_disabled" title="enlace_auth.auth.accounts.set_disabled"><code class="xref py py-obj docutils literal notranslate"><span class="pre">set_disabled</span></code></a>(user_store, email, disabled, *)</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#enlace_auth.auth.accounts.set_disabled" title="enlace_auth.auth.accounts.set_disabled"><code class="xref py py-obj docutils literal notranslate"><span class="pre">set_disabled</span></code></a>(user_store, email, disabled, *)</p></td>
 <td><p>Mark <em>email</em>'s record disabled (or not); return the new record.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#enlace_auth.auth.accounts.unfinished_deletions" title="enlace_auth.auth.accounts.unfinished_deletions"><code class="xref py py-obj docutils literal notranslate"><span class="pre">unfinished_deletions</span></code></a>(user_store)</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#enlace_auth.auth.accounts.unfinished_deletions" title="enlace_auth.auth.accounts.unfinished_deletions"><code class="xref py py-obj docutils literal notranslate"><span class="pre">unfinished_deletions</span></code></a>(user_store)</p></td>
 <td><p>The accounts that are gone, but not all that hung off them, in order; with what could not be removed of each (nothing for one that stopped before it could say).</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#enlace_auth.auth.accounts.with_new_password" title="enlace_auth.auth.accounts.with_new_password"><code class="xref py py-obj docutils literal notranslate"><span class="pre">with_new_password</span></code></a>(password_hash, *[, over])</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#enlace_auth.auth.accounts.with_new_password" title="enlace_auth.auth.accounts.with_new_password"><code class="xref py py-obj docutils literal notranslate"><span class="pre">with_new_password</span></code></a>(password_hash, *[, over])</p></td>
 <td><p>The change that sets a password, for <a class="reference internal" href="#enlace_auth.auth.accounts.revise_account" title="enlace_auth.auth.accounts.revise_account"><code class="xref py py-func docutils literal notranslate"><span class="pre">revise_account()</span></code></a>.</p></td>
 </tr>
 </tbody>
@@ -576,7 +579,7 @@ it in its own mapping (<code class="docutils literal notranslate"><span class="p
 <p class="rubric">Exceptions</p>
 <div class="pst-scrollable-table-container"><table class="autosummary longtable table">
 <tbody>
-<tr class="row-odd"><td><p><a class="reference internal" href="#enlace_auth.auth.accounts.AddressHeld" title="enlace_auth.auth.accounts.AddressHeld"><code class="xref py py-obj docutils literal notranslate"><span class="pre">AddressHeld</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#enlace_auth.auth.accounts.AddressHeld" title="enlace_auth.auth.accounts.AddressHeld"><code class="xref py py-obj docutils literal notranslate"><span class="pre">AddressHeld</span></code></a>(email[, held])</p></td>
 <td><p>The last account of this address is not completely deleted: a new one would get what is left of it.</p></td>
 </tr>
 <tr class="row-even"><td><p><a class="reference internal" href="#enlace_auth.auth.accounts.PasswordChanged" title="enlace_auth.auth.accounts.PasswordChanged"><code class="xref py py-obj docutils literal notranslate"><span class="pre">PasswordChanged</span></code></a></p></td>
@@ -667,6 +670,17 @@ be removing things when the address is given to somebody else.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Return type<span class="colon">:</span></dt>
 <dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.ContextManager" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">ContextManager</span></code></a></span></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="enlace_auth.auth.accounts.AccountRecords.every_key">
+<span class="sig-name descname"><span class="pre">every_key</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="reference internal" href="../_modules/enlace_auth/auth/accounts.html#AccountRecords.every_key"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#enlace_auth.auth.accounts.AccountRecords.every_key" title="Link to this definition">#</a></dt>
+<dd><p>The accounts, or an error when some cannot be listed.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">list</span></code></a></span></p>
 </dd>
 </dl>
 </dd></dl>
@@ -779,10 +793,13 @@ stay. One that stopped before that is asked afresh.</p>
 
 <dl class="py exception">
 <dt class="sig sig-object py" id="enlace_auth.auth.accounts.AddressHeld">
-<span class="property"><span class="k"><span class="pre">exception</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">enlace_auth.auth.accounts.</span></span><span class="sig-name descname"><span class="pre">AddressHeld</span></span><a class="reference internal" href="../_modules/enlace_auth/auth/accounts.html#AddressHeld"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#enlace_auth.auth.accounts.AddressHeld" title="Link to this definition">#</a></dt>
+<span class="property"><span class="k"><span class="pre">exception</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">enlace_auth.auth.accounts.</span></span><span class="sig-name descname"><span class="pre">AddressHeld</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">email</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">held</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/enlace_auth/auth/accounts.html#AddressHeld"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#enlace_auth.auth.accounts.AddressHeld" title="Link to this definition">#</a></dt>
 <dd><p>Bases: <a class="reference external" href="https://docs.python.org/3/builtins/exceptions.html#Exception" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">Exception</span></code></a></p>
 <p>The last account of this address is not completely deleted: a new one would get
 what is left of it.</p>
+<p><code class="docutils literal notranslate"><span class="pre">held</span></code> is the key under deletion: an old one may be written another way.</p>
+<dl class="field-list simple">
+</dl>
 </dd></dl>
 
 <dl class="py data">
@@ -859,7 +876,17 @@ address is not completely deleted; a plain mapping is written as it is.</p>
 <dt class="sig sig-object py" id="enlace_auth.auth.accounts.check_address_is_free">
 <span class="sig-prename descclassname"><span class="pre">enlace_auth.auth.accounts.</span></span><span class="sig-name descname"><span class="pre">check_address_is_free</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">user_store</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">email</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/enlace_auth/auth/accounts.html#check_address_is_free"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#enlace_auth.auth.accounts.check_address_is_free" title="Link to this definition">#</a></dt>
 <dd><p>Raise <a class="reference internal" href="#enlace_auth.auth.accounts.AddressHeld" title="enlace_auth.auth.accounts.AddressHeld"><code class="xref py py-exc docutils literal notranslate"><span class="pre">AddressHeld</span></code></a> when no account can be made for <em>email</em> yet.</p>
-<p>In either spelling of it: what is left of one can admit the other.</p>
+<p>In either spelling of it: what is left of one can admit the other. Nor while an old
+key that reads as this address (capitals, a space) is being deleted: most of what it
+leaves is stored under the address.</p>
+<div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="n">users</span> <span class="o">=</span> <span class="n">AccountRecords</span><span class="p">({</span><span class="s2">"Ann@x.io"</span><span class="p">:</span> <span class="p">{}},</span> <span class="p">{})</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">_</span> <span class="o">=</span> <span class="n">users</span><span class="o">.</span><span class="n">start_deletion</span><span class="p">(</span><span class="s2">"Ann@x.io"</span><span class="p">)</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">check_address_is_free</span><span class="p">(</span><span class="n">users</span><span class="p">,</span> <span class="s2">"ann@x.io"</span><span class="p">)</span>
+<span class="gt">Traceback (most recent call last):</span>
+<span class="c">...</span>
+<span class="gr">enlace_auth.auth.accounts.AddressHeld</span>: <span class="n">ann@x.io</span>
+</pre></div>
+</div>
 <dl class="field-list simple">
 <dt class="field-odd">Return type<span class="colon">:</span></dt>
 <dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><span class="highlight sphinx_autodoc_typehints-value"><a class="reference external" href="https://docs.python.org/3/builtins/constants.html#None" title="(in Python v3.15)"><code class="xref py py-obj docutils literal notranslate"><span class="kc"><span class="pre">None</span></span></code></a></span></span></p>
@@ -952,6 +979,10 @@ connector sessions, passkeys, shares), and for a name that is no step.</p>
 <code class="docutils literal notranslate"><span class="pre">&quot;user</span> <span class="pre">data&quot;</span></code> when that is kept), and <code class="docutils literal notranslate"><span class="pre">None</span></code> for a step that failed (logged), so
 an operator can tell a partial erasure from a complete one. <code class="docutils literal notranslate"><span class="pre">credentials_changed</span></code>
 may return such counts too.</p>
+<p>An old store can have <code class="docutils literal notranslate"><span class="pre">Ann&#64;x.io</span></code> beside <code class="docutils literal notranslate"><span class="pre">ann&#64;x.io</span></code>. What is kept under the
+address in lower case is the second one’s: to delete the first, the steps that would
+read its key as the other’s take it letter for letter (<code class="docutils literal notranslate"><span class="pre">exact=True</span></code>, given only
+then).</p>
 <p>Holding the address needs the platform’s <a class="reference internal" href="#enlace_auth.auth.accounts.AccountRecords" title="enlace_auth.auth.accounts.AccountRecords"><code class="xref py py-class docutils literal notranslate"><span class="pre">AccountRecords</span></code></a>: with a plain
 mapping only a retry through this same function works.</p>
 <div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="n">users</span><span class="p">,</span> <span class="n">ended</span> <span class="o">=</span> <span class="p">{</span><span class="s2">"a@x.io"</span><span class="p">:</span> <span class="p">{},</span> <span class="s2">"b@x.io"</span><span class="p">:</span> <span class="p">{}},</span> <span class="p">[]</span>
@@ -1009,9 +1040,30 @@ says that what the sign-in proved holds no more (the password was changed), the 
 session is deleted here and the sign-in refused: whoever changed the account wrote
 it before ending its sessions, so one of the two sees the other. Raises
 <code class="docutils literal notranslate"><span class="pre">fastapi.HTTPException</span></code>: 403, or 401 when what was proved holds no more.</p>
+<p>An old key beside the account it reads as is refused (<a class="reference internal" href="#enlace_auth.auth.accounts.reads_as_another" title="enlace_auth.auth.accounts.reads_as_another"><code class="xref py py-func docutils literal notranslate"><span class="pre">reads_as_another()</span></code></a>).</p>
 <dl class="field-list simple">
 <dt class="field-odd">Return type<span class="colon">:</span></dt>
 <dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">str</span></code></a></span></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="enlace_auth.auth.accounts.reads_as_another">
+<span class="sig-prename descclassname"><span class="pre">enlace_auth.auth.accounts.</span></span><span class="sig-name descname"><span class="pre">reads_as_another</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">user_store</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">key</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/enlace_auth/auth/accounts.html#reads_as_another"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#enlace_auth.auth.accounts.reads_as_another" title="Link to this definition">#</a></dt>
+<dd><p>Whether <em>key</em> is an old one (capitals, a space) beside the account it reads as.</p>
+<p>What is stored under the address in lower case is then that other account’s, and
+much is stored so (shares, usernames, the values an app keeps for its user): whoever
+was signed in with the old key would act as the other. So it opens no session, and
+can only be deleted.</p>
+<div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="n">users</span> <span class="o">=</span> <span class="p">{</span><span class="s2">"Ann@x.io"</span><span class="p">:</span> <span class="p">{},</span> <span class="s2">"ann@x.io"</span><span class="p">:</span> <span class="p">{},</span> <span class="s2">"Bob@x.io"</span><span class="p">:</span> <span class="p">{}}</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="p">[</span><span class="n">reads_as_another</span><span class="p">(</span><span class="n">users</span><span class="p">,</span> <span class="n">key</span><span class="p">)</span> <span class="k">for</span> <span class="n">key</span> <span class="ow">in</span> <span class="n">users</span><span class="p">]</span>
+<span class="go">[True, False, False]</span>
+</pre></div>
+</div>
+<dl class="field-list simple">
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">bool</span></code></a></span></p>
 </dd>
 </dl>
 </dd></dl>
@@ -1145,6 +1197,7 @@ external sign-ins too, or whoever linked one walks straight back in.</p>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.auth.accounts.AccountRecords"><code class="docutils literal notranslate"><span class="pre">AccountRecords</span></code></a><ul class="nav section-nav flex-column">
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.auth.accounts.AccountRecords.add"><code class="docutils literal notranslate"><span class="pre">AccountRecords.add()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.auth.accounts.AccountRecords.deleting"><code class="docutils literal notranslate"><span class="pre">AccountRecords.deleting()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.auth.accounts.AccountRecords.every_key"><code class="docutils literal notranslate"><span class="pre">AccountRecords.every_key()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.auth.accounts.AccountRecords.finish_deletion"><code class="docutils literal notranslate"><span class="pre">AccountRecords.finish_deletion()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.auth.accounts.AccountRecords.is_being_deleted"><code class="docutils literal notranslate"><span class="pre">AccountRecords.is_being_deleted()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.auth.accounts.AccountRecords.left_behind"><code class="docutils literal notranslate"><span class="pre">AccountRecords.left_behind()</span></code></a></li>
@@ -1168,6 +1221,7 @@ external sign-ins too, or whoever linked one walks straight back in.</p>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.auth.accounts.make_account_deleter"><code class="docutils literal notranslate"><span class="pre">make_account_deleter()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.auth.accounts.make_account_records"><code class="docutils literal notranslate"><span class="pre">make_account_records()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.auth.accounts.open_session"><code class="docutils literal notranslate"><span class="pre">open_session()</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.auth.accounts.reads_as_another"><code class="docutils literal notranslate"><span class="pre">reads_as_another()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.auth.accounts.revise_account"><code class="docutils literal notranslate"><span class="pre">revise_account()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.auth.accounts.set_disabled"><code class="docutils literal notranslate"><span class="pre">set_disabled()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.auth.accounts.unfinished_deletions"><code class="docutils literal notranslate"><span class="pre">unfinished_deletions()</span></code></a></li>

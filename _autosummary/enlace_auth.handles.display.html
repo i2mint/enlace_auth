@@ -44,7 +44,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../_static/documentation_options.js?v=619bccd5"></script>
+    <script src="../_static/documentation_options.js?v=566346bf"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -58,7 +58,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.1.115" />
+  <meta name="docsearch:version" content="0.1.116" />
   
     
     <script src="../_static/searchtools.js"></script>
@@ -650,8 +650,10 @@ too, since that account may have confirmed it after this name was set).</p>
 
 <dl class="py method">
 <dt class="sig sig-object py" id="enlace_auth.handles.display.DisplayNames.release_account">
-<span class="sig-name descname"><span class="pre">release_account</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">account</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/enlace_auth/handles/display.html#DisplayNames.release_account"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#enlace_auth.handles.display.DisplayNames.release_account" title="Link to this definition">#</a></dt>
+<span class="sig-name descname"><span class="pre">release_account</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">account</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">exact</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/enlace_auth/handles/display.html#DisplayNames.release_account"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#enlace_auth.handles.display.DisplayNames.release_account" title="Link to this definition">#</a></dt>
 <dd><p>Forget <em>account</em>’s display name (it is being deleted); return 1 or 0.</p>
+<p>Names are kept under the account in lower case; with <em>exact</em>, that is another
+account’s name, and only one under <em>account</em> letter for letter goes.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Return type<span class="colon">:</span></dt>
 <dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#int" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">int</span></code></a></span></p>
@@ -661,9 +663,12 @@ too, since that account may have confirmed it after this name was set).</p>
 
 <dl class="py method">
 <dt class="sig sig-object py" id="enlace_auth.handles.display.DisplayNames.set">
-<span class="sig-name descname"><span class="pre">set</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">account</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">text</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/enlace_auth/handles/display.html#DisplayNames.set"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#enlace_auth.handles.display.DisplayNames.set" title="Link to this definition">#</a></dt>
+<span class="sig-name descname"><span class="pre">set</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">account</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">text</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">still</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/enlace_auth/handles/display.html#DisplayNames.set"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#enlace_auth.handles.display.DisplayNames.set" title="Link to this definition">#</a></dt>
 <dd><p>Set (or, with an empty <em>text</em>, clear) <em>account</em>’s display name.</p>
-<p>Returns the stored form. Raises <a class="reference internal" href="#enlace_auth.handles.display.DisplayNameError" title="enlace_auth.handles.display.DisplayNameError"><code class="xref py py-class docutils literal notranslate"><span class="pre">DisplayNameError</span></code></a>.</p>
+<p>Returns the stored form. Raises <a class="reference internal" href="#enlace_auth.handles.display.DisplayNameError" title="enlace_auth.handles.display.DisplayNameError"><code class="xref py py-class docutils literal notranslate"><span class="pre">DisplayNameError</span></code></a>, also when the account
+is not there, or <em>still</em> (whether who asks is still signed in, say) is false:
+both are asked under the registry’s lock, which a deletion waits for to remove
+the name.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Return type<span class="colon">:</span></dt>
 <dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">str</span></code></a></span></p>

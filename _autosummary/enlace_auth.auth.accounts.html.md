@@ -55,6 +55,7 @@ it in its own mapping (`sign_ins`).
 | [`make_account_deleter`](#enlace_auth.auth.accounts.make_account_deleter)(\*, user_store, ...[, ...])   | Return `delete(email, *, keep_data=False, give_up=())`: remove an account and what hangs off it (all but its per-user data, with `keep_data`).                   |
 | [`make_account_records`](#enlace_auth.auth.accounts.make_account_records)(store_factory, \*[, ...])     | The platform's user records: `users`, the `disabled_accounts` marks, and the `unfinished_deletions`.                                                             |
 | [`open_session`](#enlace_auth.auth.accounts.open_session)(session_store, user_store, email, \*) | Create a session for *email* and return its id, unless it is disabled.                                                                                           |
+| [`reads_as_another`](#enlace_auth.auth.accounts.reads_as_another)(user_store, key)                  | Whether *key* is an old one (capitals, a space) beside the account it reads as.                                                                                  |
 | [`revise_account`](#enlace_auth.auth.accounts.revise_account)(user_store, email, change)          | Write `change(record)` over the account's record as it is now; return it.                                                                                        |
 | [`set_disabled`](#enlace_auth.auth.accounts.set_disabled)(user_store, email, disabled, \*)      | Mark *email*'s record disabled (or not); return the new record.                                                                                                  |
 | [`unfinished_deletions`](#enlace_auth.auth.accounts.unfinished_deletions)(user_store)                   | The accounts that are gone, but not all that hung off them, in order; with what could not be removed of each (nothing for one that stopped before it could say). |
@@ -67,9 +68,9 @@ it in its own mapping (`sign_ins`).
 
 ### Exceptions
 
-| [`AddressHeld`](#enlace_auth.auth.accounts.AddressHeld)     | The last account of this address is not completely deleted: a new one would get what is left of it.   |
-|------------------------------------------------------------------|-------------------------------------------------------------------------------------------------------|
-| [`PasswordChanged`](#enlace_auth.auth.accounts.PasswordChanged) | Somebody else changed the password since this request proved to know it.                              |
+| [`AddressHeld`](#enlace_auth.auth.accounts.AddressHeld)(email[, held])   | The last account of this address is not completely deleted: a new one would get what is left of it.   |
+|-------------------------------------------------------------------------------|-------------------------------------------------------------------------------------------------------|
+| [`PasswordChanged`](#enlace_auth.auth.accounts.PasswordChanged)              | Somebody else changed the password since this request proved to know it.                              |
 
 ### enlace_auth.auth.accounts.ADDRESS_HELD_DETAIL *= 'This address cannot be used yet: the account it belonged to is not completely deleted. Contact the platform admin.'*
 
@@ -148,6 +149,13 @@ be removing things when the address is given to somebody else.
 
 * **Return type:**
   [`ContextManager`](https://docs.python.org/3/library/typing.html#typing.ContextManager)
+
+#### every_key()
+
+The accounts, or an error when some cannot be listed.
+
+* **Return type:**
+  [`list`](https://docs.python.org/3/builtins/stdtypes.html#list)
 
 #### finish_deletion(email)
 
@@ -231,12 +239,14 @@ True
 * **Return type:**
   [`bool`](https://docs.python.org/3/builtins/functions.html#bool)
 
-### *exception* enlace_auth.auth.accounts.AddressHeld
+### *exception* enlace_auth.auth.accounts.AddressHeld(email, held=None)
 
 Bases: [`Exception`](https://docs.python.org/3/builtins/exceptions.html#Exception)
 
 The last account of this address is not completely deleted: a new one would get
 what is left of it.
+
+`held` is the key under deletion: an old one may be written another way.
 
 ### enlace_auth.auth.accounts.DISABLED_DETAIL *= 'This account is disabled. Contact the platform admin.'*
 
@@ -301,7 +311,18 @@ address is not completely deleted; a plain mapping is written as it is.
 
 Raise [`AddressHeld`](#enlace_auth.auth.accounts.AddressHeld) when no account can be made for *email* yet.
 
-In either spelling of it: what is left of one can admit the other.
+In either spelling of it: what is left of one can admit the other. Nor while an old
+key that reads as this address (capitals, a space) is being deleted: most of what it
+leaves is stored under the address.
+
+```pycon
+>>> users = AccountRecords({"Ann@x.io": {}}, {})
+>>> _ = users.start_deletion("Ann@x.io")
+>>> check_address_is_free(users, "ann@x.io")
+Traceback (most recent call last):
+...
+enlace_auth.auth.accounts.AddressHeld: ann@x.io
+```
 
 * **Return type:**
   [`None`](https://docs.python.org/3/builtins/constants.html#None)
@@ -380,6 +401,11 @@ It returns what it removed: `{what: count}` for each store it was given (without
 an operator can tell a partial erasure from a complete one. `credentials_changed`
 may return such counts too.
 
+An old store can have `Ann@x.io` beside `ann@x.io`. What is kept under the
+address in lower case is the second one’s: to delete the first, the steps that would
+read its key as the other’s take it letter for letter (`exact=True`, given only
+then).
+
 Holding the address needs the platform’s [`AccountRecords`](#enlace_auth.auth.accounts.AccountRecords): with a plain
 mapping only a retry through this same function works.
 
@@ -435,8 +461,28 @@ session is deleted here and the sign-in refused: whoever changed the account wro
 it before ending its sessions, so one of the two sees the other. Raises
 `fastapi.HTTPException`: 403, or 401 when what was proved holds no more.
 
+An old key beside the account it reads as is refused ([`reads_as_another()`](#enlace_auth.auth.accounts.reads_as_another)).
+
 * **Return type:**
   [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)
+
+### enlace_auth.auth.accounts.reads_as_another(user_store, key)
+
+Whether *key* is an old one (capitals, a space) beside the account it reads as.
+
+What is stored under the address in lower case is then that other account’s, and
+much is stored so (shares, usernames, the values an app keeps for its user): whoever
+was signed in with the old key would act as the other. So it opens no session, and
+can only be deleted.
+
+```pycon
+>>> users = {"Ann@x.io": {}, "ann@x.io": {}, "Bob@x.io": {}}
+>>> [reads_as_another(users, key) for key in users]
+[True, False, False]
+```
+
+* **Return type:**
+  [`bool`](https://docs.python.org/3/builtins/functions.html#bool)
 
 ### enlace_auth.auth.accounts.revise_account(user_store, email, change)
 

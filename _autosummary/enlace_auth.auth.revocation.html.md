@@ -30,18 +30,20 @@ Kept free of FastAPI/Authlib imports so the CLI can use it without the
 
 ### Classes
 
-| [`CredentialsChanged`](#enlace_auth.auth.revocation.CredentialsChanged)(\*args, \*\*kwargs)   | `on_credentials_changed(email, *, keep=None) -> {what: count}`.   |
-|-------------------------------------------------------------------------------------------|-------------------------------------------------------------------|
+| [`CredentialsChanged`](#enlace_auth.auth.revocation.CredentialsChanged)(\*args, \*\*kwargs)   | `on_credentials_changed(email, *, keep=None, exact=False) -> {what: count}`.   |
+|-------------------------------------------------------------------------------------------|--------------------------------------------------------------------------------|
 
 ### *class* enlace_auth.auth.revocation.CredentialsChanged(\*args, \*\*kwargs)
 
 Bases: [`Protocol`](https://docs.python.org/3/library/typing.html#typing.Protocol)
 
-`on_credentials_changed(email, *, keep=None) -> {what: count}`.
+`on_credentials_changed(email, *, keep=None, exact=False) -> {what: count}`.
 
 *keep* names one browser session id to spare (the browser that just changed
-its own password stays signed in). It returns how many of each it ended, `None`
-for what could not be.
+its own password stays signed in). *exact* ends only what is stored under *email*
+letter for letter; it is given (as true) only by the deletion of an account whose
+key reads, but for capitals or spaces, as another account’s. It returns how many of
+each it ended, `None` for what could not be.
 
 ### enlace_auth.auth.revocation.make_on_credentials_changed(session_store, `*`, refresh_store=None, code_store=None, tombstone_ttl=0, marker_ttl=0, reason="the account's credentials changed")
 
@@ -75,7 +77,7 @@ grant refuses any record whose family carries one.
 * **Return type:**
   [`int`](https://docs.python.org/3/builtins/functions.html#int)
 
-### enlace_auth.auth.revocation.revoke_refresh_subject(refresh_store, email, `*`, reason, tombstone_ttl, code_store=None, marker_ttl=0, now=None)
+### enlace_auth.auth.revocation.revoke_refresh_subject(refresh_store, email, `*`, reason, tombstone_ttl, code_store=None, marker_ttl=0, now=None, exact=False)
 
 Revoke every refresh family issued to *email*; return how many families.
 
@@ -85,6 +87,9 @@ the family max lifetime – so authorizations racing this call are refused
 too. Then tombstones each existing family and drops the subject’s
 unredeemed authorization codes from *code_store* when given. Access JWTs
 already issued are self-contained and live out their (short) TTL.
+
+*exact* matches the subject letter for letter, and the marker is for that spelling
+only: the address in lower case is then another account’s.
 
 * **Return type:**
   [`int`](https://docs.python.org/3/builtins/functions.html#int)

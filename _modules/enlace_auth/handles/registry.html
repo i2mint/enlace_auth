@@ -41,7 +41,7 @@
   <link rel="preload" as="script" href="../../../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../../../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../../../_static/documentation_options.js?v=619bccd5"></script>
+    <script src="../../../_static/documentation_options.js?v=566346bf"></script>
     <script src="../../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -411,7 +411,7 @@ window.runMermaid = runMermaid;</script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.1.115" />
+  <meta name="docsearch:version" content="0.1.116" />
   
     
     <script src="../../../_static/searchtools.js"></script>
@@ -855,6 +855,13 @@ window.runMermaid = runMermaid;</script>
 
     <span class="c1"># ------------------------------------------------------------------ reads</span>
 
+<div class="viewcode-block" id="HandleRegistry.writing">
+<a class="viewcode-back" href="../../../_autosummary/enlace_auth.handles.registry.html#enlace_auth.handles.HandleRegistry.writing">[docs]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">writing</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">ContextManager</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Held for a change of what goes with the handles. Not reentrant."""</span>
+        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_lock</span><span class="p">()</span></div>
+
+
     <span class="k">def</span><span class="w"> </span><span class="nf">_owner_record</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">account</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">dict</span><span class="p">]:</span>
         <span class="k">if</span> <span class="ow">not</span> <span class="n">account</span><span class="p">:</span>
             <span class="k">return</span> <span class="kc">None</span>
@@ -1146,7 +1153,14 @@ window.runMermaid = runMermaid;</script>
 
 <div class="viewcode-block" id="HandleRegistry.claim">
 <a class="viewcode-back" href="../../../_autosummary/enlace_auth.handles.registry.html#enlace_auth.handles.HandleRegistry.claim">[docs]</a>
-    <span class="k">def</span><span class="w"> </span><span class="nf">claim</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">account</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">wanted</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">force</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">:</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">claim</span><span class="p">(</span>
+        <span class="bp">self</span><span class="p">,</span>
+        <span class="n">account</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
+        <span class="n">wanted</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
+        <span class="o">*</span><span class="p">,</span>
+        <span class="n">force</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span>
+        <span class="n">still</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">Callable</span><span class="p">[[],</span> <span class="nb">bool</span><span class="p">]]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">:</span>
 <span class="w">        </span><span class="sd">"""Publish *wanted* as *account*'s handle (also: confirm its default).</span>
 
 <span class="sd">        The first public name is free; changing it waits</span>
@@ -1157,12 +1171,15 @@ window.runMermaid = runMermaid;</script>
 <span class="sd">        *force* is :meth:`admin_rename` with every override (reserved names,</span>
 <span class="sd">        quarantined names), kept for existing callers; an admin should name the</span>
 <span class="sd">        overrides it means.</span>
+
+<span class="sd">        *still* is asked under the lock, beside whether the account is there: whether</span>
+<span class="sd">        who asks is still signed in, say. The address may be somebody else's by now.</span>
 <span class="sd">        """</span>
         <span class="k">if</span> <span class="n">force</span><span class="p">:</span>
             <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">admin_rename</span><span class="p">(</span>
                 <span class="n">account</span><span class="p">,</span> <span class="n">wanted</span><span class="p">,</span> <span class="n">skip_reserved</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">take_quarantined</span><span class="o">=</span><span class="kc">True</span>
             <span class="p">)</span>
-        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_claim</span><span class="p">(</span><span class="n">account</span><span class="p">,</span> <span class="n">wanted</span><span class="p">)</span></div>
+        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_claim</span><span class="p">(</span><span class="n">account</span><span class="p">,</span> <span class="n">wanted</span><span class="p">,</span> <span class="n">still</span><span class="o">=</span><span class="n">still</span><span class="p">)</span></div>
 
 
 <div class="viewcode-block" id="HandleRegistry.admin_rename">
@@ -1221,6 +1238,7 @@ window.runMermaid = runMermaid;</script>
         <span class="n">take_quarantined</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span>
         <span class="n">block_old</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span>
         <span class="n">reason</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">""</span><span class="p">,</span>
+        <span class="n">still</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">Callable</span><span class="p">[[],</span> <span class="nb">bool</span><span class="p">]]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">:</span>
         <span class="n">handle</span> <span class="o">=</span> <span class="n">normalize</span><span class="p">(</span><span class="n">wanted</span><span class="p">)</span>
         <span class="n">problem</span> <span class="o">=</span> <span class="n">handle_problem</span><span class="p">(</span><span class="n">handle</span><span class="p">,</span> <span class="n">policy</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">policy</span><span class="p">)</span>
@@ -1230,6 +1248,8 @@ window.runMermaid = runMermaid;</script>
         <span class="n">key</span> <span class="o">=</span> <span class="n">uniqueness_key</span><span class="p">(</span><span class="n">handle</span><span class="p">)</span>
         <span class="k">with</span> <span class="bp">self</span><span class="o">.</span><span class="n">_lock</span><span class="p">():</span>
             <span class="k">if</span> <span class="ow">not</span> <span class="bp">self</span><span class="o">.</span><span class="n">_account_exists</span><span class="p">(</span><span class="n">account</span><span class="p">):</span>  <span class="c1"># under the lock: not mid-deletion</span>
+                <span class="k">raise</span> <span class="n">HandleError</span><span class="p">(</span><span class="s2">"no-account"</span><span class="p">,</span> <span class="s2">"There is no such account."</span><span class="p">)</span>
+            <span class="k">if</span> <span class="n">still</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">still</span><span class="p">():</span>
                 <span class="k">raise</span> <span class="n">HandleError</span><span class="p">(</span><span class="s2">"no-account"</span><span class="p">,</span> <span class="s2">"There is no such account."</span><span class="p">)</span>
             <span class="n">now</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_clock</span><span class="p">()</span>
             <span class="n">current</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_owner_record</span><span class="p">(</span><span class="n">account</span><span class="p">)</span>

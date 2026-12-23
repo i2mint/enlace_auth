@@ -64,7 +64,7 @@ A handle could not be set. *code* says why, *message* says it to a person.
 Codes: `invalid`, `reserved`, `taken`, `cooldown`, `no-account`,
 `exhausted`.
 
-### *class* enlace_auth.handles.registry.HandleRegistry(handles, owners, \*, policy=HandlePolicy(min_length=3, max_length=30, reserved=frozenset({'operator', 'oauth', 'false', 'mailer-daemon', 'noreply', 'info', 'login', 'contact', 'well-known', 'nobody', 'search', 'true', 'xrpc', 'localhost', 'support', 'accounts', 'me', 'status', 'admin', 'autoconfig', 'www', 'wpad', 'blog', 'none', 'system', 'all', 'mods', 'logout', 'check', 'admins', 'owner', 'undefined', 'settings', 'official', 'abuse', 'autodiscover', 'favicon', 'no-reply', 'postmaster', 'mod', 'users', 'register', 'null', 'docs', 'deleted', 'moderator', 'you', 'security', 'hostmaster', 'removed', 'sysadmin', 'signout', 'staff', 'store', 'terms', 'signup', 'callback', 'apps', 'unknown', 'dashboard', 'privacy', 'help', 'choose', 'static', 'mail', 'team', 'account', 'csrf', 'webmaster', 'administrator', 'user', 'root', 'auth', 'guest', 'api', 'test', 'here', 'home', 'signin', 'about', 'app', 'everyone', 'anonymous', 'new', 'robots', 'superuser', 'noc'}), fallback_base='user', max_sequential=99, random_suffix_digits=6, random_tries=1000), lock=None, account_exists=<function HandleRegistry.<lambda>>, quarantine_seconds=7776000.0, rename_cooldown_seconds=2592000.0, stale_grace_seconds=86400.0, screen=None, clock=<built-in function time>)
+### *class* enlace_auth.handles.registry.HandleRegistry(handles, owners, \*, policy=HandlePolicy(min_length=3, max_length=30, reserved=frozenset({'official', 'webmaster', 'privacy', 'robots', 'null', 'superuser', 'unknown', 'choose', 'autodiscover', 'signin', 'nobody', 'blog', 'check', 'register', 'autoconfig', 'signout', 'removed', 'mods', 'you', 'moderator', 'about', 'favicon', 'csrf', 'settings', 'account', 'logout', 'xrpc', 'here', 'api', 'guest', 'signup', 'owner', 'static', 'well-known', 'admins', 'store', 'auth', 'anonymous', 'test', 'all', 'mailer-daemon', 'hostmaster', 'root', 'localhost', 'true', 'deleted', 'users', 'contact', 'support', 'oauth', 'home', 'none', 'accounts', 'postmaster', 'no-reply', 'info', 'undefined', 'abuse', 'app', 'docs', 'false', 'mail', 'status', 'noreply', 'staff', 'everyone', 'mod', 'noc', 'login', 'me', 'operator', 'apps', 'security', 'dashboard', 'callback', 'user', 'terms', 'new', 'admin', 'team', 'wpad', 'administrator', 'system', 'www', 'sysadmin', 'help', 'search'}), fallback_base='user', max_sequential=99, random_suffix_digits=6, random_tries=1000), lock=None, account_exists=<function HandleRegistry.<lambda>>, quarantine_seconds=7776000.0, rename_cooldown_seconds=2592000.0, stale_grace_seconds=86400.0, screen=None, clock=<built-in function time>)
 
 Bases: [`object`](https://docs.python.org/3/builtins/functions.html#object)
 
@@ -200,7 +200,7 @@ the normalised form (show it as the preview), *problem* a sentence or
 * **Return type:**
   [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)
 
-#### claim(account, wanted, `*`, force=False)
+#### claim(account, wanted, `*`, force=False, still=None)
 
 Publish *wanted* as *account*’s handle (also: confirm its default).
 
@@ -212,6 +212,9 @@ with the account for the quarantine (it redirects). Raises
 *force* is [`admin_rename()`](#enlace_auth.handles.registry.HandleRegistry.admin_rename) with every override (reserved names,
 quarantined names), kept for existing callers; an admin should name the
 overrides it means.
+
+*still* is asked under the lock, beside whether the account is there: whether
+who asks is still signed in, say. The address may be somebody else’s by now.
 
 * **Return type:**
   [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)
@@ -352,6 +355,13 @@ was blocked.
 
 * **Return type:**
   [`bool`](https://docs.python.org/3/builtins/functions.html#bool)
+
+#### writing()
+
+Held for a change of what goes with the handles. Not reentrant.
+
+* **Return type:**
+  [`ContextManager`](https://docs.python.org/3/library/typing.html#typing.ContextManager)
 
 ### enlace_auth.handles.registry.file_lock(path, `*`, folder=False)
 

@@ -41,7 +41,7 @@
   <link rel="preload" as="script" href="../../../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../../../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../../../_static/documentation_options.js?v=619bccd5"></script>
+    <script src="../../../_static/documentation_options.js?v=566346bf"></script>
     <script src="../../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -411,7 +411,7 @@ window.runMermaid = runMermaid;</script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.1.115" />
+  <meta name="docsearch:version" content="0.1.116" />
   
     
     <script src="../../../_static/searchtools.js"></script>
@@ -1244,16 +1244,19 @@ window.runMermaid = runMermaid;</script>
 
 <div class="viewcode-block" id="ShareStore.remove_account">
 <a class="viewcode-back" href="../../../_autosummary/enlace_auth.auth.shares.html#enlace_auth.auth.ShareStore.remove_account">[docs]</a>
-    <span class="k">def</span><span class="w"> </span><span class="nf">remove_account</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">email</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">int</span><span class="p">:</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">remove_account</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">email</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">exact</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">int</span><span class="p">:</span>
 <span class="w">        </span><span class="sd">"""Delete every share ``email`` is part of, either side. Returns how many.</span>
 
 <span class="sd">        Anything stored under a key ``{app_id}/{owner}/{grantee}`` that names</span>
 <span class="sd">        ``email`` goes, whatever the record holds (a damaged or null record</span>
 <span class="sd">        included), and so does a complete record whose fields name ``email``.</span>
 <span class="sd">        Account deletion never raises on a damaged record.</span>
+
+<span class="sd">        Shares are kept under the address in lower case. *exact* takes *email* as it is,</span>
+<span class="sd">        for an account whose key reads as another account's: those are the other's.</span>
 <span class="sd">        """</span>
         <span class="k">try</span><span class="p">:</span>
-            <span class="n">email</span> <span class="o">=</span> <span class="n">_email</span><span class="p">(</span><span class="n">email</span><span class="p">)</span>
+            <span class="n">email</span> <span class="o">=</span> <span class="n">email</span> <span class="k">if</span> <span class="n">exact</span> <span class="k">else</span> <span class="n">_email</span><span class="p">(</span><span class="n">email</span><span class="p">)</span>
         <span class="k">except</span> <span class="n">ShareError</span><span class="p">:</span>
             <span class="k">return</span> <span class="mi">0</span>
         <span class="n">gone</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">links</span><span class="o">.</span><span class="n">remove_account</span><span class="p">(</span><span class="n">email</span><span class="p">)</span> <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">links</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="k">else</span> <span class="mi">0</span>

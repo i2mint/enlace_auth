@@ -48,7 +48,8 @@ reach each one. `oauth_server_enabled` lets it also say what happens to a
 resource that is NOT listed: refused to everyone while an allowlist is set,
 open to every account when the server runs without one.
 
-`on_credentials_changed` (`hook(email, *, keep=None)`) runs after a
+`on_credentials_changed` (`hook(email, *, keep=None, exact=False)`, see
+[`CredentialsChanged`](enlace_auth.auth.revocation.html.md#enlace_auth.auth.revocation.CredentialsChanged)) runs after a
 user is deleted or has their password set. The default revokes the
 account’s browser sessions; the plugin injects one that also revokes its
 OAuth connector refresh families (`enlace_auth.auth.revocation`).

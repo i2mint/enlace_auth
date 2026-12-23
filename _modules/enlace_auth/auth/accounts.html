@@ -41,7 +41,7 @@
   <link rel="preload" as="script" href="../../../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../../../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../../../_static/documentation_options.js?v=619bccd5"></script>
+    <script src="../../../_static/documentation_options.js?v=566346bf"></script>
     <script src="../../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -411,7 +411,7 @@ window.runMermaid = runMermaid;</script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.1.115" />
+  <meta name="docsearch:version" content="0.1.116" />
   
     
     <script src="../../../_static/searchtools.js"></script>
@@ -759,6 +759,7 @@ window.runMermaid = runMermaid;</script>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.emails</span><span class="w"> </span><span class="kn">import</span> <span class="n">account_spellings</span><span class="p">,</span> <span class="n">resolve_account</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.locks</span><span class="w"> </span><span class="kn">import</span> <span class="n">file_lock</span><span class="p">,</span> <span class="n">thread_lock</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.stores.backends</span><span class="w"> </span><span class="kn">import</span> <span class="n">every_key</span>
 
 <span class="n">DISABLED_KEY</span> <span class="o">=</span> <span class="s2">"disabled_at"</span>
 <span class="c1">#: What a disabled account is told when it tries to sign in.</span>
@@ -785,7 +786,14 @@ window.runMermaid = runMermaid;</script>
 <a class="viewcode-back" href="../../../_autosummary/enlace_auth.auth.accounts.html#enlace_auth.auth.accounts.AddressHeld">[docs]</a>
 <span class="k">class</span><span class="w"> </span><span class="nc">AddressHeld</span><span class="p">(</span><span class="ne">Exception</span><span class="p">):</span>
 <span class="w">    </span><span class="sd">"""The last account of this address is not completely deleted: a new one would get</span>
-<span class="sd">    what is left of it."""</span></div>
+<span class="sd">    what is left of it.</span>
+
+<span class="sd">    ``held`` is the key under deletion: an old one may be written another way.</span>
+<span class="sd">    """</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">email</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">held</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">):</span>
+        <span class="nb">super</span><span class="p">()</span><span class="o">.</span><span class="fm">__init__</span><span class="p">(</span><span class="n">email</span><span class="p">)</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">held</span> <span class="o">=</span> <span class="n">held</span> <span class="ow">or</span> <span class="n">email</span></div>
 
 
 
@@ -934,6 +942,13 @@ window.runMermaid = runMermaid;</script>
 
     <span class="k">def</span><span class="w"> </span><span class="fm">__iter__</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Iterator</span><span class="p">[</span><span class="nb">str</span><span class="p">]:</span>
         <span class="k">return</span> <span class="nb">iter</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">users</span><span class="p">)</span>
+
+<div class="viewcode-block" id="AccountRecords.every_key">
+<a class="viewcode-back" href="../../../_autosummary/enlace_auth.auth.accounts.html#enlace_auth.auth.accounts.AccountRecords.every_key">[docs]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">every_key</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""The accounts, or an error when some cannot be listed."""</span>
+        <span class="k">return</span> <span class="n">every_key</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">users</span><span class="p">)</span></div>
+
 
     <span class="k">def</span><span class="w"> </span><span class="fm">__len__</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">int</span><span class="p">:</span>
         <span class="k">return</span> <span class="nb">len</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">users</span><span class="p">)</span>
@@ -1213,10 +1228,48 @@ window.runMermaid = runMermaid;</script>
 <span class="k">def</span><span class="w"> </span><span class="nf">check_address_is_free</span><span class="p">(</span><span class="n">user_store</span><span class="p">:</span> <span class="n">MutableMapping</span><span class="p">,</span> <span class="n">email</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Raise :exc:`AddressHeld` when no account can be made for *email* yet.</span>
 
-<span class="sd">    In either spelling of it: what is left of one can admit the other.</span>
+<span class="sd">    In either spelling of it: what is left of one can admit the other. Nor while an old</span>
+<span class="sd">    key that reads as this address (capitals, a space) is being deleted: most of what it</span>
+<span class="sd">    leaves is stored under the address.</span>
+
+<span class="sd">    &gt;&gt;&gt; users = AccountRecords({"Ann@x.io": {}}, {})</span>
+<span class="sd">    &gt;&gt;&gt; _ = users.start_deletion("Ann@x.io")</span>
+<span class="sd">    &gt;&gt;&gt; check_address_is_free(users, "ann@x.io")</span>
+<span class="sd">    Traceback (most recent call last):</span>
+<span class="sd">    ...</span>
+<span class="sd">    enlace_auth.auth.accounts.AddressHeld: ann@x.io</span>
 <span class="sd">    """</span>
-    <span class="k">if</span> <span class="nb">any</span><span class="p">(</span><span class="n">is_being_deleted</span><span class="p">(</span><span class="n">user_store</span><span class="p">,</span> <span class="n">key</span><span class="p">)</span> <span class="k">for</span> <span class="n">key</span> <span class="ow">in</span> <span class="n">account_spellings</span><span class="p">(</span><span class="n">email</span><span class="p">)):</span>
-        <span class="k">raise</span> <span class="n">AddressHeld</span><span class="p">(</span><span class="n">email</span><span class="p">)</span></div>
+    <span class="n">spellings</span> <span class="o">=</span> <span class="n">account_spellings</span><span class="p">(</span><span class="n">email</span><span class="p">)</span>
+    <span class="k">for</span> <span class="n">key</span> <span class="ow">in</span> <span class="n">spellings</span><span class="p">:</span>
+        <span class="k">if</span> <span class="n">is_being_deleted</span><span class="p">(</span><span class="n">user_store</span><span class="p">,</span> <span class="n">key</span><span class="p">):</span>
+            <span class="k">raise</span> <span class="n">AddressHeld</span><span class="p">(</span><span class="n">email</span><span class="p">,</span> <span class="n">key</span><span class="p">)</span>
+    <span class="k">for</span> <span class="n">key</span> <span class="ow">in</span> <span class="n">every_key</span><span class="p">(</span><span class="nb">getattr</span><span class="p">(</span><span class="n">user_store</span><span class="p">,</span> <span class="s2">"deletions"</span><span class="p">,</span> <span class="p">())):</span>
+        <span class="k">if</span> <span class="n">_as_read</span><span class="p">(</span><span class="n">key</span><span class="p">)</span> <span class="ow">in</span> <span class="n">spellings</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="n">AddressHeld</span><span class="p">(</span><span class="n">email</span><span class="p">,</span> <span class="n">key</span><span class="p">)</span></div>
+
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_as_read</span><span class="p">(</span><span class="n">key</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""The address that an old *key* reads as."""</span>
+    <span class="k">return</span> <span class="n">key</span><span class="o">.</span><span class="n">strip</span><span class="p">()</span><span class="o">.</span><span class="n">lower</span><span class="p">()</span>
+
+
+<div class="viewcode-block" id="reads_as_another">
+<a class="viewcode-back" href="../../../_autosummary/enlace_auth.auth.accounts.html#enlace_auth.auth.accounts.reads_as_another">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">reads_as_another</span><span class="p">(</span><span class="n">user_store</span><span class="p">:</span> <span class="n">MutableMapping</span><span class="p">,</span> <span class="n">key</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Whether *key* is an old one (capitals, a space) beside the account it reads as.</span>
+
+<span class="sd">    What is stored under the address in lower case is then that other account's, and</span>
+<span class="sd">    much is stored so (shares, usernames, the values an app keeps for its user): whoever</span>
+<span class="sd">    was signed in with the old key would act as the other. So it opens no session, and</span>
+<span class="sd">    can only be deleted.</span>
+
+<span class="sd">    &gt;&gt;&gt; users = {"Ann@x.io": {}, "ann@x.io": {}, "Bob@x.io": {}}</span>
+<span class="sd">    &gt;&gt;&gt; [reads_as_another(users, key) for key in users]</span>
+<span class="sd">    [True, False, False]</span>
+<span class="sd">    """</span>
+    <span class="n">read</span> <span class="o">=</span> <span class="n">_as_read</span><span class="p">(</span><span class="n">key</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">read</span> <span class="o">!=</span> <span class="n">key</span> <span class="ow">and</span> <span class="n">is_listed</span><span class="p">(</span><span class="n">user_store</span><span class="p">,</span> <span class="n">read</span><span class="p">)</span></div>
 
 
 
@@ -1232,7 +1285,7 @@ window.runMermaid = runMermaid;</script>
 <span class="sd">    False</span>
 <span class="sd">    """</span>
     <span class="n">held</span> <span class="o">=</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">user_store</span><span class="p">,</span> <span class="s2">"deletions"</span><span class="p">,</span> <span class="p">())</span>
-    <span class="k">return</span> <span class="nb">any</span><span class="p">(</span><span class="n">key</span> <span class="o">==</span> <span class="n">stored</span> <span class="k">for</span> <span class="n">store</span> <span class="ow">in</span> <span class="p">(</span><span class="n">user_store</span><span class="p">,</span> <span class="n">held</span><span class="p">)</span> <span class="k">for</span> <span class="n">stored</span> <span class="ow">in</span> <span class="n">store</span><span class="p">)</span></div>
+    <span class="k">return</span> <span class="nb">any</span><span class="p">(</span><span class="n">key</span> <span class="ow">in</span> <span class="n">every_key</span><span class="p">(</span><span class="n">store</span><span class="p">)</span> <span class="k">for</span> <span class="n">store</span> <span class="ow">in</span> <span class="p">(</span><span class="n">user_store</span><span class="p">,</span> <span class="n">held</span><span class="p">))</span></div>
 
 
 
@@ -1344,9 +1397,19 @@ window.runMermaid = runMermaid;</script>
 <span class="sd">    session is deleted here and the sign-in refused: whoever changed the account wrote</span>
 <span class="sd">    it before ending its sessions, so one of the two sees the other. Raises</span>
 <span class="sd">    ``fastapi.HTTPException``: 403, or 401 when what was proved holds no more.</span>
+
+<span class="sd">    An old key beside the account it reads as is refused (:func:`reads_as_another`).</span>
 <span class="sd">    """</span>
     <span class="kn">from</span><span class="w"> </span><span class="nn">fastapi</span><span class="w"> </span><span class="kn">import</span> <span class="n">HTTPException</span>
 
+    <span class="k">if</span> <span class="n">reads_as_another</span><span class="p">(</span><span class="n">user_store</span><span class="p">,</span> <span class="n">email</span><span class="p">):</span>
+        <span class="n">_logger</span><span class="o">.</span><span class="n">warning</span><span class="p">(</span>
+            <span class="s2">"enlace_auth: sign-in of </span><span class="si">%r</span><span class="s2"> by </span><span class="si">%s</span><span class="s2">: refused, there is an account </span><span class="si">%r</span><span class="s2">"</span><span class="p">,</span>
+            <span class="n">email</span><span class="p">,</span>
+            <span class="n">method</span><span class="p">,</span>
+            <span class="n">_as_read</span><span class="p">(</span><span class="n">email</span><span class="p">),</span>
+        <span class="p">)</span>
+        <span class="k">raise</span> <span class="n">HTTPException</span><span class="p">(</span><span class="n">status_code</span><span class="o">=</span><span class="mi">403</span><span class="p">,</span> <span class="n">detail</span><span class="o">=</span><span class="n">DISABLED_DETAIL</span><span class="p">)</span>
     <span class="n">admit</span> <span class="o">=</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">session_store</span><span class="p">,</span> <span class="s2">"admit"</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span>
     <span class="n">refusal</span> <span class="o">=</span> <span class="n">admit</span><span class="p">(</span><span class="n">email</span><span class="p">,</span> <span class="n">method</span><span class="p">)</span> <span class="k">if</span> <span class="nb">callable</span><span class="p">(</span><span class="n">admit</span><span class="p">)</span> <span class="k">else</span> <span class="kc">None</span>
     <span class="k">if</span> <span class="n">refusal</span><span class="p">:</span>
@@ -1370,6 +1433,10 @@ window.runMermaid = runMermaid;</script>
         <span class="n">session_store</span><span class="o">.</span><span class="n">delete</span><span class="p">(</span><span class="n">session_id</span><span class="p">)</span>
         <span class="k">raise</span> <span class="n">HTTPException</span><span class="p">(</span><span class="n">status_code</span><span class="o">=</span><span class="mi">403</span><span class="p">,</span> <span class="n">detail</span><span class="o">=</span><span class="n">refusal</span> <span class="ow">or</span> <span class="n">DISABLED_DETAIL</span><span class="p">)</span>
     <span class="n">session_store</span><span class="o">.</span><span class="n">note_sign_in</span><span class="p">(</span><span class="n">email</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">email</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">user_store</span><span class="p">:</span>  <span class="c1"># deleted meanwhile: leave no trace</span>
+        <span class="n">session_store</span><span class="o">.</span><span class="n">delete</span><span class="p">(</span><span class="n">session_id</span><span class="p">)</span>
+        <span class="n">session_store</span><span class="o">.</span><span class="n">forget_sign_in</span><span class="p">(</span><span class="n">email</span><span class="p">)</span>
+        <span class="k">raise</span> <span class="n">HTTPException</span><span class="p">(</span><span class="n">status_code</span><span class="o">=</span><span class="mi">401</span><span class="p">,</span> <span class="n">detail</span><span class="o">=</span><span class="s2">"Invalid credentials"</span><span class="p">)</span>
     <span class="k">return</span> <span class="n">session_id</span></div>
 
 
@@ -1450,6 +1517,11 @@ window.runMermaid = runMermaid;</script>
 <span class="sd">    an operator can tell a partial erasure from a complete one. ``credentials_changed``</span>
 <span class="sd">    may return such counts too.</span>
 
+<span class="sd">    An old store can have ``Ann@x.io`` beside ``ann@x.io``. What is kept under the</span>
+<span class="sd">    address in lower case is the second one's: to delete the first, the steps that would</span>
+<span class="sd">    read its key as the other's take it letter for letter (``exact=True``, given only</span>
+<span class="sd">    then).</span>
+
 <span class="sd">    Holding the address needs the platform's :class:`AccountRecords`: with a plain</span>
 <span class="sd">    mapping only a retry through this same function works.</span>
 
@@ -1469,22 +1541,54 @@ window.runMermaid = runMermaid;</script>
         <span class="k">else</span> <span class="n">AccountRecords</span><span class="p">(</span><span class="n">user_store</span><span class="p">,</span> <span class="p">{})</span>
     <span class="p">)</span>
 
-    <span class="k">def</span><span class="w"> </span><span class="nf">_end_sessions</span><span class="p">(</span><span class="n">email</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">:</span>
-        <span class="n">ended</span> <span class="o">=</span> <span class="n">credentials_changed</span><span class="p">(</span><span class="n">email</span><span class="p">)</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">_exact</span><span class="p">(</span><span class="n">email</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""What to tell the steps when *email* is an old key beside another account that</span>
+<span class="sd">        reads as the same address, old or not: the last one takes what they share.</span>
+
+<span class="sd">        Decided once, before the first: an account made since is no reason to spare what</span>
+<span class="sd">        this one leaves. A key that is not listed itself is that other account, on a</span>
+<span class="sd">        disk that ignores case.</span>
+<span class="sd">        """</span>
+        <span class="n">address</span> <span class="o">=</span> <span class="n">_as_read</span><span class="p">(</span><span class="n">email</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">email</span> <span class="o">==</span> <span class="n">address</span><span class="p">:</span>
+            <span class="k">return</span> <span class="p">{}</span>
+        <span class="n">listed</span> <span class="o">=</span> <span class="p">{</span><span class="o">*</span><span class="n">every_key</span><span class="p">(</span><span class="n">records</span><span class="p">),</span> <span class="o">*</span><span class="n">every_key</span><span class="p">(</span><span class="n">records</span><span class="o">.</span><span class="n">deletions</span><span class="p">)}</span>
+        <span class="n">twin</span> <span class="o">=</span> <span class="nb">any</span><span class="p">(</span><span class="n">_as_read</span><span class="p">(</span><span class="n">key</span><span class="p">)</span> <span class="o">==</span> <span class="n">address</span> <span class="k">for</span> <span class="n">key</span> <span class="ow">in</span> <span class="n">listed</span> <span class="o">-</span> <span class="p">{</span><span class="n">email</span><span class="p">})</span>
+        <span class="k">return</span> <span class="p">{</span><span class="s2">"exact"</span><span class="p">:</span> <span class="kc">True</span><span class="p">}</span> <span class="k">if</span> <span class="n">twin</span> <span class="ow">and</span> <span class="n">email</span> <span class="ow">in</span> <span class="n">listed</span> <span class="k">else</span> <span class="p">{}</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">_end_sessions</span><span class="p">(</span><span class="n">email</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">exact</span><span class="p">:</span> <span class="nb">dict</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">:</span>
+        <span class="n">ended</span> <span class="o">=</span> <span class="n">credentials_changed</span><span class="p">(</span><span class="n">email</span><span class="p">,</span> <span class="o">**</span><span class="n">exact</span><span class="p">)</span>
         <span class="k">return</span> <span class="p">{</span><span class="s2">"sessions"</span><span class="p">:</span> <span class="mi">0</span><span class="p">,</span> <span class="o">**</span><span class="p">(</span><span class="n">ended</span> <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">ended</span><span class="p">,</span> <span class="n">Mapping</span><span class="p">)</span> <span class="k">else</span> <span class="p">{})}</span>
 
-    <span class="k">def</span><span class="w"> </span><span class="nf">_remove_grants</span><span class="p">(</span><span class="n">email</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">int</span><span class="p">:</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">_remove_grants</span><span class="p">(</span><span class="n">email</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">exact</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">int</span><span class="p">:</span>
         <span class="c1"># A grant admits the account in either spelling of an internationalized</span>
         <span class="c1"># domain, so one written in the other spelling goes too, unless that</span>
         <span class="c1"># spelling is another account's key.</span>
-        <span class="n">names</span> <span class="o">=</span> <span class="p">{</span><span class="n">email</span><span class="p">}</span> <span class="o">|</span> <span class="p">{</span>
-            <span class="n">other</span> <span class="k">for</span> <span class="n">other</span> <span class="ow">in</span> <span class="n">account_spellings</span><span class="p">(</span><span class="n">email</span><span class="p">)</span> <span class="k">if</span> <span class="n">other</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">user_store</span>
-        <span class="p">}</span>
+        <span class="n">names</span> <span class="o">=</span> <span class="p">{</span><span class="n">email</span><span class="p">}</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="n">exact</span><span class="p">:</span>
+            <span class="n">names</span> <span class="o">|=</span> <span class="p">{</span><span class="n">o</span> <span class="k">for</span> <span class="n">o</span> <span class="ow">in</span> <span class="n">account_spellings</span><span class="p">(</span><span class="n">email</span><span class="p">)</span> <span class="k">if</span> <span class="n">o</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">user_store</span><span class="p">}</span>
         <span class="n">gone</span> <span class="o">=</span> <span class="mi">0</span>
         <span class="k">for</span> <span class="n">rec</span> <span class="ow">in</span> <span class="n">grant_store</span><span class="o">.</span><span class="n">list_all</span><span class="p">():</span>
             <span class="k">if</span> <span class="n">rec</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"email"</span><span class="p">)</span> <span class="ow">in</span> <span class="n">names</span> <span class="ow">and</span> <span class="n">rec</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"app_id"</span><span class="p">):</span>
                 <span class="n">gone</span> <span class="o">+=</span> <span class="nb">bool</span><span class="p">(</span><span class="n">grant_store</span><span class="o">.</span><span class="n">remove_exact</span><span class="p">(</span><span class="n">rec</span><span class="p">[</span><span class="s2">"app_id"</span><span class="p">],</span> <span class="n">rec</span><span class="p">[</span><span class="s2">"email"</span><span class="p">]))</span>
         <span class="k">return</span> <span class="n">gone</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">_of_both</span><span class="p">(</span><span class="n">remove</span><span class="p">:</span> <span class="n">Callable</span><span class="p">[[</span><span class="nb">str</span><span class="p">],</span> <span class="nb">int</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="n">Callable</span><span class="p">[</span><span class="o">...</span><span class="p">,</span> <span class="nb">int</span><span class="p">]:</span>
+<span class="w">        </span><span class="sd">"""*remove* what is under the key, and, but for ``exact``, under it in lower</span>
+<span class="sd">        case: apps' values and usernames are kept there."""</span>
+
+        <span class="k">def</span><span class="w"> </span><span class="nf">of_both</span><span class="p">(</span><span class="n">email</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">exact</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">int</span><span class="p">:</span>
+            <span class="n">gone</span><span class="p">,</span> <span class="n">failed</span> <span class="o">=</span> <span class="mi">0</span><span class="p">,</span> <span class="p">[]</span>
+            <span class="k">for</span> <span class="n">key</span> <span class="ow">in</span> <span class="p">[</span><span class="n">email</span><span class="p">]</span> <span class="k">if</span> <span class="n">exact</span> <span class="k">else</span> <span class="nb">dict</span><span class="o">.</span><span class="n">fromkeys</span><span class="p">((</span><span class="n">email</span><span class="p">,</span> <span class="n">email</span><span class="o">.</span><span class="n">lower</span><span class="p">())):</span>
+                <span class="k">try</span><span class="p">:</span>
+                    <span class="n">gone</span> <span class="o">+=</span> <span class="nb">int</span><span class="p">(</span><span class="n">remove</span><span class="p">(</span><span class="n">key</span><span class="p">)</span> <span class="ow">or</span> <span class="mi">0</span><span class="p">)</span>
+                <span class="k">except</span> <span class="ne">Exception</span> <span class="k">as</span> <span class="n">error</span><span class="p">:</span>  <span class="c1"># noqa: BLE001 - do the other, then say so</span>
+                    <span class="n">failed</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">error</span><span class="p">)</span>
+            <span class="k">if</span> <span class="n">failed</span><span class="p">:</span>
+                <span class="k">raise</span> <span class="n">failed</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span>
+            <span class="k">return</span> <span class="n">gone</span>
+
+        <span class="k">return</span> <span class="n">of_both</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">_remove_user_data</span><span class="p">(</span><span class="n">email</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">int</span><span class="p">:</span>
         <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.stores.validation</span><span class="w"> </span><span class="kn">import</span> <span class="n">sanitize_key</span>
@@ -1503,9 +1607,9 @@ window.runMermaid = runMermaid;</script>
                     <span class="n">gone</span> <span class="o">+=</span> <span class="mi">1</span>
         <span class="k">return</span> <span class="n">gone</span>
 
-    <span class="k">def</span><span class="w"> </span><span class="nf">_forget_sign_in</span><span class="p">(</span><span class="n">email</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">int</span><span class="p">:</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">_forget_sign_in</span><span class="p">(</span><span class="n">email</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">exact</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">int</span><span class="p">:</span>
         <span class="k">try</span><span class="p">:</span>
-            <span class="k">del</span> <span class="n">sign_ins</span><span class="p">[</span><span class="n">email</span><span class="o">.</span><span class="n">lower</span><span class="p">()]</span>
+            <span class="k">del</span> <span class="n">sign_ins</span><span class="p">[</span><span class="n">email</span> <span class="k">if</span> <span class="n">exact</span> <span class="k">else</span> <span class="n">email</span><span class="o">.</span><span class="n">lower</span><span class="p">()]</span>
         <span class="k">except</span> <span class="ne">KeyError</span><span class="p">:</span>
             <span class="k">return</span> <span class="mi">0</span>
         <span class="k">return</span> <span class="mi">1</span>
@@ -1516,13 +1620,22 @@ window.runMermaid = runMermaid;</script>
         <span class="n">given_up</span> <span class="o">=</span> <span class="nb">frozenset</span><span class="p">(</span><span class="n">give_up</span><span class="p">)</span>
         <span class="n">_check_given_up</span><span class="p">(</span><span class="n">given_up</span><span class="p">)</span>
         <span class="k">with</span> <span class="n">records</span><span class="o">.</span><span class="n">deleting</span><span class="p">():</span>
-            <span class="n">removed</span> <span class="o">=</span> <span class="p">{}</span>
+            <span class="n">removed</span><span class="p">,</span> <span class="n">exact</span> <span class="o">=</span> <span class="p">{},</span> <span class="n">_exact</span><span class="p">(</span><span class="n">email</span><span class="p">)</span>
             <span class="k">if</span> <span class="n">email</span> <span class="ow">in</span> <span class="n">records</span><span class="p">:</span>
-                <span class="n">removed</span> <span class="o">=</span> <span class="n">_end_sessions</span><span class="p">(</span><span class="n">email</span><span class="p">)</span>
+                <span class="n">removed</span> <span class="o">=</span> <span class="n">_end_sessions</span><span class="p">(</span><span class="n">email</span><span class="p">,</span> <span class="n">exact</span><span class="p">)</span>
             <span class="k">elif</span> <span class="ow">not</span> <span class="n">records</span><span class="o">.</span><span class="n">is_being_deleted</span><span class="p">(</span><span class="n">email</span><span class="p">):</span>
                 <span class="k">raise</span> <span class="ne">KeyError</span><span class="p">(</span><span class="n">email</span><span class="p">)</span>
             <span class="n">kept</span> <span class="o">=</span> <span class="n">records</span><span class="o">.</span><span class="n">start_deletion</span><span class="p">(</span><span class="n">email</span><span class="p">,</span> <span class="n">keep_data</span><span class="o">=</span><span class="n">keep_data</span><span class="p">)</span>
-            <span class="n">removed</span> <span class="o">=</span> <span class="n">_remove_all</span><span class="p">(</span><span class="n">email</span><span class="p">,</span> <span class="n">removed</span><span class="p">,</span> <span class="n">data</span><span class="o">=</span><span class="ow">not</span> <span class="n">kept</span><span class="p">)</span>
+            <span class="n">removed</span> <span class="o">=</span> <span class="n">_remove_all</span><span class="p">(</span><span class="n">email</span><span class="p">,</span> <span class="n">removed</span><span class="p">,</span> <span class="n">exact</span><span class="p">,</span> <span class="n">data</span><span class="o">=</span><span class="ow">not</span> <span class="n">kept</span><span class="p">)</span>
+            <span class="k">if</span> <span class="n">exact</span> <span class="ow">and</span> <span class="n">share_store</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+                <span class="n">_logger</span><span class="o">.</span><span class="n">warning</span><span class="p">(</span>
+                    <span class="s2">"enlace_auth: deleting </span><span class="si">%r</span><span class="s2">: shares and share links are kept under "</span>
+                    <span class="s2">"the address </span><span class="si">%r</span><span class="s2">, for the other account that reads as it. Whoever "</span>
+                    <span class="s2">"was signed in with the old key could make some: have them looked "</span>
+                    <span class="s2">"at."</span><span class="p">,</span>
+                    <span class="n">email</span><span class="p">,</span>
+                    <span class="n">_as_read</span><span class="p">(</span><span class="n">email</span><span class="p">),</span>
+                <span class="p">)</span>
             <span class="n">failed</span> <span class="o">=</span> <span class="p">{</span><span class="n">what</span> <span class="k">for</span> <span class="n">what</span><span class="p">,</span> <span class="n">count</span> <span class="ow">in</span> <span class="n">removed</span><span class="o">.</span><span class="n">items</span><span class="p">()</span> <span class="k">if</span> <span class="n">count</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">}</span>
             <span class="k">if</span> <span class="n">failed</span> <span class="o">&lt;=</span> <span class="n">given_up</span><span class="p">:</span>
                 <span class="n">records</span><span class="o">.</span><span class="n">finish_deletion</span><span class="p">(</span><span class="n">email</span><span class="p">)</span>
@@ -1530,26 +1643,41 @@ window.runMermaid = runMermaid;</script>
                 <span class="n">records</span><span class="o">.</span><span class="n">left_behind</span><span class="p">(</span><span class="n">email</span><span class="p">,</span> <span class="n">failed</span><span class="p">)</span>
         <span class="k">return</span> <span class="n">removed</span>
 
-    <span class="k">def</span><span class="w"> </span><span class="nf">_remove_all</span><span class="p">(</span><span class="n">email</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">before</span><span class="p">:</span> <span class="nb">dict</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">data</span><span class="p">:</span> <span class="nb">bool</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">:</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">_remove_all</span><span class="p">(</span><span class="n">email</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">before</span><span class="p">:</span> <span class="nb">dict</span><span class="p">,</span> <span class="n">exact</span><span class="p">:</span> <span class="nb">dict</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">data</span><span class="p">:</span> <span class="nb">bool</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">:</span>
 <span class="w">        </span><span class="sd">"""Run every step; what it removed, with the sessions ended *before*."""</span>
         <span class="k">try</span><span class="p">:</span>
-            <span class="n">removed</span> <span class="o">=</span> <span class="n">_end_sessions</span><span class="p">(</span><span class="n">email</span><span class="p">)</span>
+            <span class="n">removed</span> <span class="o">=</span> <span class="n">_end_sessions</span><span class="p">(</span><span class="n">email</span><span class="p">,</span> <span class="n">exact</span><span class="p">)</span>
         <span class="k">except</span> <span class="ne">Exception</span><span class="p">:</span>  <span class="c1"># noqa: BLE001 - as for the steps below</span>
             <span class="n">removed</span> <span class="o">=</span> <span class="p">{</span><span class="s2">"sessions"</span><span class="p">:</span> <span class="kc">None</span><span class="p">}</span>
             <span class="n">_logger</span><span class="o">.</span><span class="n">exception</span><span class="p">(</span><span class="s2">"enlace_auth: deleting </span><span class="si">%r</span><span class="s2">: its sessions remain"</span><span class="p">,</span> <span class="n">email</span><span class="p">)</span>
         <span class="k">for</span> <span class="n">what</span><span class="p">,</span> <span class="n">count</span> <span class="ow">in</span> <span class="n">removed</span><span class="o">.</span><span class="n">items</span><span class="p">():</span>
             <span class="k">if</span> <span class="n">count</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
                 <span class="n">removed</span><span class="p">[</span><span class="n">what</span><span class="p">]</span> <span class="o">=</span> <span class="n">count</span> <span class="o">+</span> <span class="p">(</span><span class="n">before</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">what</span><span class="p">)</span> <span class="ow">or</span> <span class="mi">0</span><span class="p">)</span>
+
+        <span class="k">def</span><span class="w"> </span><span class="nf">by_address</span><span class="p">(</span><span class="n">remove</span><span class="p">:</span> <span class="n">Callable</span><span class="p">[</span><span class="o">...</span><span class="p">,</span> <span class="nb">int</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="n">Callable</span><span class="p">[[</span><span class="nb">str</span><span class="p">],</span> <span class="nb">int</span><span class="p">]:</span>
+            <span class="k">return</span> <span class="k">lambda</span> <span class="n">email</span><span class="p">:</span> <span class="n">remove</span><span class="p">(</span><span class="n">email</span><span class="p">,</span> <span class="o">**</span><span class="n">exact</span><span class="p">)</span>
+
         <span class="n">steps</span> <span class="o">=</span> <span class="p">[</span>
-            <span class="p">(</span><span class="s2">"shares"</span><span class="p">,</span> <span class="n">share_store</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">share_store</span><span class="o">.</span><span class="n">remove_account</span><span class="p">),</span>
-            <span class="p">(</span><span class="s2">"grants"</span><span class="p">,</span> <span class="n">grant_store</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">_remove_grants</span><span class="p">),</span>
-            <span class="p">(</span><span class="s2">"user data"</span><span class="p">,</span> <span class="n">data</span> <span class="ow">and</span> <span class="n">user_data</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">_remove_user_data</span><span class="p">),</span>
-            <span class="p">(</span><span class="s2">"last sign-in"</span><span class="p">,</span> <span class="n">sign_ins</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">_forget_sign_in</span><span class="p">),</span>
+            <span class="p">(</span>
+                <span class="s2">"shares"</span><span class="p">,</span>
+                <span class="n">share_store</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">by_address</span><span class="p">(</span><span class="n">share_store</span><span class="o">.</span><span class="n">remove_account</span><span class="p">),</span>
+            <span class="p">),</span>
+            <span class="p">(</span><span class="s2">"grants"</span><span class="p">,</span> <span class="n">grant_store</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">by_address</span><span class="p">(</span><span class="n">_remove_grants</span><span class="p">)),</span>
+            <span class="p">(</span>
+                <span class="s2">"user data"</span><span class="p">,</span>
+                <span class="n">data</span>
+                <span class="ow">and</span> <span class="n">user_data</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span>
+                <span class="ow">and</span> <span class="n">by_address</span><span class="p">(</span><span class="n">_of_both</span><span class="p">(</span><span class="n">_remove_user_data</span><span class="p">)),</span>
+            <span class="p">),</span>
+            <span class="p">(</span><span class="s2">"last sign-in"</span><span class="p">,</span> <span class="n">sign_ins</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">by_address</span><span class="p">(</span><span class="n">_forget_sign_in</span><span class="p">)),</span>
             <span class="p">(</span><span class="s2">"passkeys"</span><span class="p">,</span> <span class="n">passkeys</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">passkeys</span><span class="o">.</span><span class="n">remove_account</span><span class="p">),</span>
-            <span class="p">(</span><span class="s2">"handle"</span><span class="p">,</span> <span class="n">handles</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">handles</span><span class="o">.</span><span class="n">release_account</span><span class="p">),</span>
+            <span class="p">(</span>
+                <span class="s2">"handle"</span><span class="p">,</span>
+                <span class="n">handles</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">by_address</span><span class="p">(</span><span class="n">_of_both</span><span class="p">(</span><span class="n">handles</span><span class="o">.</span><span class="n">release_account</span><span class="p">)),</span>
+            <span class="p">),</span>
             <span class="p">(</span>
                 <span class="s2">"display name"</span><span class="p">,</span>
-                <span class="n">display_names</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">display_names</span><span class="o">.</span><span class="n">release_account</span><span class="p">,</span>
+                <span class="n">display_names</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">by_address</span><span class="p">(</span><span class="n">display_names</span><span class="o">.</span><span class="n">release_account</span><span class="p">),</span>
             <span class="p">),</span>
             <span class="p">(</span><span class="s2">"conditions"</span><span class="p">,</span> <span class="n">forget_conditions</span><span class="p">),</span>
         <span class="p">]</span>

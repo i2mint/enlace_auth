@@ -27,6 +27,7 @@ enlace\_auth.auth.accounts
       make_account_deleter
       make_account_records
       open_session
+      reads_as_another
       revise_account
       set_disabled
       unfinished_deletions

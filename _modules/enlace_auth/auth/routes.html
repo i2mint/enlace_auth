@@ -41,7 +41,7 @@
   <link rel="preload" as="script" href="../../../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../../../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../../../_static/documentation_options.js?v=619bccd5"></script>
+    <script src="../../../_static/documentation_options.js?v=566346bf"></script>
     <script src="../../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -411,7 +411,7 @@ window.runMermaid = runMermaid;</script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.1.115" />
+  <meta name="docsearch:version" content="0.1.116" />
   
     
     <script src="../../../_static/searchtools.js"></script>
@@ -868,7 +868,7 @@ window.runMermaid = runMermaid;</script>
 <span class="sd">            ``Host`` header, which the requester controls -- a forged ``Host``</span>
 <span class="sd">            would mail the victim a link that hands their reset token to</span>
 <span class="sd">            another site, unless a proxy in front only forwards known hosts.</span>
-<span class="sd">        on_credentials_changed: ``hook(email, *, keep=None)`` called after a</span>
+<span class="sd">        on_credentials_changed: ``hook(email, *, keep=None, ...)`` called after a</span>
 <span class="sd">            password change or reset. Defaults to revoking the account's</span>
 <span class="sd">            browser sessions only; the plugin injects one that also revokes the</span>
 <span class="sd">            account's OAuth connector refresh families (see</span>

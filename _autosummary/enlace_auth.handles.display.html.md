@@ -136,18 +136,24 @@ Why *account* cannot use *text* (normalised first), or `None`.
 * **Return type:**
   [`Optional`](https://docs.python.org/3/library/typing.html#typing.Optional)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str)]
 
-#### release_account(account)
+#### release_account(account, `*`, exact=False)
 
 Forget *account*’s display name (it is being deleted); return 1 or 0.
+
+Names are kept under the account in lower case; with *exact*, that is another
+account’s name, and only one under *account* letter for letter goes.
 
 * **Return type:**
   [`int`](https://docs.python.org/3/builtins/functions.html#int)
 
-#### set(account, text)
+#### set(account, text, `*`, still=None)
 
 Set (or, with an empty *text*, clear) *account*’s display name.
 
-Returns the stored form. Raises [`DisplayNameError`](#enlace_auth.handles.display.DisplayNameError).
+Returns the stored form. Raises [`DisplayNameError`](#enlace_auth.handles.display.DisplayNameError), also when the account
+is not there, or *still* (whether who asks is still signed in, say) is false:
+both are asked under the registry’s lock, which a deletion waits for to remove
+the name.
 
 * **Return type:**
   [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)

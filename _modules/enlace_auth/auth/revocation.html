@@ -41,7 +41,7 @@
   <link rel="preload" as="script" href="../../../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../../../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../../../_static/documentation_options.js?v=619bccd5"></script>
+    <script src="../../../_static/documentation_options.js?v=566346bf"></script>
     <script src="../../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -411,7 +411,7 @@ window.runMermaid = runMermaid;</script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.1.115" />
+  <meta name="docsearch:version" content="0.1.116" />
   
     
     <script src="../../../_static/searchtools.js"></script>
@@ -758,15 +758,17 @@ window.runMermaid = runMermaid;</script>
 <div class="viewcode-block" id="CredentialsChanged">
 <a class="viewcode-back" href="../../../_autosummary/enlace_auth.auth.revocation.html#enlace_auth.auth.revocation.CredentialsChanged">[docs]</a>
 <span class="k">class</span><span class="w"> </span><span class="nc">CredentialsChanged</span><span class="p">(</span><span class="n">Protocol</span><span class="p">):</span>
-<span class="w">    </span><span class="sd">"""``on_credentials_changed(email, *, keep=None) -&gt; {what: count}``.</span>
+<span class="w">    </span><span class="sd">"""``on_credentials_changed(email, *, keep=None, exact=False) -&gt; {what: count}``.</span>
 
 <span class="sd">    *keep* names one browser session id to spare (the browser that just changed</span>
-<span class="sd">    its own password stays signed in). It returns how many of each it ended, ``None``</span>
-<span class="sd">    for what could not be.</span>
+<span class="sd">    its own password stays signed in). *exact* ends only what is stored under *email*</span>
+<span class="sd">    letter for letter; it is given (as true) only by the deletion of an account whose</span>
+<span class="sd">    key reads, but for capitals or spaces, as another account's. It returns how many of</span>
+<span class="sd">    each it ended, ``None`` for what could not be.</span>
 <span class="sd">    """</span>
 
     <span class="k">def</span><span class="w"> </span><span class="fm">__call__</span><span class="p">(</span>
-        <span class="bp">self</span><span class="p">,</span> <span class="n">email</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">keep</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span>
+        <span class="bp">self</span><span class="p">,</span> <span class="n">email</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">keep</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span> <span class="n">exact</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span>
     <span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">int</span><span class="p">]]:</span> <span class="o">...</span></div>
 
 
@@ -783,9 +785,12 @@ window.runMermaid = runMermaid;</script>
 <a class="viewcode-back" href="../../../_autosummary/enlace_auth.auth.revocation.html#enlace_auth.auth.revocation.subject_marker_key">[docs]</a>
 <span class="k">def</span><span class="w"> </span><span class="nf">subject_marker_key</span><span class="p">(</span><span class="n">email</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Store key of the marker that says "nothing *email* authorized before T"."""</span>
-    <span class="n">digest</span> <span class="o">=</span> <span class="n">hashlib</span><span class="o">.</span><span class="n">sha256</span><span class="p">(</span><span class="n">email</span><span class="o">.</span><span class="n">lower</span><span class="p">()</span><span class="o">.</span><span class="n">encode</span><span class="p">())</span><span class="o">.</span><span class="n">hexdigest</span><span class="p">()</span>
-    <span class="k">return</span> <span class="sa">f</span><span class="s2">"subject:</span><span class="si">{</span><span class="n">digest</span><span class="si">}</span><span class="s2">"</span></div>
+    <span class="k">return</span> <span class="n">_marker_key</span><span class="p">(</span><span class="n">email</span><span class="o">.</span><span class="n">lower</span><span class="p">())</span></div>
 
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_marker_key</span><span class="p">(</span><span class="n">subject</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+    <span class="k">return</span> <span class="sa">f</span><span class="s2">"subject:</span><span class="si">{</span><span class="n">hashlib</span><span class="o">.</span><span class="n">sha256</span><span class="p">(</span><span class="n">subject</span><span class="o">.</span><span class="n">encode</span><span class="p">())</span><span class="o">.</span><span class="n">hexdigest</span><span class="p">()</span><span class="si">}</span><span class="s2">"</span>
 
 
 <div class="viewcode-block" id="subject_revoked_before">
@@ -804,12 +809,17 @@ window.runMermaid = runMermaid;</script>
 <span class="sd">    """</span>
     <span class="k">if</span> <span class="n">refresh_store</span> <span class="ow">is</span> <span class="kc">None</span> <span class="ow">or</span> <span class="ow">not</span> <span class="n">email</span><span class="p">:</span>
         <span class="k">return</span> <span class="kc">None</span>
-    <span class="k">try</span><span class="p">:</span>
-        <span class="n">record</span> <span class="o">=</span> <span class="n">refresh_store</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">subject_marker_key</span><span class="p">(</span><span class="n">email</span><span class="p">))</span>
-    <span class="k">except</span> <span class="ne">Exception</span><span class="p">:</span>  <span class="c1"># noqa: BLE001 - an unreadable marker is no marker</span>
-        <span class="k">return</span> <span class="kc">None</span>
-    <span class="n">value</span> <span class="o">=</span> <span class="p">(</span><span class="n">record</span> <span class="ow">or</span> <span class="p">{})</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"revoked_before"</span><span class="p">)</span> <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">record</span><span class="p">,</span> <span class="nb">dict</span><span class="p">)</span> <span class="k">else</span> <span class="kc">None</span>
-    <span class="k">return</span> <span class="n">value</span> <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">value</span><span class="p">,</span> <span class="p">(</span><span class="nb">int</span><span class="p">,</span> <span class="nb">float</span><span class="p">))</span> <span class="k">else</span> <span class="kc">None</span></div>
+    <span class="n">times</span> <span class="o">=</span> <span class="p">[]</span>
+    <span class="c1"># Its own, too, for an old key with capitals or spaces (``exact`` below).</span>
+    <span class="k">for</span> <span class="n">key</span> <span class="ow">in</span> <span class="nb">dict</span><span class="o">.</span><span class="n">fromkeys</span><span class="p">((</span><span class="n">subject_marker_key</span><span class="p">(</span><span class="n">email</span><span class="p">),</span> <span class="n">_marker_key</span><span class="p">(</span><span class="n">email</span><span class="p">))):</span>
+        <span class="k">try</span><span class="p">:</span>
+            <span class="n">record</span> <span class="o">=</span> <span class="n">refresh_store</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">key</span><span class="p">)</span>
+        <span class="k">except</span> <span class="ne">Exception</span><span class="p">:</span>  <span class="c1"># noqa: BLE001 - an unreadable marker is no marker</span>
+            <span class="k">continue</span>
+        <span class="n">value</span> <span class="o">=</span> <span class="n">record</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"revoked_before"</span><span class="p">)</span> <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">record</span><span class="p">,</span> <span class="nb">dict</span><span class="p">)</span> <span class="k">else</span> <span class="kc">None</span>
+        <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">value</span><span class="p">,</span> <span class="p">(</span><span class="nb">int</span><span class="p">,</span> <span class="nb">float</span><span class="p">)):</span>
+            <span class="n">times</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">value</span><span class="p">)</span>
+    <span class="k">return</span> <span class="nb">max</span><span class="p">(</span><span class="n">times</span><span class="p">,</span> <span class="n">default</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span></div>
 
 
 
@@ -881,6 +891,7 @@ window.runMermaid = runMermaid;</script>
     <span class="n">code_store</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">MutableMapping</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="n">marker_ttl</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="mi">0</span><span class="p">,</span>
     <span class="n">now</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">int</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="n">exact</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span>
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">int</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Revoke every refresh family issued to *email*; return how many families.</span>
 
@@ -890,12 +901,16 @@ window.runMermaid = runMermaid;</script>
 <span class="sd">    too. Then tombstones each existing family and drops the subject's</span>
 <span class="sd">    unredeemed authorization codes from *code_store* when given. Access JWTs</span>
 <span class="sd">    already issued are self-contained and live out their (short) TTL.</span>
+
+<span class="sd">    *exact* matches the subject letter for letter, and the marker is for that spelling</span>
+<span class="sd">    only: the address in lower case is then another account's.</span>
 <span class="sd">    """</span>
     <span class="k">if</span> <span class="ow">not</span> <span class="n">email</span><span class="p">:</span>
         <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s2">"revoke_refresh_subject needs a non-empty email"</span><span class="p">)</span>
-    <span class="n">target</span> <span class="o">=</span> <span class="n">email</span><span class="o">.</span><span class="n">lower</span><span class="p">()</span>
+    <span class="n">read</span> <span class="o">=</span> <span class="nb">str</span> <span class="k">if</span> <span class="n">exact</span> <span class="k">else</span> <span class="nb">str</span><span class="o">.</span><span class="n">lower</span>
+    <span class="n">target</span> <span class="o">=</span> <span class="n">read</span><span class="p">(</span><span class="n">email</span><span class="p">)</span>
     <span class="n">now</span> <span class="o">=</span> <span class="nb">int</span><span class="p">(</span><span class="n">time</span><span class="o">.</span><span class="n">time</span><span class="p">())</span> <span class="k">if</span> <span class="n">now</span> <span class="ow">is</span> <span class="kc">None</span> <span class="k">else</span> <span class="n">now</span>
-    <span class="n">refresh_store</span><span class="p">[</span><span class="n">subject_marker_key</span><span class="p">(</span><span class="n">target</span><span class="p">)]</span> <span class="o">=</span> <span class="p">{</span>
+    <span class="n">refresh_store</span><span class="p">[</span><span class="n">_marker_key</span><span class="p">(</span><span class="n">target</span><span class="p">)]</span> <span class="o">=</span> <span class="p">{</span>
         <span class="s2">"revoked_before"</span><span class="p">:</span> <span class="n">now</span><span class="p">,</span>
         <span class="s2">"reason"</span><span class="p">:</span> <span class="n">reason</span><span class="p">,</span>
         <span class="s2">"exp"</span><span class="p">:</span> <span class="n">now</span> <span class="o">+</span> <span class="nb">max</span><span class="p">(</span><span class="n">marker_ttl</span><span class="p">,</span> <span class="n">tombstone_ttl</span><span class="p">),</span>
@@ -903,7 +918,7 @@ window.runMermaid = runMermaid;</script>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">_is_subjects</span><span class="p">(</span><span class="n">record</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
         <span class="n">subject</span> <span class="o">=</span> <span class="p">(</span><span class="n">record</span> <span class="ow">or</span> <span class="p">{})</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"email"</span><span class="p">)</span> <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">record</span><span class="p">,</span> <span class="nb">dict</span><span class="p">)</span> <span class="k">else</span> <span class="kc">None</span>
-        <span class="k">return</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">subject</span><span class="p">,</span> <span class="nb">str</span><span class="p">)</span> <span class="ow">and</span> <span class="n">subject</span><span class="o">.</span><span class="n">lower</span><span class="p">()</span> <span class="o">==</span> <span class="n">target</span>
+        <span class="k">return</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">subject</span><span class="p">,</span> <span class="nb">str</span><span class="p">)</span> <span class="ow">and</span> <span class="n">read</span><span class="p">(</span><span class="n">subject</span><span class="p">)</span> <span class="o">==</span> <span class="n">target</span>
 
     <span class="n">families</span><span class="p">:</span> <span class="nb">set</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="nb">set</span><span class="p">()</span>
     <span class="k">for</span> <span class="n">key</span> <span class="ow">in</span> <span class="n">every_key</span><span class="p">(</span><span class="n">refresh_store</span><span class="p">):</span>
@@ -955,13 +970,13 @@ window.runMermaid = runMermaid;</script>
         <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s2">"tombstone_ttl must be positive when refresh_store is given"</span><span class="p">)</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">on_credentials_changed</span><span class="p">(</span>
-        <span class="n">email</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">keep</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span>
+        <span class="n">email</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">keep</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span> <span class="n">exact</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span>
     <span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">int</span><span class="p">]]:</span>
         <span class="n">ended</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">int</span><span class="p">]]</span> <span class="o">=</span> <span class="p">{}</span>
         <span class="c1"># Connector revocation runs even if the session revocation fails, and</span>
         <span class="c1"># vice versa; a session-store failure still surfaces to the caller.</span>
         <span class="k">try</span><span class="p">:</span>
-            <span class="n">ended</span><span class="p">[</span><span class="s2">"sessions"</span><span class="p">]</span> <span class="o">=</span> <span class="n">session_store</span><span class="o">.</span><span class="n">revoke_user</span><span class="p">(</span><span class="n">email</span><span class="p">,</span> <span class="n">keep</span><span class="o">=</span><span class="n">keep</span><span class="p">)</span>
+            <span class="n">ended</span><span class="p">[</span><span class="s2">"sessions"</span><span class="p">]</span> <span class="o">=</span> <span class="n">session_store</span><span class="o">.</span><span class="n">revoke_user</span><span class="p">(</span><span class="n">email</span><span class="p">,</span> <span class="n">keep</span><span class="o">=</span><span class="n">keep</span><span class="p">,</span> <span class="n">exact</span><span class="o">=</span><span class="n">exact</span><span class="p">)</span>
         <span class="k">finally</span><span class="p">:</span>
             <span class="k">if</span> <span class="n">refresh_store</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
                 <span class="n">ended</span><span class="p">[</span><span class="s2">"connector sessions"</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span>
@@ -973,6 +988,7 @@ window.runMermaid = runMermaid;</script>
                         <span class="n">tombstone_ttl</span><span class="o">=</span><span class="n">tombstone_ttl</span><span class="p">,</span>
                         <span class="n">marker_ttl</span><span class="o">=</span><span class="n">marker_ttl</span><span class="p">,</span>
                         <span class="n">code_store</span><span class="o">=</span><span class="n">code_store</span><span class="p">,</span>
+                        <span class="n">exact</span><span class="o">=</span><span class="n">exact</span><span class="p">,</span>
                     <span class="p">)</span>
                 <span class="k">except</span> <span class="ne">Exception</span><span class="p">:</span>  <span class="c1"># noqa: BLE001 - say so loudly, don't mask</span>
                     <span class="n">_logger</span><span class="o">.</span><span class="n">exception</span><span class="p">(</span>

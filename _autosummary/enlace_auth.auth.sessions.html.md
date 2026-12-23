@@ -16,7 +16,7 @@ store (and [`SessionStore.revoke_user()`](#enlace_auth.auth.sessions.SessionStor
 | [`SessionStore`](#enlace_auth.auth.sessions.SessionStore)(store, \*[, max_age, ...])   | Thin adapter around a MutableMapping that speaks session semantics.   |
 |--------------------------------------------------------------------------------------------|-----------------------------------------------------------------------|
 
-### *class* enlace_auth.auth.sessions.SessionStore(store, `*`, max_age=None, sweep_batch=100, sweep_interval=3600.0, sign_ins=None, admit=None)
+### *class* enlace_auth.auth.sessions.SessionStore(store, `*`, max_age=None, sweep_batch=100, sweep_interval=3600.0, sign_ins=None, admit=None, usable=None)
 
 Bases: [`object`](https://docs.python.org/3/builtins/functions.html#object)
 
@@ -32,6 +32,13 @@ caller to [`note_sign_in()`](#enlace_auth.auth.sessions.SessionStore.note_sign_i
 * **Return type:**
   [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)
 
+#### forget_sign_in(user)
+
+Take back what [`note_sign_in()`](#enlace_auth.auth.sessions.SessionStore.note_sign_in) wrote, for an account that is gone.
+
+* **Return type:**
+  [`None`](https://docs.python.org/3/builtins/constants.html#None)
+
 #### last_sign_in(user)
 
 When *user* last opened a session (epoch seconds), if recorded.
@@ -46,7 +53,7 @@ Remember that *user* signed in now ([`last_sign_in()`](#enlace_auth.auth.session
 * **Return type:**
   [`None`](https://docs.python.org/3/builtins/constants.html#None)
 
-#### revoke_user(user, `*`, keep=None)
+#### revoke_user(user, `*`, keep=None, exact=False)
 
 Delete every session belonging to *user*; return how many went.
 
@@ -56,6 +63,8 @@ written before lower-casing was consistent must still be caught).
 *keep* names one session id to spare – the browser that just changed
 its own password stays signed in while every other copy of the
 account is logged out.
+*exact* matches letter for letter: for an account whose key reads, but for
+capitals or spaces, as another account’s.
 
 Call this whenever an account’s credentials change hands: deletion,
 an admin password reset, a self-service change, a reset-link redemption.
