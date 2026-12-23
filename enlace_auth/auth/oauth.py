@@ -42,7 +42,7 @@ import logging
 import os
 import secrets
 import time
-from typing import Any, Callable, Iterable, Optional, Union
+from typing import Any, Callable, Iterable, Mapping, Optional, Union
 from urllib.parse import urlencode
 
 from fastapi import APIRouter, HTTPException, Request, Response
@@ -380,20 +380,48 @@ def _place(provider: str, cfg) -> str:
     return next(filter(None, places), "")
 
 
+def ready_providers(
+    providers: Mapping[str, OAuthProviderConfig],
+) -> dict[str, OAuthProviderConfig]:
+    """Those of *providers* whose client id and secret are in the environment: the ones
+    the routes know, and the sign-in page offers. None without Authlib.
+
+    >>> ready_providers({"google": OAuthProviderConfig(
+    ...     client_id_env="NOT_SET_ID", client_secret_env="NOT_SET_SECRET")})
+    {}
+    """
+    ready = {name: cfg for name, cfg in providers.items() if not _unset_keys(cfg)}
+    if ready:  # else a platform that uses no provider would import Authlib too
+        try:
+            _import_authlib()
+        except ImportError:
+            return {}
+    return ready
+
+
+def _unset_keys(cfg: OAuthProviderConfig) -> list[str]:
+    """The settings of *cfg* that name a variable which is not set."""
+    named = ("client_id_env", "client_secret_env")
+    return [setting for setting in named if not os.getenv(getattr(cfg, setting))]
+
+
 def _build_oauth_registry(providers: dict[str, OAuthProviderConfig]):
     OAuth = _import_authlib()
     oauth = OAuth()
-    for name, cfg in providers.items():
+    ready = ready_providers(providers)
+    for name in sorted(providers.keys() - ready.keys()):
+        _logger.warning(
+            "enlace_auth: [auth.oauth.%s] is not offered: the environment lacks the "
+            "variable of its %s",
+            name,
+            " and ".join(_unset_keys(providers[name])),
+        )
+    for name, cfg in ready.items():
         preset = _PROVIDER_PRESETS.get(name, {})
-        client_id = os.environ.get(cfg.client_id_env)
-        client_secret = os.environ.get(cfg.client_secret_env)
-        if not client_id or not client_secret:
-            # Skip providers whose env vars aren't set; `enlace check` surfaces this.
-            continue
         kwargs: dict[str, Any] = {
             "name": name,
-            "client_id": client_id,
-            "client_secret": client_secret,
+            "client_id": os.environ[cfg.client_id_env],
+            "client_secret": os.environ[cfg.client_secret_env],
             "client_kwargs": {
                 "scope": " ".join(cfg.scopes or preset.get("scopes", [])),
             },
@@ -557,7 +585,7 @@ def make_oauth_router(
         return getattr(oauth, provider, None) if provider in providers else None
 
     def _unknown(request: Request, provider: str, wanted: str = "") -> Response:
-        # A browser is sent here: the sign-in page offers all that are configured.
+        # A browser comes here by an old link, or an address typed by hand.
         refused = HTTPException(
             status_code=404, detail=f"Unknown provider '{provider}'"
         )
