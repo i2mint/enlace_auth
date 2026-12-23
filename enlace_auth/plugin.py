@@ -908,6 +908,24 @@ def _build_email_sender():
     )
 
 
+def _is_unnamed_proxy(peer: Optional[str], trusted) -> bool:
+    """Whether *peer* is on this machine or network, and not one of *trusted*.
+
+    >>> from ipaddress import ip_network
+    >>> _is_unnamed_proxy("127.0.0.1", []), _is_unnamed_proxy("8.8.8.8", [])
+    (True, False)
+    >>> _is_unnamed_proxy("127.0.0.1", [ip_network("127.0.0.0/8")])
+    False
+    """
+    import ipaddress
+
+    try:
+        address = ipaddress.ip_address(peer or "")
+    except ValueError:
+        return False
+    return address.is_private and not any(address in network for network in trusted)
+
+
 def _make_client_ip(config):
     """``client_ip(request)``: the client a rate limit counts.
 
@@ -919,15 +937,24 @@ def _make_client_ip(config):
 
     trusted = parse_networks(getattr(config, "trusted_proxies", None) or [])
     unix = bool(getattr(config, "trust_unix_socket", False))
+    warned = False
 
     def client_ip(request) -> str:
+        nonlocal warned
         peer = request.client.host if request.client else None
+        # Every line of it: a proxy may add its own below one that the client sent.
+        forwarded = ", ".join(request.headers.getlist("x-forwarded-for")) or None
         address = client_address(
-            peer,
-            request.headers.get("x-forwarded-for"),
-            trusted=trusted,
-            trust_unix_socket=unix,
+            peer, forwarded, trusted=trusted, trust_unix_socket=unix
         )
+        if forwarded and not warned and _is_unnamed_proxy(peer, trusted):
+            warned = True
+            _logger.warning(
+                "enlace_auth: requests forwarded by %s all count as one client, since "
+                "[platform] trusted_proxies does not name it: anybody's wrong "
+                "passwords then keep the others out",
+                peer,
+            )
         return bucket_key(address)
 
     return client_ip

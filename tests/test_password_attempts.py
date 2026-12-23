@@ -22,6 +22,7 @@ from enlace_auth.auth import hash_password
 from enlace_auth.auth import routes as auth_routes
 from enlace_auth.auth.cookies import sign_cookie
 from enlace_auth.auth.passwords import verify_password
+from enlace_auth.ratelimit import FailureLimit
 from enlace_auth.stores import make_file_store_factory
 from tests.test_admin import _seed_account
 
@@ -101,7 +102,9 @@ def _login(browser, password=PW, email=ANN):
 
 def _shared(browser, password=SHARED, app="one"):
     return browser.post(
-        "/auth/shared-login", json={"app": app, "password": password}, headers=CSRF
+        "/auth/shared-login",
+        json={"app": app, "password": password},
+        headers=_headers(browser),
     )
 
 
@@ -184,6 +187,62 @@ def test_a_shared_password_is_limited_per_client_and_app(platform):
     friend = _browser(app, ELSEWHERE)
     assert _shared(friend).status_code == 200
     assert friend.get("/api/one/ping").status_code == 200
+
+
+def test_a_room_behind_one_address_may_mistype_the_shared_password(platform):
+    app = platform()
+    room = [_browser(app) for _ in range(30)]
+    assert set(_codes(_shared(b, "mistyped") for b in room)) == {401}
+    assert set(_codes(_shared(b) for b in room)) == {200}
+
+
+def test_a_shared_password_is_counted_apart_for_who_is_signed_in(platform):
+    app = platform(failures_per_shared_app=3)
+    known, same = _browser(app), _browser(app)
+    for browser in (known, same):
+        assert _login(browser).status_code == 200
+    neighbour = _browser(app)
+    assert _codes(_shared(neighbour, "wrong") for _ in range(4))[-1] == 429
+    assert _shared(known).status_code == 200
+    # One count per account, however many sessions it opens.
+    tries = [_shared(b, "wrong") for b in (known, same, known, same)]
+    assert _codes(tries) == [401, 401, 401, 429]
+
+
+def test_every_line_of_the_forwarded_addresses_is_read(platform):
+    """A proxy may add the address it saw as a line of its own."""
+    proxy = TestClient(platform(failures_per_account=3), client=("127.0.0.1", 1))
+
+    def forwarded(claimed):
+        lines = [("x-forwarded-for", claimed), ("x-forwarded-for", ELSEWHERE)]
+        body = {"email": ANN, "password": "wrong"}
+        return proxy.post("/auth/login", json=body, headers=[*lines, *CSRF.items()])
+
+    answers = [forwarded(f"192.0.2.{n}") for n in range(4)]
+    assert _codes(answers) == [401, 401, 401, 429]
+
+
+@pytest.mark.parametrize("peer, said", [("10.0.0.1", 1), ("127.0.0.1", 0)])
+def test_a_proxy_that_the_platform_does_not_name_is_said_once(
+    platform, caplog, peer, said
+):
+    browser = TestClient(
+        platform(), client=(peer, 1), headers={"x-forwarded-for": HERE}
+    )
+    _login(browser), _login(browser)
+    assert sum("trusted_proxies" in r.getMessage() for r in caplog.records) == said
+
+
+def test_a_store_that_fails_does_not_end_the_limit():
+    class Broken(dict):
+        def _fail(self, *_):
+            raise OSError("disk full")
+
+        __getitem__ = __setitem__ = _fail
+
+    tries = FailureLimit(Broken(), limit=2)
+    tries.failed("ann"), tries.failed("ann")
+    assert tries.wait("ann") > 0 and tries.wait("bea") == 0
 
 
 def test_a_change_of_password_is_limited_too(platform):

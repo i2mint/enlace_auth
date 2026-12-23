@@ -179,13 +179,15 @@ terms_version = "2026-11"        # stored on each account made; or terms_conditi
 
 ### Wrong passwords
 
-One client may send 10 wrong passwords for one account, and 20 for one `protected:shared` app, in five minutes; then the answer is 429 with a `Retry-After`, whatever the password. Failures are counted per client address and account together, so a stranger elsewhere shuts nobody out, and a browser already signed in to the account has a count of its own. Right passwords are not counted. Behind a proxy, set `[platform] trusted_proxies`, or every client shares the proxy's address and so one count.
+One client may send 10 wrong passwords for one account, and 100 for one `protected:shared` app, in five minutes; then the answer is 429 with a `Retry-After`, whatever the password. Failures are counted per client address and account together, so a stranger elsewhere shuts nobody out; right passwords are not counted. A browser already signed in has a count of its own. People behind one address share theirs for an app's password: raise that number for a large room.
+
+Behind a proxy, `[platform] trusted_proxies` must name it (or `trust_unix_socket`, for a socket). Without it every client counts as the proxy, and a stranger's wrong passwords do shut the owner of the account out; a warning in the log says so.
 
 ```toml
 [auth.signin_limits]
 window_seconds = 300
 failures_per_account = 10
-failures_per_shared_app = 20
+failures_per_shared_app = 100
 ```
 
 ### Passkeys and step-up

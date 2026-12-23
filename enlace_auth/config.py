@@ -276,15 +276,16 @@ class SigninLimitsConfig(_StrictModel):
     Counted per client address AND account (or shared-password app) together, so that
     nobody can shut the owner of an account out from elsewhere; a browser already signed
     in to the account has a count of its own. Right passwords are not counted. Behind a
-    proxy, ``[platform] trusted_proxies`` is what tells one client from another.
+    proxy, ``[platform] trusted_proxies`` (or ``trust_unix_socket``) is what tells one
+    client from another: without it they all share one count per account.
     """
 
     window_seconds: int = Field(default=300, gt=0)
     failures_per_account: int = Field(default=10, ge=1)
     failures_per_shared_app: int = Field(
-        default=20,
+        default=100,
         ge=1,
-        description="Higher: a room of people behind one address shares it.",
+        description="Higher: a room behind one address shares it, typos included.",
     )
 
 

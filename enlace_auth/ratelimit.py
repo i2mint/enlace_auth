@@ -135,7 +135,8 @@ class FailureLimit:
     Unlike :class:`SlidingWindowLimiter` it counts only what is reported as failed, so
     that people who get it right are not slowed, however many of them share an address.
     Ask :meth:`wait` before trying; call :meth:`failed` after a failure. A key that is
-    over gets free again as its failures age, whatever is asked in between.
+    over gets free again as its failures age, whatever is asked in between. What this
+    process counted holds also while *store* cannot be read or written.
 
     >>> now = [0.0]
     >>> tries = FailureLimit(limit=2, window=60, clock=lambda: now[0])
@@ -159,15 +160,21 @@ class FailureLimit:
     ):
         self._clock = clock
         # Its namespace keeps the entries apart from the other limits in one store.
-        self._failures = MappingSlidingWindowLimiter(
-            Rate(limit, window), store, namespace="failures", clock=clock
-        )
+        self._counts = [
+            MappingSlidingWindowLimiter(
+                Rate(limit, window), each, namespace="failures", clock=clock
+            )
+            for each in ([None] if store is None else [None, store])
+        ]
 
     def wait(self, key: str) -> float:
         """Seconds until *key* may try again; ``0.0`` when it may now."""
-        rate, now = self._failures.rate, self._clock()
+        return max(self._wait(count, key) for count in self._counts)
+
+    def _wait(self, count: MappingSlidingWindowLimiter, key: str) -> float:
+        rate, now = count.rate, self._clock()
         try:
-            times = self._failures.store[self._failures.store_key(key)]
+            times = count.store[count.store_key(key)]
             recent = sorted(t for t in times if 0 <= now - t < rate.window)
         except Exception:  # noqa: BLE001 - none yet, or damaged: as if there were none
             return 0.0
@@ -179,4 +186,5 @@ class FailureLimit:
 
     def failed(self, key: str) -> None:
         """Count a failure of *key*."""
-        self._failures.acquire(key)
+        for count in self._counts:
+            count.acquire(key)

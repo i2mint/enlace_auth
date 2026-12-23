@@ -175,7 +175,7 @@ def make_auth_router(
             password-reset mail; False answers 429.
         account_failures / shared_failures: how many wrong passwords one client may
             send for one account, and for one ``protected:shared`` app; over it the
-            answer is 429, whatever the password (default: 10, and 20, in 5 minutes,
+            answer is 429, whatever the password (default: 10, and 100, in 5 minutes,
             counted in memory).
         client_ip: ``(request) -> str``, the client those count (the plugin reads
             ``X-Forwarded-For`` only from a trusted proxy).
@@ -213,13 +213,14 @@ def make_auth_router(
         return pick_lang(request.headers.get("accept-language"))
 
     account_failures = account_failures or FailureLimit()
-    shared_failures = shared_failures or FailureLimit(limit=20)
+    shared_failures = shared_failures or FailureLimit(limit=100)
 
-    def _signed_in_to(request: Request, email: str) -> Optional[str]:
-        """The id of the live session this browser holds of *email*, if it does."""
+    def _live_session(request: Request) -> tuple[Optional[str], Optional[str]]:
+        """``(id, email)`` of the live session this browser holds, if any."""
         session_id = session_cookies.session_id(request.headers)
         session = session_store.get(session_id) if session_id else None
-        return session_id if (session or {}).get("email") == email else None
+        email = (session or {}).get("email")
+        return (session_id, email) if email else (None, None)
 
     async def _matches(
         password: str, hashed: Optional[str], *, tries: FailureLimit, who: str
@@ -255,9 +256,21 @@ def make_auth_router(
         A browser signed in to the account has its own count, so that nobody who shares
         its address can keep its person from signing in again.
         """
-        if session_id := _signed_in_to(request, email):
+        session_id, signed_in = _live_session(request)
+        if session_id and signed_in == email:
             return f"session:{session_id}"
         return f"account:{email}:{client_ip(request)}"
+
+    def _shared_try(request: Request, app: str) -> str:
+        """Whose failures a try at the password of *app* adds to.
+
+        The account's, for a browser signed in to any (not the session's: one account
+        may open many), else this client's, which a room behind one address shares.
+        """
+        _, signed_in = _live_session(request)
+        return f"app:{app}:" + (
+            f"user:{signed_in}" if signed_in else client_ip(request)
+        )
 
     @router.post("/login")
     async def login(
@@ -346,7 +359,7 @@ def make_auth_router(
         stored_hash = shared_password_for(body.app)
         if not stored_hash:
             raise HTTPException(status_code=404, detail=f"Unknown app '{body.app}'")
-        who = f"app:{body.app}:{client_ip(request)}"
+        who = _shared_try(request, body.app)
         if not await _matches(
             body.password, stored_hash, tries=shared_failures, who=who
         ):
