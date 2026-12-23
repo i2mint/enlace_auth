@@ -28,6 +28,7 @@ from enlace_auth.__main__ import (
     list_users,
     revoke_grant,
     set_password,
+    share,
 )
 from enlace_auth.auth.passwords import hash_password, verify_password
 from enlace_auth.auth.revocation import revoked_family_key, subject_marker_key
@@ -160,6 +161,27 @@ def test_grant_past_expiry_exits_error(tmp_path):
     with pytest.raises(SystemExit) as exc:
         grant("vault", "e@example.com", expires="2000-01-01", toml=str(toml))
     assert exc.value.code == 1
+
+
+@pytest.mark.parametrize("blank", ["", "  "])
+def test_a_blank_expiry_makes_no_grant_and_says_why(tmp_path, capsys, blank):
+    """What ``--expires "$UNTIL"`` sends when the variable is not set."""
+    toml = _make_platform_toml(tmp_path)
+    with pytest.raises(SystemExit) as exc:
+        grant("vault", "e@example.com", expires=blank, toml=str(toml))
+    assert exc.value.code == 1
+    out = capsys.readouterr()
+    assert "blank" in out.err and "Granted" not in out.out
+    assert _load_grant_store(toml).get("vault", "e@example.com") is None
+
+
+@pytest.mark.parametrize("blank", ["", "  "])
+def test_a_blank_expiry_makes_no_share_either(tmp_path, capsys, blank):
+    toml = _make_platform_toml(tmp_path)
+    with pytest.raises(SystemExit) as exc:
+        share("vault", "o@example.com", "e@example.com", expires=blank, toml=str(toml))
+    said = capsys.readouterr()
+    assert exc.value.code == 1 and "blank" in said.err and not said.out
 
 
 def test_revoke_unknown_grant_exits_error(tmp_path):

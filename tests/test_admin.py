@@ -467,6 +467,15 @@ def test_grant_past_expiry_rejected(admin_client):
     assert r.status_code == 422
 
 
+def test_a_grant_with_a_blank_expiry_is_refused(admin_client):
+    csrf = _csrf(admin_client)
+    _register(admin_client, "boss@example.com", "bosspw1!", csrf)
+    r = _grant(admin_client, "vault", "carl@example.com", csrf, expires_at="")
+    assert r.status_code == 422 and "blank" in r.json()["detail"]
+    apps = admin_client.get("/_admin/api/apps").json()["apps"]
+    assert all(not a.get("grants") for a in apps)
+
+
 def test_grant_appears_in_apps_listing(admin_client):
     csrf = _csrf(admin_client)
     _register(admin_client, "boss@example.com", "bosspw1!", csrf)

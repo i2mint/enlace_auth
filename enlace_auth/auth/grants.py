@@ -80,7 +80,8 @@ def parse_expires_at(value, *, now: Optional[float] = None) -> Optional[float]:
 
     Accepts:
 
-    - ``None`` / empty string → ``None`` (never expires).
+    - ``None`` → ``None`` (never expires). A blank string is refused: it is what an
+      empty form field or an unset shell variable sends, and not a "never".
     - a number → treated as epoch seconds, returned as a float (milliseconds, or
       anything else past the year 9999, are refused).
     - ``"YYYY-MM-DD"`` → **end of that day UTC** (``23:59:59``), so the grant is
@@ -89,7 +90,8 @@ def parse_expires_at(value, *, now: Optional[float] = None) -> Optional[float]:
       trailing ``Z`` is honored (Python 3.10's ``fromisoformat`` can't) and a
       naive timestamp is assumed to be UTC.
 
-    Raises :class:`GrantError` for unparseable input or an already-past expiry.
+    Raises :class:`GrantError` for blank or unparseable input, or an already-past
+    expiry.
     """
     if value is None:
         return None
@@ -104,7 +106,7 @@ def parse_expires_at(value, *, now: Optional[float] = None) -> Optional[float]:
     else:
         s = str(value).strip()
         if not s:
-            return None
+            raise GrantError("The end date is blank: give a date.")
         ts = _parse_datetime_string(s)
     now = time.time() if now is None else now
     if ts <= now:
