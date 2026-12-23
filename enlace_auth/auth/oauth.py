@@ -29,7 +29,8 @@ link, CLI) unlinks every external sign-in. The cookie path assumes the router
 is mounted at ``/auth`` with no root path.
 
 Built-in provider presets for Google and GitHub auto-fill the well-known
-endpoints; other providers need explicit URLs in the config.
+endpoints; other providers need explicit URLs in the config. A GitHub profile that
+shows no address is signed in by the account's primary verified one.
 """
 
 from __future__ import annotations
@@ -150,18 +151,30 @@ def _primary_verified(addresses: Any) -> Optional[str]:
     return None
 
 
-async def _address_not_shown(provider: str, cfg, client, token) -> Optional[str]:
+async def _address_not_shown(
+    provider: str, cfg, client, token, *, claims: dict
+) -> Optional[str]:
     """The verified address of an account whose profile shows none, or None.
 
     Only from a preset that lists them, at the preset's own endpoints: another server
-    under its name has not been shown to mark as verified only what is.
+    under its name has not been shown to mark as verified only what is. And only for
+    an identity the profile (*claims*) names: an account is tied to it.
     """
     url = _PROVIDER_PRESETS.get(provider, {}).get("emails_url")
     if not url or not _preset_vouches(provider, cfg):
         return None
+    if not _stable_subject(provider, claims):
+        return None
     try:
         answer = await client.get(url, token=token)
-        return _primary_verified(answer.json()) if answer.status_code == 200 else None
+        if answer.status_code != 200:
+            _logger.warning(
+                "OAuth addresses of %s refused: HTTP %s (is user:email in its scopes?)",
+                provider,
+                answer.status_code,
+            )
+            return None
+        return _primary_verified(answer.json())
     except Exception as e:  # noqa: BLE001 - no address, no sign-in
         _logger.warning("OAuth addresses of %s could not be read: %s", provider, e)
         return None
@@ -521,13 +534,10 @@ def make_oauth_router(
             except Exception:
                 pass
 
-        # Only for an identity the provider named: an account is tied to it.
-        if not email and _stable_subject(provider, claims):
+        if not email:
             email = await _address_not_shown(
-                provider, providers.get(provider), client, token
+                provider, providers.get(provider), client, token, claims=claims
             )
-            if email:
-                claims = {**claims, "email": email, "email_verified": True}
 
         if not email:
             raise HTTPException(status_code=401, detail="No email from OAuth provider")

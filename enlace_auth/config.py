@@ -76,6 +76,8 @@ class OAuthProviderConfig(_StrictModel):
 
     client_id_env: str
     client_secret_env: str
+    # Empty: the preset's own. For ``github``, keep ``user:email`` in a list of yours:
+    # without it, nobody whose profile shows no address can sign in.
     scopes: list[str] = Field(default_factory=list)
     authorize_url: Optional[str] = None
     token_url: Optional[str] = None
