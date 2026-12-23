@@ -87,6 +87,7 @@ def _build(
     session_store=None,
     signed_in=True,
     conditions=None,
+    may_authorize=None,
 ):
     session_store = SessionStore({}) if session_store is None else session_store
     sid = session_store.create(user_id=email, email=email)
@@ -120,6 +121,7 @@ def _build(
         ),
         resource_display_names=resource_display_names,
         conditions=conditions,
+        may_authorize=may_authorize,
     )
     app = FastAPI()
     app.include_router(router)
