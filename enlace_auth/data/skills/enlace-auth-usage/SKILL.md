@@ -144,6 +144,8 @@ client.post(
 
 The cookie is set only by `/auth/*`, `/_admin` and `protected:*` apps. Public pages set no cookie, so a public page that must POST has to call `/auth/csrf` itself. Sub-app APIs under `/api/` are exempt because the session cookie is `SameSite=Lax`.
 
+Too many wrong passwords from one client for one account (10 in five minutes) or one shared-password app (100) get a 429 from `/auth/login`, `/auth/shared-login` and `/auth/me/password`, whatever the password: wait the `Retry-After` seconds. `[auth.signin_limits]` changes the numbers.
+
 An app opts its own write paths into the check from its `app.toml`: `csrf = ["edit"]` (those sub-paths, under both `/api/{app}/` and `/{app}/`) or `csrf = true` (the whole app, proxied apps included). Its client then fetches `/auth/csrf` and sends `X-CSRF-Token` on every POST, PUT, PATCH and DELETE there. Without the key nothing changes. An app served at the site root cannot opt in.
 
 ## 5. Inside an app

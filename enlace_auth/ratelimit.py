@@ -14,6 +14,8 @@ With a file store the read-modify-write is not atomic, so concurrent hits can ea
 see the same count: the limit is approximate by a few hits, which is what a rate
 limit needs, and why a hard cap (an attempt counter) must not be built from this.
 
+:class:`FailureLimit` counts only what failed, for passwords.
+
 >>> now = [0.0]
 >>> allow = SlidingWindowLimiter({}, clock=lambda: now[0])
 >>> [allow("ip:1", limit=2, window=60) for _ in range(3)]
@@ -127,3 +129,64 @@ class SlidingWindowLimiter:
             except Exception:  # noqa: BLE001 - raced or damaged: skip it
                 pass
         return True
+
+
+class FailureLimit:
+    """At most *limit* failures per *window* seconds for each key, over *store*.
+
+    Unlike :class:`SlidingWindowLimiter` it counts only what is reported as failed, so
+    that people who get it right are not slowed, however many of them share an address.
+    Ask :meth:`wait` before trying; call :meth:`failed` after a failure. A key that is
+    over gets free again as its failures age, whatever is asked in between. What this
+    process counted holds also while *store* cannot be read or written.
+
+    >>> now = [0.0]
+    >>> tries = FailureLimit(limit=2, window=60, clock=lambda: now[0])
+    >>> tries.failed("ann"); tries.wait("ann")
+    0.0
+    >>> now[0] = 10.0
+    >>> tries.failed("ann"); tries.wait("ann"), tries.wait("bea")
+    (50.0, 0.0)
+    >>> now[0] = 60.0
+    >>> tries.wait("ann")
+    0.0
+    """
+
+    def __init__(
+        self,
+        store: Optional[MutableMapping] = None,
+        *,
+        limit: int = 10,
+        window: float = 300,
+        clock: Callable[[], float] = time.time,
+    ):
+        self._clock = clock
+        # Its namespace keeps the entries apart from the other limits in one store.
+        self._counts = [
+            MappingSlidingWindowLimiter(
+                Rate(limit, window), each, namespace="failures", clock=clock
+            )
+            for each in ([None] if store is None else [None, store])
+        ]
+
+    def wait(self, key: str) -> float:
+        """Seconds until *key* may try again; ``0.0`` when it may now."""
+        return max(self._wait(count, key) for count in self._counts)
+
+    def _wait(self, count: MappingSlidingWindowLimiter, key: str) -> float:
+        rate, now = count.rate, self._clock()
+        try:
+            times = count.store[count.store_key(key)]
+            recent = sorted(t for t in times if 0 <= now - t < rate.window)
+        except Exception:  # noqa: BLE001 - none yet, or damaged: as if there were none
+            return 0.0
+        return (
+            recent[-rate.limit] + rate.window - now
+            if len(recent) >= rate.limit
+            else 0.0
+        )
+
+    def failed(self, key: str) -> None:
+        """Count a failure of *key*."""
+        for count in self._counts:
+            count.acquire(key)

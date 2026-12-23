@@ -908,6 +908,36 @@ def _build_email_sender():
     )
 
 
+def _is_unnamed_proxy(peer: Optional[str], forwarded: Optional[str], trusted) -> bool:
+    """Whether *peer* (None: a unix socket) passed on requests of others, unnamed.
+
+    Only one on this machine or network is told from a client that sends the header
+    itself. A peer that is among the *forwarded* addresses is a client: the server
+    (uvicorn's ``--forwarded-allow-ips``) read the header and put it there.
+
+    >>> from ipaddress import ip_network
+    >>> peers = "127.0.0.1", "100.64.0.1", None, "9.9.9.9"
+    >>> [_is_unnamed_proxy(peer, "8.8.8.8", []) for peer in peers]
+    [True, True, True, False]
+    >>> _is_unnamed_proxy("::ffff:127.0.0.1", "8.8.8.8", [ip_network("127.0.0.0/8")])
+    False
+    >>> [_is_unnamed_proxy("10.0.0.7", hops, []) for hops in ("10.0.0.7", None)]
+    [False, False]
+    """
+    from enlace.ratelimit import parse_address
+
+    if not forwarded:
+        return False
+    if not peer:
+        return True
+    address = parse_address(peer)
+    if address is None or address.is_global:
+        return False
+    if any(address in network for network in trusted):
+        return False
+    return address not in map(parse_address, forwarded.split(","))
+
+
 def _make_client_ip(config):
     """``client_ip(request)``: the client a rate limit counts.
 
@@ -919,15 +949,29 @@ def _make_client_ip(config):
 
     trusted = parse_networks(getattr(config, "trusted_proxies", None) or [])
     unix = bool(getattr(config, "trust_unix_socket", False))
+    warned = False
 
     def client_ip(request) -> str:
+        nonlocal warned
         peer = request.client.host if request.client else None
+        # Every line of it: a proxy may add its own below one that the client sent.
+        forwarded = ", ".join(request.headers.getlist("x-forwarded-for")) or None
         address = client_address(
-            peer,
-            request.headers.get("x-forwarded-for"),
-            trusted=trusted,
-            trust_unix_socket=unix,
+            peer, forwarded, trusted=trusted, trust_unix_socket=unix
         )
+        by_named_socket = not peer and unix
+        if (
+            not warned
+            and not by_named_socket
+            and _is_unnamed_proxy(peer, forwarded, trusted)
+        ):
+            warned = True
+            _logger.warning(
+                "enlace_auth: requests forwarded by a proxy (%s) all count as one "
+                "client, so anybody's wrong passwords keep the others out: name it in "
+                "[platform] trusted_proxies, or trust_unix_socket for a socket",
+                peer or "a unix socket",
+            )
         return bucket_key(address)
 
     return client_ip
@@ -945,6 +989,7 @@ def _wire_signup(
     policy,
     admin_emails: tuple[str, ...],
     delete_account,
+    client_ip: Callable[..., str],
     single_use: Optional[Callable[[str], bool]] = None,
     terms_version: Union[str, Callable[[], str], None] = None,
 ) -> dict:
@@ -971,7 +1016,6 @@ def _wire_signup(
     # drop_legacy: the store holds only rate-limit entries; old-format ones go.
     limiter = SlidingWindowLimiter(platform_factory("rate_limits"), drop_legacy=True)
     mail_allowed, _ = make_limit_gates(limiter, limits)
-    client_ip = _make_client_ip(config)
 
     def reset_allowed(email: str, request) -> bool:
         return mail_allowed(email, client_ip(request), kind="reset")
@@ -1649,6 +1693,7 @@ def wire(parent: "FastAPI", config) -> None:
     if (terms := auth_cfg.signup.terms_condition) is not None:
         terms_version = partial(conditions.in_force, terms)
         conditions.check_terms(terms, url=auth_cfg.signup.terms_url)
+    client_ip = _make_client_ip(config)
     signup = _wire_signup(
         config,
         auth_cfg,
@@ -1660,6 +1705,7 @@ def wire(parent: "FastAPI", config) -> None:
         policy=signup_policy,
         admin_emails=admin_emails,
         delete_account=delete_account,
+        client_ip=client_ip,
         single_use=single_use,
         terms_version=terms_version,
     )
@@ -1671,6 +1717,15 @@ def wire(parent: "FastAPI", config) -> None:
 
     link_previews = load_link_previews(
         getattr(config, "apps", []), owns=page_owner_check(access_rules)
+    )
+    from enlace_auth.ratelimit import FailureLimit
+
+    signin_limits = auth_cfg.signin_limits
+    # On the platform's disk, so every worker process counts the same failures.
+    failure_limit = partial(
+        FailureLimit,
+        platform_factory("rate_limits"),
+        window=signin_limits.window_seconds,
     )
     auth_router = make_auth_router(
         session_store=session_store,
@@ -1686,6 +1741,9 @@ def wire(parent: "FastAPI", config) -> None:
         on_credentials_changed=on_credentials_changed,
         count_passkeys=count_passkeys,
         reset_allowed=signup["reset_allowed"],
+        account_failures=failure_limit(limit=signin_limits.failures_per_account),
+        shared_failures=failure_limit(limit=signin_limits.failures_per_shared_app),
+        client_ip=client_ip,
         login_page_extras=passkey_pages["login_page_extras"],
         link_previews=link_previews,
         account_page_extras=_with_username_link(

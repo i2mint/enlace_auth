@@ -331,6 +331,7 @@ _SLOW_DOWN = "Trop de demandes. Patientez un moment, puis réessayez."
 #: for whatever the server says there (a number, a name), in the order it says it.
 _SERVER_FR_ABOUT = {
     "passwords": {
+        "Too many wrong passwords from here. Try again in {} min.": "Trop de mots de passe incorrects envoyés d'ici. Réessayez dans {} min.",
         "Too many requests. Wait a while, then try again.": _SLOW_DOWN,
         "This reset link is invalid, expired, or already used.": "Ce lien est invalide, a expiré, ou a déjà servi.",
         "Password must be at least {} characters.": _LONG_ENOUGH,
