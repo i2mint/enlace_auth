@@ -387,7 +387,7 @@ def make_oauth_server_router(
     _local_claims: set[str] = set()
     _local_claim_lock = threading.Lock()
     _not_extended: set[str] = set()
-    _unread_marks: set[str] = set()
+    _unread_marks: set[tuple[str, str]] = set()
     _client_sweep_cursor: dict = {"pos": 0, "of": "registered clients"}
     _code_sweep_cursor: dict = {"pos": 0, "of": "authorization codes"}
     _refresh_sweep_cursor: dict = {"pos": 0, "of": "refresh tokens"}
@@ -1092,12 +1092,13 @@ def make_oauth_server_router(
                 )
         except RevocationUnknown as unknown:
             # No token for this account until it can be read; the others go on.
-            if unknown.key not in _unread_marks:
-                _unread_marks.add(unknown.key)
+            if (unknown.key, unknown.why) not in _unread_marks:
+                _unread_marks.add((unknown.key, unknown.why))
                 _logger.error(
                     "oauth: the mark %s of the refresh tokens' store cannot be read "
-                    "(%s), so the sessions it may have ended get no token: check who "
-                    "owns that file. Said once",
+                    "(%s), so the sessions it may have ended get no token. Check who "
+                    "owns that file; a damaged one is written anew when the account's "
+                    "password is changed. Said once",
                     unknown.key,
                     unknown.why,
                 )
