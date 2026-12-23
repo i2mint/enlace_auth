@@ -484,6 +484,9 @@ read-only share links (<a class="reference internal" href="enlace_auth.auth.shar
 once, by the POST</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">DELETE</span> <span class="pre">/auth/shares/{app_id}/received/{owner}</span></code> — a grantee leaves a share</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">DELETE</span> <span class="pre">/auth/shares/{app_id}/{grantee}</span></code> — the owner revokes one</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">POST/DELETE</span> <span class="pre">/auth/shares/{app_id}/{grantee}/prefixes/{prefix}</span></code> — the owner shares
+one more prefix, or one less, and the rest of the share stays as it is. The POST’s
+body <code class="docutils literal notranslate"><span class="pre">{&quot;access&quot;?}</span></code> makes the share when there is none</p></li>
 </ul>
 <p>See <code class="docutils literal notranslate"><span class="pre">misc/docs/decisions/0001-owner-granted-data-shares.md</span></code>.</p>
 <p class="rubric">Functions</p>
@@ -497,8 +500,11 @@ once, by the POST</p></li>
 </div>
 <dl class="py function">
 <dt class="sig sig-object py" id="enlace_auth.auth.share_routes.make_share_router">
-<span class="sig-prename descclassname"><span class="pre">enlace_auth.auth.share_routes.</span></span><span class="sig-name descname"><span class="pre">make_share_router</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">share_store</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">store_apps</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/enlace_auth/auth/share_routes.html#make_share_router"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#enlace_auth.auth.share_routes.make_share_router" title="Link to this definition">#</a></dt>
+<span class="sig-prename descclassname"><span class="pre">enlace_auth.auth.share_routes.</span></span><span class="sig-name descname"><span class="pre">make_share_router</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">share_store</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">store_apps</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">signed_in</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/enlace_auth/auth/share_routes.html#make_share_router"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#enlace_auth.auth.share_routes.make_share_router" title="Link to this definition">#</a></dt>
 <dd><p>Build the <code class="docutils literal notranslate"><span class="pre">/auth/shares</span></code> router.</p>
+<p><code class="docutils literal notranslate"><span class="pre">signed_in</span></code> says whether the request’s own session is still there. A change asks
+it once the body has come, which can take a while: by then the account may be
+deleted, and its address somebody else’s.</p>
 <p><code class="docutils literal notranslate"><span class="pre">store_apps</span></code> names the apps that have a per-user store (<code class="docutils literal notranslate"><span class="pre">protected:user</span></code>
 apps and <code class="docutils literal notranslate"><span class="pre">user_store</span> <span class="pre">=</span> <span class="pre">true</span></code> apps); a share in any other app is refused,
 since there would be nothing to share. A callable is re-read per request.</p>

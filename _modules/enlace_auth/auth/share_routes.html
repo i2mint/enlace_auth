@@ -727,6 +727,9 @@ window.runMermaid = runMermaid;</script>
 <span class="sd">  once, by the POST</span>
 <span class="sd">- ``DELETE /auth/shares/{app_id}/received/{owner}`` — a grantee leaves a share</span>
 <span class="sd">- ``DELETE /auth/shares/{app_id}/{grantee}`` — the owner revokes one</span>
+<span class="sd">- ``POST/DELETE /auth/shares/{app_id}/{grantee}/prefixes/{prefix}`` — the owner shares</span>
+<span class="sd">  one more prefix, or one less, and the rest of the share stays as it is. The POST's</span>
+<span class="sd">  body ``{"access"?}`` makes the share when there is none</span>
 
 <span class="sd">See ``misc/docs/decisions/0001-owner-granted-data-shares.md``.</span>
 <span class="sd">"""</span>
@@ -736,7 +739,7 @@ window.runMermaid = runMermaid;</script>
 <span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Any</span><span class="p">,</span> <span class="n">Callable</span><span class="p">,</span> <span class="n">Iterable</span><span class="p">,</span> <span class="n">Optional</span><span class="p">,</span> <span class="n">Union</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">fastapi</span><span class="w"> </span><span class="kn">import</span> <span class="n">APIRouter</span><span class="p">,</span> <span class="n">HTTPException</span><span class="p">,</span> <span class="n">Request</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">pydantic</span><span class="w"> </span><span class="kn">import</span> <span class="n">BaseModel</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">pydantic</span><span class="w"> </span><span class="kn">import</span> <span class="n">BaseModel</span><span class="p">,</span> <span class="n">ConfigDict</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.auth.grants</span><span class="w"> </span><span class="kn">import</span> <span class="n">GrantError</span><span class="p">,</span> <span class="n">parse_expires_at</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.auth.shares</span><span class="w"> </span><span class="kn">import</span> <span class="n">ShareError</span><span class="p">,</span> <span class="n">ShareStore</span>
@@ -759,14 +762,37 @@ window.runMermaid = runMermaid;</script>
     <span class="n">expires_at</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span>
 
 
+<span class="k">class</span><span class="w"> </span><span class="nc">_PrefixBody</span><span class="p">(</span><span class="n">BaseModel</span><span class="p">):</span>
+    <span class="c1"># An end date or a label is not for one prefix: refused, or the owner would think</span>
+    <span class="c1"># that the share they made this way ends.</span>
+    <span class="n">model_config</span> <span class="o">=</span> <span class="n">ConfigDict</span><span class="p">(</span><span class="n">extra</span><span class="o">=</span><span class="s2">"forbid"</span><span class="p">)</span>
+    <span class="c1"># "ro" or "rw", for the share that is made when there is none, or one that reaches</span>
+    <span class="c1"># nothing. Another keeps its own, and "ro" is refused where it allows writing.</span>
+    <span class="c1"># Without this, there must be a share.</span>
+    <span class="n">access</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span>
+
+
+<span class="c1">#: What a refused change of a share answers; any other is a 422.</span>
+<span class="n">_REFUSED</span> <span class="o">=</span> <span class="p">{</span><span class="s2">"no_account"</span><span class="p">:</span> <span class="mi">409</span><span class="p">,</span> <span class="s2">"no_share"</span><span class="p">:</span> <span class="mi">404</span><span class="p">,</span> <span class="s2">"wider"</span><span class="p">:</span> <span class="mi">409</span><span class="p">,</span> <span class="s2">"expired"</span><span class="p">:</span> <span class="mi">409</span><span class="p">}</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_refusal</span><span class="p">(</span><span class="n">e</span><span class="p">:</span> <span class="n">ShareError</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">HTTPException</span><span class="p">:</span>
+    <span class="k">return</span> <span class="n">HTTPException</span><span class="p">(</span><span class="n">status_code</span><span class="o">=</span><span class="n">_REFUSED</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">e</span><span class="o">.</span><span class="n">code</span><span class="p">,</span> <span class="mi">422</span><span class="p">),</span> <span class="n">detail</span><span class="o">=</span><span class="nb">str</span><span class="p">(</span><span class="n">e</span><span class="p">))</span>
+
+
 <div class="viewcode-block" id="make_share_router">
 <a class="viewcode-back" href="../../../_autosummary/enlace_auth.auth.share_routes.html#enlace_auth.auth.share_routes.make_share_router">[docs]</a>
 <span class="k">def</span><span class="w"> </span><span class="nf">make_share_router</span><span class="p">(</span>
     <span class="o">*</span><span class="p">,</span>
     <span class="n">share_store</span><span class="p">:</span> <span class="n">ShareStore</span><span class="p">,</span>
     <span class="n">store_apps</span><span class="p">:</span> <span class="n">Union</span><span class="p">[</span><span class="n">Iterable</span><span class="p">[</span><span class="nb">str</span><span class="p">],</span> <span class="n">Callable</span><span class="p">[[],</span> <span class="n">Iterable</span><span class="p">[</span><span class="nb">str</span><span class="p">]]],</span>
+    <span class="n">signed_in</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">Callable</span><span class="p">[[</span><span class="n">Request</span><span class="p">],</span> <span class="nb">bool</span><span class="p">]]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">APIRouter</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Build the ``/auth/shares`` router.</span>
+
+<span class="sd">    ``signed_in`` says whether the request's own session is still there. A change asks</span>
+<span class="sd">    it once the body has come, which can take a while: by then the account may be</span>
+<span class="sd">    deleted, and its address somebody else's.</span>
 
 <span class="sd">    ``store_apps`` names the apps that have a per-user store (``protected:user``</span>
 <span class="sd">    apps and ``user_store = true`` apps); a share in any other app is refused,</span>
@@ -785,6 +811,8 @@ window.runMermaid = runMermaid;</script>
     <span class="k">def</span><span class="w"> </span><span class="nf">_me</span><span class="p">(</span><span class="n">request</span><span class="p">:</span> <span class="n">Request</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
         <span class="n">user</span> <span class="o">=</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">request</span><span class="o">.</span><span class="n">state</span><span class="p">,</span> <span class="s2">"user_id"</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span>
         <span class="k">if</span> <span class="ow">not</span> <span class="n">user</span> <span class="ow">or</span> <span class="n">user</span> <span class="o">==</span> <span class="s2">"shared"</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="n">HTTPException</span><span class="p">(</span><span class="n">status_code</span><span class="o">=</span><span class="mi">401</span><span class="p">,</span> <span class="n">detail</span><span class="o">=</span><span class="s2">"Not authenticated"</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">request</span><span class="o">.</span><span class="n">method</span> <span class="o">!=</span> <span class="s2">"GET"</span> <span class="ow">and</span> <span class="n">signed_in</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">signed_in</span><span class="p">(</span><span class="n">request</span><span class="p">):</span>
             <span class="k">raise</span> <span class="n">HTTPException</span><span class="p">(</span><span class="n">status_code</span><span class="o">=</span><span class="mi">401</span><span class="p">,</span> <span class="n">detail</span><span class="o">=</span><span class="s2">"Not authenticated"</span><span class="p">)</span>
         <span class="k">return</span> <span class="nb">str</span><span class="p">(</span><span class="n">user</span><span class="p">)</span><span class="o">.</span><span class="n">lower</span><span class="p">()</span>
 
@@ -842,7 +870,7 @@ window.runMermaid = runMermaid;</script>
         <span class="k">return</span> <span class="p">{</span><span class="s2">"ok"</span><span class="p">:</span> <span class="kc">True</span><span class="p">}</span>
 
     <span class="nd">@router</span><span class="o">.</span><span class="n">put</span><span class="p">(</span><span class="s2">"/</span><span class="si">{app_id}</span><span class="s2">/</span><span class="si">{grantee}</span><span class="s2">"</span><span class="p">)</span>
-    <span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">put_share</span><span class="p">(</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">put_share</span><span class="p">(</span>
         <span class="n">app_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">grantee</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">body</span><span class="p">:</span> <span class="n">_ShareBody</span><span class="p">,</span> <span class="n">request</span><span class="p">:</span> <span class="n">Request</span>
     <span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]:</span>
         <span class="n">me</span><span class="p">,</span> <span class="n">app_id</span> <span class="o">=</span> <span class="n">_me</span><span class="p">(</span><span class="n">request</span><span class="p">),</span> <span class="n">_app</span><span class="p">(</span><span class="n">app_id</span><span class="p">)</span>
@@ -861,15 +889,14 @@ window.runMermaid = runMermaid;</script>
                 <span class="n">granted_by</span><span class="o">=</span><span class="n">me</span><span class="p">,</span>
             <span class="p">)</span>
         <span class="k">except</span> <span class="n">ShareError</span> <span class="k">as</span> <span class="n">e</span><span class="p">:</span>
-            <span class="n">status</span> <span class="o">=</span> <span class="mi">409</span> <span class="k">if</span> <span class="n">e</span><span class="o">.</span><span class="n">code</span> <span class="o">==</span> <span class="s2">"no_account"</span> <span class="k">else</span> <span class="mi">422</span>
-            <span class="k">raise</span> <span class="n">HTTPException</span><span class="p">(</span><span class="n">status_code</span><span class="o">=</span><span class="n">status</span><span class="p">,</span> <span class="n">detail</span><span class="o">=</span><span class="nb">str</span><span class="p">(</span><span class="n">e</span><span class="p">))</span>
+            <span class="k">raise</span> <span class="n">_refusal</span><span class="p">(</span><span class="n">e</span><span class="p">)</span> <span class="kn">from</span><span class="w"> </span><span class="kc">None</span>
         <span class="k">except</span> <span class="n">GrantError</span> <span class="k">as</span> <span class="n">e</span><span class="p">:</span>
             <span class="k">raise</span> <span class="n">HTTPException</span><span class="p">(</span><span class="n">status_code</span><span class="o">=</span><span class="mi">422</span><span class="p">,</span> <span class="n">detail</span><span class="o">=</span><span class="nb">str</span><span class="p">(</span><span class="n">e</span><span class="p">))</span>
         <span class="k">return</span> <span class="p">{</span><span class="s2">"ok"</span><span class="p">:</span> <span class="kc">True</span><span class="p">,</span> <span class="s2">"share"</span><span class="p">:</span> <span class="n">record</span><span class="p">}</span>
 
     <span class="c1"># Registered before "/{app_id}/{grantee}" so "received" is never read as a grantee.</span>
     <span class="nd">@router</span><span class="o">.</span><span class="n">delete</span><span class="p">(</span><span class="s2">"/</span><span class="si">{app_id}</span><span class="s2">/received/</span><span class="si">{owner}</span><span class="s2">"</span><span class="p">)</span>
-    <span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">leave_share</span><span class="p">(</span><span class="n">app_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">owner</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">request</span><span class="p">:</span> <span class="n">Request</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]:</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">leave_share</span><span class="p">(</span><span class="n">app_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">owner</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">request</span><span class="p">:</span> <span class="n">Request</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]:</span>
         <span class="n">me</span><span class="p">,</span> <span class="n">app_id</span> <span class="o">=</span> <span class="n">_me</span><span class="p">(</span><span class="n">request</span><span class="p">),</span> <span class="n">_app</span><span class="p">(</span><span class="n">app_id</span><span class="p">)</span>
         <span class="c1"># The owner was typed; "me" is this session's own key, compared exactly.</span>
         <span class="n">removed</span> <span class="o">=</span> <span class="n">share_store</span><span class="o">.</span><span class="n">revoke</span><span class="p">(</span>
@@ -880,9 +907,7 @@ window.runMermaid = runMermaid;</script>
         <span class="k">return</span> <span class="p">{</span><span class="s2">"ok"</span><span class="p">:</span> <span class="kc">True</span><span class="p">,</span> <span class="s2">"owner"</span><span class="p">:</span> <span class="n">removed</span><span class="p">[</span><span class="mi">0</span><span class="p">][</span><span class="mi">0</span><span class="p">]}</span>
 
     <span class="nd">@router</span><span class="o">.</span><span class="n">delete</span><span class="p">(</span><span class="s2">"/</span><span class="si">{app_id}</span><span class="s2">/</span><span class="si">{grantee}</span><span class="s2">"</span><span class="p">)</span>
-    <span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">revoke_share</span><span class="p">(</span>
-        <span class="n">app_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">grantee</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">request</span><span class="p">:</span> <span class="n">Request</span>
-    <span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]:</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">revoke_share</span><span class="p">(</span><span class="n">app_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">grantee</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">request</span><span class="p">:</span> <span class="n">Request</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]:</span>
         <span class="n">me</span><span class="p">,</span> <span class="n">app_id</span> <span class="o">=</span> <span class="n">_me</span><span class="p">(</span><span class="n">request</span><span class="p">),</span> <span class="n">_app</span><span class="p">(</span><span class="n">app_id</span><span class="p">)</span>
         <span class="c1"># The grantee was typed; "me" is this session's own key, compared exactly.</span>
         <span class="n">removed</span> <span class="o">=</span> <span class="n">share_store</span><span class="o">.</span><span class="n">revoke</span><span class="p">(</span>
@@ -891,6 +916,35 @@ window.runMermaid = runMermaid;</script>
         <span class="k">if</span> <span class="ow">not</span> <span class="n">removed</span><span class="p">:</span>
             <span class="k">raise</span> <span class="n">HTTPException</span><span class="p">(</span><span class="n">status_code</span><span class="o">=</span><span class="mi">404</span><span class="p">,</span> <span class="n">detail</span><span class="o">=</span><span class="s2">"Share not found"</span><span class="p">)</span>
         <span class="k">return</span> <span class="p">{</span><span class="s2">"ok"</span><span class="p">:</span> <span class="kc">True</span><span class="p">,</span> <span class="s2">"grantee"</span><span class="p">:</span> <span class="n">removed</span><span class="p">[</span><span class="mi">0</span><span class="p">][</span><span class="mi">1</span><span class="p">]}</span>
+
+    <span class="c1"># ``:path``: a prefix has slashes of its own.</span>
+    <span class="nd">@router</span><span class="o">.</span><span class="n">post</span><span class="p">(</span><span class="s2">"/</span><span class="si">{app_id}</span><span class="s2">/</span><span class="si">{grantee}</span><span class="s2">/prefixes/{prefix:path}"</span><span class="p">)</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">add_prefix</span><span class="p">(</span>
+        <span class="n">app_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
+        <span class="n">grantee</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
+        <span class="n">prefix</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
+        <span class="n">request</span><span class="p">:</span> <span class="n">Request</span><span class="p">,</span>
+        <span class="n">body</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">_PrefixBody</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]:</span>
+        <span class="n">me</span><span class="p">,</span> <span class="n">app_id</span> <span class="o">=</span> <span class="n">_me</span><span class="p">(</span><span class="n">request</span><span class="p">),</span> <span class="n">_app</span><span class="p">(</span><span class="n">app_id</span><span class="p">)</span>
+        <span class="n">access</span> <span class="o">=</span> <span class="n">body</span><span class="o">.</span><span class="n">access</span> <span class="k">if</span> <span class="n">body</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="k">else</span> <span class="kc">None</span>
+        <span class="k">try</span><span class="p">:</span>
+            <span class="n">record</span> <span class="o">=</span> <span class="n">share_store</span><span class="o">.</span><span class="n">add_prefix</span><span class="p">(</span><span class="n">app_id</span><span class="p">,</span> <span class="n">me</span><span class="p">,</span> <span class="n">grantee</span><span class="p">,</span> <span class="n">prefix</span><span class="p">,</span> <span class="n">access</span><span class="o">=</span><span class="n">access</span><span class="p">)</span>
+        <span class="k">except</span> <span class="n">ShareError</span> <span class="k">as</span> <span class="n">e</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="n">_refusal</span><span class="p">(</span><span class="n">e</span><span class="p">)</span> <span class="kn">from</span><span class="w"> </span><span class="kc">None</span>
+        <span class="k">return</span> <span class="p">{</span><span class="s2">"ok"</span><span class="p">:</span> <span class="kc">True</span><span class="p">,</span> <span class="s2">"share"</span><span class="p">:</span> <span class="n">record</span><span class="p">}</span>
+
+    <span class="nd">@router</span><span class="o">.</span><span class="n">delete</span><span class="p">(</span><span class="s2">"/</span><span class="si">{app_id}</span><span class="s2">/</span><span class="si">{grantee}</span><span class="s2">/prefixes/{prefix:path}"</span><span class="p">)</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">remove_prefix</span><span class="p">(</span>
+        <span class="n">app_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">grantee</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">prefix</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">request</span><span class="p">:</span> <span class="n">Request</span>
+    <span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]:</span>
+<span class="w">        </span><span class="sd">"""The share stays without its last prefix, and reaches nothing."""</span>
+        <span class="n">me</span><span class="p">,</span> <span class="n">app_id</span> <span class="o">=</span> <span class="n">_me</span><span class="p">(</span><span class="n">request</span><span class="p">),</span> <span class="n">_app</span><span class="p">(</span><span class="n">app_id</span><span class="p">)</span>
+        <span class="k">try</span><span class="p">:</span>
+            <span class="n">record</span> <span class="o">=</span> <span class="n">share_store</span><span class="o">.</span><span class="n">remove_prefix</span><span class="p">(</span><span class="n">app_id</span><span class="p">,</span> <span class="n">me</span><span class="p">,</span> <span class="n">grantee</span><span class="p">,</span> <span class="n">prefix</span><span class="p">)</span>
+        <span class="k">except</span> <span class="n">ShareError</span> <span class="k">as</span> <span class="n">e</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="n">_refusal</span><span class="p">(</span><span class="n">e</span><span class="p">)</span> <span class="kn">from</span><span class="w"> </span><span class="kc">None</span>
+        <span class="k">return</span> <span class="p">{</span><span class="s2">"ok"</span><span class="p">:</span> <span class="kc">True</span><span class="p">,</span> <span class="s2">"share"</span><span class="p">:</span> <span class="n">record</span><span class="p">}</span>
 
     <span class="k">return</span> <span class="n">router</span></div>
 

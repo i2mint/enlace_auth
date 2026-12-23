@@ -12,6 +12,12 @@ enlace\_auth.auth.shares
       ACCESS_LEVELS
       MAX_LABEL
    
+   .. rubric:: Functions
+
+   .. autosummary::
+   
+      shares_lock
+   
    .. rubric:: Classes
 
    .. autosummary::

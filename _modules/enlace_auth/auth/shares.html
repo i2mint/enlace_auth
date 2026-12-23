@@ -747,11 +747,12 @@ window.runMermaid = runMermaid;</script>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">__future__</span><span class="w"> </span><span class="kn">import</span> <span class="n">annotations</span>
 
+<span class="kn">import</span><span class="w"> </span><span class="nn">os</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">time</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">collections.abc</span><span class="w"> </span><span class="kn">import</span> <span class="n">Iterator</span><span class="p">,</span> <span class="n">MutableMapping</span><span class="p">,</span> <span class="n">Sequence</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">contextlib</span><span class="w"> </span><span class="kn">import</span> <span class="n">suppress</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">pathlib</span><span class="w"> </span><span class="kn">import</span> <span class="n">Path</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">TYPE_CHECKING</span><span class="p">,</span> <span class="n">Any</span><span class="p">,</span> <span class="n">Callable</span><span class="p">,</span> <span class="n">Optional</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">TYPE_CHECKING</span><span class="p">,</span> <span class="n">Any</span><span class="p">,</span> <span class="n">Callable</span><span class="p">,</span> <span class="n">ContextManager</span><span class="p">,</span> <span class="n">Optional</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.auth.grants</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
     <span class="n">GrantError</span><span class="p">,</span>
@@ -760,8 +761,9 @@ window.runMermaid = runMermaid;</script>
     <span class="n">_validate_app_id</span><span class="p">,</span>
 <span class="p">)</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.emails</span><span class="w"> </span><span class="kn">import</span> <span class="n">account_spellings</span><span class="p">,</span> <span class="n">resolve_account</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.locks</span><span class="w"> </span><span class="kn">import</span> <span class="n">file_lock</span><span class="p">,</span> <span class="n">thread_lock</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.stores.backends</span><span class="w"> </span><span class="kn">import</span> <span class="n">every_key</span><span class="p">,</span> <span class="n">maybe_temp_name</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.stores.scope</span><span class="w"> </span><span class="kn">import</span> <span class="n">clean_prefixes</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.stores.scope</span><span class="w"> </span><span class="kn">import</span> <span class="n">clean_prefixes</span><span class="p">,</span> <span class="n">in_scope</span>
 
 <span class="k">if</span> <span class="n">TYPE_CHECKING</span><span class="p">:</span>
     <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.auth.share_links</span><span class="w"> </span><span class="kn">import</span> <span class="n">ShareLinkStore</span>
@@ -777,10 +779,20 @@ window.runMermaid = runMermaid;</script>
 <span class="n">MAX_LABEL</span> <span class="o">=</span> <span class="mi">80</span>
 
 
+<div class="viewcode-block" id="shares_lock">
+<a class="viewcode-back" href="../../../_autosummary/enlace_auth.auth.shares.html#enlace_auth.auth.shares_lock">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">shares_lock</span><span class="p">(</span><span class="n">store_root</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Callable</span><span class="p">[[],</span> <span class="n">ContextManager</span><span class="p">]:</span>
+<span class="w">    </span><span class="sd">"""The lock every process that changes shares under *store_root* holds."""</span>
+    <span class="k">return</span> <span class="n">file_lock</span><span class="p">(</span><span class="n">Path</span><span class="p">(</span><span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">expanduser</span><span class="p">(</span><span class="nb">str</span><span class="p">(</span><span class="n">store_root</span><span class="p">)))</span> <span class="o">/</span> <span class="s2">"shares"</span><span class="p">,</span> <span class="n">folder</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span></div>
+
+
+
 <div class="viewcode-block" id="ShareError">
 <a class="viewcode-back" href="../../../_autosummary/enlace_auth.auth.shares.html#enlace_auth.auth.ShareError">[docs]</a>
 <span class="k">class</span><span class="w"> </span><span class="nc">ShareError</span><span class="p">(</span><span class="ne">ValueError</span><span class="p">):</span>
-<span class="w">    </span><span class="sd">"""An invalid share. ``code`` says which: ``"no_account"`` or ``"invalid"``."""</span>
+<span class="w">    </span><span class="sd">"""An invalid share. ``code`` says which: ``"no_account"``, ``"no_share"``,</span>
+<span class="sd">    ``"wider"`` (it reaches more, or allows more, than was asked), ``"expired"`` or</span>
+<span class="sd">    ``"invalid"``."""</span>
 
     <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">message</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">code</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">"invalid"</span><span class="p">):</span>
         <span class="nb">super</span><span class="p">()</span><span class="o">.</span><span class="fm">__init__</span><span class="p">(</span><span class="n">message</span><span class="p">)</span>
@@ -795,11 +807,33 @@ window.runMermaid = runMermaid;</script>
         <span class="k">raise</span> <span class="n">ShareError</span><span class="p">(</span><span class="nb">str</span><span class="p">(</span><span class="n">e</span><span class="p">)</span><span class="o">.</span><span class="n">replace</span><span class="p">(</span><span class="s2">"grant"</span><span class="p">,</span> <span class="s2">"share"</span><span class="p">))</span> <span class="kn">from</span><span class="w"> </span><span class="kc">None</span>
 
 
+<span class="k">def</span><span class="w"> </span><span class="nf">_check_access</span><span class="p">(</span><span class="n">access</span><span class="p">:</span> <span class="nb">object</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+    <span class="k">if</span> <span class="n">access</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">ACCESS_LEVELS</span><span class="p">:</span>
+        <span class="k">raise</span> <span class="n">ShareError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"access must be one of </span><span class="si">{</span><span class="n">ACCESS_LEVELS</span><span class="si">}</span><span class="s2">, not </span><span class="si">{</span><span class="n">access</span><span class="si">!r}</span><span class="s2">"</span><span class="p">)</span>
+
+
 <span class="k">def</span><span class="w"> </span><span class="nf">_app</span><span class="p">(</span><span class="n">value</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
     <span class="k">try</span><span class="p">:</span>
         <span class="k">return</span> <span class="n">_validate_app_id</span><span class="p">(</span><span class="n">value</span><span class="p">)</span>
     <span class="k">except</span> <span class="n">GrantError</span> <span class="k">as</span> <span class="n">e</span><span class="p">:</span>
         <span class="k">raise</span> <span class="n">ShareError</span><span class="p">(</span><span class="nb">str</span><span class="p">(</span><span class="n">e</span><span class="p">)</span><span class="o">.</span><span class="n">replace</span><span class="p">(</span><span class="s2">"grant"</span><span class="p">,</span> <span class="s2">"share"</span><span class="p">))</span> <span class="kn">from</span><span class="w"> </span><span class="kc">None</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_prefixes</span><span class="p">(</span><span class="n">given</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">Sequence</span><span class="p">[</span><span class="nb">str</span><span class="p">]])</span> <span class="o">-&gt;</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">]]:</span>
+    <span class="k">try</span><span class="p">:</span>
+        <span class="k">return</span> <span class="n">clean_prefixes</span><span class="p">(</span><span class="n">given</span><span class="p">)</span>
+    <span class="k">except</span> <span class="ne">ValueError</span> <span class="k">as</span> <span class="n">e</span><span class="p">:</span>
+        <span class="k">raise</span> <span class="n">ShareError</span><span class="p">(</span><span class="nb">str</span><span class="p">(</span><span class="n">e</span><span class="p">))</span> <span class="kn">from</span><span class="w"> </span><span class="kc">None</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_scope_of</span><span class="p">(</span><span class="n">record</span><span class="p">:</span> <span class="nb">dict</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">]]:</span>
+<span class="w">    </span><span class="sd">"""The prefixes of a share to change; a damaged list is not for us to guess."""</span>
+    <span class="n">scope</span> <span class="o">=</span> <span class="n">record</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"prefixes"</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">scope</span> <span class="ow">is</span> <span class="kc">None</span> <span class="ow">or</span> <span class="p">(</span>
+        <span class="nb">isinstance</span><span class="p">(</span><span class="n">scope</span><span class="p">,</span> <span class="nb">list</span><span class="p">)</span> <span class="ow">and</span> <span class="nb">all</span><span class="p">(</span><span class="nb">isinstance</span><span class="p">(</span><span class="n">p</span><span class="p">,</span> <span class="nb">str</span><span class="p">)</span> <span class="ow">and</span> <span class="n">p</span> <span class="k">for</span> <span class="n">p</span> <span class="ow">in</span> <span class="n">scope</span><span class="p">)</span>
+    <span class="p">):</span>
+        <span class="k">return</span> <span class="n">scope</span>
+    <span class="k">raise</span> <span class="n">ShareError</span><span class="p">(</span><span class="s2">"The prefixes of this share are damaged: write all of them again"</span><span class="p">)</span>
 
 
 <span class="k">def</span><span class="w"> </span><span class="nf">_is_complete</span><span class="p">(</span><span class="n">rec</span><span class="p">:</span> <span class="nb">object</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
@@ -838,6 +872,8 @@ window.runMermaid = runMermaid;</script>
 <span class="sd">            ``None`` (a dict backend in tests) falls back to filtering all keys.</span>
 <span class="sd">        account_exists: ``email -&gt; bool``. When given, :meth:`share` refuses an</span>
 <span class="sd">            owner or grantee with no account. ``None`` skips the check (tests).</span>
+<span class="sd">        lock: held from the read to the write of every change. The default holds in this</span>
+<span class="sd">            process only; the platform's is :func:`shares_lock`.</span>
 <span class="sd">    """</span>
 
     <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span>
@@ -847,7 +883,9 @@ window.runMermaid = runMermaid;</script>
         <span class="n">root</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">Path</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
         <span class="n">account_exists</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">Callable</span><span class="p">[[</span><span class="nb">str</span><span class="p">],</span> <span class="nb">bool</span><span class="p">]]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
         <span class="n">links</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="s2">"ShareLinkStore"</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+        <span class="n">lock</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">Callable</span><span class="p">[[],</span> <span class="n">ContextManager</span><span class="p">]]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="p">):</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_lock</span> <span class="o">=</span> <span class="n">lock</span> <span class="ow">or</span> <span class="n">thread_lock</span><span class="p">()</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">links</span> <span class="o">=</span> <span class="n">links</span>  <span class="c1"># share links die with their owner's account too</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">_store</span> <span class="o">=</span> <span class="n">backend</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">_root</span> <span class="o">=</span> <span class="n">Path</span><span class="p">(</span><span class="n">root</span><span class="p">)</span> <span class="k">if</span> <span class="n">root</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="k">else</span> <span class="kc">None</span>
@@ -881,6 +919,34 @@ window.runMermaid = runMermaid;</script>
 <span class="sd">        ``expires_at`` is epoch seconds UTC or ``None``; turn a date string into it</span>
 <span class="sd">        with :func:`enlace_auth.auth.grants.parse_expires_at` first.</span>
 <span class="sd">        """</span>
+        <span class="k">with</span> <span class="bp">self</span><span class="o">.</span><span class="n">_lock</span><span class="p">():</span>
+            <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_share</span><span class="p">(</span>
+                <span class="n">app_id</span><span class="p">,</span>
+                <span class="n">owner</span><span class="p">,</span>
+                <span class="n">grantee</span><span class="p">,</span>
+                <span class="n">access</span><span class="o">=</span><span class="n">access</span><span class="p">,</span>
+                <span class="n">label</span><span class="o">=</span><span class="n">label</span><span class="p">,</span>
+                <span class="n">expires_at</span><span class="o">=</span><span class="n">expires_at</span><span class="p">,</span>
+                <span class="n">granted_by</span><span class="o">=</span><span class="n">granted_by</span><span class="p">,</span>
+                <span class="n">prefixes</span><span class="o">=</span><span class="n">prefixes</span><span class="p">,</span>
+                <span class="n">now</span><span class="o">=</span><span class="n">now</span><span class="p">,</span>
+            <span class="p">)</span></div>
+
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">_share</span><span class="p">(</span>
+        <span class="bp">self</span><span class="p">,</span>
+        <span class="n">app_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
+        <span class="n">owner</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
+        <span class="n">grantee</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
+        <span class="o">*</span><span class="p">,</span>
+        <span class="n">access</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">KEEP</span><span class="p">,</span>
+        <span class="n">label</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+        <span class="n">expires_at</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">float</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+        <span class="n">granted_by</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+        <span class="n">prefixes</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">Sequence</span><span class="p">[</span><span class="nb">str</span><span class="p">]]</span> <span class="o">=</span> <span class="n">KEEP</span><span class="p">,</span>
+        <span class="n">now</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">float</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">""":meth:`share`, for who holds the lock."""</span>
         <span class="n">app_id</span><span class="p">,</span> <span class="n">owner</span><span class="p">,</span> <span class="n">grantee</span> <span class="o">=</span> <span class="n">_app</span><span class="p">(</span><span class="n">app_id</span><span class="p">),</span> <span class="n">_email</span><span class="p">(</span><span class="n">owner</span><span class="p">),</span> <span class="n">_email</span><span class="p">(</span><span class="n">grantee</span><span class="p">)</span>
         <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">_account_exists</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
             <span class="c1"># Store the share under the grantee's actual key: an address written</span>
@@ -888,11 +954,11 @@ window.runMermaid = runMermaid;</script>
             <span class="c1"># reverse). The owner is a session's own key (or an admin's exact</span>
             <span class="c1"># pick) and is never resolved; nor is the grantee when a share is</span>
             <span class="c1"># read, since there it is a session's own key, compared exactly.</span>
-            <span class="n">grantee</span> <span class="o">=</span> <span class="n">resolve_account</span><span class="p">(</span><span class="n">grantee</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">_account_exists</span><span class="p">)</span> <span class="ow">or</span> <span class="n">grantee</span>
+            <span class="n">grantee</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_account</span><span class="p">(</span><span class="n">grantee</span><span class="p">)</span>
         <span class="k">if</span> <span class="n">owner</span> <span class="o">==</span> <span class="n">grantee</span><span class="p">:</span>
             <span class="k">raise</span> <span class="n">ShareError</span><span class="p">(</span><span class="s2">"An owner cannot share with themselves."</span><span class="p">)</span>
-        <span class="k">if</span> <span class="n">access</span> <span class="ow">is</span> <span class="ow">not</span> <span class="n">KEEP</span> <span class="ow">and</span> <span class="n">access</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">ACCESS_LEVELS</span><span class="p">:</span>
-            <span class="k">raise</span> <span class="n">ShareError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"access must be one of </span><span class="si">{</span><span class="n">ACCESS_LEVELS</span><span class="si">}</span><span class="s2">, not </span><span class="si">{</span><span class="n">access</span><span class="si">!r}</span><span class="s2">"</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">access</span> <span class="ow">is</span> <span class="ow">not</span> <span class="n">KEEP</span><span class="p">:</span>
+            <span class="n">_check_access</span><span class="p">(</span><span class="n">access</span><span class="p">)</span>
 
         <span class="k">def</span><span class="w"> </span><span class="nf">check_accounts</span><span class="p">()</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
             <span class="n">exists</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_account_exists</span> <span class="ow">or</span> <span class="p">(</span><span class="k">lambda</span> <span class="n">account</span><span class="p">:</span> <span class="kc">True</span><span class="p">)</span>
@@ -914,11 +980,10 @@ window.runMermaid = runMermaid;</script>
                 <span class="k">raise</span> <span class="n">ShareError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"say the access: one of </span><span class="si">{</span><span class="n">ACCESS_LEVELS</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
         <span class="k">if</span> <span class="n">prefixes</span> <span class="ow">is</span> <span class="n">KEEP</span><span class="p">:</span>
             <span class="n">scope</span> <span class="o">=</span> <span class="n">previous</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"prefixes"</span><span class="p">)</span> <span class="k">if</span> <span class="n">previous</span> <span class="k">else</span> <span class="kc">None</span>
+        <span class="k">elif</span> <span class="n">prefixes</span> <span class="o">==</span> <span class="p">[]</span> <span class="ow">and</span> <span class="n">previous</span> <span class="ow">and</span> <span class="n">previous</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"prefixes"</span><span class="p">)</span> <span class="o">==</span> <span class="p">[]:</span>
+            <span class="n">scope</span> <span class="o">=</span> <span class="p">[]</span>  <span class="c1"># written back as it was read</span>
         <span class="k">else</span><span class="p">:</span>
-            <span class="k">try</span><span class="p">:</span>
-                <span class="n">scope</span> <span class="o">=</span> <span class="n">clean_prefixes</span><span class="p">(</span><span class="n">prefixes</span><span class="p">)</span>
-            <span class="k">except</span> <span class="ne">ValueError</span> <span class="k">as</span> <span class="n">e</span><span class="p">:</span>
-                <span class="k">raise</span> <span class="n">ShareError</span><span class="p">(</span><span class="nb">str</span><span class="p">(</span><span class="n">e</span><span class="p">))</span> <span class="kn">from</span><span class="w"> </span><span class="kc">None</span>
+            <span class="n">scope</span> <span class="o">=</span> <span class="n">_prefixes</span><span class="p">(</span><span class="n">prefixes</span><span class="p">)</span>
         <span class="n">record</span> <span class="o">=</span> <span class="p">{</span>
             <span class="s2">"app_id"</span><span class="p">:</span> <span class="n">app_id</span><span class="p">,</span>
             <span class="s2">"owner"</span><span class="p">:</span> <span class="n">owner</span><span class="p">,</span>
@@ -938,7 +1003,111 @@ window.runMermaid = runMermaid;</script>
             <span class="k">with</span> <span class="n">suppress</span><span class="p">(</span><span class="ne">KeyError</span><span class="p">):</span>
                 <span class="k">del</span> <span class="bp">self</span><span class="o">.</span><span class="n">_store</span><span class="p">[</span><span class="n">key</span><span class="p">]</span>
             <span class="k">raise</span>
-        <span class="k">return</span> <span class="n">record</span></div>
+        <span class="k">return</span> <span class="n">record</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">_account</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">typed</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""The account a typed address names, as :meth:`share` stores it."""</span>
+        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">_account_exists</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="k">return</span> <span class="n">typed</span>
+        <span class="k">return</span> <span class="n">resolve_account</span><span class="p">(</span><span class="n">typed</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">_account_exists</span><span class="p">)</span> <span class="ow">or</span> <span class="n">typed</span>
+
+<div class="viewcode-block" id="ShareStore.add_prefix">
+<a class="viewcode-back" href="../../../_autosummary/enlace_auth.auth.shares.html#enlace_auth.auth.ShareStore.add_prefix">[docs]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">add_prefix</span><span class="p">(</span>
+        <span class="bp">self</span><span class="p">,</span>
+        <span class="n">app_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
+        <span class="n">owner</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
+        <span class="n">grantee</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
+        <span class="n">prefix</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
+        <span class="o">*</span><span class="p">,</span>
+        <span class="n">access</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+        <span class="n">now</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">float</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Let the share reach one more prefix; its other fields stay as they are.</span>
+
+<span class="sd">        Two at once are both kept. A share of the whole store stays one. Where there is</span>
+<span class="sd">        no share, one of this prefix is made with *access*.</span>
+
+<span class="sd">        A :exc:`ShareError` without *access* where there is no share (``"no_share"``),</span>
+<span class="sd">        when the share has expired (``"expired"``: nobody would reach the prefix), and</span>
+<span class="sd">        when *access* is ``"ro"`` and the share allows writing (``"wider"``): one share</span>
+<span class="sd">        has one access, and the prefix would be given with more than was asked.</span>
+<span class="sd">        """</span>
+        <span class="k">if</span> <span class="n">access</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="n">_check_access</span><span class="p">(</span><span class="n">access</span><span class="p">)</span>
+        <span class="n">app_id</span><span class="p">,</span> <span class="n">owner</span><span class="p">,</span> <span class="n">grantee</span> <span class="o">=</span> <span class="n">_app</span><span class="p">(</span><span class="n">app_id</span><span class="p">),</span> <span class="n">_email</span><span class="p">(</span><span class="n">owner</span><span class="p">),</span> <span class="n">_email</span><span class="p">(</span><span class="n">grantee</span><span class="p">)</span>
+        <span class="p">[</span><span class="n">prefix</span><span class="p">]</span> <span class="o">=</span> <span class="n">_prefixes</span><span class="p">([</span><span class="n">prefix</span><span class="p">])</span>
+        <span class="n">grantee</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_account</span><span class="p">(</span><span class="n">grantee</span><span class="p">)</span>
+        <span class="k">with</span> <span class="bp">self</span><span class="o">.</span><span class="n">_lock</span><span class="p">():</span>
+            <span class="n">record</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">app_id</span><span class="p">,</span> <span class="n">owner</span><span class="p">,</span> <span class="n">grantee</span><span class="p">)</span>
+            <span class="k">if</span> <span class="n">record</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+                <span class="k">if</span> <span class="n">access</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+                    <span class="k">raise</span> <span class="n">ShareError</span><span class="p">(</span><span class="s2">"Share not found"</span><span class="p">,</span> <span class="n">code</span><span class="o">=</span><span class="s2">"no_share"</span><span class="p">)</span>
+                <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_share</span><span class="p">(</span>
+                    <span class="n">app_id</span><span class="p">,</span>
+                    <span class="n">owner</span><span class="p">,</span>
+                    <span class="n">grantee</span><span class="p">,</span>
+                    <span class="n">access</span><span class="o">=</span><span class="n">access</span><span class="p">,</span>
+                    <span class="n">prefixes</span><span class="o">=</span><span class="p">[</span><span class="n">prefix</span><span class="p">],</span>
+                    <span class="n">granted_by</span><span class="o">=</span><span class="n">owner</span><span class="p">,</span>
+                    <span class="n">now</span><span class="o">=</span><span class="n">now</span><span class="p">,</span>
+                <span class="p">)</span>
+            <span class="n">scope</span> <span class="o">=</span> <span class="n">_scope_of</span><span class="p">(</span><span class="n">record</span><span class="p">)</span>
+            <span class="k">if</span> <span class="ow">not</span> <span class="n">_is_active</span><span class="p">(</span><span class="n">record</span><span class="p">,</span> <span class="n">time</span><span class="o">.</span><span class="n">time</span><span class="p">()</span> <span class="k">if</span> <span class="n">now</span> <span class="ow">is</span> <span class="kc">None</span> <span class="k">else</span> <span class="n">now</span><span class="p">):</span>
+                <span class="k">raise</span> <span class="n">ShareError</span><span class="p">(</span>
+                    <span class="s2">"This share has expired: write it again, with a later date"</span><span class="p">,</span>
+                    <span class="n">code</span><span class="o">=</span><span class="s2">"expired"</span><span class="p">,</span>
+                <span class="p">)</span>
+            <span class="k">if</span> <span class="n">scope</span> <span class="o">==</span> <span class="p">[]</span> <span class="ow">and</span> <span class="n">access</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+                <span class="n">record</span> <span class="o">=</span> <span class="p">{</span><span class="o">**</span><span class="n">record</span><span class="p">,</span> <span class="s2">"access"</span><span class="p">:</span> <span class="n">access</span><span class="p">}</span>  <span class="c1"># nothing is given with it yet</span>
+            <span class="k">elif</span> <span class="n">access</span> <span class="o">==</span> <span class="s2">"ro"</span> <span class="ow">and</span> <span class="n">record</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"access"</span><span class="p">)</span> <span class="o">!=</span> <span class="s2">"ro"</span><span class="p">:</span>
+                <span class="k">raise</span> <span class="n">ShareError</span><span class="p">(</span>
+                    <span class="s2">"This share allows writing: write it again to make all of it "</span>
+                    <span class="s2">"read-only"</span><span class="p">,</span>
+                    <span class="n">code</span><span class="o">=</span><span class="s2">"wider"</span><span class="p">,</span>
+                <span class="p">)</span>
+            <span class="k">if</span> <span class="n">scope</span> <span class="ow">is</span> <span class="kc">None</span> <span class="ow">or</span> <span class="n">prefix</span> <span class="ow">in</span> <span class="n">scope</span><span class="p">:</span>
+                <span class="k">return</span> <span class="n">record</span>
+            <span class="n">record</span> <span class="o">=</span> <span class="p">{</span><span class="o">**</span><span class="n">record</span><span class="p">,</span> <span class="s2">"prefixes"</span><span class="p">:</span> <span class="n">_prefixes</span><span class="p">([</span><span class="o">*</span><span class="n">scope</span><span class="p">,</span> <span class="n">prefix</span><span class="p">])}</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">_store</span><span class="p">[</span><span class="bp">self</span><span class="o">.</span><span class="n">_key</span><span class="p">(</span><span class="n">app_id</span><span class="p">,</span> <span class="n">owner</span><span class="p">,</span> <span class="n">grantee</span><span class="p">)]</span> <span class="o">=</span> <span class="n">record</span>
+            <span class="k">return</span> <span class="n">record</span></div>
+
+
+<div class="viewcode-block" id="ShareStore.remove_prefix">
+<a class="viewcode-back" href="../../../_autosummary/enlace_auth.auth.shares.html#enlace_auth.auth.ShareStore.remove_prefix">[docs]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">remove_prefix</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">app_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">owner</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">grantee</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">prefix</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Take one prefix out of the share.</span>
+
+<span class="sd">        Without its last one it reaches nothing, and stays until it is revoked: a</span>
+<span class="sd">        :meth:`share` that says no prefixes keeps those there are, and with no share to</span>
+<span class="sd">        keep them from, it would open the whole store.</span>
+
+<span class="sd">        A :exc:`ShareError` when the grantee would reach *prefix* all the same</span>
+<span class="sd">        (``"wider"``), and when it is not one of the share's (``"no_share"``).</span>
+<span class="sd">        """</span>
+        <span class="n">app_id</span><span class="p">,</span> <span class="n">owner</span><span class="p">,</span> <span class="n">grantee</span> <span class="o">=</span> <span class="n">_app</span><span class="p">(</span><span class="n">app_id</span><span class="p">),</span> <span class="n">_email</span><span class="p">(</span><span class="n">owner</span><span class="p">),</span> <span class="n">_email</span><span class="p">(</span><span class="n">grantee</span><span class="p">)</span>
+        <span class="p">[</span><span class="n">prefix</span><span class="p">]</span> <span class="o">=</span> <span class="n">_prefixes</span><span class="p">([</span><span class="n">prefix</span><span class="p">])</span>
+        <span class="k">with</span> <span class="bp">self</span><span class="o">.</span><span class="n">_lock</span><span class="p">():</span>
+            <span class="n">found</span> <span class="o">=</span> <span class="p">(</span>
+                <span class="p">(</span><span class="n">g</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">app_id</span><span class="p">,</span> <span class="n">owner</span><span class="p">,</span> <span class="n">g</span><span class="p">))</span> <span class="k">for</span> <span class="n">g</span> <span class="ow">in</span> <span class="n">account_spellings</span><span class="p">(</span><span class="n">grantee</span><span class="p">)</span>
+            <span class="p">)</span>
+            <span class="n">grantee</span><span class="p">,</span> <span class="n">record</span> <span class="o">=</span> <span class="nb">next</span><span class="p">((</span><span class="n">f</span> <span class="k">for</span> <span class="n">f</span> <span class="ow">in</span> <span class="n">found</span> <span class="k">if</span> <span class="n">f</span><span class="p">[</span><span class="mi">1</span><span class="p">]),</span> <span class="p">(</span><span class="n">grantee</span><span class="p">,</span> <span class="kc">None</span><span class="p">))</span>
+            <span class="k">if</span> <span class="n">record</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+                <span class="k">raise</span> <span class="n">ShareError</span><span class="p">(</span><span class="s2">"Share not found"</span><span class="p">,</span> <span class="n">code</span><span class="o">=</span><span class="s2">"no_share"</span><span class="p">)</span>
+            <span class="n">scope</span> <span class="o">=</span> <span class="n">_scope_of</span><span class="p">(</span><span class="n">record</span><span class="p">)</span>
+            <span class="k">if</span> <span class="n">scope</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+                <span class="k">raise</span> <span class="n">ShareError</span><span class="p">(</span><span class="s2">"The whole store is shared"</span><span class="p">,</span> <span class="n">code</span><span class="o">=</span><span class="s2">"wider"</span><span class="p">)</span>
+            <span class="k">for</span> <span class="n">wider</span> <span class="ow">in</span> <span class="n">scope</span><span class="p">:</span>
+                <span class="k">if</span> <span class="n">wider</span> <span class="o">!=</span> <span class="n">prefix</span> <span class="ow">and</span> <span class="n">in_scope</span><span class="p">(</span><span class="n">prefix</span><span class="p">,</span> <span class="p">[</span><span class="n">wider</span><span class="p">]):</span>
+                    <span class="k">raise</span> <span class="n">ShareError</span><span class="p">(</span>
+                        <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">wider</span><span class="si">!r}</span><span class="s2"> is shared too, and </span><span class="si">{</span><span class="n">prefix</span><span class="si">!r}</span><span class="s2"> is in it"</span><span class="p">,</span>
+                        <span class="n">code</span><span class="o">=</span><span class="s2">"wider"</span><span class="p">,</span>
+                    <span class="p">)</span>
+            <span class="k">if</span> <span class="n">prefix</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">scope</span><span class="p">:</span>
+                <span class="k">raise</span> <span class="n">ShareError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">prefix</span><span class="si">!r}</span><span class="s2"> is not shared by itself"</span><span class="p">,</span> <span class="n">code</span><span class="o">=</span><span class="s2">"no_share"</span><span class="p">)</span>
+            <span class="n">record</span> <span class="o">=</span> <span class="p">{</span><span class="o">**</span><span class="n">record</span><span class="p">,</span> <span class="s2">"prefixes"</span><span class="p">:</span> <span class="p">[</span><span class="n">p</span> <span class="k">for</span> <span class="n">p</span> <span class="ow">in</span> <span class="n">scope</span> <span class="k">if</span> <span class="n">p</span> <span class="o">!=</span> <span class="n">prefix</span><span class="p">]}</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">_store</span><span class="p">[</span><span class="bp">self</span><span class="o">.</span><span class="n">_key</span><span class="p">(</span><span class="n">app_id</span><span class="p">,</span> <span class="n">owner</span><span class="p">,</span> <span class="n">grantee</span><span class="p">)]</span> <span class="o">=</span> <span class="n">record</span>
+            <span class="k">return</span> <span class="n">record</span></div>
 
 
     <span class="k">def</span><span class="w"> </span><span class="nf">get</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">app_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">owner</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">grantee</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">dict</span><span class="p">]:</span>
@@ -980,15 +1149,16 @@ window.runMermaid = runMermaid;</script>
         <span class="n">owners</span> <span class="o">=</span> <span class="n">account_spellings</span><span class="p">(</span><span class="n">owner</span><span class="p">)</span> <span class="k">if</span> <span class="n">widen_owner</span> <span class="k">else</span> <span class="p">(</span><span class="n">owner</span><span class="p">,)</span>
         <span class="n">grantees</span> <span class="o">=</span> <span class="n">account_spellings</span><span class="p">(</span><span class="n">grantee</span><span class="p">)</span> <span class="k">if</span> <span class="n">widen_grantee</span> <span class="k">else</span> <span class="p">(</span><span class="n">grantee</span><span class="p">,)</span>
         <span class="n">removed</span> <span class="o">=</span> <span class="p">[]</span>
-        <span class="k">for</span> <span class="n">o</span> <span class="ow">in</span> <span class="n">owners</span><span class="p">:</span>
-            <span class="k">for</span> <span class="n">g</span> <span class="ow">in</span> <span class="n">grantees</span><span class="p">:</span>
-                <span class="k">try</span><span class="p">:</span>
-                    <span class="k">del</span> <span class="bp">self</span><span class="o">.</span><span class="n">_store</span><span class="p">[</span><span class="bp">self</span><span class="o">.</span><span class="n">_key</span><span class="p">(</span><span class="n">app_id</span><span class="p">,</span> <span class="n">o</span><span class="p">,</span> <span class="n">g</span><span class="p">)]</span>
-                <span class="k">except</span> <span class="ne">KeyError</span><span class="p">:</span>
-                    <span class="k">continue</span>
-                <span class="n">removed</span><span class="o">.</span><span class="n">append</span><span class="p">((</span><span class="n">o</span><span class="p">,</span> <span class="n">g</span><span class="p">))</span>
-                <span class="k">if</span> <span class="n">first_only</span><span class="p">:</span>
-                    <span class="k">return</span> <span class="n">removed</span>
+        <span class="k">with</span> <span class="bp">self</span><span class="o">.</span><span class="n">_lock</span><span class="p">():</span>
+            <span class="k">for</span> <span class="n">o</span> <span class="ow">in</span> <span class="n">owners</span><span class="p">:</span>
+                <span class="k">for</span> <span class="n">g</span> <span class="ow">in</span> <span class="n">grantees</span><span class="p">:</span>
+                    <span class="k">try</span><span class="p">:</span>
+                        <span class="k">del</span> <span class="bp">self</span><span class="o">.</span><span class="n">_store</span><span class="p">[</span><span class="bp">self</span><span class="o">.</span><span class="n">_key</span><span class="p">(</span><span class="n">app_id</span><span class="p">,</span> <span class="n">o</span><span class="p">,</span> <span class="n">g</span><span class="p">)]</span>
+                    <span class="k">except</span> <span class="ne">KeyError</span><span class="p">:</span>
+                        <span class="k">continue</span>
+                    <span class="n">removed</span><span class="o">.</span><span class="n">append</span><span class="p">((</span><span class="n">o</span><span class="p">,</span> <span class="n">g</span><span class="p">))</span>
+                    <span class="k">if</span> <span class="n">first_only</span><span class="p">:</span>
+                        <span class="k">return</span> <span class="n">removed</span>
         <span class="k">return</span> <span class="n">removed</span></div>
 
 
@@ -1047,13 +1217,16 @@ window.runMermaid = runMermaid;</script>
     <span class="k">def</span><span class="w"> </span><span class="nf">received</span><span class="p">(</span>
         <span class="bp">self</span><span class="p">,</span> <span class="n">app_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">grantee</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">now</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">float</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span>
     <span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="nb">dict</span><span class="p">]:</span>
-<span class="w">        </span><span class="sd">"""The **active** shares made to ``grantee`` in ``app_id``."""</span>
+<span class="w">        </span><span class="sd">"""The **active** shares made to ``grantee`` in ``app_id`` that reach</span>
+<span class="sd">        something."""</span>
         <span class="n">app_id</span><span class="p">,</span> <span class="n">grantee</span> <span class="o">=</span> <span class="n">_app</span><span class="p">(</span><span class="n">app_id</span><span class="p">),</span> <span class="n">_email</span><span class="p">(</span><span class="n">grantee</span><span class="p">)</span>
         <span class="n">now</span> <span class="o">=</span> <span class="n">time</span><span class="o">.</span><span class="n">time</span><span class="p">()</span> <span class="k">if</span> <span class="n">now</span> <span class="ow">is</span> <span class="kc">None</span> <span class="k">else</span> <span class="n">now</span>
         <span class="k">return</span> <span class="p">[</span>
             <span class="n">rec</span>
             <span class="k">for</span> <span class="n">rec</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">_records</span><span class="p">(</span><span class="n">app_id</span><span class="p">)</span>
-            <span class="k">if</span> <span class="n">rec</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"grantee"</span><span class="p">)</span> <span class="o">==</span> <span class="n">grantee</span> <span class="ow">and</span> <span class="n">_is_active</span><span class="p">(</span><span class="n">rec</span><span class="p">,</span> <span class="n">now</span><span class="p">)</span>
+            <span class="k">if</span> <span class="n">rec</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"grantee"</span><span class="p">)</span> <span class="o">==</span> <span class="n">grantee</span>
+            <span class="ow">and</span> <span class="n">_is_active</span><span class="p">(</span><span class="n">rec</span><span class="p">,</span> <span class="n">now</span><span class="p">)</span>
+            <span class="ow">and</span> <span class="n">rec</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"prefixes"</span><span class="p">)</span> <span class="o">!=</span> <span class="p">[]</span>
         <span class="p">]</span></div>
 
 
@@ -1084,6 +1257,12 @@ window.runMermaid = runMermaid;</script>
         <span class="k">except</span> <span class="n">ShareError</span><span class="p">:</span>
             <span class="k">return</span> <span class="mi">0</span>
         <span class="n">gone</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">links</span><span class="o">.</span><span class="n">remove_account</span><span class="p">(</span><span class="n">email</span><span class="p">)</span> <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">links</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="k">else</span> <span class="mi">0</span>
+        <span class="k">with</span> <span class="bp">self</span><span class="o">.</span><span class="n">_lock</span><span class="p">():</span>
+            <span class="k">return</span> <span class="n">gone</span> <span class="o">+</span> <span class="bp">self</span><span class="o">.</span><span class="n">_remove_account</span><span class="p">(</span><span class="n">email</span><span class="p">)</span></div>
+
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">_remove_account</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">email</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">int</span><span class="p">:</span>
+        <span class="n">gone</span> <span class="o">=</span> <span class="mi">0</span>
         <span class="k">for</span> <span class="n">key</span> <span class="ow">in</span> <span class="n">every_key</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_store</span><span class="p">):</span>
             <span class="n">parts</span> <span class="o">=</span> <span class="n">key</span><span class="o">.</span><span class="n">split</span><span class="p">(</span><span class="s2">"/"</span><span class="p">)</span> <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">key</span><span class="p">,</span> <span class="nb">str</span><span class="p">)</span> <span class="k">else</span> <span class="p">[]</span>
             <span class="n">named</span> <span class="o">=</span> <span class="nb">len</span><span class="p">(</span><span class="n">parts</span><span class="p">)</span> <span class="o">==</span> <span class="mi">3</span> <span class="ow">and</span> <span class="n">email</span> <span class="ow">in</span> <span class="n">parts</span><span class="p">[</span><span class="mi">1</span><span class="p">:]</span>
@@ -1099,8 +1278,7 @@ window.runMermaid = runMermaid;</script>
                 <span class="k">except</span> <span class="ne">KeyError</span><span class="p">:</span>
                     <span class="k">continue</span>
                 <span class="n">gone</span> <span class="o">+=</span> <span class="mi">1</span>
-        <span class="k">return</span> <span class="n">gone</span></div>
-
+        <span class="k">return</span> <span class="n">gone</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">_scan</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Iterator</span><span class="p">[</span><span class="nb">tuple</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">dict</span><span class="p">]]:</span>
 <span class="w">        </span><span class="sd">"""``(key, record)`` for every share-shaped record, complete or not: a dict</span>

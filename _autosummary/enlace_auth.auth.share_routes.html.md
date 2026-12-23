@@ -15,6 +15,9 @@ so the platform’s double-submit CSRF check covers every write.
   once, by the POST
 - `DELETE /auth/shares/{app_id}/received/{owner}` — a grantee leaves a share
 - `DELETE /auth/shares/{app_id}/{grantee}` — the owner revokes one
+- `POST/DELETE /auth/shares/{app_id}/{grantee}/prefixes/{prefix}` — the owner shares
+  one more prefix, or one less, and the rest of the share stays as it is. The POST’s
+  body `{"access"?}` makes the share when there is none
 
 See `misc/docs/decisions/0001-owner-granted-data-shares.md`.
 
@@ -23,9 +26,13 @@ See `misc/docs/decisions/0001-owner-granted-data-shares.md`.
 | [`make_share_router`](#enlace_auth.auth.share_routes.make_share_router)(\*, share_store, store_apps)   | Build the `/auth/shares` router.   |
 |---------------------------------------------------------------------------------------------------|------------------------------------|
 
-### enlace_auth.auth.share_routes.make_share_router(`*`, share_store, store_apps)
+### enlace_auth.auth.share_routes.make_share_router(`*`, share_store, store_apps, signed_in=None)
 
 Build the `/auth/shares` router.
+
+`signed_in` says whether the request’s own session is still there. A change asks
+it once the body has come, which can take a while: by then the account may be
+deleted, and its address somebody else’s.
 
 `store_apps` names the apps that have a per-user store (`protected:user`
 apps and `user_store = true` apps); a share in any other app is refused,

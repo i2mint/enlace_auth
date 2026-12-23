@@ -41,6 +41,11 @@ Two rules the store enforces, so no caller can forget them:
 | [`ACCESS_LEVELS`](#enlace_auth.auth.shares.ACCESS_LEVELS) | read-write, or read-only (GET).                                                  |
 | [`MAX_LABEL`](#enlace_auth.auth.shares.MAX_LABEL)     | The longest `label` a share may carry (the grantee sees it as the space's name). |
 
+### Functions
+
+| [`shares_lock`](#enlace_auth.auth.shares.shares_lock)(store_root)   | The lock every process that changes shares under *store_root* holds.   |
+|----------------------------------------------------------------------------|------------------------------------------------------------------------|
+
 ### Classes
 
 | [`ShareStore`](#enlace_auth.auth.shares.ShareStore)(backend, \*[, root, ...])   | Share semantics over a `MutableMapping`.   |
@@ -73,9 +78,11 @@ The longest `label` a share may carry (the grantee sees it as the space’s name
 
 Bases: [`ValueError`](https://docs.python.org/3/builtins/exceptions.html#ValueError)
 
-An invalid share. `code` says which: `"no_account"` or `"invalid"`.
+An invalid share. `code` says which: `"no_account"`, `"no_share"`,
+`"wider"` (it reaches more, or allows more, than was asked), `"expired"` or
+`"invalid"`.
 
-### *class* enlace_auth.auth.shares.ShareStore(backend, `*`, root=None, account_exists=None, links=None)
+### *class* enlace_auth.auth.shares.ShareStore(backend, `*`, root=None, account_exists=None, links=None, lock=None)
 
 Bases: [`object`](https://docs.python.org/3/builtins/functions.html#object)
 
@@ -88,6 +95,8 @@ Share semantics over a `MutableMapping`.
     `None` (a dict backend in tests) falls back to filtering all keys.
   * **account_exists** ([`Optional`](https://docs.python.org/3/library/typing.html#typing.Optional)[[`Callable`](https://docs.python.org/3/library/typing.html#typing.Callable)[[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str)], [`bool`](https://docs.python.org/3/builtins/functions.html#bool)]]) – `email -> bool`. When given, [`share()`](#enlace_auth.auth.shares.ShareStore.share) refuses an
     owner or grantee with no account. `None` skips the check (tests).
+  * **lock** ([`Optional`](https://docs.python.org/3/library/typing.html#typing.Optional)[[`Callable`](https://docs.python.org/3/library/typing.html#typing.Callable)[[], [`ContextManager`](https://docs.python.org/3/library/typing.html#typing.ContextManager)]]) – held from the read to the write of every change. The default holds in this
+    process only; the platform’s is [`shares_lock()`](#enlace_auth.auth.shares.shares_lock).
 
 #### access(app_id, owner, grantee, `*`, now=None)
 
@@ -95,6 +104,21 @@ Share semantics over a `MutableMapping`.
 
 * **Return type:**
   [`Optional`](https://docs.python.org/3/library/typing.html#typing.Optional)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str)]
+
+#### add_prefix(app_id, owner, grantee, prefix, `*`, access=None, now=None)
+
+Let the share reach one more prefix; its other fields stay as they are.
+
+Two at once are both kept. A share of the whole store stays one. Where there is
+no share, one of this prefix is made with *access*.
+
+A [`ShareError`](#enlace_auth.auth.shares.ShareError) without *access* where there is no share (`"no_share"`),
+when the share has expired (`"expired"`: nobody would reach the prefix), and
+when *access* is `"ro"` and the share allows writing (`"wider"`): one share
+has one access, and the prefix would be given with more than was asked.
+
+* **Return type:**
+  [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)
 
 #### granted(app_id, owner, `*`, now=None)
 
@@ -116,7 +140,8 @@ damaged, or disagrees with its key, grants nothing, and callers can index
 
 #### received(app_id, grantee, `*`, now=None)
 
-The **active** shares made to `grantee` in `app_id`.
+The **active** shares made to `grantee` in `app_id` that reach
+something.
 
 * **Return type:**
   [`list`](https://docs.python.org/3/builtins/stdtypes.html#list)[[`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)]
@@ -132,6 +157,20 @@ Account deletion never raises on a damaged record.
 
 * **Return type:**
   [`int`](https://docs.python.org/3/builtins/functions.html#int)
+
+#### remove_prefix(app_id, owner, grantee, prefix)
+
+Take one prefix out of the share.
+
+Without its last one it reaches nothing, and stays until it is revoked: a
+[`share()`](#enlace_auth.auth.shares.ShareStore.share) that says no prefixes keeps those there are, and with no share to
+keep them from, it would open the whole store.
+
+A [`ShareError`](#enlace_auth.auth.shares.ShareError) when the grantee would reach *prefix* all the same
+(`"wider"`), and when it is not one of the share’s (`"no_share"`).
+
+* **Return type:**
+  [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)
 
 #### revoke(app_id, owner, grantee, `*`, widen_owner=False, widen_grantee=False, first_only=False)
 
@@ -172,3 +211,10 @@ with [`enlace_auth.auth.grants.parse_expires_at()`](enlace_auth.auth.grants.html
 
 * **Return type:**
   [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)
+
+### enlace_auth.auth.shares.shares_lock(store_root)
+
+The lock every process that changes shares under *store_root* holds.
+
+* **Return type:**
+  [`Callable`](https://docs.python.org/3/library/typing.html#typing.Callable)[[], [`ContextManager`](https://docs.python.org/3/library/typing.html#typing.ContextManager)]
