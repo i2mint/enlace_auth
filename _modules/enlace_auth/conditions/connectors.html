@@ -785,13 +785,29 @@ window.runMermaid = runMermaid;</script>
 
 <div class="viewcode-block" id="ConnectorConditions.page">
 <a class="viewcode-back" href="../../../_autosummary/enlace_auth.conditions.connectors.html#enlace_auth.conditions.connectors.ConnectorConditions.page">[docs]</a>
-    <span class="k">def</span><span class="w"> </span><span class="nf">page</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">refusal</span><span class="p">:</span> <span class="n">Refusal</span><span class="p">,</span> <span class="n">going</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
-<span class="w">        </span><span class="sd">"""The address of the page that asks, and sends the person on to *going*."""</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">page</span><span class="p">(</span>
+        <span class="bp">self</span><span class="p">,</span>
+        <span class="n">refusal</span><span class="p">:</span> <span class="n">Refusal</span><span class="p">,</span>
+        <span class="n">going</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
+        <span class="o">*</span><span class="p">,</span>
+        <span class="n">connector</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+        <span class="n">not_now</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""The address of the page that asks, and sends the person on to *going*.</span>
+
+<span class="sd">        It names the *connector*, and whoever would rather not is sent to *not_now*.</span>
+<span class="sd">        The page follows that address wherever it leads: give only one that is known to</span>
+<span class="sd">        be the client's.</span>
+<span class="sd">        """</span>
         <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.conditions.service</span><span class="w"> </span><span class="kn">import</span> <span class="n">CONDITIONS_PATH</span><span class="p">,</span> <span class="n">LONGEST_ASK</span>
 
-        <span class="n">sealed</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_conditions</span><span class="o">.</span><span class="n">seal</span><span class="p">(</span><span class="n">replace</span><span class="p">(</span><span class="n">refusal</span><span class="o">.</span><span class="n">ask</span><span class="p">,</span> <span class="nb">next</span><span class="o">=</span><span class="n">going</span><span class="p">))</span>
-        <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">sealed</span><span class="p">)</span> <span class="o">&gt;</span> <span class="n">LONGEST_ASK</span><span class="p">:</span>  <span class="c1"># they accept, and connect again themselves</span>
-            <span class="n">sealed</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_conditions</span><span class="o">.</span><span class="n">seal</span><span class="p">(</span><span class="n">refusal</span><span class="o">.</span><span class="n">ask</span><span class="p">)</span>
+        <span class="n">ask</span> <span class="o">=</span> <span class="n">replace</span><span class="p">(</span><span class="n">refusal</span><span class="o">.</span><span class="n">ask</span><span class="p">,</span> <span class="n">connector</span><span class="o">=</span><span class="n">connector</span><span class="p">)</span>
+        <span class="c1"># Too long, it goes without the one, then without both: they accept, and</span>
+        <span class="c1"># connect again themselves.</span>
+        <span class="k">for</span> <span class="n">kept</span> <span class="ow">in</span> <span class="p">({</span><span class="s2">"next"</span><span class="p">:</span> <span class="n">going</span><span class="p">,</span> <span class="s2">"not_now"</span><span class="p">:</span> <span class="n">not_now</span><span class="p">},</span> <span class="p">{</span><span class="s2">"next"</span><span class="p">:</span> <span class="n">going</span><span class="p">},</span> <span class="p">{}):</span>
+            <span class="n">sealed</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_conditions</span><span class="o">.</span><span class="n">seal</span><span class="p">(</span><span class="n">replace</span><span class="p">(</span><span class="n">ask</span><span class="p">,</span> <span class="o">**</span><span class="n">kept</span><span class="p">))</span>
+            <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">sealed</span><span class="p">)</span> <span class="o">&lt;=</span> <span class="n">LONGEST_ASK</span><span class="p">:</span>
+                <span class="k">break</span>
         <span class="k">return</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">CONDITIONS_PATH</span><span class="si">}</span><span class="s2">?ask=</span><span class="si">{</span><span class="n">sealed</span><span class="si">}</span><span class="s2">"</span></div>
 </div>
 

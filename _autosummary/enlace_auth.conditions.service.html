@@ -485,7 +485,7 @@ asks of this person, here and now (an <a class="reference internal" href="#enlac
 <div class="pst-scrollable-table-container"><table class="autosummary longtable table">
 <tbody>
 <tr class="row-odd"><td><p><a class="reference internal" href="#enlace_auth.conditions.service.LONGEST_ASK" title="enlace_auth.conditions.service.LONGEST_ASK"><code class="xref py py-obj docutils literal notranslate"><span class="pre">LONGEST_ASK</span></code></a></p></td>
-<td><p>A signed question longer than this is asked without where they were going.</p></td>
+<td><p>A signed question longer than this is asked without where a no is told, then without where they were going too.</p></td>
 </tr>
 </tbody>
 </table>
@@ -514,7 +514,7 @@ asks of this person, here and now (an <a class="reference internal" href="#enlac
 <tr class="row-even"><td><p><a class="reference internal" href="#enlace_auth.conditions.service.AppConditions" title="enlace_auth.conditions.service.AppConditions"><code class="xref py py-obj docutils literal notranslate"><span class="pre">AppConditions</span></code></a>(*, tables[, make, registry, ...])</p></td>
 <td><p>The conditions of a platform's apps.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#enlace_auth.conditions.service.Ask" title="enlace_auth.conditions.service.Ask"><code class="xref py py-obj docutils literal notranslate"><span class="pre">Ask</span></code></a>(who, app, require[, offer, next])</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#enlace_auth.conditions.service.Ask" title="enlace_auth.conditions.service.Ask"><code class="xref py py-obj docutils literal notranslate"><span class="pre">Ask</span></code></a>(who, app, require[, offer, next, ...])</p></td>
 <td><p>What the gate asked of one person: signed, so the page asks that and no more.</p></td>
 </tr>
 <tr class="row-even"><td><p><a class="reference internal" href="#enlace_auth.conditions.service.Refusal" title="enlace_auth.conditions.service.Refusal"><code class="xref py py-obj docutils literal notranslate"><span class="pre">Refusal</span></code></a>(kind[, pending, ask])</p></td>
@@ -731,13 +731,24 @@ addresses that read the same (<a class="reference internal" href="enlace_auth.em
 
 <dl class="py class">
 <dt class="sig sig-object py" id="enlace_auth.conditions.service.Ask">
-<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">enlace_auth.conditions.service.</span></span><span class="sig-name descname"><span class="pre">Ask</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">who</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">app</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">require</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">offer</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">()</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">next</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/enlace_auth/conditions/service.html#Ask"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#enlace_auth.conditions.service.Ask" title="Link to this definition">#</a></dt>
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">enlace_auth.conditions.service.</span></span><span class="sig-name descname"><span class="pre">Ask</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">who</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">app</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">require</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">offer</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">()</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">next</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">connector</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">not_now</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/enlace_auth/conditions/service.html#Ask"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#enlace_auth.conditions.service.Ask" title="Link to this definition">#</a></dt>
 <dd><p>Bases: <a class="reference external" href="https://docs.python.org/3/builtins/functions.html#object" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">object</span></code></a></p>
 <p>What the gate asked of one person: signed, so the page asks that and no more.</p>
 <p><code class="docutils literal notranslate"><span class="pre">who</span></code> tells whether it was asked of a given subject, and nothing else: the
 question is part of an address, which ends up in logs and histories.</p>
 <dl class="field-list simple">
 </dl>
+<dl class="py attribute">
+<dt class="sig sig-object py" id="enlace_auth.conditions.service.Ask.connector">
+<span class="sig-name descname"><span class="pre">connector</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Optional" title="(in Python v3.15)"><span class="pre">Optional</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">]</span></span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">None</span></span><a class="headerlink" href="#enlace_auth.conditions.service.Ask.connector" title="Link to this definition">#</a></dt>
+<dd><p>its name, and where a no is told to the application.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>For a connector</p>
+</dd>
+</dl>
+</dd></dl>
+
 <dl class="py attribute">
 <dt class="sig sig-object py" id="enlace_auth.conditions.service.Ask.next">
 <span class="sig-name descname"><span class="pre">next</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Optional" title="(in Python v3.15)"><span class="pre">Optional</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">]</span></span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">None</span></span><a class="headerlink" href="#enlace_auth.conditions.service.Ask.next" title="Link to this definition">#</a></dt>
@@ -749,7 +760,8 @@ question is part of an address, which ends up in logs and histories.</p>
 <dl class="py data">
 <dt class="sig sig-object py" id="enlace_auth.conditions.service.LONGEST_ASK">
 <span class="sig-prename descclassname"><span class="pre">enlace_auth.conditions.service.</span></span><span class="sig-name descname"><span class="pre">LONGEST_ASK</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">8000</span></span><a class="headerlink" href="#enlace_auth.conditions.service.LONGEST_ASK" title="Link to this definition">#</a></dt>
-<dd><p>A signed question longer than this is asked without where they were going.</p>
+<dd><p>A signed question longer than this is asked without where a no is told, then
+without where they were going too.</p>
 </dd></dl>
 
 <dl class="py class">
@@ -883,6 +895,7 @@ if there is one.</p>
 </ul>
 </li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.conditions.service.Ask"><code class="docutils literal notranslate"><span class="pre">Ask</span></code></a><ul class="nav section-nav flex-column">
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.conditions.service.Ask.connector"><code class="docutils literal notranslate"><span class="pre">Ask.connector</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.conditions.service.Ask.next"><code class="docutils literal notranslate"><span class="pre">Ask.next</span></code></a></li>
 </ul>
 </li>

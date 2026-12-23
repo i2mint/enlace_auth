@@ -872,7 +872,13 @@ window.runMermaid = runMermaid;</script>
         <span class="n">offers</span> <span class="o">=</span> <span class="p">[</span><span class="n">_shown</span><span class="p">(</span><span class="n">c</span><span class="p">,</span> <span class="n">languages</span><span class="p">)</span> <span class="k">for</span> <span class="n">c</span> <span class="ow">in</span> <span class="n">_left</span><span class="p">(</span><span class="n">asked</span><span class="o">.</span><span class="n">offer</span><span class="p">,</span> <span class="n">subject</span><span class="p">)]</span>
         <span class="k">return</span> <span class="n">_html</span><span class="p">(</span>
             <span class="n">render_ask_page</span><span class="p">(</span>
-                <span class="n">lang</span><span class="o">=</span><span class="n">lang</span><span class="p">,</span> <span class="n">ask</span><span class="o">=</span><span class="n">ask</span><span class="p">,</span> <span class="n">required</span><span class="o">=</span><span class="n">required</span><span class="p">,</span> <span class="n">offered</span><span class="o">=</span><span class="n">offers</span><span class="p">,</span> <span class="n">next_url</span><span class="o">=</span><span class="n">going</span>
+                <span class="n">lang</span><span class="o">=</span><span class="n">lang</span><span class="p">,</span>
+                <span class="n">ask</span><span class="o">=</span><span class="n">ask</span><span class="p">,</span>
+                <span class="n">required</span><span class="o">=</span><span class="n">required</span><span class="p">,</span>
+                <span class="n">offered</span><span class="o">=</span><span class="n">offers</span><span class="p">,</span>
+                <span class="n">next_url</span><span class="o">=</span><span class="n">going</span><span class="p">,</span>
+                <span class="n">connector</span><span class="o">=</span><span class="n">asked</span><span class="o">.</span><span class="n">connector</span><span class="p">,</span>
+                <span class="n">not_now</span><span class="o">=</span><span class="n">asked</span><span class="o">.</span><span class="n">not_now</span><span class="p">,</span>
             <span class="p">)</span>
         <span class="p">)</span>
 

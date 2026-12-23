@@ -12,8 +12,8 @@ asks of this person, here and now (an [`Ask`](#enlace_auth.conditions.service.As
 
 ### Module Attributes
 
-| [`LONGEST_ASK`](#enlace_auth.conditions.service.LONGEST_ASK)   | A signed question longer than this is asked without where they were going.   |
-|----------------------------------------------------------------|------------------------------------------------------------------------------|
+| [`LONGEST_ASK`](#enlace_auth.conditions.service.LONGEST_ASK)   | A signed question longer than this is asked without where a no is told, then without where they were going too.   |
+|----------------------------------------------------------------|-------------------------------------------------------------------------------------------------------------------|
 
 ### Functions
 
@@ -27,7 +27,7 @@ asks of this person, here and now (an [`Ask`](#enlace_auth.conditions.service.As
 | [`Accepted`](#enlace_auth.conditions.service.Accepted)(conditions)                             | The audience `accepted:<condition>` of an app's `[features]`.                 |
 |---------------------------------------------------------------------------------------------------|-------------------------------------------------------------------------------|
 | [`AppConditions`](#enlace_auth.conditions.service.AppConditions)(\*, tables[, make, registry, ...]) | The conditions of a platform's apps.                                          |
-| [`Ask`](#enlace_auth.conditions.service.Ask)(who, app, require[, offer, next])            | What the gate asked of one person: signed, so the page asks that and no more. |
+| [`Ask`](#enlace_auth.conditions.service.Ask)(who, app, require[, offer, next, ...])       | What the gate asked of one person: signed, so the page asks that and no more. |
 | [`Refusal`](#enlace_auth.conditions.service.Refusal)(kind[, pending, ask])                    | Why conditions keep a request out.                                            |
 
 ### *class* enlace_auth.conditions.service.Accepted(conditions)
@@ -176,7 +176,7 @@ Why nobody could be asked for *condition*; `None` when they can.
 * **Return type:**
   [`Optional`](https://docs.python.org/3/library/typing.html#typing.Optional)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str)]
 
-### *class* enlace_auth.conditions.service.Ask(who, app, require, offer=(), next=None)
+### *class* enlace_auth.conditions.service.Ask(who, app, require, offer=(), next=None, connector=None, not_now=None)
 
 Bases: [`object`](https://docs.python.org/3/builtins/functions.html#object)
 
@@ -185,13 +185,21 @@ What the gate asked of one person: signed, so the page asks that and no more.
 `who` tells whether it was asked of a given subject, and nothing else: the
 question is part of an address, which ends up in logs and histories.
 
+#### connector *: [Optional](https://docs.python.org/3/library/typing.html#typing.Optional)[[str](https://docs.python.org/3/builtins/stdtypes.html#str)]* *= None*
+
+its name, and where a no is told to the application.
+
+* **Type:**
+  For a connector
+
 #### next *: [Optional](https://docs.python.org/3/library/typing.html#typing.Optional)[[str](https://docs.python.org/3/builtins/stdtypes.html#str)]* *= None*
 
 Where they were going; `None` for a request that no person can be sent back to.
 
 ### enlace_auth.conditions.service.LONGEST_ASK *= 8000*
 
-A signed question longer than this is asked without where they were going.
+A signed question longer than this is asked without where a no is told, then
+without where they were going too.
 
 ### *class* enlace_auth.conditions.service.Refusal(kind, pending=(), ask=None)
 

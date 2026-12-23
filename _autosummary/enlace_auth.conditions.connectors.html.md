@@ -25,9 +25,13 @@ The conditions of a platform’s connectors, by resource.
 A mistake in them (a condition that nobody declared, say) is logged at the start,
 and shuts that connector and no other.
 
-#### page(refusal, going)
+#### page(refusal, going, `*`, connector=None, not_now=None)
 
 The address of the page that asks, and sends the person on to *going*.
+
+It names the *connector*, and whoever would rather not is sent to *not_now*.
+The page follows that address wherever it leads: give only one that is known to
+be the client’s.
 
 * **Return type:**
   [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)

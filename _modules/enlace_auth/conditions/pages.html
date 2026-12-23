@@ -722,7 +722,7 @@ window.runMermaid = runMermaid;</script>
 <span class="kn">from</span><span class="w"> </span><span class="nn">__future__</span><span class="w"> </span><span class="kn">import</span> <span class="n">annotations</span>
 
 <span class="kn">import</span><span class="w"> </span><span class="nn">json</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Any</span><span class="p">,</span> <span class="n">Iterable</span><span class="p">,</span> <span class="n">Mapping</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Any</span><span class="p">,</span> <span class="n">Iterable</span><span class="p">,</span> <span class="n">Mapping</span><span class="p">,</span> <span class="n">Optional</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.auth.pages</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
     <span class="n">_CSRF_JS</span><span class="p">,</span>
@@ -736,6 +736,8 @@ window.runMermaid = runMermaid;</script>
 <span class="n">_EN</span> <span class="o">=</span> <span class="p">{</span>
     <span class="s2">"ask_title"</span><span class="p">:</span> <span class="s2">"Before you continue"</span><span class="p">,</span>
     <span class="s2">"ask_intro"</span><span class="p">:</span> <span class="s2">"Read this, then tick each box to accept it."</span><span class="p">,</span>
+    <span class="s2">"ask_connector"</span><span class="p">:</span> <span class="s2">"To connect an application to </span><span class="si">{connector}</span><span class="s2">, read this, then tick each box to accept it."</span><span class="p">,</span>
+    <span class="s2">"ask_unnamed"</span><span class="p">:</span> <span class="s2">"To connect this application, read this, then tick each box to accept it."</span><span class="p">,</span>
     <span class="s2">"again"</span><span class="p">:</span> <span class="s2">"This has changed since you accepted it."</span><span class="p">,</span>
     <span class="s2">"offer_title"</span><span class="p">:</span> <span class="s2">"Your choice"</span><span class="p">,</span>
     <span class="s2">"offer_intro"</span><span class="p">:</span> <span class="s2">"You can continue without these."</span><span class="p">,</span>
@@ -744,6 +746,7 @@ window.runMermaid = runMermaid;</script>
     <span class="s2">"agree"</span><span class="p">:</span> <span class="s2">"I agree"</span><span class="p">,</span>
     <span class="s2">"continue"</span><span class="p">:</span> <span class="s2">"Continue"</span><span class="p">,</span>
     <span class="s2">"not_now"</span><span class="p">:</span> <span class="s2">"Not now"</span><span class="p">,</span>
+    <span class="s2">"not_connect"</span><span class="p">:</span> <span class="s2">"Don't connect"</span><span class="p">,</span>
     <span class="s2">"changed"</span><span class="p">:</span> <span class="s2">"This page is out of date. Loading it again…"</span><span class="p">,</span>
     <span class="s2">"failed"</span><span class="p">:</span> <span class="s2">"That did not work. Please try again."</span><span class="p">,</span>
     <span class="s2">"slow"</span><span class="p">:</span> <span class="s2">"Too many tries. Wait an hour, then open the page again."</span><span class="p">,</span>
@@ -762,6 +765,8 @@ window.runMermaid = runMermaid;</script>
 <span class="n">_FR</span> <span class="o">=</span> <span class="p">{</span>
     <span class="s2">"ask_title"</span><span class="p">:</span> <span class="s2">"Avant de continuer"</span><span class="p">,</span>
     <span class="s2">"ask_intro"</span><span class="p">:</span> <span class="s2">"Lisez ce qui suit, puis cochez chaque case pour l'accepter."</span><span class="p">,</span>
+    <span class="s2">"ask_connector"</span><span class="p">:</span> <span class="s2">"Pour connecter une application à </span><span class="si">{connector}</span><span class="s2">, lisez ce qui suit, puis cochez chaque case pour l'accepter."</span><span class="p">,</span>
+    <span class="s2">"ask_unnamed"</span><span class="p">:</span> <span class="s2">"Pour connecter cette application, lisez ce qui suit, puis cochez chaque case pour l'accepter."</span><span class="p">,</span>
     <span class="s2">"again"</span><span class="p">:</span> <span class="s2">"Ce texte a changé depuis que vous l'avez accepté."</span><span class="p">,</span>
     <span class="s2">"offer_title"</span><span class="p">:</span> <span class="s2">"À vous de choisir"</span><span class="p">,</span>
     <span class="s2">"offer_intro"</span><span class="p">:</span> <span class="s2">"Vous pouvez continuer sans accepter ce qui suit."</span><span class="p">,</span>
@@ -770,6 +775,7 @@ window.runMermaid = runMermaid;</script>
     <span class="s2">"agree"</span><span class="p">:</span> <span class="s2">"Je suis d'accord"</span><span class="p">,</span>
     <span class="s2">"continue"</span><span class="p">:</span> <span class="s2">"Continuer"</span><span class="p">,</span>
     <span class="s2">"not_now"</span><span class="p">:</span> <span class="s2">"Plus tard"</span><span class="p">,</span>
+    <span class="s2">"not_connect"</span><span class="p">:</span> <span class="s2">"Ne pas connecter"</span><span class="p">,</span>
     <span class="s2">"changed"</span><span class="p">:</span> <span class="s2">"Cette page n'est plus à jour. Elle se recharge…"</span><span class="p">,</span>
     <span class="s2">"failed"</span><span class="p">:</span> <span class="s2">"Cela n'a pas fonctionné. Réessayez."</span><span class="p">,</span>
     <span class="s2">"slow"</span><span class="p">:</span> <span class="s2">"Trop d'essais. Attendez une heure, puis rouvrez la page."</span><span class="p">,</span>
@@ -862,8 +868,14 @@ window.runMermaid = runMermaid;</script>
     <span class="n">required</span><span class="p">:</span> <span class="n">Iterable</span><span class="p">[</span><span class="nb">tuple</span><span class="p">[</span><span class="n">Mapping</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">],</span> <span class="nb">bool</span><span class="p">]],</span>
     <span class="n">offered</span><span class="p">:</span> <span class="n">Iterable</span><span class="p">[</span><span class="n">Mapping</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]],</span>
     <span class="n">next_url</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
+    <span class="n">connector</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="n">not_now</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
-<span class="w">    </span><span class="sd">"""The page the gate sends to; ``required`` pairs what to show with "again"."""</span>
+<span class="w">    </span><span class="sd">"""The page the gate sends to; ``required`` pairs what to show with "again".</span>
+
+<span class="sd">    On the way to a connector it says so, with the name of the *connector* if it has</span>
+<span class="sd">    one, and whoever would rather not goes to *not_now*, which tells the application.</span>
+<span class="sd">    """</span>
     <span class="n">say</span> <span class="o">=</span> <span class="n">texts</span><span class="p">(</span><span class="n">lang</span><span class="p">)</span>
     <span class="n">boxes</span> <span class="o">=</span> <span class="s2">""</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">_box</span><span class="p">(</span><span class="n">s</span><span class="p">,</span> <span class="n">lang</span><span class="o">=</span><span class="n">lang</span><span class="p">,</span> <span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">again</span><span class="o">=</span><span class="n">a</span><span class="p">)</span> <span class="k">for</span> <span class="n">s</span><span class="p">,</span> <span class="n">a</span> <span class="ow">in</span> <span class="n">required</span><span class="p">)</span>
     <span class="n">offers</span> <span class="o">=</span> <span class="s2">""</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">_box</span><span class="p">(</span><span class="n">s</span><span class="p">,</span> <span class="n">lang</span><span class="o">=</span><span class="n">lang</span><span class="p">,</span> <span class="n">required</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span> <span class="n">again</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span> <span class="k">for</span> <span class="n">s</span> <span class="ow">in</span> <span class="n">offered</span><span class="p">)</span>
@@ -876,15 +888,20 @@ window.runMermaid = runMermaid;</script>
             <span class="p">)</span>
             <span class="o">+</span> <span class="n">offers</span>
         <span class="p">)</span>
+    <span class="k">if</span> <span class="n">connector</span><span class="p">:</span>
+        <span class="n">intro</span> <span class="o">=</span> <span class="n">say</span><span class="p">[</span><span class="s2">"ask_connector"</span><span class="p">]</span><span class="o">.</span><span class="n">format</span><span class="p">(</span><span class="n">connector</span><span class="o">=</span><span class="n">connector</span><span class="p">)</span>
+    <span class="k">else</span><span class="p">:</span>
+        <span class="n">intro</span> <span class="o">=</span> <span class="n">say</span><span class="p">[</span><span class="s2">"ask_unnamed"</span> <span class="k">if</span> <span class="n">not_now</span> <span class="k">else</span> <span class="s2">"ask_intro"</span><span class="p">]</span>
     <span class="n">head</span> <span class="o">=</span> <span class="n">fill_template</span><span class="p">(</span>
-        <span class="s2">"&lt;h1&gt;</span><span class="si">{title}</span><span class="s2">&lt;/h1&gt;&lt;p&gt;</span><span class="si">{intro}</span><span class="s2">&lt;/p&gt;"</span><span class="p">,</span> <span class="n">title</span><span class="o">=</span><span class="n">say</span><span class="p">[</span><span class="s2">"ask_title"</span><span class="p">],</span> <span class="n">intro</span><span class="o">=</span><span class="n">say</span><span class="p">[</span><span class="s2">"ask_intro"</span><span class="p">]</span>
+        <span class="s2">"&lt;h1&gt;</span><span class="si">{title}</span><span class="s2">&lt;/h1&gt;&lt;p&gt;</span><span class="si">{intro}</span><span class="s2">&lt;/p&gt;"</span><span class="p">,</span> <span class="n">title</span><span class="o">=</span><span class="n">say</span><span class="p">[</span><span class="s2">"ask_title"</span><span class="p">],</span> <span class="n">intro</span><span class="o">=</span><span class="n">intro</span>
     <span class="p">)</span>
     <span class="n">foot</span> <span class="o">=</span> <span class="n">fill_template</span><span class="p">(</span>
         <span class="s1">'&lt;button id="go" type="submit"&gt;</span><span class="si">{go}</span><span class="s1">&lt;/button&gt;&lt;/form&gt;'</span>
         <span class="s1">'&lt;div id="msg" class="msg" role="status"&gt;&lt;/div&gt;'</span>
-        <span class="s1">'&lt;p class="later"&gt;&lt;a href="/"&gt;</span><span class="si">{not_now}</span><span class="s1">&lt;/a&gt;&lt;/p&gt;'</span><span class="p">,</span>
+        <span class="s1">'&lt;p class="later"&gt;&lt;a href="</span><span class="si">{not_now}</span><span class="s1">"&gt;</span><span class="si">{later}</span><span class="s1">&lt;/a&gt;&lt;/p&gt;'</span><span class="p">,</span>
         <span class="n">go</span><span class="o">=</span><span class="n">say</span><span class="p">[</span><span class="s2">"continue"</span><span class="p">],</span>
-        <span class="n">not_now</span><span class="o">=</span><span class="n">say</span><span class="p">[</span><span class="s2">"not_now"</span><span class="p">],</span>
+        <span class="n">not_now</span><span class="o">=</span><span class="n">not_now</span> <span class="ow">or</span> <span class="s2">"/"</span><span class="p">,</span>
+        <span class="n">later</span><span class="o">=</span><span class="n">say</span><span class="p">[</span><span class="s2">"not_connect"</span> <span class="k">if</span> <span class="n">not_now</span> <span class="k">else</span> <span class="s2">"not_now"</span><span class="p">],</span>
     <span class="p">)</span>
     <span class="n">said</span> <span class="o">=</span> <span class="n">_js_string</span><span class="p">(</span><span class="n">json</span><span class="o">.</span><span class="n">dumps</span><span class="p">({</span><span class="n">k</span><span class="p">:</span> <span class="n">say</span><span class="p">[</span><span class="n">k</span><span class="p">]</span> <span class="k">for</span> <span class="n">k</span> <span class="ow">in</span> <span class="p">(</span><span class="s2">"changed"</span><span class="p">,</span> <span class="s2">"failed"</span><span class="p">,</span> <span class="s2">"slow"</span><span class="p">)}))</span>
     <span class="n">script</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"""&lt;script&gt;</span>
