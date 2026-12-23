@@ -145,9 +145,10 @@ class SessionStore:
             return None
         if not isinstance(value, dict):
             return None
-        email = value.get("email")
-        if self._usable is not None and isinstance(email, str):
-            return value if self._usable(email) else None
+        if self._usable is not None:
+            for named in {value.get("email"), value.get("user_id")}:
+                if isinstance(named, str) and not self._usable(named):
+                    return None
         return value
 
     def delete(self, session_id: str) -> bool:

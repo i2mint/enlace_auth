@@ -128,6 +128,7 @@ def test_an_old_key_alone_takes_what_is_under_its_address(odd):
     if odd.strip() == odd:  # sessions and the like were kept under a lower-case key
         assert not kept["sessions"] and not kept["connectors"]
         assert not kept["codes"] and not kept["signed in"] and not kept["names"]
+        assert not kept["data"] and not kept["handles"]
 
 
 def test_the_account_itself_is_deleted_as_before():
@@ -272,6 +273,14 @@ def test_an_old_key_beside_the_account_it_reads_as_cannot_sign_in():
     assert (site.kept(), site.sign_ins) == before
     del site.users[ANN]  # alone, it is an account like any other
     assert open_session(site.sessions, site.users, odd, method="passkey")
+
+
+def test_a_session_is_none_when_either_of_its_names_is_not_usable():
+    sessions = SessionStore({}, usable=lambda name: name != "Ann@example.com")
+    for names in (("Ann@example.com", None), (ANN, "Ann@example.com")):
+        assert sessions.get(sessions.create(*names)) is None
+    assert sessions.get(sessions.create(ANN, ANN))
+    assert sessions.get(sessions.create(ANN))
 
 
 def test_nor_do_its_connectors_get_new_tokens():

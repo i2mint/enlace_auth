@@ -768,6 +768,16 @@ def make_account_deleter(
                 gone += bool(grant_store.remove_exact(rec["app_id"], rec["email"]))
         return gone
 
+    def _of_both(remove: Callable[[str], int]) -> Callable[..., int]:
+        """*remove* what is under the key, and, but for ``exact``, under it in lower
+        case: apps' values and usernames are kept there."""
+
+        def of_both(email: str, exact: bool = False) -> int:
+            keys = [email] if exact else dict.fromkeys((email, email.lower()))
+            return sum(int(remove(key) or 0) for key in keys)
+
+        return of_both
+
     def _remove_user_data(email: str) -> int:
         from enlace_auth.stores.validation import sanitize_key
 
@@ -840,10 +850,18 @@ def make_account_deleter(
                 share_store is not None and by_address(share_store.remove_account),
             ),
             ("grants", grant_store is not None and by_address(_remove_grants)),
-            ("user data", data and user_data is not None and _remove_user_data),
+            (
+                "user data",
+                data
+                and user_data is not None
+                and by_address(_of_both(_remove_user_data)),
+            ),
             ("last sign-in", sign_ins is not None and by_address(_forget_sign_in)),
             ("passkeys", passkeys is not None and passkeys.remove_account),
-            ("handle", handles is not None and handles.release_account),
+            (
+                "handle",
+                handles is not None and by_address(_of_both(handles.release_account)),
+            ),
             (
                 "display name",
                 display_names is not None and by_address(display_names.release_account),
