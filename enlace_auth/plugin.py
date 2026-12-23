@@ -1777,6 +1777,7 @@ def wire(parent: "FastAPI", config) -> None:
         )(share_store.links.resolve(app_id, token)),
         account_active=_make_is_active(user_backend),
         account_exists=lambda email: email in user_backend,
+        signed_in=signed_in,
         owner_key=signing_key,
         lock=user_data_lock,
         **auth_cfg.user_store_limits.as_router_kwargs(),

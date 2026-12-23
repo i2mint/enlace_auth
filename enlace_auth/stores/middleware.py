@@ -308,6 +308,7 @@ def make_store_router(
     link_access: Optional[Callable[[str, str], Optional[dict]]] = None,
     account_active: Optional[Callable[[str], bool]] = None,
     account_exists: Optional[Callable[[str], bool]] = None,
+    signed_in: Optional[Callable[[Request], bool]] = None,
     max_items: int = DEFAULT_MAX_ITEMS,
     owner_key: Optional[str] = None,
     lock: Optional[Callable[[str], ContextManager]] = None,
@@ -366,8 +367,10 @@ def make_store_router(
     signed in or not; a bad, expired or other-app token is 404 ``no_access``, and a
     link never writes. Both seams are optional: without them behaviour is as before.
 
-    A write asks for the share again once its body and its turn have come, and
+    A write asks for the share again once its body and its turn have come,
+    ``signed_in(request)`` whether the session it came with is still there, and
     ``account_active(user_id)`` whether that account may still be used (401 if not).
+    The account alone would not do: an address may be given to a new account.
     ``account_exists(owner)`` (the owner in lower case) is asked right before and right
     after it: what a write or a deletion leaves while its owner's account is being
     deleted is taken out again.
@@ -484,7 +487,9 @@ def make_store_router(
 
     def _recheck(request: Request, app_id: str, key: str) -> None:
         """Ask again right before a write: its body or its turn can take a while, and
-        the share or the account it was let in for may be gone by then."""
+        the share, the session or the account it was let in for may be gone by then."""
+        if signed_in is not None and not signed_in(request):
+            raise HTTPException(status_code=401, detail="Not authenticated")
         user_id = getattr(request.state, "user_id", None)
         if account_active is not None and not account_active(str(user_id)):
             raise HTTPException(status_code=401, detail="Not authenticated")
