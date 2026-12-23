@@ -7,12 +7,14 @@ the package, is in ``test_conditions.py``.
 
 from __future__ import annotations
 
+import json
 import secrets
 import sys
 
 import pytest
 from starlette.websockets import WebSocketDisconnect
 
+from enlace_auth.auth.cookies import sign_cookie
 from enlace_auth.conditions import service
 from enlace_auth.conditions.service import AppConditions, Ask, Refusal
 from tests.conditions_helpers import (  # noqa: F401
@@ -66,6 +68,16 @@ def test_nobody_else_is_told_that_there_are_conditions(answering):
     assert client.get("/api/notes/x").json()["auth"] == "forbidden"
     assert client.get("/api/shr/x").json()["auth"] == "shared"
     assert asked == []
+
+
+def test_a_question_from_another_version_is_out_of_date():
+    """It may say more than this one knows, after a return to an older release."""
+    key = "conditions-key-32-bytes-minimum!!"
+    asks = AppConditions(tables={}, signing_key=key)
+    given = {**vars(PENDING.ask), "since": "a later version"}
+    said = sign_cookie(json.dumps(given), key, salt="conditions-ask")
+    assert asks.unseal(asks.seal(PENDING.ask)) == PENDING.ask
+    assert asks.unseal(said) is None
 
 
 def test_something_to_accept(answering):
