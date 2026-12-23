@@ -18,14 +18,14 @@ KEYS = {name: f"{name.upper()}_KEYS" for name in ("google", "github")}
 
 @pytest.fixture
 def sign_in(tmp_path, monkeypatch):
-    """``sign_in(**env)``: a client of a platform with Google and GitHub configured."""
+    """``sign_in(**env)``: a client of a platform with *providers* configured."""
     monkeypatch.setenv("ENLACE_SIGNING_KEY", "oauth-ready-key-32bytes-minimum!!")
     for keys in KEYS.values():
         monkeypatch.delenv(f"{keys}_ID", raising=False)
         monkeypatch.delenv(f"{keys}_SECRET", raising=False)
     (tmp_path / "apps").mkdir()
 
-    def make(**env) -> TestClient:
+    def make(providers=tuple(KEYS), **env) -> TestClient:
         for name, value in env.items():
             monkeypatch.setenv(name, value)
         config = PlatformConfig(
@@ -41,6 +41,7 @@ def sign_in(tmp_path, monkeypatch):
                         "client_secret_env": f"{keys}_SECRET",
                     }
                     for name, keys in KEYS.items()
+                    if name in providers
                 },
             },
         )
@@ -85,12 +86,10 @@ def test_none_is_offered_without_authlib(sign_in, monkeypatch):
     assert client.get("/auth/login/google").status_code == 404
 
 
-def test_a_platform_with_no_keys_does_not_need_authlib(sign_in, monkeypatch):
+def test_a_platform_without_providers_does_not_need_authlib(sign_in, monkeypatch):
     def broken():
         raise AttributeError("an Authlib that does not import")
 
     monkeypatch.setattr(oauth, "_import_authlib", broken)
-    assert oauth.ready_providers({}) == {}
-    keys = {"client_id_env": "GITHUB_KEYS_ID", "client_secret_env": "GITHUB_KEYS_ID"}
-    config = oauth.OAuthProviderConfig(**keys)
-    assert oauth.ready_providers({"github": config}) == {}
+    client = sign_in(providers=())
+    assert client.get("/auth/login").status_code == 200 and _offered(client) == set()

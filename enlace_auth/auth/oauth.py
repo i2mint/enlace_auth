@@ -391,7 +391,7 @@ def ready_providers(
     {}
     """
     ready = {name: cfg for name, cfg in providers.items() if not _unset_keys(cfg)}
-    if ready:  # a platform that has none of them never imports Authlib
+    if ready:  # else a platform that uses no provider would import Authlib too
         try:
             _import_authlib()
         except ImportError:
