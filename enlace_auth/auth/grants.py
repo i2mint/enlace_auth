@@ -27,6 +27,7 @@ subdirectory rather than scanning every grant for every app.
 
 from __future__ import annotations
 
+import math
 import re
 import time
 from collections.abc import Iterator, MutableMapping
@@ -91,6 +92,8 @@ def parse_expires_at(value, *, now: Optional[float] = None) -> Optional[float]:
         raise GrantError(f"Invalid expiry value: {value!r}")
     if isinstance(value, (int, float)):
         ts = float(value)
+        if not math.isfinite(ts):  # NaN compares as neither past nor to come
+            raise GrantError(f"Invalid expiry value: {value!r}")
     else:
         s = str(value).strip()
         if not s:

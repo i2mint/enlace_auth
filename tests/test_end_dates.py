@@ -77,7 +77,7 @@ def test_an_admin_is_told_too(platform):  # noqa: F811
     assert r.status_code == 422 and "Extra inputs" in r.text
 
 
-@pytest.mark.parametrize("never", ["1e999", "true", "12", '"not a day"', "[]"])
+@pytest.mark.parametrize("never", ["1e999", "NaN", "true", "12", '"not a day"', "[]"])
 def test_what_is_no_date_to_come_is_refused(platform, never):  # noqa: F811
     kid = _signed_in(platform, KID)
     _signed_in(platform, MUM)

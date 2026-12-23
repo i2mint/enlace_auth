@@ -14,9 +14,9 @@ pydantic_core._pydantic_core.ValidationError: 1 validation error for EndDateBody
 
 from __future__ import annotations
 
-from typing import Annotated, Any, ClassVar, Union
+from typing import Any, ClassVar, Union
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, model_validator
 
 __all__ = ["EndDateBody"]
 
@@ -34,7 +34,7 @@ class EndDateBody(BaseModel):
 
     # A date ("YYYY-MM-DD", end of day UTC) or full ISO-8601 timestamp, or the epoch
     # seconds of a record; null / omitted means never.
-    expires_at: Union[Annotated[float, Field(allow_inf_nan=False)], str, None] = None
+    expires_at: Union[float, str, None] = None
 
     @model_validator(mode="before")
     @classmethod
