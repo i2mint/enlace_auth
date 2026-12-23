@@ -180,3 +180,5 @@ def test_parse_expires_unparseable_rejected():
         parse_expires_at("not-a-date")
     with pytest.raises(GrantError):
         parse_expires_at(True)  # bool guarded out
+    with pytest.raises(GrantError, match="milliseconds"):
+        parse_expires_at(1_798_592_921_687)

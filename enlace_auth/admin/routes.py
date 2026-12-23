@@ -128,14 +128,18 @@ class _ResetPasswordBody(BaseModel):
 
 
 class _CreateShareBody(EndDateBody):
+    read_back = frozenset({"granted_at", "granted_by", "active"})
     app_id: str
     owner: _NamedAddress
     grantee: _NamedAddress
     access: str = "rw"
     label: Optional[str] = None
+    # Key prefixes the share reaches; null = the whole store.
+    prefixes: Optional[list[str]] = None
 
 
 class _CreateGrantBody(EndDateBody):
+    read_back = frozenset({"granted_at", "granted_by", "active"})
     app_id: str
     email: _NamedAddress
     note: Optional[str] = None
@@ -656,8 +660,10 @@ def make_admin_router(
                 app_id,
                 body.owner,
                 body.grantee,
-                # Left out, a share keeps the access it has.
-                **body.model_dump(include={"access"} & body.model_fields_set),
+                # Left out, a share keeps the access and prefixes it has.
+                **body.model_dump(
+                    include={"access", "prefixes"} & body.model_fields_set
+                ),
                 label=body.label,
                 expires_at=parse_expires_at(body.expires_at),
                 granted_by=actor,

@@ -34,6 +34,9 @@ from enlace_auth.auth.shares import ShareError, ShareStore
 
 
 class _ShareBody(EndDateBody):
+    read_back = frozenset(
+        {"app_id", "owner", "grantee", "granted_at", "granted_by", "active"}
+    )
     # "ro" or "rw". Left out: what the share has already, "rw" for a new one.
     access: str = "rw"
     label: Optional[str] = None
@@ -42,6 +45,7 @@ class _ShareBody(EndDateBody):
 
 
 class _LinkBody(EndDateBody):
+    read_back = frozenset({"id", "app_id", "owner", "access", "created_at", "active"})
     # Its expires_at is required: a link always expires, at most 30 days out.
     prefixes: Optional[list[str]] = None
     label: Optional[str] = None

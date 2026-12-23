@@ -71,13 +71,18 @@ def _validate_app_id(app_id: str) -> str:
     return a
 
 
+#: The end of the year 9999. Milliseconds taken for seconds are past it since 1978.
+_LAST_SECOND = 253402300799
+
+
 def parse_expires_at(value, *, now: Optional[float] = None) -> Optional[float]:
     """Coerce a user-supplied expiry into epoch seconds (UTC), or ``None``.
 
     Accepts:
 
     - ``None`` / empty string → ``None`` (never expires).
-    - a number → treated as epoch seconds, returned as a float.
+    - a number → treated as epoch seconds, returned as a float (milliseconds, or
+      anything else past the year 9999, are refused).
     - ``"YYYY-MM-DD"`` → **end of that day UTC** (``23:59:59``), so the grant is
       valid through the whole named day (least-surprising "expires on this date").
     - a full ISO-8601 timestamp (``...THH:MM[:SS][±TZ|Z]``) → that instant. A
@@ -94,6 +99,8 @@ def parse_expires_at(value, *, now: Optional[float] = None) -> Optional[float]:
         ts = float(value)
         if not math.isfinite(ts):  # NaN compares as neither past nor to come
             raise GrantError(f"Invalid expiry value: {value!r}")
+        if ts > _LAST_SECOND:
+            raise GrantError("Expiry is past the year 9999: seconds, not milliseconds?")
     else:
         s = str(value).strip()
         if not s:

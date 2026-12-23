@@ -68,16 +68,77 @@ def test_an_admin_is_told_too(platform):  # noqa: F811
     _signed_in(platform, MUM)
     dad = _signed_in(platform, DAD)
     pair = {"app_id": "practice", "owner": KID, "grantee": MUM}
-    for more in (MISSPELLED, {"prefixes": ["a"]}):  # not one that this route takes
+    for more in (MISSPELLED, {"prefix": "a"}):
         assert dad.post("/_admin/api/shares", json={**pair, **more}).status_code == 422
     assert dad.get("/_admin/api/shares").json()["shares"] == []
     assert dad.post("/_admin/api/shares", json=pair).status_code == 200
     grant = {"app_id": "practice", "email": MUM}
     r = dad.post("/_admin/api/grants", json={**grant, **MISSPELLED})
-    assert r.status_code == 422 and "Extra inputs" in r.text
+    assert r.status_code == 422 and "expires" in r.json()["detail"]
+    # A grant has no access of its own: it would be a full one.
+    r = dad.post("/_admin/api/grants", json={**grant, "access": "ro"})
+    assert r.status_code == 422 and "access" in r.json()["detail"]
 
 
-@pytest.mark.parametrize("never", ["1e999", "NaN", "true", "12", '"not a day"', "[]"])
+@pytest.mark.parametrize("prefixes", [None, ["a"]])
+def test_an_admin_can_send_a_share_back_as_it_was_read(platform, prefixes):  # noqa: F811
+    _signed_in(platform, KID)
+    _signed_in(platform, MUM)
+    dad = _signed_in(platform, DAD)
+    url = "/_admin/api/shares"
+    made = {"app_id": "practice", "owner": KID, "grantee": MUM, "prefixes": prefixes}
+    r = dad.post(url, json={**made, "expires_at": "2099-06-01"})
+    assert r.json()["share"]["prefixes"] == prefixes
+    (read,) = dad.get(url).json()["shares"]
+    for sent in (read, r.json()["share"]):
+        assert dad.post(url, json=sent).status_code == 200
+    (again,) = dad.get(url).json()["shares"]
+    assert {**again, "granted_at": 0} == {**read, "granted_at": 0}
+
+
+@pytest.mark.parametrize("active", [True, False])
+def test_what_is_read_back_does_not_switch_a_share_off(platform, active):  # noqa: F811
+    kid = _signed_in(platform, KID)
+    _signed_in(platform, MUM)
+    r = kid.put(f"{URL}/{MUM}", json={"active": active})
+    assert r.status_code == (200 if active else 422)
+    assert len(kid.get(URL).json()["granted"]) == active
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        '{"expires": NaN}',
+        '{"expires": 1e999}',
+        '{"\\ud800": 1}',
+        '{"expires": "\\ud800"}',
+        "[]",
+        "null",
+        '"x"',
+    ],
+)
+def test_a_refusal_is_an_answer_whatever_was_sent(platform, body):  # noqa: F811
+    kid = _signed_in(platform, KID)
+    _signed_in(platform, MUM)
+    json_type = {"Content-Type": "application/json"}
+    r = kid.put(f"{URL}/{MUM}", content=body, headers=json_type)
+    assert r.status_code == 422
+    assert kid.get(URL).json()["granted"] == []
+
+
+@pytest.mark.parametrize(
+    "never",
+    [
+        "1e999",
+        "1e300",
+        "NaN",
+        str(int(time.time() + 86400) * 1000),
+        "true",
+        "12",
+        '"not a day"',
+        "[]",
+    ],
+)
 def test_what_is_no_date_to_come_is_refused(platform, never):  # noqa: F811
     kid = _signed_in(platform, KID)
     _signed_in(platform, MUM)
