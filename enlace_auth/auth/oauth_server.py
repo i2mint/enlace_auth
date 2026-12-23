@@ -220,6 +220,7 @@ def make_oauth_server_router(
     resource_allowlist: Mapping[str, list[str]] | None = None,
     allow_unlisted_resources: bool = False,
     resource_display_names: Mapping[str, str] | None = None,
+    conditions: Any = None,
     current_identity: Optional[Callable[[Request], Optional[Identity]]] = None,
     login_url: Optional[Callable[[str], str]] = None,
     may_authorize: Optional[MayAuthorize] = None,
@@ -287,9 +288,10 @@ def make_oauth_server_router(
     submitted. Its CSRF token approves exactly one request — this session, this
     client, redirect URI, PKCE challenge, state, scope and resource — and nothing
     after it expires (see :func:`_consent_binding`). It must be positive. It is
-    also **one-shot**: its first submit (approve or deny) spends it, through
-    *consent_claim_once*, so a double-click or a replayed POST gets the stale-form
-    page instead of a second code (#55). So is the code it leads to, spent through the
+    also **one-shot**: the first submit that is answered (approve or deny, not one that
+    is sent to accept something first) spends it, through *consent_claim_once*, so a
+    double-click or a replayed POST gets the stale-form page instead of a second code
+    (#55). So is the code it leads to, spent through the
     same claim when it is exchanged. Like *claim_once* it must be atomic across
     processes. The key is the request's binding, and a page reload re-mints a token
     for the same binding, so it must remember a claim for as long as the session
@@ -303,6 +305,13 @@ def make_oauth_server_router(
     resource with no entry gets generic copy that names no product at all; never
     default to a specific connector's name, or the next connector added inherits
     it.
+
+    *conditions* says what a person has to accept before a connector acts for them
+    (:class:`~enlace_auth.conditions.connectors.ConnectorConditions`): asked after the
+    checks of who may, before the consent page, and again at the code exchange and at
+    every refresh. What was not accepted, or was taken back, is ``invalid_grant``, and
+    the client brings its person to the page that asks. The session is not revoked: it
+    goes on once they accept. What cannot be read now is a 503, and ends nothing.
 
     Three seams let a login other than enlace's sit in front of this server
     (#98), each defaulting to the platform's own behaviour:
@@ -616,6 +625,37 @@ def make_oauth_server_router(
     # hold no credential. A gateway's binding (an epoch) is kept for its check.
     _kept = (lambda b: b) if (current_identity or may_authorize) else (lambda b: None)
 
+    def _unaccepted(email: str, resource: str):
+        """What is still to accept for *resource*; ``None`` when nothing is."""
+        return None if conditions is None else conditions.refusal(email, resource)
+
+    def _no_token_yet(email: str, resource: str) -> Optional[JSONResponse]:
+        """The answer to a client whose person has something to accept, if so."""
+        refusal = _unaccepted(email, resource)
+        if refusal is None:
+            return None
+        if refusal.kind == "pending":
+            _logger.info("oauth: no token for %s: conditions to accept", resource)
+            return JSONResponse({"error": "invalid_grant"}, status_code=400)
+        return _cannot_tell()
+
+    def _cannot_ask(lang: str) -> HTMLResponse:
+        """What a person sees where a client gets :func:`_cannot_tell`."""
+        return HTMLResponse(
+            _note_page(lang, "consent_unavailable_title", "consent_unavailable"),
+            status_code=503,
+            headers=_NO_FRAMING,
+        )
+
+    def _cannot_tell() -> JSONResponse:
+        return JSONResponse(
+            {
+                "error": "temporarily_unavailable",
+                "error_description": "What must be accepted here cannot be read now",
+            },
+            status_code=503,
+        )
+
     def _redirect_error(
         redirect_uri: str, error: str, state: str, desc: str = ""
     ) -> RedirectResponse:
@@ -829,6 +869,12 @@ def make_oauth_server_router(
                 headers=_NO_FRAMING,
             )
 
+        if refusal := _unaccepted(email, auth.resource):
+            if refusal.kind != "pending":
+                return _cannot_ask(lang)
+            here = f"{request.url.path}?{request.url.query}"
+            return RedirectResponse(conditions.page(refusal, here), status_code=303)
+
         # Always a consent page, never a code: this GET is reachable by a
         # cross-site navigation from any self-registered client (#46).
         csrf = sign_cookie(
@@ -891,6 +937,25 @@ def make_oauth_server_router(
             token.encode(), expected.encode()
         ):
             return stale
+        # Asked before the click is spent: once what was missing is accepted, or can be
+        # read again, the same request can still be approved.
+        refused = _consent_refusal(email, resource, sid)
+        if decision == "approve" and not refused:
+            if refusal := _unaccepted(email, resource):  # since the page was shown
+                if refusal.kind != "pending":
+                    return _cannot_ask(lang)
+                going = {
+                    "response_type": "code",
+                    "client_id": client_id,
+                    "redirect_uri": redirect_uri,
+                    "code_challenge": code_challenge,
+                    "code_challenge_method": "S256",
+                    "state": state,
+                    "scope": auth.scope,
+                    "resource": resource,
+                }
+                here = _with_query(request.url.path, going)
+                return RedirectResponse(conditions.page(refusal, here), status_code=303)
         # One click, one code (#55): the first submit for this binding spends it,
         # whatever the decision, so a double-click or a replay within consent_ttl
         # is stale rather than a second code for the same PKCE challenge.
@@ -901,7 +966,7 @@ def make_oauth_server_router(
         )
         if err is not None:
             return err
-        if _consent_refusal(email, resource, sid):
+        if refused:
             return _redirect_error(redirect_uri, "access_denied", state)
         if decision != "approve":
             return _redirect_error(redirect_uri, "access_denied", state)
@@ -1014,9 +1079,23 @@ def make_oauth_server_router(
         except ValueError:
             return JSONResponse({"error": "invalid_grant"}, status_code=400)
         data = code_store.get(code)
-        # One-time use, whatever the outcome. The claim says who used it: two requests
-        # at once may both read the code before either has removed it. Whoever holds the
-        # claim removes it; not there any more, it was used under an older claim.
+
+        def presented_rightly() -> bool:
+            return (
+                data["exp"] >= now
+                and data["client_id"] == client_id
+                and data["redirect_uri"] == redirect_uri
+                and _verify_pkce_s256(code_verifier, data["code_challenge"])
+            )
+
+        if data is not None and presented_rightly():
+            refusal = _unaccepted(data["email"], data["resource"])
+            if refusal is not None and refusal.kind != "pending":
+                return _cannot_tell()  # the code is kept, for the client to retry
+        # One-time use, whatever the outcome but that one. The claim says who used it:
+        # two requests at once may both read the code before either has removed it.
+        # Whoever holds the claim removes it; not there any more, it was used under an
+        # older claim.
         if data is not None:
             try:
                 if _spend("code", code):
@@ -1025,13 +1104,7 @@ def make_oauth_server_router(
                     data = None
             except KeyError:
                 data = None
-        if (
-            data is None
-            or data["exp"] < now
-            or data["client_id"] != client_id
-            or data["redirect_uri"] != redirect_uri
-            or not _verify_pkce_s256(code_verifier, data["code_challenge"])
-        ):
+        if data is None or not presented_rightly():
             return JSONResponse({"error": "invalid_grant"}, status_code=400)
         # Issued before the account's credentials changed: dead, even if the
         # revocation's scan could not see it (i2mint/enlace_auth#26).
@@ -1044,6 +1117,8 @@ def make_oauth_server_router(
         # Deleted or disabled since the code was minted: no token, no family.
         if _refusal(data["email"], data["resource"], data.get("binding")):
             return JSONResponse({"error": "invalid_grant"}, status_code=400)
+        if answer := _no_token_yet(data["email"], data["resource"]):
+            return answer
 
         body, _ = _token_payload(
             iss=_issuer(request),
@@ -1127,6 +1202,8 @@ def make_oauth_server_router(
         if refused := _refusal(email, resource, record.get("binding")):
             _revoke_family(family, reason=refused)
             return JSONResponse({"error": "invalid_grant"}, status_code=400)
+        if answer := _no_token_yet(email, resource):
+            return answer
 
         # Consume atomically or not at all -- see _claim.
         if not _claim(key):
@@ -1314,6 +1391,8 @@ def make_oauth_server_router(
         if refused := _refusal(email, resource, record.get("binding")):
             _revoke_family(family, reason=refused)
             return JSONResponse({"error": "invalid_grant"}, status_code=400)
+        if answer := _no_token_yet(email, resource):
+            return answer
 
         successor_key = record.get("successor")
         successor = refresh_store.get(successor_key) if successor_key else None

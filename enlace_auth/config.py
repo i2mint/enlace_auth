@@ -29,6 +29,7 @@ from enlace_auth.groups import expand_groups, parse_groups
 from enlace_auth.resource_policy import (
     check_require_consent,
     parse_resource_allowlist,
+    parse_resource_conditions,
     parse_resource_display_names,
 )
 
@@ -207,6 +208,15 @@ class OAuthServerConfig(_StrictModel):
             "product — never fall back to a specific connector's name."
         ),
     )
+    resource_conditions: dict[str, list[str]] = Field(
+        default_factory=dict,
+        description=(
+            "What must be accepted before a connector gets a token: maps a connector "
+            "resource URL (the same key resource_allowlist uses) to conditions of "
+            "[auth.conditions]. Asked before the consent screen, and again at every "
+            "refresh."
+        ),
+    )
 
     @model_validator(mode="after")
     def _check_resource_policy(self) -> "OAuthServerConfig":
@@ -215,7 +225,7 @@ class OAuthServerConfig(_StrictModel):
         A disabled server issues no tokens, so it may go without an allowlist; one
         that is written out is still checked, because the dashboard reports it.
         """
-        parse_resource_allowlist(
+        listed = parse_resource_allowlist(
             self.resource_allowlist,
             allow_unlisted_resources=(
                 self.allow_unlisted_resources
@@ -223,6 +233,7 @@ class OAuthServerConfig(_StrictModel):
             ),
         )
         parse_resource_display_names(self.resource_display_names)
+        parse_resource_conditions(self.resource_conditions, listed=listed)
         check_require_consent(self.require_consent)
         return self
 
@@ -675,11 +686,19 @@ class AuthConfig(_StrictModel):
     )
 
     @model_validator(mode="after")
-    def _check_terms_condition(self) -> "AuthConfig":
-        if self.signup.terms_condition is not None and not self.conditions.enabled:
+    def _check_conditions_are_on(self) -> "AuthConfig":
+        """Refuse a setting that names a condition while conditions are off."""
+        if self.conditions.enabled:
+            return self
+        if self.signup.terms_condition is not None:
             raise ValueError(
                 "[auth.signup] terms_condition names a condition, and "
                 "[auth.conditions] is off: turn it on, or use terms_version"
+            )
+        if self.oauth_server.resource_conditions:
+            raise ValueError(
+                "[auth.oauth_server.resource_conditions] names conditions, and "
+                "[auth.conditions] is off: turn it on, or remove the table"
             )
         return self
 

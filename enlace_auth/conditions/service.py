@@ -208,15 +208,39 @@ class AppConditions:
             if problem := self._not_for(app, condition, kind=kind):
                 _logger.error("enlace_auth: %r requires %s", app, problem)
                 return Refusal("unavailable")
+        return self.missing_of(app, conditions, email=email)
+
+    def missing_of(
+        self, asking: str, conditions: tuple[str, ...], *, email: Optional[str]
+    ) -> Optional[Refusal]:
+        """:meth:`missing`, for what the platform itself asks in the name of *asking*:
+        any condition there is."""
+        for condition in conditions:
+            if problem := self.why_not_asked(condition):
+                _logger.error("enlace_auth: %r requires %s", asking, problem)
+                return Refusal("unavailable")
         from enlace_conditions import PathRules
 
         asked = PathRules(require=conditions)
-        return self._refusal(app, self._make(lambda _: asked), "/", email=email)
+        return self._refusal(asking, self._make(lambda _: asked), "/", email=email)
+
+    def why_not_asked(self, condition: str) -> Optional[str]:
+        """Why nobody could be asked for *condition*; ``None`` when they can."""
+        if self.ledger is None:
+            return f"{condition}, but [auth.conditions] {self.problem}"
+        declared = self.registry.get(condition)
+        if declared is None:
+            return f"{condition}, and no condition is declared by that name"
+        if declared.mode != "once":
+            return f"{condition}, which is asked each time: that cannot be required yet"
+        if declared.current(self.answers.now()) is None:
+            return f"{condition}, and none of its versions is in force yet"
+        return None
 
     def _not_for(self, app: str, condition: str, *, kind: Optional[str]):
         """Why the code of *app* cannot require *condition*; ``None`` when it can."""
         if self.ledger is None:
-            return f"{condition}, but [auth.conditions] {self.problem}"
+            return self.why_not_asked(condition)
         declared = self.registry.get(condition)
         if declared is None:
             return f"{condition}, but no condition with that id is declared"
@@ -227,9 +251,7 @@ class AppConditions:
             )
         if kind is not None and declared.kind != kind:
             return f"{condition} as a {kind}, but it is declared as {declared.kind}"
-        if declared.mode != "once":
-            return f"{condition}, which is asked each time: that cannot be required yet"
-        return None
+        return self.why_not_asked(condition)
 
     def _refusal(self, app, conditions, asked: str, *, email) -> Optional[Refusal]:
         """What *conditions* answer to whoever has the account *email*, or to nobody."""

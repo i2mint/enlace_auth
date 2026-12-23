@@ -40,6 +40,7 @@ __all__ = [
     "ANY_ACCOUNT",
     "normalize_resource",
     "parse_resource_allowlist",
+    "parse_resource_conditions",
     "parse_resource_display_names",
 ]
 
@@ -215,6 +216,41 @@ def parse_resource_display_names(raw: Mapping[str, object] | None) -> dict[str, 
         if not isinstance(name, str) or not name.strip():
             raise ValueError(f"{field}[{resource!r}] must be a non-empty string")
         out[resource] = name
+    return out
+
+
+def parse_resource_conditions(
+    raw: Mapping[str, object] | None, *, listed: Mapping[str, object] | None = None
+) -> dict[str, tuple[str, ...]]:
+    """Validate *raw* and return ``{normalized resource: condition ids}``.
+
+    A key that names no connector of *listed* (the parsed allowlist) is an error: the
+    connector it was meant for would ask for nothing. So is any key when nothing is
+    listed: a client that spells the resource in another way, or leaves it out, would
+    then get a token that nobody was asked for. ``None`` checks neither.
+
+    >>> parse_resource_conditions({"https://a.example/api/x/mcp/": ["x.terms"]})
+    {'https://a.example/api/x/mcp': ('x.terms',)}
+    """
+    field = "resource_conditions"
+    out: dict[str, tuple[str, ...]] = {}
+    for resource, ids in _normalized_keys(raw or {}, field=field).items():
+        if (
+            not isinstance(ids, (list, tuple))
+            or not ids
+            or not all(isinstance(i, str) and i.strip() for i in ids)
+        ):
+            raise ValueError(
+                f"{field}[{resource!r}] must be a list of condition ids, at least "
+                f"one, got {ids!r}"
+            )
+        if listed is not None and resource not in listed:
+            raise ValueError(
+                f"{field}[{resource!r}] names a connector that resource_allowlist "
+                "does not list: write the same URL in both (without an allowlist, "
+                "another spelling of it would ask for nothing)"
+            )
+        out[resource] = tuple(dict.fromkeys(ids))
     return out
 
 

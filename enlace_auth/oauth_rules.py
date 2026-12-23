@@ -44,7 +44,15 @@ def hash_refresh(token: str) -> str:
 
 
 def verify_pkce_s256(verifier: str, challenge: str) -> bool:
-    """True iff ``BASE64URL(SHA256(verifier)) == challenge`` (PKCE S256, RFC 7636)."""
+    """True iff ``BASE64URL(SHA256(verifier)) == challenge`` (PKCE S256, RFC 7636).
+
+    Either comes from the client: one with a character outside ASCII matches nothing.
+
+    >>> verify_pkce_s256("\u00e9" * 43, "x"), verify_pkce_s256("a" * 43, "\u00e9")
+    (False, False)
+    """
+    if not (verifier.isascii() and challenge.isascii()):
+        return False
     expected = b64url(hashlib.sha256(verifier.encode("ascii")).digest())
     return secrets.compare_digest(expected, challenge)
 

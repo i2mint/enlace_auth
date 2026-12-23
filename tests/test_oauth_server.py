@@ -86,6 +86,7 @@ def _build(
     consent_ttl=600,
     session_store=None,
     signed_in=True,
+    conditions=None,
 ):
     session_store = SessionStore({}) if session_store is None else session_store
     sid = session_store.create(user_id=email, email=email)
@@ -118,6 +119,7 @@ def _build(
             else allow_unlisted_resources
         ),
         resource_display_names=resource_display_names,
+        conditions=conditions,
     )
     app = FastAPI()
     app.include_router(router)
@@ -369,24 +371,26 @@ def _approve(client, cookie, *, cid, challenge, redirect=REDIRECT, resource=RESO
     )
 
 
-def test_token_rejects_wrong_pkce_verifier(tmp_path):
+@pytest.mark.parametrize("wrong", ["wrong-verifier", "\u00e9" * 43])
+def test_token_rejects_wrong_pkce_verifier(tmp_path, wrong):
     client, cookie = _build(tmp_path)
     cid = _register(client)
-    _, challenge = _pkce()
+    verifier, challenge = _pkce()
     r = _approve(client, cookie, cid=cid, challenge=challenge)
     code = r.headers["location"].split("code=")[1].split("&")[0]
-    tok = client.post(
-        "/auth/oauth/token",
-        data={
-            "grant_type": "authorization_code",
-            "code": code,
-            "redirect_uri": REDIRECT,
-            "client_id": cid,
-            "code_verifier": "wrong-verifier",
-        },
-    )
-    assert tok.status_code == 400
-    assert tok.json()["error"] == "invalid_grant"
+    for tried in (wrong, verifier):  # the wrong one has spent the code
+        tok = client.post(
+            "/auth/oauth/token",
+            data={
+                "grant_type": "authorization_code",
+                "code": code,
+                "redirect_uri": REDIRECT,
+                "client_id": cid,
+                "code_verifier": tried,
+            },
+        )
+        assert tok.status_code == 400
+        assert tok.json()["error"] == "invalid_grant"
 
 
 def _authorize_params(cid, challenge, *, resource=RESOURCE, redirect=REDIRECT):

@@ -1189,6 +1189,15 @@ def _with_username_link(account_page_extras, *, enabled: bool):
     return extras
 
 
+def _connector_conditions(conditions, osc):
+    """What the connectors' people must accept (``None``: nothing)."""
+    if not osc.resource_conditions:
+        return None
+    from enlace_auth.conditions.connectors import ConnectorConditions
+
+    return ConnectorConditions(conditions, osc.resource_conditions)
+
+
 def _with_conditions_link(account_page_extras):
     """The account page's extras, plus a link to what this account accepted."""
     from enlace_auth.auth.pages import fill_template
@@ -1760,6 +1769,7 @@ def wire(parent: "FastAPI", config) -> None:
                 resource_allowlist=osc.resource_allowlist,
                 allow_unlisted_resources=osc.allow_unlisted_resources,
                 resource_display_names=osc.resource_display_names,
+                conditions=_connector_conditions(conditions, osc),
             )
             parent.include_router(oauth_server_router)
         except ImportError:
