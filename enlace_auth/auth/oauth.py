@@ -42,7 +42,7 @@ import logging
 import os
 import secrets
 import time
-from typing import Any, Callable, Iterable, Optional, Union
+from typing import Any, Callable, Iterable, Mapping, Optional, Union
 from urllib.parse import urlencode
 
 from fastapi import APIRouter, HTTPException, Request, Response
@@ -380,20 +380,44 @@ def _place(provider: str, cfg) -> str:
     return next(filter(None, places), "")
 
 
+def ready_providers(
+    providers: Mapping[str, OAuthProviderConfig],
+) -> dict[str, OAuthProviderConfig]:
+    """Those of *providers* that can be used here: Authlib is installed, and the client
+    id and the secret are in the environment. What the sign-in page offers.
+
+    >>> ready_providers({"google": OAuthProviderConfig(
+    ...     client_id_env="NOT_SET_ID", client_secret_env="NOT_SET_SECRET")})
+    {}
+    """
+    try:
+        _import_authlib()
+    except ImportError:
+        return {}
+    return {name: cfg for name, cfg in providers.items() if not _unset_keys(cfg)}
+
+
+def _unset_keys(cfg: OAuthProviderConfig) -> list[str]:
+    """The names of a provider's keys that the environment does not hold."""
+    return [n for n in (cfg.client_id_env, cfg.client_secret_env) if not os.getenv(n)]
+
+
 def _build_oauth_registry(providers: dict[str, OAuthProviderConfig]):
     OAuth = _import_authlib()
     oauth = OAuth()
-    for name, cfg in providers.items():
+    ready = ready_providers(providers)
+    for name in sorted(providers.keys() - ready.keys()):
+        _logger.warning(
+            "enlace_auth: [auth.oauth.%s] is not offered: %s not set",
+            name,
+            " and ".join(_unset_keys(providers[name])),
+        )
+    for name, cfg in ready.items():
         preset = _PROVIDER_PRESETS.get(name, {})
-        client_id = os.environ.get(cfg.client_id_env)
-        client_secret = os.environ.get(cfg.client_secret_env)
-        if not client_id or not client_secret:
-            # Skip providers whose env vars aren't set; `enlace check` surfaces this.
-            continue
         kwargs: dict[str, Any] = {
             "name": name,
-            "client_id": client_id,
-            "client_secret": client_secret,
+            "client_id": os.environ[cfg.client_id_env],
+            "client_secret": os.environ[cfg.client_secret_env],
             "client_kwargs": {
                 "scope": " ".join(cfg.scopes or preset.get("scopes", [])),
             },

@@ -1022,7 +1022,7 @@ def _wire_signup(
     configured, so it never promises a mail that only reaches the log.
     """
     from enlace_auth.auth.email import make_console_sender
-    from enlace_auth.auth.oauth import provider_label
+    from enlace_auth.auth.oauth import provider_label, ready_providers
     from enlace_auth.signup.botcheck import TimedHoneypot
     from enlace_auth.signup.codes import PendingCodes
     from enlace_auth.signup.pages import render_delete_section, render_email_section
@@ -1096,7 +1096,8 @@ def _wire_signup(
     )
     offered = cfg.email_code is True or email_sender is not None
     providers = [
-        (provider_label(name), f"/auth/login/{name}") for name in sorted(auth_cfg.oauth)
+        (provider_label(name), f"/auth/login/{name}")
+        for name in sorted(ready_providers(auth_cfg.oauth))
     ]
 
     def login_page_extras(request, next_url: str) -> dict:
