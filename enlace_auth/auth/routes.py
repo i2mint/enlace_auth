@@ -73,7 +73,7 @@ from enlace_auth.auth.revocation import (
 )
 from enlace_auth.auth.sessions import SessionStore
 from enlace_auth.features import Principal
-from enlace_auth.ratelimit import FailureLimit
+from enlace_auth.ratelimit import AccountKey, FailureLimit
 from enlace_auth.signup.texts import pick_lang, t
 
 #: A page is in the browser's language: a cache keeps one of each.
@@ -259,8 +259,8 @@ def make_auth_router(
         """
         session_id, signed_in = _live_session(request)
         if session_id and signed_in == email:
-            return f"session:{session_id}"
-        return f"account:{email}:{client_ip(request)}"
+            return AccountKey(f"session:{session_id}", account=email)
+        return AccountKey(f"account:{email}:{client_ip(request)}", account=email)
 
     def _shared_try(request: Request, app: str) -> str:
         """Whose failures a try at the password of *app* adds to.
@@ -269,9 +269,10 @@ def make_auth_router(
         may open many), else this client's, which a room behind one address shares.
         """
         _, signed_in = _live_session(request)
-        return f"app:{app}:" + (
-            f"user:{signed_in}" if signed_in else client_ip(request)
-        )
+        if signed_in:
+            # No AccountKey: it guards the app, so deleting the account does not end it.
+            return f"app:{app}:user:{signed_in}"
+        return f"app:{app}:{client_ip(request)}"
 
     @router.post("/login")
     async def login(

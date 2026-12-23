@@ -990,6 +990,7 @@ def _wire_signup(
     admin_emails: tuple[str, ...],
     delete_account,
     client_ip: Callable[..., str],
+    rate_limits,
     single_use: Optional[Callable[[str], bool]] = None,
     terms_version: Union[str, Callable[[], str], None] = None,
 ) -> dict:
@@ -1002,7 +1003,6 @@ def _wire_signup(
     configured, so it never promises a mail that only reaches the log.
     """
     from enlace_auth.auth.email import make_console_sender
-    from enlace_auth.ratelimit import SlidingWindowLimiter
     from enlace_auth.signup.botcheck import TimedHoneypot
     from enlace_auth.signup.codes import PendingCodes
     from enlace_auth.signup.pages import render_delete_section, render_email_section
@@ -1012,10 +1012,7 @@ def _wire_signup(
 
     cfg = auth_cfg.signup
     limits = cfg.limits.model_dump()
-    # On the platform's disk, so every worker process counts against one budget.
-    # drop_legacy: the store holds only rate-limit entries; old-format ones go.
-    limiter = SlidingWindowLimiter(platform_factory("rate_limits"), drop_legacy=True)
-    mail_allowed, _ = make_limit_gates(limiter, limits)
+    mail_allowed, _ = make_limit_gates(rate_limits, limits)
 
     def reset_allowed(email: str, request) -> bool:
         return mail_allowed(email, client_ip(request), kind="reset")
@@ -1064,7 +1061,7 @@ def _wire_signup(
         ),
         policy=policy,
         codes=codes,
-        rate_limiter=limiter,
+        rate_limiter=rate_limits,
         bot_check=bot_check,
         limits=limits,
         client_ip=client_ip,
@@ -1354,10 +1351,12 @@ def wire(parent: "FastAPI", config) -> None:
     from enlace_auth.auth.share_routes import make_share_router
     from enlace_auth.auth.shares import ShareStore, shares_lock
     from enlace_auth.locks import striped_file_locks
+    from enlace_auth.ratelimit import RateLimits
     from enlace_auth.stores import (
         StoreInjectionMiddleware,
         make_file_store_factory,
     )
+    from enlace_auth.stores.backends import every_key
     from enlace_auth.stores.middleware import (
         StoreAndNothingElse,
         is_reserved_segment,
@@ -1638,6 +1637,11 @@ def wire(parent: "FastAPI", config) -> None:
     handles = handles_registry if auth_cfg.handles.enabled else None
     from enlace_auth.conditions.service import make_forgetter
 
+    # On the platform's disk, so every worker process counts against one budget.
+    rate_limits = RateLimits(
+        platform_factory("rate_limits"), secret=signing_key, list_keys=every_key
+    )
+    rate_limits.sweep()
     delete_account = make_account_deleter(
         user_store=user_backend,
         credentials_changed=on_credentials_changed,
@@ -1653,6 +1657,7 @@ def wire(parent: "FastAPI", config) -> None:
             store_root=auth_cfg.stores.path,
             lock=conditions and conditions.ledger and conditions.lock,
         ),
+        forget_limits=rate_limits.forget,
     )
     signed_in = _make_signed_in(
         session_store,
@@ -1662,27 +1667,23 @@ def wire(parent: "FastAPI", config) -> None:
     )
     if conditions and conditions.ledger:
         from enlace_auth.conditions.routes import make_conditions_router
-        from enlace_auth.ratelimit import SlidingWindowLimiter
 
         parent.include_router(
             make_conditions_router(
                 conditions,
                 signed_in=signed_in,
                 cookie_domain=auth_cfg.cookie_domain,
-                rate_limiter=SlidingWindowLimiter(platform_factory("rate_limits")),
+                rate_limiter=rate_limits,
             )
         )
     if handles is not None:
         from enlace_auth.handles.routes import make_handle_router
-        from enlace_auth.ratelimit import SlidingWindowLimiter
 
         parent.include_router(
             make_handle_router(
                 registry=handles,
                 display_names=display_names,
-                rate_limiter=SlidingWindowLimiter(
-                    platform_factory("rate_limits"), drop_legacy=True
-                ),
+                rate_limiter=rate_limits,
                 check_limit=auth_cfg.handles.check_per_minute,
                 cookie_domain=auth_cfg.cookie_domain,
                 signing_key=signing_key,
@@ -1706,6 +1707,7 @@ def wire(parent: "FastAPI", config) -> None:
         admin_emails=admin_emails,
         delete_account=delete_account,
         client_ip=client_ip,
+        rate_limits=rate_limits,
         single_use=single_use,
         terms_version=terms_version,
     )
@@ -1718,15 +1720,8 @@ def wire(parent: "FastAPI", config) -> None:
     link_previews = load_link_previews(
         getattr(config, "apps", []), owns=page_owner_check(access_rules)
     )
-    from enlace_auth.ratelimit import FailureLimit
-
     signin_limits = auth_cfg.signin_limits
-    # On the platform's disk, so every worker process counts the same failures.
-    failure_limit = partial(
-        FailureLimit,
-        platform_factory("rate_limits"),
-        window=signin_limits.window_seconds,
-    )
+    failure_limit = partial(rate_limits.failures, window=signin_limits.window_seconds)
     auth_router = make_auth_router(
         session_store=session_store,
         user_store=user_backend,

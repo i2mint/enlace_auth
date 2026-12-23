@@ -655,6 +655,7 @@ _STEPS = (
     "handle",
     "display name",
     "conditions",
+    "rate limits",
 )
 #: What lets the old holder in: the next account of the address would be open to them.
 #: A share link, or a share with another account of theirs, reads its data.
@@ -685,6 +686,7 @@ def make_account_deleter(
     handles: Any = None,
     display_names: Any = None,
     forget_conditions: Optional[Callable[[str], int]] = None,
+    forget_limits: Optional[Callable[..., int]] = None,
 ) -> Callable[..., dict]:
     """Return ``delete(email, *, keep_data=False, give_up=())``: remove an account and
     what hangs off it (all but its per-user data, with ``keep_data``).
@@ -698,7 +700,9 @@ def make_account_deleter(
        key: the other spelling of the address may be another account), its per-user data
        (every key under ``{email}/`` in the base store), its last-sign-in time, its
        passkeys, its handle (released into quarantine with the email erased) and display
-       name, and what it accepted (``forget_conditions``).
+       name, what it accepted (``forget_conditions``), and what the rate limits counted
+       of it (``forget_limits``, :meth:`enlace_auth.ratelimit.RateLimits.forget`), but
+       for its tries at an app's shared password, which guard the app.
     4. When nothing failed, the address is free again.
 
     So nobody gets what a failed step left behind, and asking for the same deletion
@@ -807,6 +811,15 @@ def make_account_deleter(
                     gone += 1
         return gone
 
+    def _forget_limits(email: str, exact: bool = False) -> int:
+        # Counted under the address as it was typed: in lower case, and in either
+        # spelling of an internationalized domain, unless that is another account's.
+        names = {email}
+        if not exact:
+            names.add(email.lower())
+            names |= {o for o in account_spellings(email) if o not in user_store}
+        return forget_limits(*sorted(names))
+
     def _forget_sign_in(email: str, exact: bool = False) -> int:
         try:
             del sign_ins[email if exact else email.lower()]
@@ -880,6 +893,7 @@ def make_account_deleter(
                 display_names is not None and by_address(display_names.release_account),
             ),
             ("conditions", forget_conditions),
+            ("rate limits", forget_limits is not None and by_address(_forget_limits)),
         ]
         for what, step in steps:
             if not step:
