@@ -742,14 +742,19 @@ def make_account_deleter(
     )
 
     def _exact(email: str) -> dict:
-        """What to tell the steps when *email* is an old key beside another account.
+        """What to tell the steps when *email* is an old key beside another account that
+        reads as the same address, old or not: the last one takes what they share.
 
         Decided once, before the first: an account made since is no reason to spare what
         this one leaves. A key that is not listed itself is that other account, on a
         disk that ignores case.
         """
-        twin = is_listed(records, email) and reads_as_another(records, email)
-        return {"exact": True} if twin else {}
+        address = _as_read(email)
+        if email == address:
+            return {}
+        listed = {*every_key(records), *every_key(records.deletions)}
+        twin = any(_as_read(key) == address for key in listed - {email})
+        return {"exact": True} if twin and email in listed else {}
 
     def _end_sessions(email: str, exact: dict) -> dict:
         ended = credentials_changed(email, **exact)
@@ -773,8 +778,15 @@ def make_account_deleter(
         case: apps' values and usernames are kept there."""
 
         def of_both(email: str, exact: bool = False) -> int:
-            keys = [email] if exact else dict.fromkeys((email, email.lower()))
-            return sum(int(remove(key) or 0) for key in keys)
+            gone, failed = 0, []
+            for key in [email] if exact else dict.fromkeys((email, email.lower())):
+                try:
+                    gone += int(remove(key) or 0)
+                except Exception as error:  # noqa: BLE001 - do the other, then say so
+                    failed.append(error)
+            if failed:
+                raise failed[0]
+            return gone
 
         return of_both
 
@@ -818,8 +830,9 @@ def make_account_deleter(
             if exact and share_store is not None:
                 _logger.warning(
                     "enlace_auth: deleting %r: shares and share links are kept under "
-                    "the address %r, and stay with that account. Whoever was signed in "
-                    "with the old key could make some: have them looked at.",
+                    "the address %r, for the other account that reads as it. Whoever "
+                    "was signed in with the old key could make some: have them looked "
+                    "at.",
                     email,
                     _as_read(email),
                 )

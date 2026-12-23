@@ -122,13 +122,47 @@ def test_an_old_key_alone_takes_what_is_under_its_address(odd):
     """No other account reads as it: what is under the address is its own."""
     site = _Platform(odd, ANN, BOB)
     del site.users[ANN]
+    site.give(odd)
     site.delete(odd)
     kept = site.kept()
+    assert f"{odd}/game/a" not in kept["data"]
     assert not kept["shares"] and not kept["links"]
     if odd.strip() == odd:  # sessions and the like were kept under a lower-case key
         assert not kept["sessions"] and not kept["connectors"]
         assert not kept["codes"] and not kept["signed in"] and not kept["names"]
         assert not kept["data"] and not kept["handles"]
+
+
+@pytest.mark.parametrize(
+    "first, last",
+    [("Ann@example.com", "ANN@example.com"), (" Ann@example.com", " ann@example.com")],
+)
+def test_of_two_old_keys_the_last_one_takes_what_they_share(first, last):
+    site = _Platform(ANN, first, last, BOB)
+    del site.users[ANN]
+    site.data[f"{last.lower()}/game/b"] = 1
+    before = site.kept()
+    site.delete(first)
+    assert site.kept() == before
+    site.delete(last)
+    kept = site.kept()
+    assert f"{last.lower()}/game/b" not in kept["data"] and not kept["shares"]
+
+
+def test_what_is_under_the_address_goes_even_when_the_rest_cannot():
+    odd = "Ann@example.com"
+
+    class Half(dict):
+        def __delitem__(self, key):
+            if key.startswith(odd):
+                raise OSError("the disk")
+            super().__delitem__(key)
+
+    data = Half({f"{odd}/game/a": 1, f"{ANN}/game/a": 1})
+    removed = make_account_deleter(
+        user_store={odd: {}}, credentials_changed=lambda *a, **k: None, user_data=data
+    )(odd)
+    assert removed["user data"] is None and list(data) == [f"{odd}/game/a"]
 
 
 def test_the_account_itself_is_deleted_as_before():
