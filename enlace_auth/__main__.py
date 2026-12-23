@@ -462,14 +462,21 @@ def delete_user(
             for what would let the old holder in (sessions, passkeys, shares).
         toml: Path to platform.toml (default: ./platform.toml).
     """
+    import os
+
     from enlace_auth.auth.accounts import (
         account_to_delete,
         is_listed,
         make_account_deleter,
+        unfinished_deletions,
     )
+    from enlace_auth.auth.identities import LinkedIdentities
     from enlace_auth.conditions.service import make_forgetter
     from enlace_auth.handles import DisplayNames
+    from enlace_auth.plugin import _MIN_SIGNING_KEY_LEN
+    from enlace_auth.ratelimit import RateLimits
     from enlace_auth.stores import make_file_store_factory
+    from enlace_auth.stores.backends import every_key
 
     toml_path = Path(toml)
     users = _load_user_store(toml_path)
@@ -501,6 +508,23 @@ def delete_user(
 
     stores = make_file_store_factory(auth.stores.path)
     handles = _load_handles(toml_path)  # also when off: erase what it kept
+    signing_key = os.environ.get(auth.signing_key_env, "").strip()
+    if len(signing_key) < _MIN_SIGNING_KEY_LEN:  # not the server's: it takes none such
+        signing_key = ""
+    limits = signing_key and RateLimits(
+        stores("rate_limits"), secret=signing_key, list_keys=every_key
+    )
+    # Held for them by an earlier try: only the key finishes that, or --give-up. One
+    # that was cut off says nothing of them, and is finished without: what they counted
+    # names nobody, and goes by itself.
+    held_for_limits = "rate limits" in unfinished_deletions(users).get(key, [])
+
+    no_key_said = f"{auth.signing_key_env} is not set, or too short to be the server's"
+
+    def no_key(*_accounts: str) -> int:
+        raise OSError(f"{no_key_said}: their names need the server's")
+
+    forget_limits = limits.forget if limits else no_key if held_for_limits else None
 
     user_data = _load_user_data(toml_path)
     delete = make_account_deleter(
@@ -511,9 +535,13 @@ def delete_user(
         user_data=user_data,
         sign_ins=stores("sign_ins"),
         passkeys=_load_passkeys(toml_path),
+        identities=LinkedIdentities(
+            stores("linked_identities"), users, list_keys=every_key
+        ),
         handles=handles,
         display_names=DisplayNames(stores("handle_display_names"), registry=handles),
         forget_conditions=make_forgetter(auth.conditions, store_root=auth.stores.path),
+        forget_limits=forget_limits,
     )
     try:
         given_up = [what.strip() for what in give_up.split(",") if what.strip()]
@@ -538,6 +566,11 @@ def delete_user(
         print(f"  {what}: {'FAILED (see the log)' if n is None else n}")
     if user_data is not None and "user data" not in removed:
         print("  user data: kept (--keep-data)")
+    if forget_limits is None:
+        print(
+            f"  rate limits: not looked at, {no_key_said} "
+            "(what they counted names nobody, and goes by itself)"
+        )
     if set(failed) - set(given_up):
         print(
             f"Nobody can sign up with {key} until the rest is removed: put that right, "
@@ -863,20 +896,56 @@ def list_connector_sessions(*, json: bool = False, toml: str = "platform.toml"):
     Answers the question that went unanswered for a day during the outage this
     was written after: *does this connector currently have a working session,
     and whose is it?* A connector's process being healthy says nothing about it.
+    A session that was ended is left out, also when a record of it is still there.
     """
     import json as json_module
+    import time
+
+    from enlace_auth.auth.revocation import (
+        RevocationUnknown,
+        authorized_before_revocation,
+        read_mark,
+        revoked_family_key,
+    )
+    from enlace_auth.stores.backends import every_key
 
     store = _load_refresh_store(Path(toml))
+    server = coerce_auth_config(PlatformConfig.from_toml(Path(toml)).auth).oauth_server
+    lifetime = server.refresh_family_max_lifetime_seconds
     families: dict[str, dict] = {}
-    for key in store:
+    unread, unknown, now = 0, set(), time.time()
+
+    def ended(record: dict) -> bool:
+        """Whether the server refuses it, though it has not removed it yet."""
+        ends = [record.get(end) for end in ("exp", "family_exp")]
+        return (
+            any(isinstance(end, (int, float)) and 0 < end <= now for end in ends)
+            or read_mark(store, revoked_family_key(record["family"])) is not None
+            or authorized_before_revocation(store, record, family_max_lifetime=lifetime)
+        )
+
+    try:
+        keys = every_key(store)
+    except OSError as e:
+        print(f"The store of connector sessions cannot be listed: {e}", file=sys.stderr)
+        sys.exit(1)
+    for key in keys:
         try:
             record = store[key]
+            if not isinstance(record, dict) or record.get("consumed_at") is not None:
+                continue  # spent tokens are tombstones, not sessions
+            if not record.get("family") or not record.get("email"):
+                continue  # revocation markers, not sessions
+            if ended(record):
+                continue
         except KeyError:
             continue
-        if not record or record.get("consumed_at") is not None:
-            continue  # spent tokens are tombstones, not sessions
-        if not record.get("family") or not record.get("email"):
-            continue  # revocation markers, not sessions
+        except OSError:
+            unread += 1
+            continue
+        except RevocationUnknown:
+            unknown.add(record["family"])
+            continue
         families[record.get("family", key)] = {
             "family": record.get("family"),
             "email": record.get("email"),
@@ -886,6 +955,18 @@ def list_connector_sessions(*, json: bool = False, toml: str = "platform.toml"):
             "expires_at": record.get("exp"),
             "family_expires_at": record.get("family_exp"),
         }
+    if unread:
+        print(
+            f"{unread} record(s) of the store cannot be read by this user: what they "
+            "say is not in this list.",
+            file=sys.stderr,
+        )
+    if unknown:
+        print(
+            f"Not in this list either, for the mark that may have ended them cannot be "
+            f"read: {', '.join(sorted(unknown))}.",
+            file=sys.stderr,
+        )
     rows = sorted(
         families.values(), key=lambda r: (r["resource"] or "", r["email"] or "")
     )

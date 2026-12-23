@@ -327,7 +327,7 @@ class AccountRecords(MutableMapping):
 
 
 def _is_stored(marks: MutableMapping, email: str) -> bool:
-    """Whether there is a mark: a file store says so even when it cannot be read."""
+    """Whether it is there: a file store says so even when it cannot be read."""
     stored = getattr(marks, "stored", None)
     return stored(email) if callable(stored) else email in marks
 
@@ -439,6 +439,44 @@ def with_new_password(password_hash: str, *, over: Any = ANY_PASSWORD, recovery:
         return record
 
     return change
+
+
+def record_or_none(store: MutableMapping, key: str) -> Any:
+    """What is stored under *key*, or None when nothing is. Raises ``OSError`` when
+    something is there and cannot be read, or is damaged.
+
+    >>> record_or_none({"a@x.io": {"n": 1}}, "a@x.io"), record_or_none({}, "a@x.io")
+    ({'n': 1}, None)
+    """
+    try:
+        return store[key]
+    except KeyError:
+        users = store.users if isinstance(store, AccountRecords) else store
+        if _is_stored(users, key):
+            raise OSError(f"a damaged record: {key!r}") from None
+        return None
+
+
+def disabled_accounts(user_store: MutableMapping) -> Iterator[tuple[str, Any]]:
+    """Each disabled account and its record; an ``OSError`` when they cannot be listed.
+    A mark counts, readable or not. An account whose record cannot be read is left out,
+    and said in the log: it must not stand in the way of everybody else.
+
+    >>> users = AccountRecords({"a@x.io": {}, "b@x.io": {}}, {})
+    >>> _ = users.set_disabled("a@x.io", True, now=5)
+    >>> list(disabled_accounts(users))
+    [('a@x.io', {})]
+    """
+    marked = isinstance(user_store, AccountRecords)
+    records = user_store.users if marked else user_store
+    for email in every_key(user_store.disabled if marked else user_store):
+        try:
+            record = record_or_none(records, email)
+        except OSError as e:
+            _logger.error("The record of a disabled account cannot be read: %s", e)
+            continue
+        if record is not None and (marked or is_disabled(record)):
+            yield email, record
 
 
 def is_being_deleted(user_store: MutableMapping, email: str) -> bool:
@@ -652,9 +690,11 @@ _STEPS = (
     "user data",
     "last sign-in",
     "passkeys",
+    "linked identities",
     "handle",
     "display name",
     "conditions",
+    "rate limits",
 )
 #: What lets the old holder in: the next account of the address would be open to them.
 #: A share link, or a share with another account of theirs, reads its data.
@@ -682,9 +722,11 @@ def make_account_deleter(
     user_data: Any = None,
     sign_ins: Any = None,
     passkeys: Any = None,
+    identities: Any = None,
     handles: Any = None,
     display_names: Any = None,
     forget_conditions: Optional[Callable[[str], int]] = None,
+    forget_limits: Optional[Callable[..., int]] = None,
 ) -> Callable[..., dict]:
     """Return ``delete(email, *, keep_data=False, give_up=())``: remove an account and
     what hangs off it (all but its per-user data, with ``keep_data``).
@@ -697,8 +739,11 @@ def make_account_deleter(
        failing alone: the shares naming it, its runtime grants (stored under exactly its
        key: the other spelling of the address may be another account), its per-user data
        (every key under ``{email}/`` in the base store), its last-sign-in time, its
-       passkeys, its handle (released into quarantine with the email erased) and display
-       name, and what it accepted (``forget_conditions``).
+       passkeys, which outside identities open it, its handle (released into quarantine
+       with the email erased) and display name, what it accepted
+       (``forget_conditions``), and what the rate limits counted
+       of it (``forget_limits``, :meth:`enlace_auth.ratelimit.RateLimits.forget`), but
+       for its tries at an app's shared password, which guard the app.
     4. When nothing failed, the address is free again.
 
     So nobody gets what a failed step left behind, and asking for the same deletion
@@ -807,6 +852,15 @@ def make_account_deleter(
                     gone += 1
         return gone
 
+    def _forget_limits(email: str, exact: bool = False) -> int:
+        # Counted under the address as it was typed: in lower case, and in either
+        # spelling of an internationalized domain, unless that is another account's.
+        names = {email}
+        if not exact:
+            names.add(email.lower())
+            names |= {o for o in account_spellings(email) if o not in user_store}
+        return forget_limits(*sorted(names))
+
     def _forget_sign_in(email: str, exact: bool = False) -> int:
         try:
             del sign_ins[email if exact else email.lower()]
@@ -871,6 +925,7 @@ def make_account_deleter(
             ),
             ("last sign-in", sign_ins is not None and by_address(_forget_sign_in)),
             ("passkeys", passkeys is not None and passkeys.remove_account),
+            ("linked identities", identities is not None and identities.forget_account),
             (
                 "handle",
                 handles is not None and by_address(_of_both(handles.release_account)),
@@ -880,6 +935,7 @@ def make_account_deleter(
                 display_names is not None and by_address(display_names.release_account),
             ),
             ("conditions", forget_conditions),
+            ("rate limits", forget_limits is not None and by_address(_forget_limits)),
         ]
         for what, step in steps:
             if not step:

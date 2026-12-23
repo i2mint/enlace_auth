@@ -67,7 +67,8 @@ from enlace_auth.auth.passwords import (
 )
 from enlace_auth.auth.share_links import hash_token
 from enlace_auth.emails import normalize_email, resolve_account
-from enlace_auth.ratelimit import RateLimiter, SlidingWindowLimiter
+from enlace_auth.ratelimit import AccountKey, RateLimiter, SlidingWindowLimiter
+from enlace_auth.refusals import RefusalRoute
 from enlace_auth.signup import pages as signup_pages
 from enlace_auth.signup.botcheck import BotCheck, TimedHoneypot
 from enlace_auth.signup.codes import PendingCodes
@@ -134,18 +135,20 @@ def make_limit_gates(
         return all(results)
 
     def mail_allowed(email: str, ip: str, *, kind: str = "signin") -> bool:
+        to_address = AccountKey(f"mail:{kind}:addr:{email}", account=email)
         return _within(
             [
-                (f"mail:{kind}:addr:{email}", lim["mail_per_address"]),
+                (to_address, lim["mail_per_address"]),
                 (f"mail:{kind}:ip:{ip}", lim["mail_per_ip"]),
                 (f"mail:{kind}:all", lim["mail_global"]),
             ]
         )
 
     def verify_allowed(email: str, ip: str) -> bool:
+        of_address = AccountKey(f"verify:addr-ip:{email}:{ip}", account=email)
         return _within(
             [
-                (f"verify:addr-ip:{email}:{ip}", lim["verify_per_address"]),
+                (of_address, lim["verify_per_address"]),
                 (f"verify:ip:{ip}", lim["verify_per_ip"]),
                 ("verify:all", lim["verify_global"]),
             ]
@@ -230,7 +233,7 @@ def make_signup_router(
         terms_version: stored on each account created, as the terms there were; or
             what says so when the account is made.
     """
-    router = APIRouter(prefix="/auth")
+    router = APIRouter(prefix="/auth", route_class=RefusalRoute)
     policy = policy or SignupPolicy(default="closed")
     codes = codes or PendingCodes({}, signing_key=signing_key)
     _mail_allowed, _verify_allowed = make_limit_gates(

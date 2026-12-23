@@ -144,7 +144,7 @@ client.post(
 
 The cookie is set only by `/auth/*`, `/_admin` and `protected:*` apps. Public pages set no cookie, so a public page that must POST has to call `/auth/csrf` itself. Sub-app APIs under `/api/` are exempt because the session cookie is `SameSite=Lax`.
 
-Too many wrong passwords from one client for one account (10 in five minutes) or one shared-password app (100) get a 429 from `/auth/login`, `/auth/shared-login` and `/auth/me/password`, whatever the password: wait the `Retry-After` seconds. `[auth.signin_limits]` changes the numbers.
+Too many wrong passwords from one client for one account (10 in five minutes), for all accounts together (300 at least; clients with an address of the internet only) or for one shared-password app (100) get a 429 from `/auth/login`, `/auth/shared-login` and `/auth/me/password`, whatever the password: wait the `Retry-After` seconds. `[auth.signin_limits]` changes the numbers.
 
 An app opts its own write paths into the check from its `app.toml`: `csrf = ["edit"]` (those sub-paths, under both `/api/{app}/` and `/{app}/`) or `csrf = true` (the whole app, proxied apps included). Its client then fetches `/auth/csrf` and sends `X-CSRF-Token` on every POST, PUT, PATCH and DELETE there. Without the key nothing changes. An app served at the site root cannot opt in.
 
@@ -210,7 +210,7 @@ def has_feature(request, name):
 
 **From the app's own code**, where no path stands for what is asked (`from enlace_auth.conditions import require_conditions, require_purposes`): `Depends(require_conditions("notes.family"))` on a route, or `request.state.conditions.require("notes.ai")` anywhere in a request (not in an app that runs in a process of its own: 503). Whoever has not accepted gets the gate's own answer (the page that asks, or the 403 with `accept_url`), so the app writes no refusal of its own; one it does write, for another reason, is left as it is. An `HTTPException` handler of the app's own must pass `exc.headers` on, or nobody is asked. Without FastAPI, answer with the exception's `status_code` and `headers`. `require_purposes` takes only conditions of `kind = "purpose"`; put it where the data is used, not where the button is shown. It also gives a page to accept later what an `offer` asked only once.
 
-**For a connector** (an MCP client carries a token and no session, so the gate cannot ask): name what its person must have accepted in `[auth.oauth_server.resource_conditions]`, by the same resource URL as in `resource_allowlist`, which it needs. It is asked before the consent screen and at every refresh. An app's own rules do not hold for its connector.
+**For a connector** (an MCP client carries a token and no session, so the gate cannot ask): name what its person must have accepted in `[auth.oauth_server.resource_conditions]`, by the same resource URL as in `resource_allowlist`, which it needs. It is asked before the consent screen and at every refresh; "Don't connect" answers the client `error=access_denied`. An app's own rules do not hold for its connector.
 
 **Later, with no core change**: an audience entry `kind:value` (`pct:10` for a canary, `tier:pro` for a paid tier) is decided by a resolver registered for `kind` (`enlace_auth.features.admits(..., resolvers=...)`, wired in `enlace_auth.plugin.feature_resolvers`). A resolver gets `(value, principal, (app, feature))`, so a canary can hash per feature. Of those two, none ships yet, and an entry with no resolver admits nobody.
 

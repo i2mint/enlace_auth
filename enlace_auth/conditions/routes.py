@@ -27,7 +27,8 @@ from enlace_auth.auth.pages import (
 )
 from enlace_auth.conditions.pages import render_ask_page, render_mine_page, texts
 from enlace_auth.conditions.service import CONDITIONS_PATH, AppConditions, Ask
-from enlace_auth.ratelimit import SlidingWindowLimiter
+from enlace_auth.ratelimit import AccountKey, SlidingWindowLimiter
+from enlace_auth.refusals import RefusalRoute
 from enlace_auth.signup.texts import pick_lang
 
 _logger = logging.getLogger("enlace_auth")
@@ -75,12 +76,13 @@ def make_conditions_router(
     """
     from enlace_conditions import NotAcceptable, UnreadableLedger
 
-    router = APIRouter(prefix=CONDITIONS_PATH)
+    router = APIRouter(prefix=CONDITIONS_PATH, route_class=RefusalRoute)
     answers, registry = conditions.answers, conditions.registry
     allow = rate_limiter or SlidingWindowLimiter({})
 
-    def _limit(subject: str) -> None:
-        key = f"conditions:{subject}"
+    def _limit(request: Request, subject: str) -> None:
+        # The account by its key, as its deletion names it: the subject is a hash.
+        key = AccountKey(f"conditions:{subject}", account=request.state.user_email)
         if not allow(key, limit=change_limit, window=change_window_seconds):
             raise HTTPException(status_code=429, detail="Too many requests; slow down.")
 
@@ -154,7 +156,13 @@ def make_conditions_router(
         offers = [_shown(c, languages) for c in _left(asked.offer, subject)]
         return _html(
             render_ask_page(
-                lang=lang, ask=ask, required=required, offered=offers, next_url=going
+                lang=lang,
+                ask=ask,
+                required=required,
+                offered=offers,
+                next_url=going,
+                connector=asked.connector,
+                not_now=asked.not_now,
             )
         )
 
@@ -237,7 +245,7 @@ def make_conditions_router(
         recorded again, so a second try after a failure is safe.
         """
         subject = _me(request)
-        _limit(subject)
+        _limit(request, subject)
         asked = _asked_of(subject, body.ask)
         given = [shown.condition for shown in body.accepted]
         if not set(given) <= {*asked.require, *asked.offer} or not set(
@@ -306,7 +314,7 @@ def make_conditions_router(
     def withdraw(body: _WithdrawBody, request: Request) -> dict:
         """Take an acceptance back. It counts from the next request on."""
         subject = _me(request)
-        _limit(subject)
+        _limit(request, subject)
         try:
             with _recording(request):
                 fact = answers.withdraw(subject, body.condition)

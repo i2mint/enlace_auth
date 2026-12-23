@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "enlace_auth"
-version = "0.1.122"
+version = "0.1.131"
 description = "Authentication, sessions, admin dashboard, and per-user stores for the enlace platform"
 readme = "README.md"
 requires-python = ">=3.10"
@@ -76,6 +76,7 @@ ignore = ["D203"]
 "enlace_auth/signup/texts.py" = ["E501"]
 "enlace_auth/signup/pages.py" = ["E501"]
 "enlace_auth/passkeys/texts.py" = ["E501"]
+"enlace_auth/conditions/pages.py" = ["E501"]
 "enlace_auth/passkeys/pages.py" = ["E501"]
 "tests/test_passkeys.py" = ["E501"]
 

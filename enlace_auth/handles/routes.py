@@ -55,7 +55,8 @@ from enlace_auth.auth.pages import PRIVATE_PAGE_HEADERS, safe_next
 from enlace_auth.handles.display import DisplayNameError, DisplayNames
 from enlace_auth.handles.page import render_choose_page
 from enlace_auth.handles.registry import HandleError, HandleRegistry
-from enlace_auth.ratelimit import RateLimiter, SlidingWindowLimiter
+from enlace_auth.ratelimit import AccountKey, RateLimiter, SlidingWindowLimiter
+from enlace_auth.refusals import RefusalRoute
 from enlace_auth.signup.texts import pick_lang
 
 #: HTTP status of each HandleError code
@@ -104,7 +105,7 @@ def make_handle_router(
     once the body has come, and again under the registry's lock: by then the account may
     be deleted, and its address somebody else's.
     """
-    router = APIRouter(prefix="/auth/handles")
+    router = APIRouter(prefix="/auth/handles", route_class=RefusalRoute)
     allow = rate_limiter or SlidingWindowLimiter({})
 
     def _me(request: Request) -> str:
@@ -125,9 +126,8 @@ def make_handle_router(
         return hmac.new(signing_key.encode(), said, sha256).hexdigest()
 
     def _limit(what: str, account: str, limit: int) -> None:
-        if not allow(
-            f"handle-{what}:{account}", limit=limit, window=check_window_seconds
-        ):
+        key = AccountKey(f"handle-{what}:{account}", account=account)
+        if not allow(key, limit=limit, window=check_window_seconds):
             raise HTTPException(status_code=429, detail="Too many requests; slow down.")
 
     def _refuse(err: HandleError) -> HTTPException:

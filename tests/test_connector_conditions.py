@@ -40,13 +40,15 @@ class _Conditions:
     """As ``ConnectorConditions``: refuses for the reason it is given."""
 
     kind = None
+    resources = frozenset()
 
     def refusal(self, email, resource):
         assert (email, resource) == (EMAIL, RESOURCE)
         return Refusal(self.kind) if self.kind else None
 
-    def page(self, refusal, going):
+    def page(self, refusal, going, **about):
         assert refusal.kind == "pending"
+        self.about = about
         return f"/ask?going={going}"
 
 
@@ -66,7 +68,12 @@ def _exchange(client, cid, location, verifier):
 @pytest.fixture
 def connector(tmp_path):
     conditions = _Conditions()
-    client, cookie = _build(tmp_path, refresh_store={}, conditions=conditions)
+    client, cookie = _build(
+        tmp_path,
+        refresh_store={},
+        conditions=conditions,
+        resource_display_names={RESOURCE: "Ann & Co"},
+    )
     return client, cookie, _register(client), conditions
 
 
@@ -82,6 +89,35 @@ def test_the_browser_goes_to_the_page_that_asks(connector):
     assert going.startswith("/auth/oauth/authorize?") and f"client_id={cid}" in going
     conditions.kind = None
     assert 'name="csrf"' in client.get(going).text  # and then comes back to consent
+
+
+def _no(state):
+    return {
+        "connector": "Ann & Co",
+        "not_now": f"{REDIRECT}?error=access_denied&state={state}",
+    }
+
+
+def test_the_page_can_tell_the_application_no(connector):
+    client, cookie, cid, conditions = connector
+    form = _shown(client, cookie, cid, _pkce()[1])
+    conditions.kind = "pending"
+    _click(client, form)  # asked for something since the consent page was shown
+    assert conditions.about == _no("")
+    params = {**_authorize_params(cid, _pkce()[1]), "state": "s&1"}
+    client.get("/auth/oauth/authorize", params=params, follow_redirects=False)
+    assert conditions.about == _no("s%261")
+
+
+def test_a_client_that_is_gone_is_sent_no_answer(tmp_path):
+    """The address of the no is one that is registered now, not when the page came."""
+    conditions, clients = _Conditions(), {}
+    client, cookie = _build(tmp_path, client_store=clients, conditions=conditions)
+    form = _shown(client, cookie, _register(client), _pkce()[1])
+    conditions.kind = "pending"
+    clients.clear()
+    r = _click(client, form)
+    assert r.status_code == 400 and "location" not in r.headers
 
 
 def test_what_was_taken_back_gives_no_token(connector):
@@ -166,6 +202,23 @@ def test_a_code_is_kept_while_nobody_can_tell_and_no_longer(connector):
     assert _exchange(client, cid, location, verifier).status_code == 400
 
 
+def test_a_code_is_not_lost_to_a_second_read_that_fails(connector):
+    client, cookie, cid, conditions = connector
+    verifier, challenge = _pkce()
+    r = _approve(client, cookie, cid=cid, challenge=challenge)
+    reads, first_read = [], conditions.refusal
+
+    def refusal(email, resource):
+        reads.append(resource)
+        return (
+            first_read(email, resource) if len(reads) == 1 else Refusal("unavailable")
+        )
+
+    conditions.refusal = refusal
+    assert _exchange(client, cid, r.headers["location"], verifier).status_code == 200
+    assert len(reads) == 1
+
+
 @pytest.mark.parametrize(
     "kind, status", [("pending", 400), ("unavailable", 503), ("unclear", 503)]
 )
@@ -219,6 +272,21 @@ class _Asks:
         return "x" * (9_000 if ask.next else 10)
 
 
+def test_a_question_that_is_too_long_keeps_what_it_can():
+    asks = _Asks()
+    asks.seal = lambda ask: f"{ask.connector}:{ask.next}:{ask.not_now}"
+    refusal = Refusal("pending", ask=Ask(who="w", app="a", require=(), offer=()))
+    page = ConnectorConditions(asks, {RESOURCE: ["x.terms"]}).page
+
+    def kept(going, no):
+        sealed = page(refusal, going, connector="Jobs", not_now=no).partition("ask=")[2]
+        return [bool(part) and part != "None" for part in sealed.split(":")]
+
+    assert kept("g" * 10, "n" * 10) == [True, True, True]
+    assert kept("g" * 10, "n" * 9_000) == [True, True, False]
+    assert kept("g" * 9_000, "n" * 10) == [True, False, False]
+
+
 def test_a_last_slash_does_not_get_round_the_conditions():
     asks = _Asks(Refusal("pending"))
     conditions = ConnectorConditions(asks, {RESOURCE: ["x.terms"]})
@@ -226,6 +294,88 @@ def test_a_last_slash_does_not_get_round_the_conditions():
         assert conditions.refusal(EMAIL, spelling).kind == "pending"
     assert asks.asked == [(RESOURCE, ("x.terms",))] * 2
     assert conditions.refusal(EMAIL, "https://a.example/other") is None
+
+
+def _of(answer=None):
+    return ConnectorConditions(_Asks(answer), {RESOURCE: ["x.terms"]})
+
+
+@pytest.mark.parametrize("listed", [None, {f"{RESOURCE}-b": ["*"]}])
+def test_a_router_built_by_hand_lists_what_has_conditions(tmp_path, listed):
+    """Else a client that spells the resource otherwise is asked nothing."""
+    with pytest.raises(ValueError, match="does not list"):
+        _build(tmp_path, conditions=_of(), resource_allowlist=listed)
+    _build(tmp_path, conditions=_of(), resource_allowlist={f"{RESOURCE}/": ["*"]})
+
+
+def test_conditions_that_do_not_say_what_they_cover_are_refused(tmp_path):
+    """Taken for "none", the check of the resources would be off, and nothing said."""
+
+    class Wrapped:
+        def __init__(self, conditions):
+            self.refusal, self.page = conditions.refusal, conditions.page
+
+    with pytest.raises(AttributeError, match="resources"):
+        _build(tmp_path, conditions=Wrapped(_of()))
+
+
+@pytest.mark.parametrize(
+    "spelled", [RESOURCE.replace("https", "HTTPS"), f"{RESOURCE}?", ""]
+)
+def test_nor_does_a_check_of_its_own_let_another_spelling_in(tmp_path, spelled):
+    asked, codes, sessions = [], {}, {}
+    client, cookie = _build(
+        tmp_path,
+        conditions=_of(),
+        resource_allowlist={RESOURCE: ["*"]},
+        may_authorize=lambda *who: asked.append(who),  # None: everybody, everywhere
+        code_store=codes,
+        refresh_store=sessions,
+    )
+    cid = _register(client)
+    _sign_in(client, cookie)
+    params = _authorize_params(cid, _pkce()[1], resource=spelled)
+    r = client.get("/auth/oauth/authorize", params=params, follow_redirects=False)
+    assert 'name="csrf"' not in r.text and "code=" not in r.headers.get("location", "")
+    assert asked == []
+
+    # Nor what was given before the conditions were: a code, a session.
+    def given(store):
+        (record,) = store.values()
+        return record
+
+    verifier, challenge = _pkce()
+    location = _approve(client, cookie, cid=cid, challenge=challenge).headers[
+        "location"
+    ]
+    given(codes)["resource"] = spelled
+    assert _exchange(client, cid, location, verifier).status_code == 400
+    verifier, challenge = _pkce()
+    r = _approve(client, cookie, cid=cid, challenge=challenge)
+    tokens = _exchange(client, cid, r.headers["location"], verifier).json()
+    given(sessions)["resource"] = spelled
+    assert _refresh(client, tokens["refresh_token"], cid).status_code == 400
+
+
+def test_nor_on_the_retry_of_a_refresh(tmp_path):
+    sessions = {}
+    client, cookie = _build(
+        tmp_path,
+        conditions=_of(),
+        resource_allowlist={RESOURCE: ["*"]},
+        may_authorize=lambda *who: None,
+        refresh_store=sessions,
+    )
+    cid = _register(client)
+    verifier, challenge = _pkce()
+    r = _approve(client, cookie, cid=cid, challenge=challenge)
+    first = _exchange(client, cid, r.headers["location"], verifier).json()
+    assert _refresh(client, first["refresh_token"], cid).status_code == 200
+    assert _refresh(client, first["refresh_token"], cid).status_code == 200
+    for record in sessions.values():
+        if "resource" in record:
+            record["resource"] = f"{RESOURCE}?"
+    assert _refresh(client, first["refresh_token"], cid).status_code == 400
 
 
 def test_an_error_lets_nobody_in():
@@ -281,7 +431,7 @@ def test_a_resource_is_named_once_whatever_its_last_slash():
 # --- On a real platform
 
 
-def _platform(make, *ids):
+def _platform(make, *ids, **server):
     return make(
         oauth_server={
             "enabled": True,
@@ -289,6 +439,7 @@ def _platform(make, *ids):
             "key_dir": str(make.root / "keys"),
             "resource_allowlist": {RESOURCE: ["*"]},
             "resource_conditions": {RESOURCE: list(ids)},
+            **server,
         }
     )
 
@@ -367,3 +518,48 @@ def test_a_condition_nobody_declared_shuts_the_connector(
     params = _authorize_params(_register(client), _pkce()[1])
     assert client.get("/auth/oauth/authorize", params=params).status_code == 503
     assert client.get("/api/open/x").status_code == 200  # and nothing else
+
+
+@pytest.mark.parametrize(
+    "language, named, unnamed",
+    [
+        ("en", " an application to Ann &amp; Co, read", "connect this application,"),
+        ("fr", " une application à Ann &amp; Co, li", "connecter cette application,"),
+    ],
+)
+def test_the_page_says_which_connector_and_takes_a_no(
+    make_platform,  # noqa: F811
+    language,
+    named,
+    unnamed,
+):
+    """Each says what a no does; an app's page, which only goes home, does not."""
+    pytest.importorskip("enlace_conditions")
+    from tests.test_conditions import _asked
+
+    def page_of(**server):
+        client = sign_in(_platform(make_platform, "notes.terms", **server))
+        client.headers["Accept-Language"] = language
+        params = {**_authorize_params(_register(client), _pkce()[1]), "state": "a&b"}
+        url = client.build_request("GET", "/auth/oauth/authorize", params=params).url
+        return _asked(client, str(url))[0]
+
+    page = page_of(resource_display_names={RESOURCE: "Ann & Co"})
+    assert named in page
+    (no,) = re.findall(r'<p class="later"><a href="([^"]*)"', page)
+    assert no == f"{REDIRECT}?error=access_denied&amp;state=a%26b"
+    page = page_of()
+    assert unnamed in page and "Ann" not in page
+    assert ">Don&#x27;t connect<" in page or ">Ne pas connecter<" in page
+
+
+def test_only_the_signed_question_says_where_a_no_goes(make_platform):  # noqa: F811
+    pytest.importorskip("enlace_conditions")
+    client = sign_in(_platform(make_platform, "notes.terms"))
+    url = client.get(
+        "/api/notes/x", headers={"Accept": "text/html"}, follow_redirects=False
+    ).headers["location"]
+    more = {"not_now": "https://elsewhere.example", "connector": "Elsewhere"}
+    page = client.get(url, params={"ask": url.partition("?ask=")[2], **more})
+    assert page.status_code == 200 and "lsewhere" not in page.text
+    assert '<p class="later"><a href="/">' in page.text
