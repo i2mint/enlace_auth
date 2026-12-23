@@ -879,9 +879,6 @@ def _build_can_register(
     return lambda email: policy.allows(email, None)
 
 
-_PROVIDER_LABELS = {"github": "GitHub", "gitlab": "GitLab", "microsoft": "Microsoft"}
-
-
 def _build_email_sender():
     """Build an SMTP email sender from ``ENLACE_SMTP_*`` env vars, or None.
 
@@ -1025,6 +1022,7 @@ def _wire_signup(
     configured, so it never promises a mail that only reaches the log.
     """
     from enlace_auth.auth.email import make_console_sender
+    from enlace_auth.auth.oauth import provider_label
     from enlace_auth.signup.botcheck import TimedHoneypot
     from enlace_auth.signup.codes import PendingCodes
     from enlace_auth.signup.pages import render_delete_section, render_email_section
@@ -1098,8 +1096,7 @@ def _wire_signup(
     )
     offered = cfg.email_code is True or email_sender is not None
     providers = [
-        (_PROVIDER_LABELS.get(name, name.capitalize()), f"/auth/login/{name}")
-        for name in sorted(auth_cfg.oauth)
+        (provider_label(name), f"/auth/login/{name}") for name in sorted(auth_cfg.oauth)
     ]
 
     def login_page_extras(request, next_url: str) -> dict:

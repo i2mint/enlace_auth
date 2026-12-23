@@ -17,6 +17,8 @@ from typing import Optional
 LANGS = ("en", "fr")
 
 _EN = {
+    "outside_title": "Sign-in not completed",
+    "outside_again": "Go to the sign-in page",
     "continue": "Continue with email",
     "email": "Email",
     "code": "6-digit code",
@@ -163,6 +165,8 @@ _EN = {
 }
 
 _FR = {
+    "outside_title": "Connexion non aboutie",
+    "outside_again": "Aller à la page de connexion",
     "continue": "Continuer avec mon e-mail",
     "email": "E-mail",
     "code": "Code à 6 chiffres",
@@ -398,6 +402,129 @@ _SERVER_FR_ABOUT = {
         "A moderator will look at this name before it is public; you will see the answer here. Until then you keep your current name.": "Un modérateur regardera ce nom avant qu'il soit public ; vous verrez la réponse ici. D'ici là, vous gardez votre nom actuel.",
     },
 }
+
+
+#: What the page of a refused outside sign-in says for each ``detail`` of
+#: :mod:`enlace_auth.auth.oauth`: what happened, and what to do about it. ``{provider}``
+#: is its name.
+_OUTSIDE = {
+    "OAuth sign-in failed": (
+        "The sign-in with {provider} was cancelled, or took too long. Start it again.",
+        "La connexion avec {provider} a été annulée, ou a pris trop de temps. Recommencez.",
+    ),
+    "No email from OAuth provider": (
+        "{provider} gave no verified email address for you. Verify your main address "
+        "in your {provider} settings, then sign in again.",
+        "{provider} n'a donné aucune adresse e-mail vérifiée pour vous. Vérifiez votre "
+        "adresse principale dans vos réglages {provider}, puis reconnectez-vous.",
+    ),
+    "The OAuth provider has not verified this email address": (
+        "{provider} has not verified your email address. Verify it in your {provider} "
+        "settings, then sign in again.",
+        "{provider} n'a pas vérifié votre adresse e-mail. Vérifiez-la dans vos réglages "
+        "{provider}, puis reconnectez-vous.",
+    ),
+    "The OAuth provider sent an address with a look-alike letter": (
+        "Your address at {provider} has a letter that looks like another one, so it "
+        "cannot be used here. Sign in another way.",
+        "Votre adresse chez {provider} contient une lettre qui ressemble à une autre : "
+        "elle ne peut pas servir ici. Connectez-vous autrement.",
+    ),
+    "This address changes letters when lowercased, so no account can be made for it. "
+    "Contact the platform admin.": (
+        "No account can be made for your address at {provider}: one of its letters "
+        "changes in lower case. Contact the platform admin.",
+        "Aucun compte ne peut être créé pour votre adresse chez {provider} : une de ses "
+        "lettres change en minuscules. Adressez-vous à l'administrateur.",
+    ),
+    "The sign-in provider sent an address that is not a valid email address, so no "
+    "account can be made for it.": (
+        "{provider} gave an address that is not a valid email address, so no account "
+        "can be made for it. Change it there, or sign in another way.",
+        "{provider} a donné une adresse e-mail qui n'est pas valable : aucun compte ne "
+        "peut être créé pour elle. Changez-la là-bas, ou connectez-vous autrement.",
+    ),
+    "This account is not permitted to register on this platform. Contact the platform "
+    "admin.": (
+        "There is no account here for this address, and sign-up is not open to it. If "
+        "you have an account, sign in the way you did before. Otherwise ask the "
+        "platform admin.",
+        "Il n'y a pas de compte ici pour cette adresse, et l'inscription ne lui est pas "
+        "ouverte. Si vous avez un compte, connectez-vous comme avant. Sinon, "
+        "adressez-vous à l'administrateur.",
+    ),
+    "This account cannot be opened with an external sign-in.": (
+        "This account cannot be opened with {provider}. Contact the platform admin.",
+        "Ce compte ne peut pas être ouvert avec {provider}. Adressez-vous à "
+        "l'administrateur.",
+    ),
+    "This sign-in does not match the identity linked to this account.": (
+        "The account of this address is linked to another {provider} account. Sign in "
+        "with that one, or contact the platform admin.",
+        "Le compte de cette adresse est lié à un autre compte {provider}. Connectez-vous "
+        "avec celui-là, ou adressez-vous à l'administrateur.",
+    ),
+    "This email belongs to a password account. Sign in with your password; an external "
+    "sign-in is not linked to it.": (
+        "The account of this address has a password, and is not linked to {provider}. "
+        "Sign in with your password.",
+        "Le compte de cette adresse a un mot de passe, et n'est pas lié à {provider}. "
+        "Connectez-vous avec votre mot de passe.",
+    ),
+    "This account is linked to a different sign-in method.": (
+        "The account of this address is not linked to {provider}. Sign in the way you "
+        "did before.",
+        "Le compte de cette adresse n'est pas lié à {provider}. Connectez-vous comme "
+        "avant.",
+    ),
+    "This sign-in cannot be used for this account. Contact the platform admin.": (
+        "This account cannot be opened with {provider}. Contact the platform admin.",
+        "Ce compte ne peut pas être ouvert avec {provider}. Adressez-vous à "
+        "l'administrateur.",
+    ),
+    "Sign-in is not possible now. Try again later.": (
+        "Sign-in with {provider} is not possible now. Try again later.",
+        "La connexion avec {provider} n'est pas possible pour le moment. Réessayez plus "
+        "tard.",
+    ),
+    "Invalid credentials": (
+        "This account changed while you were signing in. Sign in again.",
+        "Ce compte a changé pendant votre connexion. Reconnectez-vous.",
+    ),
+    "This account is disabled. Contact the platform admin.": (
+        "This account is disabled. Contact the platform admin.",
+        _SERVER_FR["This account is disabled. Contact the platform admin."],
+    ),
+    "This account signs in with a passkey.": (
+        "This account signs in with a passkey. Go to the sign-in page and use it.",
+        "Ce compte se connecte avec une clé d'accès. Allez à la page de connexion et "
+        "utilisez-la.",
+    ),
+    "This address cannot be used yet: the account it belonged to is not completely "
+    "deleted. Contact the platform admin.": (
+        "This address cannot be used yet: the account it belonged to is not completely "
+        "deleted. Contact the platform admin.",
+        "Cette adresse ne peut pas encore servir : le compte auquel elle appartenait "
+        "n'est pas entièrement supprimé. Adressez-vous à l'administrateur.",
+    ),
+}
+#: For a refusal that is not in the table.
+_OUTSIDE_OTHER = (
+    "The sign-in with {provider} was refused. Try again, or sign in another way.",
+    "La connexion avec {provider} a été refusée. Réessayez, ou connectez-vous autrement.",
+)
+
+
+def outside_refusal(lang: str, detail: str, *, provider: str) -> str:
+    """What to tell a person whose sign-in with *provider* was refused with *detail*.
+
+    >>> outside_refusal("en", "OAuth sign-in failed", provider="GitHub")
+    'The sign-in with GitHub was cancelled, or took too long. Start it again.'
+    >>> outside_refusal("fr", "something new", provider="GitHub")[:39]
+    'La connexion avec GitHub a été refusée.'
+    """
+    english, french = _OUTSIDE.get(detail, _OUTSIDE_OTHER)
+    return (french if lang == "fr" else english).format(provider=provider)
 
 
 def server_texts(lang: str, *about: str) -> dict[str, str]:

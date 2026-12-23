@@ -43,9 +43,10 @@ import os
 import secrets
 import time
 from typing import Any, Callable, Iterable, Optional, Union
+from urllib.parse import urlencode
 
 from fastapi import APIRouter, HTTPException, Request, Response
-from fastapi.responses import JSONResponse, RedirectResponse
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 
 from enlace_auth.auth.accounts import (
     ADDRESS_HELD_DETAIL,
@@ -60,7 +61,7 @@ from enlace_auth.auth.accounts import (
 from enlace_auth.auth.cookie_policy import CookiePolicy, SessionCookies
 from enlace_auth.auth.cookies import sign_cookie, verify_cookie
 from enlace_auth.auth.identities import LinkedIdentities, is_linked
-from enlace_auth.auth.pages import safe_next
+from enlace_auth.auth.pages import render_notice_page, safe_next
 from enlace_auth.auth.sessions import SessionStore
 from enlace_auth.config import OAuthProviderConfig
 from enlace_auth.emails import (
@@ -70,6 +71,7 @@ from enlace_auth.emails import (
     lowercase_misnames,
 )
 from enlace_auth.signup.policy import app_from_next
+from enlace_auth.signup.texts import outside_refusal, pick_lang, t
 from enlace_auth.stores.validation import sanitize_key
 
 _logger = logging.getLogger("enlace_auth.oauth")
@@ -89,6 +91,50 @@ _PROVIDER_PRESETS = {
         "scopes": ["read:user", "user:email"],
     },
 }
+
+
+#: Names that are not their key with a capital.
+_PROVIDER_LABELS = {"github": "GitHub", "gitlab": "GitLab"}
+
+
+def provider_label(name: str) -> str:
+    """The name of a provider as a person knows it.
+
+    >>> provider_label("github"), provider_label("google")
+    ('GitHub', 'Google')
+    """
+    return _PROVIDER_LABELS.get(name, name.capitalize())
+
+
+def _asks_for_a_page(request: Request) -> bool:
+    """Whether a browser is to show the answer (it says so), not a program."""
+    return "text/html" in request.headers.get("accept", "").lower()
+
+
+def _refused_page(
+    request: Request, provider: str, refused: HTTPException, wanted: str = ""
+) -> Response:
+    """*refused* as a page, in the browser's language, with the way back to sign-in."""
+    lang = pick_lang(request.headers.get("accept-language"))
+    title = t(lang, "outside_title")
+    sign_in = "/auth/login" + (f"?{urlencode({'next': wanted})}" if wanted else "")
+    return HTMLResponse(
+        render_notice_page(
+            title=title,
+            heading=title,
+            message=outside_refusal(
+                lang, str(refused.detail), provider=provider_label(provider)
+            ),
+            links=[(t(lang, "outside_again"), sign_in, True)],
+            lang=lang,
+        ),
+        status_code=refused.status_code,
+        headers={
+            **(refused.headers or {}),
+            "Vary": "Accept, Accept-Language",
+            "Cache-Control": "no-store",
+        },
+    )
 
 
 def _import_authlib():
@@ -402,6 +448,10 @@ def make_oauth_router(
     without one it answers the JSON it always did. The provider-verified-email
     requirement is unchanged.
 
+    A refused callback is what the person sees, so a browser gets a page: what
+    happened, what to do, in its language, and the way back to the sign-in page (with
+    its ``next``). Whoever does not ask for HTML gets the JSON it always did.
+
     *terms_version* is stored on each account made, as the terms there were then; or it
     is called to say which they are, when the account is made.
 
@@ -546,6 +596,8 @@ def make_oauth_router(
                     **(e.headers or {}),
                     "set-cookie": _state_cookie_header(request.session),
                 }
+            if _asks_for_a_page(request):
+                return _refused_page(request, provider, e, wanted)
             raise
         if owns_session:
             _drop_provider_states(request.session, provider)
