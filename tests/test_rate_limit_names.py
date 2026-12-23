@@ -24,6 +24,8 @@ from enlace_auth.ratelimit import (
 from enlace_auth.signup.botcheck import TimedHoneypot
 from enlace_auth.stores import make_file_store_factory
 from enlace_auth.stores.backends import every_key
+from tests import conditions_helpers
+from tests.conditions_helpers import make_platform  # noqa: F401
 from tests.test_admin import _csrf, admin_client  # noqa: F401
 from tests.test_cli import _make_platform_toml
 from tests.test_handles import KEY as HANDLES_KEY
@@ -122,9 +124,9 @@ def test_a_start_reads_so_many_and_no_more():
     for n in range(5):
         _limits(store, lambda: 0.0)(f"ip:{n}", limit=1, window=60)
         MappingSlidingWindowLimiter(Rate(5, 3600), store).allow(f"no secret:{n}")
-    # What its name tells is no part of the number.
-    assert _limits(store).sweep(at_most=3) == 5 + 3 and len(store) == 2
-    assert _limits(store).sweep() == 2 and not store
+    # Of those it must read, and of those whose name is enough.
+    assert _limits(store).sweep(at_most=3) == 3 + 3 and len(store) == 4
+    assert _limits(store).sweep() == 4 and not store
 
 
 def test_what_still_counts_does_not_hide_the_rest_from_every_start():
@@ -280,14 +282,16 @@ def test_the_command_line_clears_them(tmp_path, monkeypatch, capsys, key):
         assert "rate limits: not looked at, ENLACE_SIGNING_KEY is not set" in out
 
 
+@pytest.mark.parametrize("key", ["", "too short"])
+@pytest.mark.parametrize("said", [{"left": ["rate limits"]}, {}], ids=["left", "cut"])
 def test_the_command_line_does_not_finish_without_the_key_what_waits_for_them(
-    tmp_path, monkeypatch, capsys
+    tmp_path, monkeypatch, capsys, key, said
 ):
     toml = _make_platform_toml(tmp_path)
     stores = make_file_store_factory(str(tmp_path / "platform_store"))
-    held = {"at": 1.0, "keep_data": False, "left": ["rate limits"]}
+    held = {"at": 1.0, "keep_data": False, **said}
     stores("unfinished_deletions")[ANN] = held
-    monkeypatch.setenv("ENLACE_SIGNING_KEY", "")
+    monkeypatch.setenv("ENLACE_SIGNING_KEY", key)
     with pytest.raises(SystemExit):
         delete_user(ANN, toml=str(toml))
     assert "rate limits: FAILED" in capsys.readouterr().out
@@ -330,6 +334,19 @@ def test_the_counts_of_a_username_go_with_the_account(market, tmp_path):  # noqa
     limits = _limits(store, time.time, HANDLES_KEY)
     assert limits.forget("ann@example.com") == 0
     assert limits.forget("bob@example.com") == 1
+
+
+def test_the_count_of_answers_to_conditions_goes_with_the_account(
+    make_platform,  # noqa: F811
+):
+    pytest.importorskip("enlace_conditions")
+    from tests.test_conditions import _accept_all
+
+    _accept_all(conditions_helpers.sign_in(make_platform()))
+    root = str(make_platform.root / "platform")
+    store = make_file_store_factory(root)("rate_limits")
+    key = os.environ["ENLACE_SIGNING_KEY"]
+    assert _limits(store, time.time, key).forget(conditions_helpers.ANN) == 1
 
 
 def test_the_tries_at_the_password_of_an_app_outlast_the_account(platform, tmp_path):  # noqa: F811

@@ -701,7 +701,8 @@ def make_account_deleter(
        (every key under ``{email}/`` in the base store), its last-sign-in time, its
        passkeys, its handle (released into quarantine with the email erased) and display
        name, what it accepted (``forget_conditions``), and what the rate limits counted
-       of it (``forget_limits``, :meth:`enlace_auth.ratelimit.RateLimits.forget`).
+       of it (``forget_limits``, :meth:`enlace_auth.ratelimit.RateLimits.forget`), but
+       for its tries at an app's shared password, which guard the app.
     4. When nothing failed, the address is free again.
 
     So nobody gets what a failed step left behind, and asking for the same deletion

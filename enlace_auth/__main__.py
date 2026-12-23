@@ -457,6 +457,7 @@ def delete_user(
     )
     from enlace_auth.conditions.service import make_forgetter
     from enlace_auth.handles import DisplayNames
+    from enlace_auth.plugin import _MIN_SIGNING_KEY_LEN
     from enlace_auth.ratelimit import RateLimits
     from enlace_auth.stores import make_file_store_factory
     from enlace_auth.stores.backends import every_key
@@ -492,11 +493,14 @@ def delete_user(
     stores = make_file_store_factory(auth.stores.path)
     handles = _load_handles(toml_path)  # also when off: erase what it kept
     signing_key = os.environ.get(auth.signing_key_env, "").strip()
+    if len(signing_key) < _MIN_SIGNING_KEY_LEN:  # not the server's: it takes none such
+        signing_key = ""
     limits = signing_key and RateLimits(
         stores("rate_limits"), secret=signing_key, list_keys=every_key
     )
-    # Held for them by an earlier try: only the key finishes that, or --give-up.
-    held_for_limits = "rate limits" in unfinished_deletions(users).get(key, [])
+    # Held for them, maybe, by an earlier try: only the key finishes that, or --give-up.
+    left = unfinished_deletions(users).get(key)
+    held_for_limits = left is not None and (not left or "rate limits" in left)
 
     def no_key(*_accounts: str) -> int:
         raise OSError(f"{auth.signing_key_env} is not set: their names need it")

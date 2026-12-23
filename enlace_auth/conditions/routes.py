@@ -79,8 +79,9 @@ def make_conditions_router(
     answers, registry = conditions.answers, conditions.registry
     allow = rate_limiter or SlidingWindowLimiter({})
 
-    def _limit(subject: str) -> None:
-        key = AccountKey(f"conditions:{subject}", account=subject)
+    def _limit(request: Request, subject: str) -> None:
+        # The account by its key, as its deletion names it: the subject is a hash.
+        key = AccountKey(f"conditions:{subject}", account=request.state.user_email)
         if not allow(key, limit=change_limit, window=change_window_seconds):
             raise HTTPException(status_code=429, detail="Too many requests; slow down.")
 
@@ -237,7 +238,7 @@ def make_conditions_router(
         recorded again, so a second try after a failure is safe.
         """
         subject = _me(request)
-        _limit(subject)
+        _limit(request, subject)
         asked = _asked_of(subject, body.ask)
         given = [shown.condition for shown in body.accepted]
         if not set(given) <= {*asked.require, *asked.offer} or not set(
@@ -306,7 +307,7 @@ def make_conditions_router(
     def withdraw(body: _WithdrawBody, request: Request) -> dict:
         """Take an acceptance back. It counts from the next request on."""
         subject = _me(request)
-        _limit(subject)
+        _limit(request, subject)
         try:
             with _recording(request):
                 fact = answers.withdraw(subject, body.condition)

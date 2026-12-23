@@ -15,7 +15,8 @@ see the same count: the limit is approximate by a few hits, which is what a rate
 limit needs, and why a hard cap (an attempt counter) must not be built from this.
 
 :class:`FailureLimit` counts only what failed, for passwords. :class:`RateLimits` is
-what a platform uses: every limit it has, in one store whose names say nothing.
+what a platform uses: every limit it has, in one store, under names that hashing
+addresses does not find.
 
 >>> now = [0.0]
 >>> allow = SlidingWindowLimiter({}, clock=lambda: now[0])
@@ -52,7 +53,8 @@ _ENTRY = re.compile(
     r"[A-Za-z0-9_-]*_\d+_per_(?P<window>[0-9.e+-]+)s_"
     r"(?:(?P<whose>[0-9a-f]{32})-)?[0-9a-f]{64}"
 )
-#: Entries that one start reads, so that a large store does not hold it up.
+#: Entries that one start reads, and that it removes by their name alone, so that a
+#: large store does not hold it up.
 SWEEP_AT_MOST = 10_000
 
 _logger = logging.getLogger("enlace_auth")
@@ -355,9 +357,9 @@ class RateLimits:
         The limiters clear up after themselves, but only what is of a rate still in use,
         and only once they are used enough. This goes by the names, so it also
         removes what a rate since changed left, and what was named without a secret.
-        Of those that must be read to tell it reads *at_most*, any of them: the next
-        start reads others. Never raises: a store that cannot be swept is no reason not
-        to start.
+        It looks at *at_most* of each of these two, and of those that must be read to
+        tell: any of them, so that the next start gets to the others. Never raises: a
+        store that cannot be swept is no reason not to start.
         """
         gone, now = 0, self._clock()
         try:
@@ -365,11 +367,17 @@ class RateLimits:
         except Exception:  # noqa: BLE001 - said, and tried again at the next start
             _logger.warning("enlace_auth: the rate limits cannot be listed to sweep")
             return 0
-        unread = [name for name in names if not _named_without_a_secret(name)]
-        if len(unread) > at_most:
-            skipped = set(unread) - set(random.sample(unread, at_most))
-            names = [name for name in names if name not in skipped]
+        without_a_secret, to_read = [], []
         for name in names:
+            (without_a_secret if _named_without_a_secret(name) else to_read).append(
+                name
+            )
+        chosen = [
+            name
+            for some in (without_a_secret, to_read)
+            for name in random.sample(some, min(at_most, len(some)))
+        ]
+        for name in chosen:
             try:
                 if _named_without_a_secret(name) or self._counts_no_more(name, now):
                     del self._store[name]
