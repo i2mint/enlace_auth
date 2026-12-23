@@ -52,6 +52,80 @@ def _legal_line(lang: str, *, terms_url: Optional[str], privacy_url: Optional[st
     return f'<p class="muted">{html}</p>'
 
 
+def render_provider_section(
+    *,
+    lang: str,
+    next_url: str,
+    mode: str,
+    providers: Sequence[tuple[str, str]],
+    terms_url: Optional[str] = None,
+    privacy_url: Optional[str] = None,
+) -> str:
+    """The buttons of the outside providers, for a page without the email step.
+
+    *mode* and *providers* are as in :func:`render_email_section`, and the note under
+    the buttons says the same of who may sign up. Empty when there is no provider.
+    """
+    if not providers:
+        return ""
+    legal = _legal_note(lang, mode=mode, terms_url=terms_url, privacy_url=privacy_url)
+    script = f"""<script>
+(function(){{
+{_NEXT_JS}
+const NEXT = {_js_string(next_url)};
+{_INVITE_JS}
+{_PROVIDER_JS}
+}})();
+</script>"""
+    note = _note(lang, mode, open_key="note_open_provider")
+    return legal + _provider_links(lang, providers) + note + script
+
+
+def _note(lang: str, mode: str, *, open_key: str = "note_open") -> str:
+    """Who may sign up, under the policy *mode*."""
+    key = {"open": open_key, "closed": "note_closed"}.get(mode, "note_invite")
+    return fill_template('<p class="muted">{note}</p>', note=t(lang, key))
+
+
+def _legal_note(lang: str, *, mode: str, terms_url, privacy_url) -> str:
+    """:func:`_legal_line`, unless nobody can sign up (*mode* is "closed")."""
+    if mode == "closed":
+        return ""
+    return _legal_line(lang, terms_url=terms_url, privacy_url=privacy_url)
+
+
+def _provider_links(lang: str, providers: Sequence[tuple[str, str]]) -> str:
+    return "".join(
+        fill_template(
+            '<a class="alt" data-oauth="{href}" href="{href}">{label}</a>',
+            href=href,
+            label=t(lang, "provider", name=label),
+        )
+        for label, href in providers
+    )
+
+
+_INVITE_JS = r"""// An invitation link carries its token in the fragment (#invite=...), which no
+// server sees. Read it once and drop it, so it is not copied into the next URL.
+let INVITE = '';
+(function(){
+  const m = /(?:^#|&)invite=([^&]+)/.exec(location.hash);
+  if (m) {
+    try { INVITE = decodeURIComponent(m[1]); } catch (e) { INVITE = ''; }
+    const rest = location.hash.replace(/(^#|&)invite=[^&]+&?/, '$1').replace(/[#&]$/, '');
+    history.replaceState(null, '', location.pathname + location.search + rest);
+  }
+})();"""
+
+
+# The provider links carry where the person is going (and its fragment), so the
+# callback applies that app's sign-up policy and lands there (#85, #93, #100). After
+# _INVITE_JS, or an invitation's token would go to the server with the fragment.
+_PROVIDER_JS = """document.querySelectorAll('a[data-oauth]').forEach(function(a){
+  a.href = a.dataset.oauth + '?next=' + encodeURIComponent(nextUrl(NEXT));
+});"""
+
+
 def render_email_section(
     *,
     lang: str,
@@ -72,20 +146,7 @@ def render_email_section(
     says sign-up is by invitation, a closed one says accounts come from the
     admin. *providers* are ``(label, href)`` pairs for external sign-in.
     """
-    note_key = {"open": "note_open", "closed": "note_closed"}.get(mode, "note_invite")
-    legal = (
-        _legal_line(lang, terms_url=terms_url, privacy_url=privacy_url)
-        if mode != "closed"
-        else ""
-    )
-    provider_links = "".join(
-        fill_template(
-            '<a class="alt" data-oauth="{href}" href="{href}">{label}</a>',
-            href=href,
-            label=t(lang, "provider", name=label),
-        )
-        for label, href in providers
-    )
+    legal = _legal_note(lang, mode=mode, terms_url=terms_url, privacy_url=privacy_url)
     form = fill_template(
         """<form id="ef" autocomplete="on">
   <label for="e-email">{email_label}</label>
@@ -104,15 +165,14 @@ def render_email_section(
   <p class="muted"><a href="#" id="e-restart">{other_label}</a></p>
 </form>
 <div id="emsg" class="msg"></div>
-<p class="muted">{note}</p>""",
+""",
         email_label=t(lang, "email"),
         hp=HONEYPOT_FIELD,
         continue_label=t(lang, "continue"),
         code_label=t(lang, "code"),
         verify_label=t(lang, "verify"),
         other_label=t(lang, "other_address"),
-        note=t(lang, note_key),
-    )
+    ) + _note(lang, mode)
     strings = {
         k: t(lang, k, minutes=code_minutes)
         for k in ("code_sent", "sending", "checking", "continue", "verify")
@@ -127,22 +187,8 @@ def render_email_section(
 const NEXT = {_js_string(next_url)};
 const APP = {_js_string(app or "")};
 const LANG = {_js_string(lang)};
-// An invitation link carries its token in the fragment (#invite=...), which no
-// server sees. Read it once and drop it, so it is not copied into the next URL.
-let INVITE = '';
-(function(){{
-  const m = /(?:^#|&)invite=([^&]+)/.exec(location.hash);
-  if (m) {{
-    try {{ INVITE = decodeURIComponent(m[1]); }} catch (e) {{ INVITE = ''; }}
-    const rest = location.hash.replace(/(^#|&)invite=[^&]+&?/, '$1').replace(/[#&]$/, '');
-    history.replaceState(null, '', location.pathname + location.search + rest);
-  }}
-}})();
-// The provider links carry where the person is going (and its fragment), so the
-// callback applies that app's sign-up policy and lands there (#85, #93, #100).
-document.querySelectorAll('a[data-oauth]').forEach(function(a){{
-  a.href = a.dataset.oauth + '?next=' + encodeURIComponent(nextUrl(NEXT));
-}});
+{_INVITE_JS}
+{_PROVIDER_JS}
 let CH = {_js_string(challenge)};
 let ISSUED = Date.now();
 const MIN_MS = {int(min_seconds * 1000)};
@@ -195,7 +241,7 @@ document.getElementById('e-restart').addEventListener('click', (e) => {{
 }});
 }})();
 </script>"""
-    return form + legal + provider_links + script
+    return form + legal + _provider_links(lang, providers) + script
 
 
 def _failed(lang: str) -> str:

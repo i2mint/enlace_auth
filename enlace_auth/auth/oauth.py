@@ -390,7 +390,7 @@ def ready_providers(
     ...     client_id_env="NOT_SET_ID", client_secret_env="NOT_SET_SECRET")})
     {}
     """
-    ready = {name: cfg for name, cfg in providers.items() if not _unset_keys(cfg)}
+    ready = {name: cfg for name, cfg in providers.items() if not unset_keys(cfg)}
     if ready:  # else a platform that uses no provider would import Authlib too
         try:
             _import_authlib()
@@ -399,7 +399,7 @@ def ready_providers(
     return ready
 
 
-def _unset_keys(cfg: OAuthProviderConfig) -> list[str]:
+def unset_keys(cfg: OAuthProviderConfig) -> list[str]:
     """The settings of *cfg* that name a variable which is not set."""
     named = ("client_id_env", "client_secret_env")
     return [setting for setting in named if not os.getenv(getattr(cfg, setting))]
@@ -414,7 +414,7 @@ def _build_oauth_registry(providers: dict[str, OAuthProviderConfig]):
             "enlace_auth: [auth.oauth.%s] is not offered: the environment lacks the "
             "variable of its %s",
             name,
-            " and ".join(_unset_keys(providers[name])),
+            " and ".join(unset_keys(providers[name])),
         )
     for name, cfg in ready.items():
         preset = _PROVIDER_PRESETS.get(name, {})

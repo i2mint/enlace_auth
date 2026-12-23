@@ -134,6 +134,8 @@ def check_oauth_importable(config: PlatformConfig) -> Iterable[Check]:
     auth = coerce_auth_config(getattr(config, "auth", None))
     if not auth.enabled or not auth.oauth:
         return []
+    from enlace_auth.auth.oauth import unset_keys
+
     providers = ", ".join(sorted(auth.oauth))
     try:
         import authlib  # noqa: F401
@@ -144,6 +146,20 @@ def check_oauth_importable(config: PlatformConfig) -> Iterable[Check]:
                 FAIL,
                 f"oauth providers ({providers}) configured but authlib not "
                 "installed. Install with `pip install enlace_auth[oauth]`.",
+            )
+        ]
+    lacking = {name: unset_keys(cfg) for name, cfg in sorted(auth.oauth.items())}
+    if said := [
+        f"[auth.oauth.{name}] lacks the variable of its {' and '.join(keys)}"
+        for name, keys in lacking.items()
+        if keys
+    ]:
+        return [
+            Check(
+                "oauth_import",
+                WARN,
+                f"authlib importable, but in this environment {'; '.join(said)}. "
+                "A provider is offered only with both.",
             )
         ]
     return [Check("oauth_import", PASS, f"authlib importable; providers: {providers}")]
