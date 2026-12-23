@@ -276,8 +276,9 @@ class SigninLimitsConfig(_StrictModel):
     Counted per client address AND account (or shared-password app) together, so that
     nobody can shut the owner of an account out from elsewhere; a browser already signed
     in to the account has a count of its own. Right passwords are not counted. Behind a
-    proxy, ``[platform] trusted_proxies`` (or ``trust_unix_socket``) is what tells one
-    client from another: without it they all share one count per account.
+    proxy, ``[platform] trusted_proxies`` (or ``trust_unix_socket``) tells one client
+    from another, unless the server already does (uvicorn's ``--forwarded-allow-ips``):
+    with neither they all share one count per account.
     """
 
     window_seconds: int = Field(default=300, gt=0)

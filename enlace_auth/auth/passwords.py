@@ -153,7 +153,8 @@ def _hasher():
 
 
 #: Where passwords are checked: a check is slow and takes 64 MB on purpose, so a few at
-#: a time, and in threads of their own that no other request waits for.
+#: a time, and in threads of their own that no other request waits for. (Threads do not
+#: outlive a fork: a server forks its workers before the first check, as gunicorn does.)
 _checkers = ThreadPoolExecutor(max_workers=4, thread_name_prefix="password-check")
 
 

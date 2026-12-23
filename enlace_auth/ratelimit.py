@@ -14,6 +14,8 @@ With a file store the read-modify-write is not atomic, so concurrent hits can ea
 see the same count: the limit is approximate by a few hits, which is what a rate
 limit needs, and why a hard cap (an attempt counter) must not be built from this.
 
+:class:`FailureLimit` counts only what failed, for passwords.
+
 >>> now = [0.0]
 >>> allow = SlidingWindowLimiter({}, clock=lambda: now[0])
 >>> [allow("ip:1", limit=2, window=60) for _ in range(3)]

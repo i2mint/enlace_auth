@@ -22,6 +22,7 @@ from enlace_auth.auth import hash_password
 from enlace_auth.auth import routes as auth_routes
 from enlace_auth.auth.cookies import sign_cookie
 from enlace_auth.auth.passwords import verify_password
+from enlace_auth.config import SigninLimitsConfig
 from enlace_auth.ratelimit import FailureLimit
 from enlace_auth.stores import make_file_store_factory
 from tests.test_admin import _seed_account
@@ -116,8 +117,29 @@ def test_too_many_wrong_passwords_are_refused_whatever_comes_next(platform):
     browser = _browser(platform(failures_per_account=3))
     assert _codes(_login(browser, "wrong") for _ in range(4)) == [401, 401, 401, 429]
     r = _login(browser)
-    assert r.status_code == 429 and 0 < int(r.headers["retry-after"]) <= 300
-    assert "set-cookie" not in r.headers
+    assert r.status_code == 429 and "set-cookie" not in r.headers
+
+
+def test_the_wait_is_the_one_configured_and_is_said(platform):
+    browser = _browser(platform(failures_per_account=1, window_seconds=600))
+    _login(browser, "wrong")
+    r = _login(browser)
+    assert 570 < int(r.headers["retry-after"]) <= 600
+    said = "Too many wrong passwords from here. Try again in 10 min."
+    assert r.json() == {"detail": said}
+    page = browser.get("/auth/login", headers={"accept-language": "fr"}).text
+    assert "Trop de mots de passe incorrects" in page
+
+
+def test_the_numbers_a_platform_gets_when_it_sets_none(platform):
+    limits = SigninLimitsConfig()
+    assert limits.model_dump() == {
+        "window_seconds": 300,
+        "failures_per_account": 10,
+        "failures_per_shared_app": 100,
+    }
+    browser = _browser(platform())
+    assert _codes(_login(browser, "wrong") for _ in range(11)) == [401] * 10 + [429]
 
 
 def test_a_stranger_shuts_nobody_out(platform):
@@ -150,6 +172,9 @@ def test_a_browser_signed_in_to_the_account_has_its_own_count(platform):
     assert _login(known).status_code == 200
     # It is limited as well: a session is no licence to guess the password.
     assert _codes(_login(known, "wrong") for _ in range(4))[-1] == 429
+    # Each session its own, so that one left open elsewhere does not stop this one.
+    fresh = _browser(app, ELSEWHERE)
+    assert _login(fresh).status_code == 200 and _login(fresh).status_code == 200
     # And one of another account is no session of this one.
     other = _browser(app)
     assert _login(other, email=BEA).status_code == 200
@@ -161,6 +186,22 @@ def test_an_address_without_an_account_is_answered_the_same(platform):
     answers = [_login(_browser(app), "wrong", email="no@example.com") for _ in range(4)]
     assert _codes(answers) == [401, 401, 401, 429]
     assert answers[0].json() == _login(_browser(app), "wrong").json()
+
+
+def test_a_password_is_checked_whether_or_not_there_is_an_account(
+    platform, monkeypatch
+):
+    """The check is what takes the time."""
+    browser, checked, checking = _browser(platform()), [], auth_routes.verify_password
+
+    def noted(hashed, password):
+        checked.append(hashed)
+        return checking(hashed, password)
+
+    monkeypatch.setattr(auth_routes, "verify_password", noted)
+    for email in ("no@example.com", NO_PASSWORD, ANN):
+        _login(browser, "wrong", email=email)
+    assert len(checked) == 3 and all(checked)
 
 
 def test_no_password_opens_an_account_that_has_none(platform):
@@ -246,8 +287,11 @@ def test_a_store_that_fails_does_not_end_the_limit():
 
 
 def test_a_change_of_password_is_limited_too(platform):
-    browser = _browser(platform(failures_per_account=3))
+    app = platform(failures_per_account=3)
+    browser = _browser(app)
     _login(browser)
+    neighbour = _browser(app)
+    assert _codes(_login(neighbour, "wrong") for _ in range(4))[-1] == 429
 
     def change(old):
         return browser.post(
@@ -288,16 +332,19 @@ def test_many_tries_at_once_are_not_all_answered(platform):
 
 
 def test_other_requests_do_not_wait_for_a_password_check(platform, monkeypatch):
-    app, asked, checking = platform(), threading.Event(), auth_routes.verify_password
+    app, checking = platform(), auth_routes.verify_password
+    begun, asked = threading.Event(), threading.Event()
 
     def slow(hashed, password):
+        begun.set()
         assert asked.wait(20), "nothing else was answered while a password was checked"
         return checking(hashed, password)
 
     monkeypatch.setattr(auth_routes, "verify_password", slow)
 
     async def then_ask(client):
-        await asyncio.sleep(0.05)
+        while not begun.is_set():
+            await asyncio.sleep(0.01)
         r = await client.get("/auth/whoami")
         asked.set()
         return r

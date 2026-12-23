@@ -243,9 +243,10 @@ def make_auth_router(
 
         wait, right = await in_password_thread(check)
         if wait:
+            mins = math.ceil(wait / 60)
             raise HTTPException(
                 status_code=429,
-                detail="Too many requests. Wait a while, then try again.",
+                detail=f"Too many wrong passwords from here. Try again in {mins} min.",
                 headers={"Retry-After": str(math.ceil(wait))},
             )
         return right
