@@ -325,6 +325,7 @@ _SERVER_FR = {
     "This password appears in a known data breach. Choose another.": "Ce mot de passe figure dans une fuite de données connue. Choisissez-en un autre.",
     _EN["no_answer"]: _FR["no_answer"],
     "Could not get a security token. Reload and retry.": "Impossible d'obtenir un jeton de sécurité. Rechargez la page et réessayez.",
+    "This holds a character that is not whole. Type it again.": "Un caractère de cette saisie est incomplet. Saisissez-le à nouveau.",
     "CSRF check failed": "La vérification de sécurité a échoué. Rechargez la page et réessayez.",
 }
 

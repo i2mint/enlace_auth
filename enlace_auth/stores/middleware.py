@@ -694,7 +694,7 @@ def make_store_router(
         try:
             raw = await _bounded_body(request)
             body = json.loads(raw, parse_constant=_refuse_constant)
-        except ValueError as e:
+        except (ValueError, RecursionError) as e:
             raise HTTPException(
                 status_code=400, detail="Body must be JSON (no NaN or Infinity)"
             ) from e

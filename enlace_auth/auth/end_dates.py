@@ -42,8 +42,7 @@ class EndDateBody(BaseModel):
     @model_validator(mode="before")
     @classmethod
     def _without_what_is_read_back(cls, body: Any) -> Any:
-        """An HTTPException, not pydantic's own refusal: that one repeats the value, and
-        one that is no JSON (``NaN``) would make a 500 of it."""
+        """An HTTPException, not pydantic's own refusal: one sentence, for a person."""
         if not isinstance(body, dict):
             return body
         unknown = [n for n in body if n not in cls.model_fields.keys() | cls.read_back]

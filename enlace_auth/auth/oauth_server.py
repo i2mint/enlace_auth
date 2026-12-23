@@ -52,7 +52,7 @@ from itertools import islice
 from typing import Any, Callable, Mapping, MutableMapping, Optional
 from urllib.parse import urlencode
 
-from fastapi import APIRouter, Form, Request
+from fastapi import APIRouter, Form, HTTPException, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 
 from enlace_auth.auth import pages
@@ -800,7 +800,7 @@ def make_oauth_server_router(
     async def register(request: Request):
         try:
             body = await request.json()
-        except ValueError:
+        except (ValueError, RecursionError, HTTPException):
             body = None
         if not isinstance(body, dict):
             return JSONResponse(
@@ -838,13 +838,12 @@ def make_oauth_server_router(
             granted = [g for g in supported if g in requested]
         else:
             granted = list(supported)
-        # A name that no answer can hold (NaN, half a character) is not kept.
         name = body.get("client_name", "")
-        name = name.encode("utf-8", "replace").decode() if isinstance(name, str) else ""
         record = {
             "client_id": client_id,
             "redirect_uris": redirect_uris,
-            "client_name": name,
+            # What is no text (NaN, say) is no name, and the answer could not hold it.
+            "client_name": name if isinstance(name, str) else "",
             "grant_types": granted or ["authorization_code"],
             "response_types": ["code"],
             "token_endpoint_auth_method": "none",  # public client (PKCE)
