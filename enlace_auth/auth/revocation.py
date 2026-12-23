@@ -187,11 +187,13 @@ def revoke_refresh_family(
         except KeyError:
             pass
     _logger.warning(
-        "oauth: revoked refresh family %s (%d token(s)) — %s. The connector "
-        "using it is now dead until a human re-authorizes it.",
+        "oauth: revoked refresh family %s (%d token(s)) — %s. %s",
         family,
         revoked,
         reason,
+        "The connector using it is now dead until a human re-authorizes it."
+        if revoked
+        else "No token of it was found.",
     )
     return revoked
 
