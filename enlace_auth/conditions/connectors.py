@@ -81,7 +81,10 @@ class ConnectorConditions:
         from enlace_auth.conditions.service import CONDITIONS_PATH, LONGEST_ASK
 
         ask = replace(refusal.ask, connector=connector)
-        sealed = self._conditions.seal(replace(ask, next=going, not_now=not_now))
-        if len(sealed) > LONGEST_ASK:  # they accept, and connect again themselves
-            sealed = self._conditions.seal(ask)
+        # Too long, it goes without the one, then without both: they accept, and
+        # connect again themselves.
+        for kept in ({"next": going, "not_now": not_now}, {"next": going}, {}):
+            sealed = self._conditions.seal(replace(ask, **kept))
+            if len(sealed) <= LONGEST_ASK:
+                break
         return f"{CONDITIONS_PATH}?ask={sealed}"

@@ -162,7 +162,7 @@ def make_conditions_router(
                 offered=offers,
                 next_url=going,
                 connector=asked.connector,
-                not_now=asked.not_now or "/",
+                not_now=asked.not_now,
             )
         )
 

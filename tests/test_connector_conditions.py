@@ -68,7 +68,12 @@ def _exchange(client, cid, location, verifier):
 @pytest.fixture
 def connector(tmp_path):
     conditions = _Conditions()
-    client, cookie = _build(tmp_path, refresh_store={}, conditions=conditions)
+    client, cookie = _build(
+        tmp_path,
+        refresh_store={},
+        conditions=conditions,
+        resource_display_names={RESOURCE: "Ann & Co"},
+    )
     return client, cookie, _register(client), conditions
 
 
@@ -88,7 +93,7 @@ def test_the_browser_goes_to_the_page_that_asks(connector):
 
 def _no(state):
     return {
-        "connector": None,
+        "connector": "Ann & Co",
         "not_now": f"{REDIRECT}?error=access_denied&state={state}",
     }
 
@@ -265,6 +270,21 @@ class _Asks:
 
     def seal(self, ask):
         return "x" * (9_000 if ask.next else 10)
+
+
+def test_a_question_that_is_too_long_keeps_what_it_can():
+    asks = _Asks()
+    asks.seal = lambda ask: f"{ask.connector}:{ask.next}:{ask.not_now}"
+    refusal = Refusal("pending", ask=Ask(who="w", app="a", require=(), offer=()))
+    page = ConnectorConditions(asks, {RESOURCE: ["x.terms"]}).page
+
+    def kept(going, no):
+        sealed = page(refusal, going, connector="Jobs", not_now=no).partition("ask=")[2]
+        return [bool(part) and part != "None" for part in sealed.split(":")]
+
+    assert kept("g" * 10, "n" * 10) == [True, True, True]
+    assert kept("g" * 10, "n" * 9_000) == [True, True, False]
+    assert kept("g" * 9_000, "n" * 10) == [True, False, False]
 
 
 def test_a_last_slash_does_not_get_round_the_conditions():
@@ -503,8 +523,8 @@ def test_a_condition_nobody_declared_shuts_the_connector(
 @pytest.mark.parametrize(
     "language, named, unnamed",
     [
-        ("en", "connect an application to Ann &amp; Co, read this", ">Read this, then"),
-        ("fr", "connecter une application à Ann &amp; Co, lisez", ">Lisez ce qui suit"),
+        ("en", " an application to Ann &amp; Co, read", "connect this application,"),
+        ("fr", " une application à Ann &amp; Co, li", "connecter cette application,"),
     ],
 )
 def test_the_page_says_which_connector_and_takes_a_no(
@@ -513,6 +533,7 @@ def test_the_page_says_which_connector_and_takes_a_no(
     named,
     unnamed,
 ):
+    """Each says what a no does; an app's page, which only goes home, does not."""
     pytest.importorskip("enlace_conditions")
     from tests.test_conditions import _asked
 
@@ -528,7 +549,8 @@ def test_the_page_says_which_connector_and_takes_a_no(
     (no,) = re.findall(r'<p class="later"><a href="([^"]*)"', page)
     assert no == f"{REDIRECT}?error=access_denied&amp;state=a%26b"
     page = page_of()
-    assert unnamed in page and "Connector" not in page
+    assert unnamed in page and "Ann" not in page
+    assert ">Don&#x27;t connect<" in page or ">Ne pas connecter<" in page
 
 
 def test_only_the_signed_question_says_where_a_no_goes(make_platform):  # noqa: F811

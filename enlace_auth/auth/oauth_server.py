@@ -766,8 +766,12 @@ def make_oauth_server_router(
             params["error_description"] = desc
         return _with_query(redirect_uri, params)
 
-    def _redirect_error(*args: str) -> RedirectResponse:
-        return RedirectResponse(_error_url(*args), status_code=302)
+    def _redirect_error(
+        redirect_uri: str, error: str, state: str, desc: str = ""
+    ) -> RedirectResponse:
+        return RedirectResponse(
+            _error_url(redirect_uri, error, state, desc), status_code=302
+        )
 
     def _ask_first(refusal, auth: _Authorized, here: str) -> RedirectResponse:
         """To the page that asks, and from it to *here*, or back to the application
@@ -1054,6 +1058,11 @@ def make_oauth_server_router(
             token.encode(), expected.encode()
         ):
             return stale
+        _, err = _validate_authorize(  # still a client's?
+            {"client_id": client_id, "redirect_uri": redirect_uri}, lang=lang
+        )
+        if err is not None:
+            return err
         # Asked before the click is spent: once what was missing is accepted, or can be
         # read again, the same request can still be approved.
         refused = _consent_refusal(email, resource, sid)
@@ -1071,20 +1080,12 @@ def make_oauth_server_router(
                     "scope": auth.scope,
                     "resource": resource,
                 }
-                _, err = _validate_authorize(going, lang=lang)  # still a client's?
-                return err or _ask_first(
-                    refusal, auth, _with_query(request.url.path, going)
-                )
+                return _ask_first(refusal, auth, _with_query(request.url.path, going))
         # One click, one code (#55): the first submit for this binding spends it,
         # whatever the decision, so a double-click or a replay within consent_ttl
         # is stale rather than a second code for the same PKCE challenge.
         if not _spend("consent", expected):
             return stale
-        _, err = _validate_authorize(
-            {"client_id": client_id, "redirect_uri": redirect_uri}, lang=lang
-        )
-        if err is not None:
-            return err
         if refused:
             return _redirect_error(redirect_uri, "access_denied", state)
         if decision != "approve":

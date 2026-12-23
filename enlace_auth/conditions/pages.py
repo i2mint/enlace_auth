@@ -23,6 +23,7 @@ _EN = {
     "ask_title": "Before you continue",
     "ask_intro": "Read this, then tick each box to accept it.",
     "ask_connector": "To connect an application to {connector}, read this, then tick each box to accept it.",
+    "ask_unnamed": "To connect this application, read this, then tick each box to accept it.",
     "again": "This has changed since you accepted it.",
     "offer_title": "Your choice",
     "offer_intro": "You can continue without these.",
@@ -31,6 +32,7 @@ _EN = {
     "agree": "I agree",
     "continue": "Continue",
     "not_now": "Not now",
+    "not_connect": "Don't connect",
     "changed": "This page is out of date. Loading it again…",
     "failed": "That did not work. Please try again.",
     "slow": "Too many tries. Wait an hour, then open the page again.",
@@ -50,6 +52,7 @@ _FR = {
     "ask_title": "Avant de continuer",
     "ask_intro": "Lisez ce qui suit, puis cochez chaque case pour l'accepter.",
     "ask_connector": "Pour connecter une application à {connector}, lisez ce qui suit, puis cochez chaque case pour l'accepter.",
+    "ask_unnamed": "Pour connecter cette application, lisez ce qui suit, puis cochez chaque case pour l'accepter.",
     "again": "Ce texte a changé depuis que vous l'avez accepté.",
     "offer_title": "À vous de choisir",
     "offer_intro": "Vous pouvez continuer sans accepter ce qui suit.",
@@ -58,6 +61,7 @@ _FR = {
     "agree": "Je suis d'accord",
     "continue": "Continuer",
     "not_now": "Plus tard",
+    "not_connect": "Ne pas connecter",
     "changed": "Cette page n'est plus à jour. Elle se recharge…",
     "failed": "Cela n'a pas fonctionné. Réessayez.",
     "slow": "Trop d'essais. Attendez une heure, puis rouvrez la page.",
@@ -146,11 +150,12 @@ def render_ask_page(
     offered: Iterable[Mapping[str, Any]],
     next_url: str,
     connector: Optional[str] = None,
-    not_now: str = "/",
+    not_now: Optional[str] = None,
 ) -> str:
     """The page the gate sends to; ``required`` pairs what to show with "again".
 
-    For a *connector*, its name is said; *not_now* is where "Not now" goes.
+    On the way to a connector it says so, with the name of the *connector* if it has
+    one, and whoever would rather not goes to *not_now*, which tells the application.
     """
     say = texts(lang)
     boxes = "".join(_box(s, lang=lang, required=True, again=a) for s, a in required)
@@ -164,11 +169,10 @@ def render_ask_page(
             )
             + offers
         )
-    intro = (
-        say["ask_connector"].format(connector=connector)
-        if connector
-        else say["ask_intro"]
-    )
+    if connector:
+        intro = say["ask_connector"].format(connector=connector)
+    else:
+        intro = say["ask_unnamed" if not_now else "ask_intro"]
     head = fill_template(
         "<h1>{title}</h1><p>{intro}</p>", title=say["ask_title"], intro=intro
     )
@@ -177,8 +181,8 @@ def render_ask_page(
         '<div id="msg" class="msg" role="status"></div>'
         '<p class="later"><a href="{not_now}">{later}</a></p>',
         go=say["continue"],
-        not_now=not_now,
-        later=say["not_now"],
+        not_now=not_now or "/",
+        later=say["not_connect" if not_now else "not_now"],
     )
     said = _js_string(json.dumps({k: say[k] for k in ("changed", "failed", "slow")}))
     script = f"""<script>

@@ -29,7 +29,8 @@ from enlace_auth.locks import file_lock, thread_lock
 _logger = logging.getLogger("enlace_auth")
 
 CONDITIONS_PATH = "/auth/conditions"
-#: A signed question longer than this is asked without where they were going.
+#: A signed question longer than this is asked without where a no is told, then
+#: without where they were going too.
 LONGEST_ASK = 8_000
 _SALT = "conditions-ask"
 
@@ -62,7 +63,7 @@ class Ask:
     offer: tuple[str, ...] = ()
     #: Where they were going; ``None`` for a request that no person can be sent back to.
     next: Optional[str] = None
-    #: For a connector: its name, and where "Not now" tells the application so.
+    #: For a connector: its name, and where a no is told to the application.
     connector: Optional[str] = None
     not_now: Optional[str] = None
 
@@ -294,9 +295,11 @@ class AppConditions:
         if text is None:
             return None
         given = json.loads(text)
-        return Ask(
-            **{k: tuple(v) if isinstance(v, list) else v for k, v in given.items()}
-        )
+        given = {k: tuple(v) if isinstance(v, list) else v for k, v in given.items()}
+        try:
+            return Ask(**given)
+        except TypeError:  # sealed by another version, which said more or less
+            return None
 
     def _mark(self, subject: str, nonce: Optional[str] = None) -> str:
         nonce = nonce or secrets.token_hex(8)
