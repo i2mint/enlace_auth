@@ -59,6 +59,7 @@ from enlace_auth.auth import pages
 from enlace_auth.auth.cookie_policy import SessionCookies
 from enlace_auth.auth.cookies import sign_cookie, verify_cookie
 from enlace_auth.auth.revocation import (
+    RevocationUnknown,
     authorized_before_revocation,
     refresh_tombstone_ttl,
     revoke_refresh_family,
@@ -143,47 +144,50 @@ def _sweep_expired(
 
     This is opportunistic housekeeping, not a correctness mechanism — expiry is
     enforced when a record is USED, never by whether it has been swept yet. So a
-    record that may not be read or removed is skipped, and said in the log: once per
-    *cursor*, without its name, which can be a credential.
+    record that may not be read or removed is skipped, and said in the log: once while
+    it lasts (as *cursor* knows), without its name, which can be a credential. A store
+    that fails otherwise is left alone until the next time.
     """
+    cursor = {} if cursor is None else cursor
     removed = 0
     refused: Optional[OSError] = None
     # islice over the ITERATOR, never list(store): materialising every key
     # first pays the full O(n) directory walk on a request path regardless of
     # the limit, which is a denial-of-service handle on an unauthenticated
     # endpoint once the store is large.
-    start = (cursor or {}).get("pos", 0)
+    start = cursor.get("pos", 0)
     walked = 0
     for key in list(islice(iter(store), start, start + limit)):
         walked += 1
         try:
             record = store[key]
+            exp = record.get("exp") if isinstance(record, dict) else None
+            if isinstance(exp, int) and exp <= now:
+                del store[key]
+                removed += 1
         except KeyError:  # concurrent delete — nothing to do
             continue
         except OSError as error:
             refused = error
-            continue
-        exp = record.get("exp") if isinstance(record, dict) else None
-        if isinstance(exp, int) and exp <= now:
-            try:
-                del store[key]
-                removed += 1
-            except KeyError:
-                pass
-            except OSError as error:
-                refused = error
-    if refused is not None and not (cursor or {}).get("said"):
-        _logger.warning(
-            "oauth: some records of the %s cannot be read or removed (%s), so they "
-            "stay when they expire: check who owns the files of that store",
-            (cursor or {}).get("of", "authorization server"),
-            refused.strerror or type(refused).__name__,
-        )
-        if cursor is not None:
-            cursor["said"] = True
-    if cursor is not None:
-        # Short read means we reached the end; start over next time.
-        cursor["pos"] = 0 if walked < limit else start + walked
+            if not isinstance(error, PermissionError):
+                break  # not of this record: the next ones would fail alike
+    if refused is not None:
+        cursor["refused"] = True
+        said = cursor.setdefault("said", set())
+        if refused.errno not in said:
+            said.add(refused.errno)
+            _logger.warning(
+                "oauth: some records of the %s cannot be read or removed (%s), so they "
+                "stay when they expire; if it is a permission, check who owns the "
+                "files of that store",
+                cursor.get("of", "authorization server"),
+                refused.strerror or type(refused).__name__,
+            )
+    # Short read means we reached the end; start over next time.
+    at_the_end = walked < limit
+    cursor["pos"] = 0 if at_the_end else start + walked
+    if at_the_end and not cursor.pop("refused", False):
+        cursor.pop("said", None)  # over: say it again when it comes back
     return removed
 
 
@@ -375,6 +379,7 @@ def make_oauth_server_router(
     )
     _local_claims: set[str] = set()
     _local_claim_lock = threading.Lock()
+    _not_extended: set[str] = set()
     _client_sweep_cursor: dict = {"pos": 0, "of": "registered clients"}
     _code_sweep_cursor: dict = {"pos": 0, "of": "authorization codes"}
     _refresh_sweep_cursor: dict = {"pos": 0, "of": "refresh tokens"}
@@ -451,9 +456,21 @@ def make_oauth_server_router(
         """
         if refresh_store is None or not family:
             return 0
-        return revoke_refresh_family(
-            refresh_store, family, reason=reason, tombstone_ttl=_tombstone_ttl
-        )
+        try:
+            return revoke_refresh_family(
+                refresh_store, family, reason=reason, tombstone_ttl=_tombstone_ttl
+            )
+        except OSError as error:
+            if not _family_revoked(family):
+                raise
+            # Its tombstone is written, so it has ended; what is left is refused.
+            _logger.warning(
+                "oauth: refresh family %s is revoked, but not all its records could be "
+                "removed (%s)",
+                family,
+                error.strerror or type(error).__name__,
+            )
+            return 0
 
     def _issue_refresh(
         *,
@@ -500,15 +517,18 @@ def make_oauth_server_router(
         no reason to withhold them.
         """
         try:
-            record = client_store.get(client_id)
+            record = _record(client_store, client_id)
             if record:
                 client_store[client_id] = {**record, "exp": now + client_ttl}
+            _not_extended.discard(client_id)
         except OSError as error:
-            _logger.warning(
-                "oauth: the registration of client %s could not be extended (%s)",
-                client_id,
-                error.strerror or type(error).__name__,
-            )
+            if client_id not in _not_extended:  # once while it lasts
+                _not_extended.add(client_id)
+                _logger.warning(
+                    "oauth: the registration of client %s could not be extended (%s)",
+                    client_id,
+                    error.strerror or type(error).__name__,
+                )
 
     def _housekeeping(client_id: str, now: int) -> None:
         """What a grant does on the side, on a path that required a real credential.
@@ -527,7 +547,13 @@ def make_oauth_server_router(
         return revoked_family_key(family)
 
     def _family_revoked(family: Optional[str]) -> bool:
-        return bool(family) and refresh_store.get(_revoked_key(family)) is not None
+        """Whether *family* has a tombstone: also one that this server may not read."""
+        try:
+            return bool(family) and refresh_store.get(_revoked_key(family)) is not None
+        except PermissionError:
+            return True
+        except OSError as error:
+            raise RevocationUnknown(str(error)) from error
 
     def _authorized_before_revocation(record: dict) -> bool:
         """True if the subject's credentials changed after this family began."""
@@ -688,12 +714,11 @@ def make_oauth_server_router(
             headers=_NO_FRAMING,
         )
 
-    def _cannot_tell() -> JSONResponse:
+    def _cannot_tell(
+        why: str = "What must be accepted here cannot be read now",
+    ) -> JSONResponse:
         return JSONResponse(
-            {
-                "error": "temporarily_unavailable",
-                "error_description": "What must be accepted here cannot be read now",
-            },
+            {"error": "temporarily_unavailable", "error_description": why},
             status_code=503,
         )
 
@@ -1038,19 +1063,28 @@ def make_oauth_server_router(
         if grant_type not in ("authorization_code", "refresh_token"):
             return JSONResponse({"error": "unsupported_grant_type"}, status_code=400)
 
-        if grant_type == "authorization_code":
-            return _grant_authorization_code(
-                request,
-                code=code,
-                redirect_uri=redirect_uri,
-                client_id=client_id,
-                code_verifier=code_verifier,
-                now=now,
+        try:
+            if grant_type == "authorization_code":
+                return _grant_authorization_code(
+                    request,
+                    code=code,
+                    redirect_uri=redirect_uri,
+                    client_id=client_id,
+                    code_verifier=code_verifier,
+                    now=now,
+                )
+            if grant_type == "refresh_token" and _refresh_enabled:
+                return _grant_refresh_token(
+                    request, refresh_token=refresh_token, client_id=client_id, now=now
+                )
+        except RevocationUnknown as unknown:
+            # No token for this account until it can be read; the others go on.
+            _logger.error(
+                "oauth: whether a session was ended cannot be read (%s), so it gets no "
+                "token: check who owns the files of the refresh tokens' store",
+                getattr(unknown.__cause__, "strerror", None) or "unknown error",
             )
-        if grant_type == "refresh_token" and _refresh_enabled:
-            return _grant_refresh_token(
-                request, refresh_token=refresh_token, client_id=client_id, now=now
-            )
+            return _cannot_tell("Whether this session was ended cannot be read now")
         return JSONResponse({"error": "unsupported_grant_type"}, status_code=400)
 
     def _token_payload(
@@ -1135,6 +1169,7 @@ def make_oauth_server_router(
             refusal = _unaccepted(data["email"], data["resource"])
             if refusal is not None and refusal.kind != "pending":
                 return _cannot_tell()  # the code is kept, for the client to retry
+            subject_revoked_before(refresh_store, data["email"])  # and here, if unknown
         # One-time use, whatever the outcome but that one. The claim says who used it:
         # two requests at once may both read the code before either has removed it.
         # Whoever holds the claim removes it; not there any more, it was used under an
@@ -1176,7 +1211,8 @@ def make_oauth_server_router(
             now=now,
             # Not now: the credentials may have changed since the code was issued,
             # and the mark of that be written while this answer is being made.
-            auth_at=code_iat,
+            # Nor later than now, should the clock have been set back.
+            auth_at=min(code_iat, now),
             binding=data.get("binding"),
         )
         _housekeeping(client_id, now)

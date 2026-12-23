@@ -851,8 +851,10 @@ def list_connector_sessions(*, json: bool = False, toml: str = "platform.toml"):
     A session that was ended is left out, also when a record of it is still there.
     """
     import json as json_module
+    import time
 
     from enlace_auth.auth.revocation import (
+        RevocationUnknown,
         authorized_before_revocation,
         revoked_family_key,
     )
@@ -861,19 +863,31 @@ def list_connector_sessions(*, json: bool = False, toml: str = "platform.toml"):
     server = coerce_auth_config(PlatformConfig.from_toml(Path(toml)).auth).oauth_server
     lifetime = server.refresh_family_max_lifetime_seconds
     families: dict[str, dict] = {}
+    unread, now = 0, time.time()
+
+    def ended(record: dict) -> bool:
+        """Whether the server refuses it, though it has not removed it yet."""
+        ends = [record.get(end) for end in ("exp", "family_exp")]
+        return (
+            any(isinstance(end, (int, float)) and 0 < end <= now for end in ends)
+            or store.get(revoked_family_key(record["family"])) is not None
+            or authorized_before_revocation(store, record, family_max_lifetime=lifetime)
+        )
+
     for key in store:
         try:
             record = store[key]
+            if not isinstance(record, dict) or record.get("consumed_at") is not None:
+                continue  # spent tokens are tombstones, not sessions
+            if not record.get("family") or not record.get("email"):
+                continue  # revocation markers, not sessions
+            if ended(record):
+                continue
         except KeyError:
             continue
-        if not isinstance(record, dict) or record.get("consumed_at") is not None:
-            continue  # spent tokens are tombstones, not sessions
-        if not record.get("family") or not record.get("email"):
-            continue  # revocation markers, not sessions
-        if store.get(revoked_family_key(record["family"])) is not None:
+        except (OSError, RevocationUnknown):
+            unread += 1
             continue
-        if authorized_before_revocation(store, record, family_max_lifetime=lifetime):
-            continue  # the server refuses it, and ends it when it is next used
         families[record.get("family", key)] = {
             "family": record.get("family"),
             "email": record.get("email"),
@@ -883,6 +897,12 @@ def list_connector_sessions(*, json: bool = False, toml: str = "platform.toml"):
             "expires_at": record.get("exp"),
             "family_expires_at": record.get("family_exp"),
         }
+    if unread:
+        print(
+            f"{unread} record(s) of the store cannot be read by this user: what they "
+            "say is not in this list.",
+            file=sys.stderr,
+        )
     rows = sorted(
         families.values(), key=lambda r: (r["resource"] or "", r["email"] or "")
     )

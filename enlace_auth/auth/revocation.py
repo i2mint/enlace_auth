@@ -29,6 +29,7 @@ _logger = logging.getLogger("enlace_auth")
 
 __all__ = [
     "CredentialsChanged",
+    "RevocationUnknown",
     "authorized_before_revocation",
     "make_on_credentials_changed",
     "refresh_tombstone_ttl",
@@ -71,6 +72,10 @@ def _marker_key(subject: str) -> str:
     return f"subject:{hashlib.sha256(subject.encode()).hexdigest()}"
 
 
+class RevocationUnknown(Exception):
+    """There may be a mark that ends this session, but it cannot be read now."""
+
+
 def subject_revoked_before(
     refresh_store: Optional[MutableMapping[str, Any]], email: Optional[str]
 ) -> Optional[int]:
@@ -82,6 +87,9 @@ def subject_revoked_before(
     the change. The marker closes both: the code grant refuses codes issued at
     or before it, and the refresh grant refuses families authorized at or
     before it.
+
+    Raises :exc:`RevocationUnknown` for a marker that cannot be read (a command run as
+    another user wrote it, say): that is not "none", and nothing else may say so.
     """
     if refresh_store is None or not email:
         return None
@@ -90,8 +98,8 @@ def subject_revoked_before(
     for key in dict.fromkeys((subject_marker_key(email), _marker_key(email))):
         try:
             record = refresh_store.get(key)
-        except Exception:  # noqa: BLE001 - an unreadable marker is no marker
-            continue
+        except Exception as error:  # noqa: BLE001 - whatever the store raises
+            raise RevocationUnknown(str(error)) from error
         value = record.get("revoked_before") if isinstance(record, dict) else None
         if isinstance(value, (int, float)):
             times.append(value)
@@ -190,6 +198,9 @@ def revoke_refresh_subject(
 
     *exact* matches the subject letter for letter, and the marker is for that spelling
     only: the address in lower case is then another account's.
+
+    A record that cannot be read or removed does not keep the others: the ``OSError``
+    is raised when all the rest is done.
     """
     if not email:
         raise ValueError("revoke_refresh_subject needs a non-empty email")
@@ -206,29 +217,40 @@ def revoke_refresh_subject(
         subject = (record or {}).get("email") if isinstance(record, dict) else None
         return isinstance(subject, str) and read(subject) == target
 
+    failed: list[OSError] = []
     families: set[str] = set()
     for key in every_key(refresh_store):
         try:
             record = refresh_store[key]
         except KeyError:
             continue
+        except OSError as error:
+            failed.append(error)
+            continue
         if _is_subjects(record) and record.get("family"):
             families.add(record["family"])
     for family in sorted(families):
-        revoke_refresh_family(
-            refresh_store, family, reason=reason, tombstone_ttl=tombstone_ttl, now=now
-        )
+        try:
+            revoke_refresh_family(
+                refresh_store,
+                family,
+                reason=reason,
+                tombstone_ttl=tombstone_ttl,
+                now=now,
+            )
+        except OSError as error:  # its tombstone, written first, has ended it
+            failed.append(error)
     if code_store is not None:
         for key in every_key(code_store):
             try:
-                record = code_store[key]
-            except KeyError:
-                continue
-            if _is_subjects(record):
-                try:
+                if _is_subjects(code_store[key]):
                     del code_store[key]
-                except KeyError:
-                    pass
+            except KeyError:
+                pass
+            except OSError as error:
+                failed.append(error)
+    if failed:
+        raise failed[0]
     return len(families)
 
 

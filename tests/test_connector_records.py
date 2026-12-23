@@ -19,6 +19,7 @@ from enlace_auth.auth import oauth_server  # noqa: E402
 from enlace_auth.auth.revocation import (  # noqa: E402
     revoke_refresh_subject,
     revoked_family_key,
+    subject_marker_key,
 )
 from enlace_auth.stores import make_file_store_factory  # noqa: E402
 from tests.test_cli import _make_platform_toml, _seed_family  # noqa: E402
@@ -104,12 +105,14 @@ def test_a_record_of_no_family_is_refused_and_ends_nothing(tmp_path, family):
     good = next(record for record in store.values() if record.get("client_id"))
     ended = {"family:one": {"revoked_at": 1}, "subject:one": {"revoked_before": 1}}
     store.update(ended)
-    for consumed in (None, 1):
-        odd = {**good, "family": family, "consumed_at": consumed, "client_id": "other"}
-        store[oauth_server._hash_refresh("odd")] = odd
-        r = _refresh(client, "odd", cid)
-        assert r.status_code == 400 and r.json()["error"] == "invalid_grant"
-    assert ended.items() <= store.items() and len(store) == 4
+    there = {*store, oauth_server._hash_refresh("odd")}
+    for whose in (cid, "other"):
+        for consumed in (None, 1):
+            odd = {**good, "family": family, "consumed_at": consumed}
+            store[oauth_server._hash_refresh("odd")] = {**odd, "client_id": whose}
+            r = _refresh(client, "odd", cid)
+            assert r.status_code == 400 and r.json()["error"] == "invalid_grant"
+            assert set(store) == there and ended.items() <= store.items()
     assert _refresh(client, token, cid).status_code == 200
 
 
@@ -158,6 +161,122 @@ def test_a_sweep_goes_past_what_it_may_not_read_or_remove(caplog):
     (said,) = [r.getMessage() for r in caplog.records]
     assert "authorization codes" in said and "Permission denied" in said
     assert "/store/" not in said, "the name of a code is the code"
+    # It is over, and comes back.
+    store.unread = store.unremoved = frozenset()
+    oauth_server._sweep_expired(store, now=5, cursor=cursor)
+    store.unread, store["a"] = {"a"}, {"exp": 1}
+    oauth_server._sweep_expired(store, now=5, cursor=cursor)
+    assert len(caplog.records) == 2
+
+
+def test_a_sweep_stops_at_a_store_that_fails(caplog):
+    asked = []
+
+    class Down(dict):
+        def __getitem__(self, key):
+            asked.append(key)
+            raise TimeoutError(errno.ETIMEDOUT, "Operation timed out")
+
+    assert oauth_server._sweep_expired(Down(a={}, b={}, c={}), now=5) == 0
+    assert asked == ["a"] and "Operation timed out" in caplog.text
+
+
+def _give_code(client, cookie, *, cid):
+    verifier, challenge = _pkce()
+    r = _approve(client, cookie, cid=cid, challenge=challenge)
+    return r.headers["location"].split("code=")[1].split("&")[0], verifier
+
+
+def test_a_mark_that_cannot_be_read_gives_no_token_to_its_account(tmp_path, caplog):
+    """It says that something was ended, and not what."""
+    store = _Closed()
+    client, cookie = _build(tmp_path, refresh_store=store)
+    store.get = lambda key, default=None: store[key] if key in store else default
+    cid = _register(client)
+    token = _flow(client, cookie, cid=cid)["refresh_token"]
+    code, verifier = _give_code(client, cookie, cid=cid)
+    mark = subject_marker_key(EMAIL)
+    store[mark], store.unread = {"revoked_before": 1}, {mark}
+    for r in (
+        _refresh(client, token, cid),
+        _exchange(client, cid=cid, code=code, verifier=verifier),
+    ):
+        assert r.status_code == 503, r.text
+        assert r.json()["error"] == "temporarily_unavailable"
+    assert "cannot be read (Permission denied)" in caplog.text
+    # Nothing was spent: when it can be read, it says that they go on.
+    store.unread = frozenset()
+    assert _refresh(client, token, cid).status_code == 200
+    r = _exchange(client, cid=cid, code=code, verifier=verifier)
+    assert r.status_code == 200, r.text
+
+
+def test_a_tombstone_that_may_not_be_read_is_one(tmp_path):
+    store = _Closed()
+    client, cookie = _build(tmp_path, refresh_store=store)
+    store.get = lambda key, default=None: store[key] if key in store else default
+    cid = _register(client)
+    token = _flow(client, cookie, cid=cid)["refresh_token"]
+    (family,) = {r["family"] for r in store.values() if "family" in r}
+    tombstone = revoked_family_key(family)
+    store[tombstone], store.unread = {"revoked_at": 1}, {tombstone}
+    r = _refresh(client, token, cid)
+    assert r.status_code == 400 and r.json()["error"] == "invalid_grant"
+
+
+def test_a_replay_is_answered_beside_a_record_that_may_not_be_read(tmp_path):
+    store = _Closed()
+    client, cookie = _build(tmp_path, refresh_store=store, refresh_reuse_grace=0)
+    cid = _register(client)
+    token = _flow(client, cookie, cid=cid)["refresh_token"]
+    after = _refresh(client, token, cid).json()["refresh_token"]
+    store["closed"], store.unread = {"exp": 1}, {"closed"}
+    for spent in (token, after):
+        r = _refresh(client, spent, cid)
+        assert r.status_code == 400 and r.json()["error"] == "invalid_grant"
+
+
+def test_a_revocation_does_all_it_can_and_then_says_what_it_could_not():
+    store, codes = _Closed(), _Closed()
+    for name in ("one", "two"):
+        _seed_family(store, family=name, email=EMAIL)
+        codes[name] = {"email": EMAIL}
+    store["closed"], store.unread = {"family": "x"}, {"closed"}
+    codes["closed"], codes.unread = {"email": EMAIL}, {"closed"}
+    with pytest.raises(PermissionError):
+        revoke_refresh_subject(
+            store, EMAIL, reason="t", tombstone_ttl=60, code_store=codes
+        )
+    assert {revoked_family_key("one"), revoked_family_key("two")} <= set(store)
+    assert set(codes) == {"closed"}
+
+
+@pytest.mark.parametrize("seconds, status", [(-1, 200), (0, 400)])
+def test_a_session_from_before_its_time_was_kept(tmp_path, seconds, status):
+    """An older version wrote no ``auth_at``: it is told from when the family ends."""
+    store: dict = {}
+    client, cookie = _build(tmp_path, refresh_store=store)
+    cid = _register(client)
+    token = _flow(client, cookie, cid=cid)["refresh_token"]
+    record = store[oauth_server._hash_refresh(token)]
+    authorized = record.pop("auth_at")
+    store[subject_marker_key(EMAIL)] = {"revoked_before": authorized + seconds}
+    assert _refresh(client, token, cid).status_code == status
+
+
+def test_a_clock_set_back_makes_no_session_younger_than_its_exchange(
+    tmp_path, monkeypatch
+):
+    clock = began = oauth_server._now()
+    monkeypatch.setattr(oauth_server, "_now", lambda: clock)
+    store: dict = {}
+    client, cookie = _build(tmp_path, refresh_store=store)
+    cid = _register(client)
+    code, verifier = _give_code(client, cookie, cid=cid)
+    clock -= 100
+    r = _exchange(client, cid=cid, code=code, verifier=verifier)
+    assert r.status_code == 200, r.text
+    assert {r["auth_at"] for r in store.values() if "auth_at" in r} == {began - 100}
 
 
 @pytest.mark.skipif(os.name == "nt" or os.geteuid() == 0, reason="needs file modes")
@@ -190,8 +309,14 @@ def test_a_registration_that_cannot_be_extended_costs_no_token(tmp_path, caplog)
     cid = _register(client)
     token = _flow(client, cookie, cid=cid)["refresh_token"]
     clients.unread, clients.get = {cid}, lambda key: clients[key]
+    for _ in range(2):
+        r = _refresh(client, token, cid)
+        assert r.status_code == 200
+        token = r.json()["refresh_token"]
+    assert caplog.text.count("could not be extended (Permission denied)") == 1
+    clients.unread = frozenset()
+    clients[cid] = "no registration"
     assert _refresh(client, token, cid).status_code == 200
-    assert "could not be extended (Permission denied)" in caplog.text
 
 
 def _sessions(tmp_path):
@@ -230,3 +355,29 @@ def test_the_list_goes_past_what_is_no_record(tmp_path, capsys):
     _seed_family(store, family="f1", email=EMAIL)
     list_connector_sessions(toml=toml)
     assert "family=f1" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("end", ["exp", "family_exp"])
+def test_nor_one_whose_time_is_over(tmp_path, capsys, end):
+    toml, store = _sessions(tmp_path)
+    for family in ("over", "goes-on"):
+        _seed_family(store, family=family, email=EMAIL)
+    store["hash-over-live"] = {**store["hash-over-live"], end: 5}
+    list_connector_sessions(toml=toml)
+    out = capsys.readouterr().out
+    assert "family=goes-on" in out and "family=over" not in out
+
+
+@pytest.mark.skipif(os.name == "nt" or os.geteuid() == 0, reason="needs file modes")
+def test_the_list_says_that_it_may_not_read_all(tmp_path, capsys):
+    toml, store = _sessions(tmp_path)
+    _seed_family(store, family="f1", email=EMAIL)
+    _seed_family(store, family="f2", email=EMAIL)
+    (closed,) = tmp_path.rglob("hash-f2-live")
+    closed.chmod(0)
+    try:
+        list_connector_sessions(toml=toml)
+    finally:
+        closed.chmod(0o600)
+    said = capsys.readouterr()
+    assert "family=f1" in said.out and "1 record(s)" in said.err
