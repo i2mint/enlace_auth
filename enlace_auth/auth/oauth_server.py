@@ -387,10 +387,10 @@ def make_oauth_server_router(
     if unlisted := sorted(_with_conditions - _allowlist.keys()):
         raise ValueError(
             f"conditions are asked for {unlisted}, which resource_allowlist does not "
-            "list: another spelling of the resource would ask for nothing. List it, and "
-            "every other resource you serve (a session on one that is not listed ends at "
-            'its next refresh), with ["*"] for every account (a may_authorize of your own '
-            "decides which accounts: those in the list are then not read)"
+            "list: another spelling of the resource would ask for nothing. List it, "
+            "and every other resource you serve (a session on one that is not listed "
+            'ends at its next refresh), with ["*"] for every account (a may_authorize '
+            "of your own decides which accounts: those in the list are then not read)"
         )
 
     # One flag, consulted everywhere: a store with a zero TTL is NOT refresh
