@@ -916,8 +916,9 @@ def _is_unnamed_proxy(peer: Optional[str], forwarded: Optional[str], trusted) ->
     (uvicorn's ``--forwarded-allow-ips``) read the header and put it there.
 
     >>> from ipaddress import ip_network
-    >>> [_is_unnamed_proxy(peer, "8.8.8.8", []) for peer in ("127.0.0.1", None)]
-    [True, True]
+    >>> peers = "127.0.0.1", "100.64.0.1", None, "9.9.9.9"
+    >>> [_is_unnamed_proxy(peer, "8.8.8.8", []) for peer in peers]
+    [True, True, True, False]
     >>> _is_unnamed_proxy("::ffff:127.0.0.1", "8.8.8.8", [ip_network("127.0.0.0/8")])
     False
     >>> [_is_unnamed_proxy("10.0.0.7", hops, []) for hops in ("10.0.0.7", None)]
@@ -930,9 +931,11 @@ def _is_unnamed_proxy(peer: Optional[str], forwarded: Optional[str], trusted) ->
     if not peer:
         return True
     address = parse_address(peer)
-    if address is None or address in map(parse_address, forwarded.split(",")):
+    if address is None or address.is_global:
         return False
-    return address.is_private and not any(address in network for network in trusted)
+    if any(address in network for network in trusted):
+        return False
+    return address not in map(parse_address, forwarded.split(","))
 
 
 def _make_client_ip(config):
