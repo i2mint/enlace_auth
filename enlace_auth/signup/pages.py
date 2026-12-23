@@ -73,6 +73,7 @@ def render_provider_section(
 (function(){{
 {_NEXT_JS}
 const NEXT = {_js_string(next_url)};
+{_INVITE_JS}
 {_PROVIDER_JS}
 }})();
 </script>"""
@@ -104,8 +105,22 @@ def _provider_links(lang: str, providers: Sequence[tuple[str, str]]) -> str:
     )
 
 
+_INVITE_JS = r"""// An invitation link carries its token in the fragment (#invite=...), which no
+// server sees. Read it once and drop it, so it is not copied into the next URL.
+let INVITE = '';
+(function(){
+  const m = /(?:^#|&)invite=([^&]+)/.exec(location.hash);
+  if (m) {
+    try { INVITE = decodeURIComponent(m[1]); } catch (e) { INVITE = ''; }
+    const rest = location.hash.replace(/(^#|&)invite=[^&]+&?/, '$1').replace(/[#&]$/, '');
+    history.replaceState(null, '', location.pathname + location.search + rest);
+  }
+})();"""
+
+
 # The provider links carry where the person is going (and its fragment), so the
-# callback applies that app's sign-up policy and lands there (#85, #93, #100).
+# callback applies that app's sign-up policy and lands there (#85, #93, #100). After
+# _INVITE_JS, or an invitation's token would go to the server with the fragment.
 _PROVIDER_JS = """document.querySelectorAll('a[data-oauth]').forEach(function(a){
   a.href = a.dataset.oauth + '?next=' + encodeURIComponent(nextUrl(NEXT));
 });"""
@@ -172,17 +187,7 @@ def render_email_section(
 const NEXT = {_js_string(next_url)};
 const APP = {_js_string(app or "")};
 const LANG = {_js_string(lang)};
-// An invitation link carries its token in the fragment (#invite=...), which no
-// server sees. Read it once and drop it, so it is not copied into the next URL.
-let INVITE = '';
-(function(){{
-  const m = /(?:^#|&)invite=([^&]+)/.exec(location.hash);
-  if (m) {{
-    try {{ INVITE = decodeURIComponent(m[1]); }} catch (e) {{ INVITE = ''; }}
-    const rest = location.hash.replace(/(^#|&)invite=[^&]+&?/, '$1').replace(/[#&]$/, '');
-    history.replaceState(null, '', location.pathname + location.search + rest);
-  }}
-}})();
+{_INVITE_JS}
 {_PROVIDER_JS}
 let CH = {_js_string(challenge)};
 let ISSUED = Date.now();
