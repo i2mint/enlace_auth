@@ -41,7 +41,7 @@
   <link rel="preload" as="script" href="../../../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../../../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../../../_static/documentation_options.js?v=07422cd4"></script>
+    <script src="../../../_static/documentation_options.js?v=a33aa8cd"></script>
     <script src="../../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -411,7 +411,7 @@ window.runMermaid = runMermaid;</script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.1.122" />
+  <meta name="docsearch:version" content="0.1.123" />
   
     
     <script src="../../../_static/searchtools.js"></script>
@@ -787,7 +787,7 @@ window.runMermaid = runMermaid;</script>
 <span class="p">)</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.auth.sessions</span><span class="w"> </span><span class="kn">import</span> <span class="n">SessionStore</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.features</span><span class="w"> </span><span class="kn">import</span> <span class="n">Principal</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.ratelimit</span><span class="w"> </span><span class="kn">import</span> <span class="n">FailureLimit</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.ratelimit</span><span class="w"> </span><span class="kn">import</span> <span class="n">AccountKey</span><span class="p">,</span> <span class="n">FailureLimit</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.signup.texts</span><span class="w"> </span><span class="kn">import</span> <span class="n">pick_lang</span><span class="p">,</span> <span class="n">t</span>
 
 <span class="c1">#: A page is in the browser's language: a cache keeps one of each.</span>
@@ -975,8 +975,8 @@ window.runMermaid = runMermaid;</script>
 <span class="sd">        """</span>
         <span class="n">session_id</span><span class="p">,</span> <span class="n">signed_in</span> <span class="o">=</span> <span class="n">_live_session</span><span class="p">(</span><span class="n">request</span><span class="p">)</span>
         <span class="k">if</span> <span class="n">session_id</span> <span class="ow">and</span> <span class="n">signed_in</span> <span class="o">==</span> <span class="n">email</span><span class="p">:</span>
-            <span class="k">return</span> <span class="sa">f</span><span class="s2">"session:</span><span class="si">{</span><span class="n">session_id</span><span class="si">}</span><span class="s2">"</span>
-        <span class="k">return</span> <span class="sa">f</span><span class="s2">"account:</span><span class="si">{</span><span class="n">email</span><span class="si">}</span><span class="s2">:</span><span class="si">{</span><span class="n">client_ip</span><span class="p">(</span><span class="n">request</span><span class="p">)</span><span class="si">}</span><span class="s2">"</span>
+            <span class="k">return</span> <span class="n">AccountKey</span><span class="p">(</span><span class="sa">f</span><span class="s2">"session:</span><span class="si">{</span><span class="n">session_id</span><span class="si">}</span><span class="s2">"</span><span class="p">,</span> <span class="n">account</span><span class="o">=</span><span class="n">email</span><span class="p">)</span>
+        <span class="k">return</span> <span class="n">AccountKey</span><span class="p">(</span><span class="sa">f</span><span class="s2">"account:</span><span class="si">{</span><span class="n">email</span><span class="si">}</span><span class="s2">:</span><span class="si">{</span><span class="n">client_ip</span><span class="p">(</span><span class="n">request</span><span class="p">)</span><span class="si">}</span><span class="s2">"</span><span class="p">,</span> <span class="n">account</span><span class="o">=</span><span class="n">email</span><span class="p">)</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">_shared_try</span><span class="p">(</span><span class="n">request</span><span class="p">:</span> <span class="n">Request</span><span class="p">,</span> <span class="n">app</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
 <span class="w">        </span><span class="sd">"""Whose failures a try at the password of *app* adds to.</span>
@@ -985,9 +985,10 @@ window.runMermaid = runMermaid;</script>
 <span class="sd">        may open many), else this client's, which a room behind one address shares.</span>
 <span class="sd">        """</span>
         <span class="n">_</span><span class="p">,</span> <span class="n">signed_in</span> <span class="o">=</span> <span class="n">_live_session</span><span class="p">(</span><span class="n">request</span><span class="p">)</span>
-        <span class="k">return</span> <span class="sa">f</span><span class="s2">"app:</span><span class="si">{</span><span class="n">app</span><span class="si">}</span><span class="s2">:"</span> <span class="o">+</span> <span class="p">(</span>
-            <span class="sa">f</span><span class="s2">"user:</span><span class="si">{</span><span class="n">signed_in</span><span class="si">}</span><span class="s2">"</span> <span class="k">if</span> <span class="n">signed_in</span> <span class="k">else</span> <span class="n">client_ip</span><span class="p">(</span><span class="n">request</span><span class="p">)</span>
-        <span class="p">)</span>
+        <span class="k">if</span> <span class="n">signed_in</span><span class="p">:</span>
+            <span class="c1"># No AccountKey: it guards the app, so deleting the account does not end it.</span>
+            <span class="k">return</span> <span class="sa">f</span><span class="s2">"app:</span><span class="si">{</span><span class="n">app</span><span class="si">}</span><span class="s2">:user:</span><span class="si">{</span><span class="n">signed_in</span><span class="si">}</span><span class="s2">"</span>
+        <span class="k">return</span> <span class="sa">f</span><span class="s2">"app:</span><span class="si">{</span><span class="n">app</span><span class="si">}</span><span class="s2">:</span><span class="si">{</span><span class="n">client_ip</span><span class="p">(</span><span class="n">request</span><span class="p">)</span><span class="si">}</span><span class="s2">"</span>
 
     <span class="nd">@router</span><span class="o">.</span><span class="n">post</span><span class="p">(</span><span class="s2">"/login"</span><span class="p">)</span>
     <span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">login</span><span class="p">(</span>

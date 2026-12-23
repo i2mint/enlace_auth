@@ -4,11 +4,19 @@ enlace\_auth.ratelimit
 .. automodule:: enlace_auth.ratelimit
 
    
+   .. rubric:: Module Attributes
+
+   .. autosummary::
+   
+      SWEEP_AT_MOST
+   
    .. rubric:: Classes
 
    .. autosummary::
    
+      AccountKey
       FailureLimit
       RateLimiter
+      RateLimits
       SlidingWindowLimiter
    

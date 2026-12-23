@@ -41,7 +41,7 @@
   <link rel="preload" as="script" href="../../../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../../../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../../../_static/documentation_options.js?v=07422cd4"></script>
+    <script src="../../../_static/documentation_options.js?v=a33aa8cd"></script>
     <script src="../../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -411,7 +411,7 @@ window.runMermaid = runMermaid;</script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.1.122" />
+  <meta name="docsearch:version" content="0.1.123" />
   
     
     <script src="../../../_static/searchtools.js"></script>
@@ -769,7 +769,7 @@ window.runMermaid = runMermaid;</script>
 <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.handles.display</span><span class="w"> </span><span class="kn">import</span> <span class="n">DisplayNameError</span><span class="p">,</span> <span class="n">DisplayNames</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.handles.page</span><span class="w"> </span><span class="kn">import</span> <span class="n">render_choose_page</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.handles.registry</span><span class="w"> </span><span class="kn">import</span> <span class="n">HandleError</span><span class="p">,</span> <span class="n">HandleRegistry</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.ratelimit</span><span class="w"> </span><span class="kn">import</span> <span class="n">RateLimiter</span><span class="p">,</span> <span class="n">SlidingWindowLimiter</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.ratelimit</span><span class="w"> </span><span class="kn">import</span> <span class="n">AccountKey</span><span class="p">,</span> <span class="n">RateLimiter</span><span class="p">,</span> <span class="n">SlidingWindowLimiter</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.signup.texts</span><span class="w"> </span><span class="kn">import</span> <span class="n">pick_lang</span>
 
 <span class="c1">#: HTTP status of each HandleError code</span>
@@ -841,9 +841,8 @@ window.runMermaid = runMermaid;</script>
         <span class="k">return</span> <span class="n">hmac</span><span class="o">.</span><span class="n">new</span><span class="p">(</span><span class="n">signing_key</span><span class="o">.</span><span class="n">encode</span><span class="p">(),</span> <span class="n">said</span><span class="p">,</span> <span class="n">sha256</span><span class="p">)</span><span class="o">.</span><span class="n">hexdigest</span><span class="p">()</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">_limit</span><span class="p">(</span><span class="n">what</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">account</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">limit</span><span class="p">:</span> <span class="nb">int</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
-        <span class="k">if</span> <span class="ow">not</span> <span class="n">allow</span><span class="p">(</span>
-            <span class="sa">f</span><span class="s2">"handle-</span><span class="si">{</span><span class="n">what</span><span class="si">}</span><span class="s2">:</span><span class="si">{</span><span class="n">account</span><span class="si">}</span><span class="s2">"</span><span class="p">,</span> <span class="n">limit</span><span class="o">=</span><span class="n">limit</span><span class="p">,</span> <span class="n">window</span><span class="o">=</span><span class="n">check_window_seconds</span>
-        <span class="p">):</span>
+        <span class="n">key</span> <span class="o">=</span> <span class="n">AccountKey</span><span class="p">(</span><span class="sa">f</span><span class="s2">"handle-</span><span class="si">{</span><span class="n">what</span><span class="si">}</span><span class="s2">:</span><span class="si">{</span><span class="n">account</span><span class="si">}</span><span class="s2">"</span><span class="p">,</span> <span class="n">account</span><span class="o">=</span><span class="n">account</span><span class="p">)</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="n">allow</span><span class="p">(</span><span class="n">key</span><span class="p">,</span> <span class="n">limit</span><span class="o">=</span><span class="n">limit</span><span class="p">,</span> <span class="n">window</span><span class="o">=</span><span class="n">check_window_seconds</span><span class="p">):</span>
             <span class="k">raise</span> <span class="n">HTTPException</span><span class="p">(</span><span class="n">status_code</span><span class="o">=</span><span class="mi">429</span><span class="p">,</span> <span class="n">detail</span><span class="o">=</span><span class="s2">"Too many requests; slow down."</span><span class="p">)</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">_refuse</span><span class="p">(</span><span class="n">err</span><span class="p">:</span> <span class="n">HandleError</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">HTTPException</span><span class="p">:</span>

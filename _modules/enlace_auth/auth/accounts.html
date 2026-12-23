@@ -41,7 +41,7 @@
   <link rel="preload" as="script" href="../../../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../../../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../../../_static/documentation_options.js?v=07422cd4"></script>
+    <script src="../../../_static/documentation_options.js?v=a33aa8cd"></script>
     <script src="../../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -411,7 +411,7 @@ window.runMermaid = runMermaid;</script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.1.122" />
+  <meta name="docsearch:version" content="0.1.123" />
   
     
     <script src="../../../_static/searchtools.js"></script>
@@ -1453,6 +1453,7 @@ window.runMermaid = runMermaid;</script>
     <span class="s2">"handle"</span><span class="p">,</span>
     <span class="s2">"display name"</span><span class="p">,</span>
     <span class="s2">"conditions"</span><span class="p">,</span>
+    <span class="s2">"rate limits"</span><span class="p">,</span>
 <span class="p">)</span>
 <span class="c1">#: What lets the old holder in: the next account of the address would be open to them.</span>
 <span class="c1">#: A share link, or a share with another account of theirs, reads its data.</span>
@@ -1485,6 +1486,7 @@ window.runMermaid = runMermaid;</script>
     <span class="n">handles</span><span class="p">:</span> <span class="n">Any</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="n">display_names</span><span class="p">:</span> <span class="n">Any</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="n">forget_conditions</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">Callable</span><span class="p">[[</span><span class="nb">str</span><span class="p">],</span> <span class="nb">int</span><span class="p">]]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="n">forget_limits</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">Callable</span><span class="p">[</span><span class="o">...</span><span class="p">,</span> <span class="nb">int</span><span class="p">]]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Callable</span><span class="p">[</span><span class="o">...</span><span class="p">,</span> <span class="nb">dict</span><span class="p">]:</span>
 <span class="w">    </span><span class="sd">"""Return ``delete(email, *, keep_data=False, give_up=())``: remove an account and</span>
 <span class="sd">    what hangs off it (all but its per-user data, with ``keep_data``).</span>
@@ -1498,7 +1500,9 @@ window.runMermaid = runMermaid;</script>
 <span class="sd">       key: the other spelling of the address may be another account), its per-user data</span>
 <span class="sd">       (every key under ``{email}/`` in the base store), its last-sign-in time, its</span>
 <span class="sd">       passkeys, its handle (released into quarantine with the email erased) and display</span>
-<span class="sd">       name, and what it accepted (``forget_conditions``).</span>
+<span class="sd">       name, what it accepted (``forget_conditions``), and what the rate limits counted</span>
+<span class="sd">       of it (``forget_limits``, :meth:`enlace_auth.ratelimit.RateLimits.forget`), but</span>
+<span class="sd">       for its tries at an app's shared password, which guard the app.</span>
 <span class="sd">    4. When nothing failed, the address is free again.</span>
 
 <span class="sd">    So nobody gets what a failed step left behind, and asking for the same deletion</span>
@@ -1607,6 +1611,15 @@ window.runMermaid = runMermaid;</script>
                     <span class="n">gone</span> <span class="o">+=</span> <span class="mi">1</span>
         <span class="k">return</span> <span class="n">gone</span>
 
+    <span class="k">def</span><span class="w"> </span><span class="nf">_forget_limits</span><span class="p">(</span><span class="n">email</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">exact</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">int</span><span class="p">:</span>
+        <span class="c1"># Counted under the address as it was typed: in lower case, and in either</span>
+        <span class="c1"># spelling of an internationalized domain, unless that is another account's.</span>
+        <span class="n">names</span> <span class="o">=</span> <span class="p">{</span><span class="n">email</span><span class="p">}</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="n">exact</span><span class="p">:</span>
+            <span class="n">names</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">email</span><span class="o">.</span><span class="n">lower</span><span class="p">())</span>
+            <span class="n">names</span> <span class="o">|=</span> <span class="p">{</span><span class="n">o</span> <span class="k">for</span> <span class="n">o</span> <span class="ow">in</span> <span class="n">account_spellings</span><span class="p">(</span><span class="n">email</span><span class="p">)</span> <span class="k">if</span> <span class="n">o</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">user_store</span><span class="p">}</span>
+        <span class="k">return</span> <span class="n">forget_limits</span><span class="p">(</span><span class="o">*</span><span class="nb">sorted</span><span class="p">(</span><span class="n">names</span><span class="p">))</span>
+
     <span class="k">def</span><span class="w"> </span><span class="nf">_forget_sign_in</span><span class="p">(</span><span class="n">email</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">exact</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">int</span><span class="p">:</span>
         <span class="k">try</span><span class="p">:</span>
             <span class="k">del</span> <span class="n">sign_ins</span><span class="p">[</span><span class="n">email</span> <span class="k">if</span> <span class="n">exact</span> <span class="k">else</span> <span class="n">email</span><span class="o">.</span><span class="n">lower</span><span class="p">()]</span>
@@ -1680,6 +1693,7 @@ window.runMermaid = runMermaid;</script>
                 <span class="n">display_names</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">by_address</span><span class="p">(</span><span class="n">display_names</span><span class="o">.</span><span class="n">release_account</span><span class="p">),</span>
             <span class="p">),</span>
             <span class="p">(</span><span class="s2">"conditions"</span><span class="p">,</span> <span class="n">forget_conditions</span><span class="p">),</span>
+            <span class="p">(</span><span class="s2">"rate limits"</span><span class="p">,</span> <span class="n">forget_limits</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">by_address</span><span class="p">(</span><span class="n">_forget_limits</span><span class="p">)),</span>
         <span class="p">]</span>
         <span class="k">for</span> <span class="n">what</span><span class="p">,</span> <span class="n">step</span> <span class="ow">in</span> <span class="n">steps</span><span class="p">:</span>
             <span class="k">if</span> <span class="ow">not</span> <span class="n">step</span><span class="p">:</span>

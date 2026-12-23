@@ -41,7 +41,7 @@
   <link rel="preload" as="script" href="../../../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../../../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../../../_static/documentation_options.js?v=07422cd4"></script>
+    <script src="../../../_static/documentation_options.js?v=a33aa8cd"></script>
     <script src="../../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -411,7 +411,7 @@ window.runMermaid = runMermaid;</script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.1.122" />
+  <meta name="docsearch:version" content="0.1.123" />
   
     
     <script src="../../../_static/searchtools.js"></script>
@@ -741,7 +741,7 @@ window.runMermaid = runMermaid;</script>
 <span class="p">)</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.conditions.pages</span><span class="w"> </span><span class="kn">import</span> <span class="n">render_ask_page</span><span class="p">,</span> <span class="n">render_mine_page</span><span class="p">,</span> <span class="n">texts</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.conditions.service</span><span class="w"> </span><span class="kn">import</span> <span class="n">CONDITIONS_PATH</span><span class="p">,</span> <span class="n">AppConditions</span><span class="p">,</span> <span class="n">Ask</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.ratelimit</span><span class="w"> </span><span class="kn">import</span> <span class="n">SlidingWindowLimiter</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.ratelimit</span><span class="w"> </span><span class="kn">import</span> <span class="n">AccountKey</span><span class="p">,</span> <span class="n">SlidingWindowLimiter</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.signup.texts</span><span class="w"> </span><span class="kn">import</span> <span class="n">pick_lang</span>
 
 <span class="n">_logger</span> <span class="o">=</span> <span class="n">logging</span><span class="o">.</span><span class="n">getLogger</span><span class="p">(</span><span class="s2">"enlace_auth"</span><span class="p">)</span>
@@ -795,8 +795,9 @@ window.runMermaid = runMermaid;</script>
     <span class="n">answers</span><span class="p">,</span> <span class="n">registry</span> <span class="o">=</span> <span class="n">conditions</span><span class="o">.</span><span class="n">answers</span><span class="p">,</span> <span class="n">conditions</span><span class="o">.</span><span class="n">registry</span>
     <span class="n">allow</span> <span class="o">=</span> <span class="n">rate_limiter</span> <span class="ow">or</span> <span class="n">SlidingWindowLimiter</span><span class="p">({})</span>
 
-    <span class="k">def</span><span class="w"> </span><span class="nf">_limit</span><span class="p">(</span><span class="n">subject</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
-        <span class="n">key</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"conditions:</span><span class="si">{</span><span class="n">subject</span><span class="si">}</span><span class="s2">"</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">_limit</span><span class="p">(</span><span class="n">request</span><span class="p">:</span> <span class="n">Request</span><span class="p">,</span> <span class="n">subject</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="c1"># The account by its key, as its deletion names it: the subject is a hash.</span>
+        <span class="n">key</span> <span class="o">=</span> <span class="n">AccountKey</span><span class="p">(</span><span class="sa">f</span><span class="s2">"conditions:</span><span class="si">{</span><span class="n">subject</span><span class="si">}</span><span class="s2">"</span><span class="p">,</span> <span class="n">account</span><span class="o">=</span><span class="n">request</span><span class="o">.</span><span class="n">state</span><span class="o">.</span><span class="n">user_email</span><span class="p">)</span>
         <span class="k">if</span> <span class="ow">not</span> <span class="n">allow</span><span class="p">(</span><span class="n">key</span><span class="p">,</span> <span class="n">limit</span><span class="o">=</span><span class="n">change_limit</span><span class="p">,</span> <span class="n">window</span><span class="o">=</span><span class="n">change_window_seconds</span><span class="p">):</span>
             <span class="k">raise</span> <span class="n">HTTPException</span><span class="p">(</span><span class="n">status_code</span><span class="o">=</span><span class="mi">429</span><span class="p">,</span> <span class="n">detail</span><span class="o">=</span><span class="s2">"Too many requests; slow down."</span><span class="p">)</span>
 
@@ -953,7 +954,7 @@ window.runMermaid = runMermaid;</script>
 <span class="sd">        recorded again, so a second try after a failure is safe.</span>
 <span class="sd">        """</span>
         <span class="n">subject</span> <span class="o">=</span> <span class="n">_me</span><span class="p">(</span><span class="n">request</span><span class="p">)</span>
-        <span class="n">_limit</span><span class="p">(</span><span class="n">subject</span><span class="p">)</span>
+        <span class="n">_limit</span><span class="p">(</span><span class="n">request</span><span class="p">,</span> <span class="n">subject</span><span class="p">)</span>
         <span class="n">asked</span> <span class="o">=</span> <span class="n">_asked_of</span><span class="p">(</span><span class="n">subject</span><span class="p">,</span> <span class="n">body</span><span class="o">.</span><span class="n">ask</span><span class="p">)</span>
         <span class="n">given</span> <span class="o">=</span> <span class="p">[</span><span class="n">shown</span><span class="o">.</span><span class="n">condition</span> <span class="k">for</span> <span class="n">shown</span> <span class="ow">in</span> <span class="n">body</span><span class="o">.</span><span class="n">accepted</span><span class="p">]</span>
         <span class="k">if</span> <span class="ow">not</span> <span class="nb">set</span><span class="p">(</span><span class="n">given</span><span class="p">)</span> <span class="o">&lt;=</span> <span class="p">{</span><span class="o">*</span><span class="n">asked</span><span class="o">.</span><span class="n">require</span><span class="p">,</span> <span class="o">*</span><span class="n">asked</span><span class="o">.</span><span class="n">offer</span><span class="p">}</span> <span class="ow">or</span> <span class="ow">not</span> <span class="nb">set</span><span class="p">(</span>
@@ -1022,7 +1023,7 @@ window.runMermaid = runMermaid;</script>
     <span class="k">def</span><span class="w"> </span><span class="nf">withdraw</span><span class="p">(</span><span class="n">body</span><span class="p">:</span> <span class="n">_WithdrawBody</span><span class="p">,</span> <span class="n">request</span><span class="p">:</span> <span class="n">Request</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">:</span>
 <span class="w">        </span><span class="sd">"""Take an acceptance back. It counts from the next request on."""</span>
         <span class="n">subject</span> <span class="o">=</span> <span class="n">_me</span><span class="p">(</span><span class="n">request</span><span class="p">)</span>
-        <span class="n">_limit</span><span class="p">(</span><span class="n">subject</span><span class="p">)</span>
+        <span class="n">_limit</span><span class="p">(</span><span class="n">request</span><span class="p">,</span> <span class="n">subject</span><span class="p">)</span>
         <span class="k">try</span><span class="p">:</span>
             <span class="k">with</span> <span class="n">_recording</span><span class="p">(</span><span class="n">request</span><span class="p">):</span>
                 <span class="n">fact</span> <span class="o">=</span> <span class="n">answers</span><span class="o">.</span><span class="n">withdraw</span><span class="p">(</span><span class="n">subject</span><span class="p">,</span> <span class="n">body</span><span class="o">.</span><span class="n">condition</span><span class="p">)</span>

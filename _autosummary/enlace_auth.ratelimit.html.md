@@ -16,7 +16,9 @@ With a file store the read-modify-write is not atomic, so concurrent hits can ea
 see the same count: the limit is approximate by a few hits, which is what a rate
 limit needs, and why a hard cap (an attempt counter) must not be built from this.
 
-[`FailureLimit`](#enlace_auth.ratelimit.FailureLimit) counts only what failed, for passwords.
+[`FailureLimit`](#enlace_auth.ratelimit.FailureLimit) counts only what failed, for passwords. [`RateLimits`](#enlace_auth.ratelimit.RateLimits) is
+what a platform uses: every limit it has, in one store, under names that hashing
+addresses does not find.
 
 ```pycon
 >>> now = [0.0]
@@ -28,14 +30,33 @@ limit needs, and why a hard cap (an attempt counter) must not be built from this
 True
 ```
 
+### Module Attributes
+
+| [`SWEEP_AT_MOST`](#enlace_auth.ratelimit.SWEEP_AT_MOST)   | Entries that one start reads, and that it removes by their name alone, so that a large store does not hold it up.   |
+|------------------------------------------------------------------|---------------------------------------------------------------------------------------------------------------------|
+
 ### Classes
 
-| [`FailureLimit`](#enlace_auth.ratelimit.FailureLimit)([store, limit, window, clock])   | At most *limit* failures per *window* seconds for each key, over *store*.   |
-|------------------------------------------------------------------------------------------------|-----------------------------------------------------------------------------|
-| [`RateLimiter`](#enlace_auth.ratelimit.RateLimiter)(\*args, \*\*kwargs)               | Records one hit on *key*; True while it is within the limit.                |
-| [`SlidingWindowLimiter`](#enlace_auth.ratelimit.SlidingWindowLimiter)([store, clock, ...])     | Allow at most *limit* hits per *window* seconds for each key, over *store*. |
+| [`AccountKey`](#enlace_auth.ratelimit.AccountKey)(key, \*, account)                      | A key that is of one *account*, so that [`RateLimits.forget()`](#enlace_auth.ratelimit.RateLimits.forget) finds it.   |
+|----------------------------------------------------------------------------------------------------|--------------------------------------------------------------------------------------------------------------------------|
+| [`FailureLimit`](#enlace_auth.ratelimit.FailureLimit)([store, limit, window, clock, ...])  | At most *limit* failures per *window* seconds for each key, over *store*.                                                |
+| [`RateLimiter`](#enlace_auth.ratelimit.RateLimiter)(\*args, \*\*kwargs)                   | Records one hit on *key*; True while it is within the limit.                                                             |
+| [`RateLimits`](#enlace_auth.ratelimit.RateLimits)(store, \*, secret[, clock, list_keys]) | Every limit of a platform, over one *store* that does not say whom it counts.                                            |
+| [`SlidingWindowLimiter`](#enlace_auth.ratelimit.SlidingWindowLimiter)([store, clock, ...])         | Allow at most *limit* hits per *window* seconds for each key, over *store*.                                              |
 
-### *class* enlace_auth.ratelimit.FailureLimit(store=None, \*, limit=10, window=300, clock=<built-in function time>)
+### *class* enlace_auth.ratelimit.AccountKey(key, `*`, account)
+
+Bases: [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)
+
+A key that is of one *account*, so that [`RateLimits.forget()`](#enlace_auth.ratelimit.RateLimits.forget) finds it.
+
+```pycon
+>>> key = AccountKey("sign-in:ann@x.io:192.0.2.1", account="ann@x.io")
+>>> key == "sign-in:ann@x.io:192.0.2.1", key.account
+(True, 'ann@x.io')
+```
+
+### *class* enlace_auth.ratelimit.FailureLimit(store=None, \*, limit=10, window=300, clock=<built-in function time>, secret=None)
 
 Bases: [`object`](https://docs.python.org/3/builtins/functions.html#object)
 
@@ -45,7 +66,8 @@ Unlike [`SlidingWindowLimiter`](#enlace_auth.ratelimit.SlidingWindowLimiter) it 
 that people who get it right are not slowed, however many of them share an address.
 Ask [`wait()`](#enlace_auth.ratelimit.FailureLimit.wait) before trying; call [`failed()`](#enlace_auth.ratelimit.FailureLimit.failed) after a failure. A key that is
 over gets free again as its failures age, whatever is asked in between. What this
-process counted holds also while *store* cannot be read or written.
+process counted holds also while *store* cannot be read or written. With a *secret*
+the entries are named by it.
 
 ```pycon
 >>> now = [0.0]
@@ -80,7 +102,68 @@ Bases: [`Protocol`](https://docs.python.org/3/library/typing.html#typing.Protoco
 
 Records one hit on *key*; True while it is within the limit.
 
-### *class* enlace_auth.ratelimit.SlidingWindowLimiter(store=None, \*, clock=<built-in function time>, sweep_every=200, sweep_limit=500, make_limiter=None, drop_legacy=False)
+### *class* enlace_auth.ratelimit.RateLimits(store, \*, secret, clock=<built-in function time>, list_keys=<class 'list'>)
+
+Bases: [`object`](https://docs.python.org/3/builtins/functions.html#object)
+
+Every limit of a platform, over one *store* that does not say whom it counts.
+
+Calling it records a hit, as [`SlidingWindowLimiter`](#enlace_auth.ratelimit.SlidingWindowLimiter) does (it is a
+[`RateLimiter`](#enlace_auth.ratelimit.RateLimiter)); [`failures()`](#enlace_auth.ratelimit.RateLimits.failures) makes a [`FailureLimit`](#enlace_auth.ratelimit.FailureLimit). Its entries
+are named by *secret*, and those of an [`AccountKey`](#enlace_auth.ratelimit.AccountKey) go with
+[`forget()`](#enlace_auth.ratelimit.RateLimits.forget). *list_keys* lists the store, and raises when it cannot.
+
+```pycon
+>>> store = {}
+>>> allow = RateLimits(store, secret="s3cret", clock=lambda: 0.0)
+>>> mail = AccountKey("mail:ann@x.io", account="ann@x.io")
+>>> allow(mail, limit=1, window=60), allow(mail, limit=1, window=60)
+(True, False)
+>>> allow("mail:everybody", limit=9, window=60), len(store)
+(True, 2)
+>>> allow.forget("ann@x.io"), len(store), allow(mail, limit=1, window=60)
+(1, 1, True)
+```
+
+#### failures(`*`, limit, window)
+
+A limit on what failed, in the same store.
+
+* **Return type:**
+  [`FailureLimit`](#enlace_auth.ratelimit.FailureLimit)
+
+#### forget(\*accounts)
+
+Remove the entries of *accounts*, spelled as in their [`AccountKey`](#enlace_auth.ratelimit.AccountKey);
+return how many. Raises when the store cannot be listed, or, once the others are
+gone, when one cannot be removed.
+
+What each process counted in memory stays there until it is too old to count.
+Entries made with another secret are not found: they go when they are too old.
+
+* **Return type:**
+  [`int`](https://docs.python.org/3/builtins/functions.html#int)
+
+#### sweep(`*`, at_most=10000)
+
+Remove what counts no more; return how many. For the start of a platform.
+
+The limiters clear up after themselves, but only what is of a rate still in use,
+and only once they are used enough. This goes by the names, so it also
+removes what a rate since changed left, and what was named without a secret.
+It looks at *at_most* of each of these two, and of those that must be read to
+tell: any of them, so that the next start gets to the others. Never raises: a
+store that cannot be swept is no reason not to start.
+
+* **Return type:**
+  [`int`](https://docs.python.org/3/builtins/functions.html#int)
+
+### enlace_auth.ratelimit.SWEEP_AT_MOST *= 10000*
+
+Entries that one start reads, and that it removes by their name alone, so that a
+large store does not hold it up.
+
+### *class* enlace_auth.ratelimit.SlidingWindowLimiter(store=None, \*, clock=<built-in function time>, sweep_every=200, sweep_limit=500, make_limiter=None, drop_legacy=False, secret=None)
 
 Bases: [`object`](https://docs.python.org/3/builtins/functions.html#object)
 
@@ -96,6 +179,9 @@ With `drop_legacy=True`, the first call deletes the entries the pre-enlace
 version of this class left in *store* (64-hex keys holding a list of hit
 times), which nothing reads any more. Only for a store that held nothing but
 that limiter’s entries.
+
+With a *secret* the default limiter names the entries by it, so that *store* does
+not say whom they count. A *make_limiter* names its own.
 
 #### limiter(limit, window)
 

@@ -368,7 +368,7 @@ False
 * **Return type:**
   [`bool`](https://docs.python.org/3/builtins/functions.html#bool)
 
-### enlace_auth.auth.accounts.make_account_deleter(`*`, user_store, credentials_changed, share_store=None, grant_store=None, user_data=None, sign_ins=None, passkeys=None, handles=None, display_names=None, forget_conditions=None)
+### enlace_auth.auth.accounts.make_account_deleter(`*`, user_store, credentials_changed, share_store=None, grant_store=None, user_data=None, sign_ins=None, passkeys=None, handles=None, display_names=None, forget_conditions=None, forget_limits=None)
 
 Return `delete(email, *, keep_data=False, give_up=())`: remove an account and
 what hangs off it (all but its per-user data, with `keep_data`).
@@ -382,7 +382,9 @@ what hangs off it (all but its per-user data, with `keep_data`).
    key: the other spelling of the address may be another account), its per-user data
    (every key under `{email}/` in the base store), its last-sign-in time, its
    passkeys, its handle (released into quarantine with the email erased) and display
-   name, and what it accepted (`forget_conditions`).
+   name, what it accepted (`forget_conditions`), and what the rate limits counted
+   of it (`forget_limits`, [`enlace_auth.ratelimit.RateLimits.forget()`](enlace_auth.ratelimit.html.md#enlace_auth.ratelimit.RateLimits.forget)), but
+   for its tries at an app’s shared password, which guard the app.
 4. When nothing failed, the address is free again.
 
 So nobody gets what a failed step left behind, and asking for the same deletion

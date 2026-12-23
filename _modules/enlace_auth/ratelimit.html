@@ -41,7 +41,7 @@
   <link rel="preload" as="script" href="../../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../../_static/documentation_options.js?v=07422cd4"></script>
+    <script src="../../_static/documentation_options.js?v=a33aa8cd"></script>
     <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -411,7 +411,7 @@ window.runMermaid = runMermaid;</script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.1.122" />
+  <meta name="docsearch:version" content="0.1.123" />
   
     
     <script src="../../_static/searchtools.js"></script>
@@ -728,7 +728,9 @@ window.runMermaid = runMermaid;</script>
 <span class="sd">see the same count: the limit is approximate by a few hits, which is what a rate</span>
 <span class="sd">limit needs, and why a hard cap (an attempt counter) must not be built from this.</span>
 
-<span class="sd">:class:`FailureLimit` counts only what failed, for passwords.</span>
+<span class="sd">:class:`FailureLimit` counts only what failed, for passwords. :class:`RateLimits` is</span>
+<span class="sd">what a platform uses: every limit it has, in one store, under names that hashing</span>
+<span class="sd">addresses does not find.</span>
 
 <span class="sd">&gt;&gt;&gt; now = [0.0]</span>
 <span class="sd">&gt;&gt;&gt; allow = SlidingWindowLimiter({}, clock=lambda: now[0])</span>
@@ -741,10 +743,14 @@ window.runMermaid = runMermaid;</script>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">__future__</span><span class="w"> </span><span class="kn">import</span> <span class="n">annotations</span>
 
+<span class="kn">import</span><span class="w"> </span><span class="nn">hashlib</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">hmac</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">logging</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">random</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">re</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">threading</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">time</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">collections.abc</span><span class="w"> </span><span class="kn">import</span> <span class="n">Callable</span><span class="p">,</span> <span class="n">MutableMapping</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">collections.abc</span><span class="w"> </span><span class="kn">import</span> <span class="n">Callable</span><span class="p">,</span> <span class="n">Iterable</span><span class="p">,</span> <span class="n">MutableMapping</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">numbers</span><span class="w"> </span><span class="kn">import</span> <span class="n">Real</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Any</span><span class="p">,</span> <span class="n">Optional</span><span class="p">,</span> <span class="n">Protocol</span>
 
@@ -753,6 +759,82 @@ window.runMermaid = runMermaid;</script>
 <span class="c1">#: Keys written by this module before the move: a bare sha256 hexdigest. The</span>
 <span class="c1">#: enlace limiter's keys carry a rate prefix, so these can never be read again.</span>
 <span class="n">_LEGACY_KEY</span> <span class="o">=</span> <span class="n">re</span><span class="o">.</span><span class="n">compile</span><span class="p">(</span><span class="sa">r</span><span class="s2">"[0-9a-f]</span><span class="si">{64}</span><span class="s2">"</span><span class="p">)</span>
+
+<span class="c1">#: A name in the store: what the enlace limiter puts first (a namespace and the rate),</span>
+<span class="c1">#: then whose it is and which, as :func:`_secret_name` writes them. Without the "whose"</span>
+<span class="c1">#: it was written before names were made with a secret, and nothing reads it any more.</span>
+<span class="n">_ENTRY</span> <span class="o">=</span> <span class="n">re</span><span class="o">.</span><span class="n">compile</span><span class="p">(</span>
+    <span class="sa">r</span><span class="s2">"[A-Za-z0-9_-]*_\d+_per_(?P&lt;window&gt;[0-9.e+-]+)s_"</span>
+    <span class="sa">r</span><span class="s2">"(?:(?P&lt;whose&gt;[0-9a-f]</span><span class="si">{32}</span><span class="s2">)-)?[0-9a-f]</span><span class="si">{64}</span><span class="s2">"</span>
+<span class="p">)</span>
+<span class="c1">#: Entries that one start reads, and that it removes by their name alone, so that a</span>
+<span class="c1">#: large store does not hold it up.</span>
+<span class="n">SWEEP_AT_MOST</span> <span class="o">=</span> <span class="mi">10_000</span>
+
+<span class="n">_logger</span> <span class="o">=</span> <span class="n">logging</span><span class="o">.</span><span class="n">getLogger</span><span class="p">(</span><span class="s2">"enlace_auth"</span><span class="p">)</span>
+
+
+<div class="viewcode-block" id="AccountKey">
+<a class="viewcode-back" href="../../_autosummary/enlace_auth.ratelimit.html#enlace_auth.ratelimit.AccountKey">[docs]</a>
+<span class="k">class</span><span class="w"> </span><span class="nc">AccountKey</span><span class="p">(</span><span class="nb">str</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""A key that is of one *account*, so that :meth:`RateLimits.forget` finds it.</span>
+
+<span class="sd">    &gt;&gt;&gt; key = AccountKey("sign-in:ann@x.io:192.0.2.1", account="ann@x.io")</span>
+<span class="sd">    &gt;&gt;&gt; key == "sign-in:ann@x.io:192.0.2.1", key.account</span>
+<span class="sd">    (True, 'ann@x.io')</span>
+<span class="sd">    """</span>
+
+    <span class="n">account</span><span class="p">:</span> <span class="nb">str</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="fm">__new__</span><span class="p">(</span><span class="bp">cls</span><span class="p">,</span> <span class="n">key</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">account</span><span class="p">:</span> <span class="nb">str</span><span class="p">):</span>
+        <span class="n">made</span> <span class="o">=</span> <span class="nb">super</span><span class="p">()</span><span class="o">.</span><span class="fm">__new__</span><span class="p">(</span><span class="bp">cls</span><span class="p">,</span> <span class="n">key</span><span class="p">)</span>
+        <span class="n">made</span><span class="o">.</span><span class="n">account</span> <span class="o">=</span> <span class="n">account</span>
+        <span class="k">return</span> <span class="n">made</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">__getnewargs_ex__</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
+        <span class="c1"># Copied and pickled whole, for a limiter that hands it to another process.</span>
+        <span class="k">return</span> <span class="p">(</span><span class="nb">str</span><span class="p">(</span><span class="bp">self</span><span class="p">),),</span> <span class="p">{</span><span class="s2">"account"</span><span class="p">:</span> <span class="bp">self</span><span class="o">.</span><span class="n">account</span><span class="p">}</span></div>
+
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_whose</span><span class="p">(</span><span class="n">account</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">secret</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""The part of a name that all the entries of *account* share."""</span>
+    <span class="n">said</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"rate-limit account:</span><span class="si">{</span><span class="n">account</span><span class="si">}</span><span class="s2">"</span><span class="o">.</span><span class="n">encode</span><span class="p">()</span>
+    <span class="k">return</span> <span class="n">hmac</span><span class="o">.</span><span class="n">new</span><span class="p">(</span><span class="n">secret</span><span class="o">.</span><span class="n">encode</span><span class="p">(),</span> <span class="n">said</span><span class="p">,</span> <span class="n">hashlib</span><span class="o">.</span><span class="n">sha256</span><span class="p">)</span><span class="o">.</span><span class="n">hexdigest</span><span class="p">()[:</span><span class="mi">32</span><span class="p">]</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_secret_name</span><span class="p">(</span><span class="n">key</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">secret</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""*key* as a name that tells nobody without *secret* what it was.</span>
+
+<span class="sd">    A plain hash would: whoever reads the store can hash every address there is.</span>
+<span class="sd">    """</span>
+    <span class="n">said</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"rate-limit key:</span><span class="si">{</span><span class="n">key</span><span class="si">}</span><span class="s2">"</span><span class="o">.</span><span class="n">encode</span><span class="p">()</span>
+    <span class="n">name</span> <span class="o">=</span> <span class="n">hmac</span><span class="o">.</span><span class="n">new</span><span class="p">(</span><span class="n">secret</span><span class="o">.</span><span class="n">encode</span><span class="p">(),</span> <span class="n">said</span><span class="p">,</span> <span class="n">hashlib</span><span class="o">.</span><span class="n">sha256</span><span class="p">)</span><span class="o">.</span><span class="n">hexdigest</span><span class="p">()</span>
+    <span class="k">return</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">_whose</span><span class="p">(</span><span class="nb">getattr</span><span class="p">(</span><span class="n">key</span><span class="p">,</span><span class="w"> </span><span class="s1">'account'</span><span class="p">,</span><span class="w"> </span><span class="s1">''</span><span class="p">),</span><span class="w"> </span><span class="n">secret</span><span class="p">)</span><span class="si">}</span><span class="s2">-</span><span class="si">{</span><span class="n">name</span><span class="si">}</span><span class="s2">"</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_named_without_a_secret</span><span class="p">(</span><span class="n">name</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Whether the enlace limiter wrote *name* before names were made with a secret."""</span>
+    <span class="n">entry</span> <span class="o">=</span> <span class="n">_ENTRY</span><span class="o">.</span><span class="n">fullmatch</span><span class="p">(</span><span class="nb">str</span><span class="p">(</span><span class="n">name</span><span class="p">))</span>
+    <span class="k">return</span> <span class="n">entry</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">entry</span><span class="p">[</span><span class="s2">"whose"</span><span class="p">]</span> <span class="ow">is</span> <span class="kc">None</span>
+
+
+<span class="k">class</span><span class="w"> </span><span class="nc">_SecretlyNamed</span><span class="p">(</span><span class="n">MappingSlidingWindowLimiter</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""enlace's limiter, its entries named by :func:`_secret_name`."""</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="o">*</span><span class="n">args</span><span class="p">,</span> <span class="n">secret</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">):</span>
+        <span class="nb">super</span><span class="p">()</span><span class="o">.</span><span class="fm">__init__</span><span class="p">(</span><span class="o">*</span><span class="n">args</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">)</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_secret</span> <span class="o">=</span> <span class="n">secret</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">store_key</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">key</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">prefix</span> <span class="o">+</span> <span class="n">_secret_name</span><span class="p">(</span><span class="n">key</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">_secret</span><span class="p">)</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_counter</span><span class="p">(</span><span class="n">rate</span><span class="p">:</span> <span class="n">Rate</span><span class="p">,</span> <span class="n">store</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">secret</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">],</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""enlace's limiter over *store*; with a *secret*, one that names entries by it."""</span>
+    <span class="k">if</span> <span class="n">secret</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="k">return</span> <span class="n">MappingSlidingWindowLimiter</span><span class="p">(</span><span class="n">rate</span><span class="p">,</span> <span class="n">store</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">_SecretlyNamed</span><span class="p">(</span><span class="n">rate</span><span class="p">,</span> <span class="n">store</span><span class="p">,</span> <span class="n">secret</span><span class="o">=</span><span class="n">secret</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">)</span>
 
 
 <div class="viewcode-block" id="RateLimiter">
@@ -791,6 +873,9 @@ window.runMermaid = runMermaid;</script>
 <span class="sd">    version of this class left in *store* (64-hex keys holding a list of hit</span>
 <span class="sd">    times), which nothing reads any more. Only for a store that held nothing but</span>
 <span class="sd">    that limiter's entries.</span>
+
+<span class="sd">    With a *secret* the default limiter names the entries by it, so that *store* does</span>
+<span class="sd">    not say whom they count. A *make_limiter* names its own.</span>
 <span class="sd">    """</span>
 
     <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span>
@@ -802,14 +887,16 @@ window.runMermaid = runMermaid;</script>
         <span class="n">sweep_limit</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="mi">500</span><span class="p">,</span>
         <span class="n">make_limiter</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">Callable</span><span class="p">[[</span><span class="n">Rate</span><span class="p">],</span> <span class="n">Any</span><span class="p">]]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
         <span class="n">drop_legacy</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span>
+        <span class="n">secret</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="p">):</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">store</span> <span class="o">=</span> <span class="p">{}</span> <span class="k">if</span> <span class="n">store</span> <span class="ow">is</span> <span class="kc">None</span> <span class="k">else</span> <span class="n">store</span>
         <span class="k">if</span> <span class="n">make_limiter</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
 
             <span class="k">def</span><span class="w"> </span><span class="nf">make_limiter</span><span class="p">(</span><span class="n">rate</span><span class="p">:</span> <span class="n">Rate</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">MappingSlidingWindowLimiter</span><span class="p">:</span>
-                <span class="k">return</span> <span class="n">MappingSlidingWindowLimiter</span><span class="p">(</span>
+                <span class="k">return</span> <span class="n">_counter</span><span class="p">(</span>
                     <span class="n">rate</span><span class="p">,</span>
                     <span class="bp">self</span><span class="o">.</span><span class="n">store</span><span class="p">,</span>
+                    <span class="n">secret</span><span class="o">=</span><span class="n">secret</span><span class="p">,</span>
                     <span class="n">clock</span><span class="o">=</span><span class="n">clock</span><span class="p">,</span>
                     <span class="n">sweep_every</span><span class="o">=</span><span class="n">sweep_every</span><span class="p">,</span>
                     <span class="n">sweep_limit</span><span class="o">=</span><span class="n">sweep_limit</span><span class="p">,</span>
@@ -863,7 +950,8 @@ window.runMermaid = runMermaid;</script>
 <span class="sd">    that people who get it right are not slowed, however many of them share an address.</span>
 <span class="sd">    Ask :meth:`wait` before trying; call :meth:`failed` after a failure. A key that is</span>
 <span class="sd">    over gets free again as its failures age, whatever is asked in between. What this</span>
-<span class="sd">    process counted holds also while *store* cannot be read or written.</span>
+<span class="sd">    process counted holds also while *store* cannot be read or written. With a *secret*</span>
+<span class="sd">    the entries are named by it.</span>
 
 <span class="sd">    &gt;&gt;&gt; now = [0.0]</span>
 <span class="sd">    &gt;&gt;&gt; tries = FailureLimit(limit=2, window=60, clock=lambda: now[0])</span>
@@ -884,12 +972,17 @@ window.runMermaid = runMermaid;</script>
         <span class="n">limit</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="mi">10</span><span class="p">,</span>
         <span class="n">window</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="mi">300</span><span class="p">,</span>
         <span class="n">clock</span><span class="p">:</span> <span class="n">Callable</span><span class="p">[[],</span> <span class="nb">float</span><span class="p">]</span> <span class="o">=</span> <span class="n">time</span><span class="o">.</span><span class="n">time</span><span class="p">,</span>
+        <span class="n">secret</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="p">):</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">_clock</span> <span class="o">=</span> <span class="n">clock</span>
         <span class="c1"># Its namespace keeps the entries apart from the other limits in one store.</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">_counts</span> <span class="o">=</span> <span class="p">[</span>
-            <span class="n">MappingSlidingWindowLimiter</span><span class="p">(</span>
-                <span class="n">Rate</span><span class="p">(</span><span class="n">limit</span><span class="p">,</span> <span class="n">window</span><span class="p">),</span> <span class="n">each</span><span class="p">,</span> <span class="n">namespace</span><span class="o">=</span><span class="s2">"failures"</span><span class="p">,</span> <span class="n">clock</span><span class="o">=</span><span class="n">clock</span>
+            <span class="n">_counter</span><span class="p">(</span>
+                <span class="n">Rate</span><span class="p">(</span><span class="n">limit</span><span class="p">,</span> <span class="n">window</span><span class="p">),</span>
+                <span class="n">each</span><span class="p">,</span>
+                <span class="n">secret</span><span class="o">=</span><span class="n">secret</span><span class="p">,</span>
+                <span class="n">namespace</span><span class="o">=</span><span class="s2">"failures"</span><span class="p">,</span>
+                <span class="n">clock</span><span class="o">=</span><span class="n">clock</span><span class="p">,</span>
             <span class="p">)</span>
             <span class="k">for</span> <span class="n">each</span> <span class="ow">in</span> <span class="p">([</span><span class="kc">None</span><span class="p">]</span> <span class="k">if</span> <span class="n">store</span> <span class="ow">is</span> <span class="kc">None</span> <span class="k">else</span> <span class="p">[</span><span class="kc">None</span><span class="p">,</span> <span class="n">store</span><span class="p">])</span>
         <span class="p">]</span>
@@ -921,6 +1014,135 @@ window.runMermaid = runMermaid;</script>
         <span class="k">for</span> <span class="n">count</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">_counts</span><span class="p">:</span>
             <span class="n">count</span><span class="o">.</span><span class="n">acquire</span><span class="p">(</span><span class="n">key</span><span class="p">)</span></div>
 </div>
+
+
+
+<div class="viewcode-block" id="RateLimits">
+<a class="viewcode-back" href="../../_autosummary/enlace_auth.ratelimit.html#enlace_auth.ratelimit.RateLimits">[docs]</a>
+<span class="k">class</span><span class="w"> </span><span class="nc">RateLimits</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Every limit of a platform, over one *store* that does not say whom it counts.</span>
+
+<span class="sd">    Calling it records a hit, as :class:`SlidingWindowLimiter` does (it is a</span>
+<span class="sd">    :class:`RateLimiter`); :meth:`failures` makes a :class:`FailureLimit`. Its entries</span>
+<span class="sd">    are named by *secret*, and those of an :class:`AccountKey` go with</span>
+<span class="sd">    :meth:`forget`. *list_keys* lists the store, and raises when it cannot.</span>
+
+<span class="sd">    &gt;&gt;&gt; store = {}</span>
+<span class="sd">    &gt;&gt;&gt; allow = RateLimits(store, secret="s3cret", clock=lambda: 0.0)</span>
+<span class="sd">    &gt;&gt;&gt; mail = AccountKey("mail:ann@x.io", account="ann@x.io")</span>
+<span class="sd">    &gt;&gt;&gt; allow(mail, limit=1, window=60), allow(mail, limit=1, window=60)</span>
+<span class="sd">    (True, False)</span>
+<span class="sd">    &gt;&gt;&gt; allow("mail:everybody", limit=9, window=60), len(store)</span>
+<span class="sd">    (True, 2)</span>
+<span class="sd">    &gt;&gt;&gt; allow.forget("ann@x.io"), len(store), allow(mail, limit=1, window=60)</span>
+<span class="sd">    (1, 1, True)</span>
+<span class="sd">    """</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span>
+        <span class="bp">self</span><span class="p">,</span>
+        <span class="n">store</span><span class="p">:</span> <span class="n">MutableMapping</span><span class="p">,</span>
+        <span class="o">*</span><span class="p">,</span>
+        <span class="n">secret</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
+        <span class="n">clock</span><span class="p">:</span> <span class="n">Callable</span><span class="p">[[],</span> <span class="nb">float</span><span class="p">]</span> <span class="o">=</span> <span class="n">time</span><span class="o">.</span><span class="n">time</span><span class="p">,</span>
+        <span class="n">list_keys</span><span class="p">:</span> <span class="n">Callable</span><span class="p">[[</span><span class="n">MutableMapping</span><span class="p">],</span> <span class="n">Iterable</span><span class="p">[</span><span class="nb">str</span><span class="p">]]</span> <span class="o">=</span> <span class="nb">list</span><span class="p">,</span>
+    <span class="p">):</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_store</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">_secret</span> <span class="o">=</span> <span class="n">store</span><span class="p">,</span> <span class="n">secret</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_clock</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">_list_keys</span> <span class="o">=</span> <span class="n">clock</span><span class="p">,</span> <span class="n">list_keys</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_allow</span> <span class="o">=</span> <span class="n">SlidingWindowLimiter</span><span class="p">(</span><span class="n">store</span><span class="p">,</span> <span class="n">clock</span><span class="o">=</span><span class="n">clock</span><span class="p">,</span> <span class="n">secret</span><span class="o">=</span><span class="n">secret</span><span class="p">)</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="fm">__call__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">key</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">limit</span><span class="p">:</span> <span class="nb">int</span><span class="p">,</span> <span class="n">window</span><span class="p">:</span> <span class="nb">float</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Record a hit on *key*; True while it is within *limit* per *window*."""</span>
+        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_allow</span><span class="p">(</span><span class="n">key</span><span class="p">,</span> <span class="n">limit</span><span class="o">=</span><span class="n">limit</span><span class="p">,</span> <span class="n">window</span><span class="o">=</span><span class="n">window</span><span class="p">)</span>
+
+<div class="viewcode-block" id="RateLimits.failures">
+<a class="viewcode-back" href="../../_autosummary/enlace_auth.ratelimit.html#enlace_auth.ratelimit.RateLimits.failures">[docs]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">failures</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">limit</span><span class="p">:</span> <span class="nb">int</span><span class="p">,</span> <span class="n">window</span><span class="p">:</span> <span class="nb">float</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">FailureLimit</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""A limit on what failed, in the same store."""</span>
+        <span class="k">return</span> <span class="n">FailureLimit</span><span class="p">(</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">_store</span><span class="p">,</span>
+            <span class="n">limit</span><span class="o">=</span><span class="n">limit</span><span class="p">,</span>
+            <span class="n">window</span><span class="o">=</span><span class="n">window</span><span class="p">,</span>
+            <span class="n">clock</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">_clock</span><span class="p">,</span>
+            <span class="n">secret</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">_secret</span><span class="p">,</span>
+        <span class="p">)</span></div>
+
+
+<div class="viewcode-block" id="RateLimits.forget">
+<a class="viewcode-back" href="../../_autosummary/enlace_auth.ratelimit.html#enlace_auth.ratelimit.RateLimits.forget">[docs]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">forget</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="o">*</span><span class="n">accounts</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">int</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Remove the entries of *accounts*, spelled as in their :class:`AccountKey`;</span>
+<span class="sd">        return how many. Raises when the store cannot be listed, or, once the others are</span>
+<span class="sd">        gone, when one cannot be removed.</span>
+
+<span class="sd">        What each process counted in memory stays there until it is too old to count.</span>
+<span class="sd">        Entries made with another secret are not found: they go when they are too old.</span>
+<span class="sd">        """</span>
+        <span class="n">theirs</span> <span class="o">=</span> <span class="p">{</span><span class="n">_whose</span><span class="p">(</span><span class="n">account</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">_secret</span><span class="p">)</span> <span class="k">for</span> <span class="n">account</span> <span class="ow">in</span> <span class="n">accounts</span><span class="p">}</span>
+        <span class="n">gone</span><span class="p">,</span> <span class="n">failed</span> <span class="o">=</span> <span class="mi">0</span><span class="p">,</span> <span class="p">[]</span>
+        <span class="k">for</span> <span class="n">name</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">_list_keys</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_store</span><span class="p">):</span>
+            <span class="n">entry</span> <span class="o">=</span> <span class="n">_ENTRY</span><span class="o">.</span><span class="n">fullmatch</span><span class="p">(</span><span class="nb">str</span><span class="p">(</span><span class="n">name</span><span class="p">))</span>
+            <span class="k">if</span> <span class="n">entry</span> <span class="ow">and</span> <span class="n">entry</span><span class="p">[</span><span class="s2">"whose"</span><span class="p">]</span> <span class="ow">in</span> <span class="n">theirs</span><span class="p">:</span>
+                <span class="k">try</span><span class="p">:</span>
+                    <span class="k">del</span> <span class="bp">self</span><span class="o">.</span><span class="n">_store</span><span class="p">[</span><span class="n">name</span><span class="p">]</span>
+                    <span class="n">gone</span> <span class="o">+=</span> <span class="mi">1</span>
+                <span class="k">except</span> <span class="ne">KeyError</span><span class="p">:</span>  <span class="c1"># another process was first</span>
+                    <span class="k">pass</span>
+                <span class="k">except</span> <span class="ne">Exception</span> <span class="k">as</span> <span class="n">error</span><span class="p">:</span>  <span class="c1"># noqa: BLE001 - do the rest, then say so</span>
+                    <span class="n">failed</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">error</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">failed</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="n">failed</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span>
+        <span class="k">return</span> <span class="n">gone</span></div>
+
+
+<div class="viewcode-block" id="RateLimits.sweep">
+<a class="viewcode-back" href="../../_autosummary/enlace_auth.ratelimit.html#enlace_auth.ratelimit.RateLimits.sweep">[docs]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">sweep</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">at_most</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="n">SWEEP_AT_MOST</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">int</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Remove what counts no more; return how many. For the start of a platform.</span>
+
+<span class="sd">        The limiters clear up after themselves, but only what is of a rate still in use,</span>
+<span class="sd">        and only once they are used enough. This goes by the names, so it also</span>
+<span class="sd">        removes what a rate since changed left, and what was named without a secret.</span>
+<span class="sd">        It looks at *at_most* of each of these two, and of those that must be read to</span>
+<span class="sd">        tell: any of them, so that the next start gets to the others. Never raises: a</span>
+<span class="sd">        store that cannot be swept is no reason not to start.</span>
+<span class="sd">        """</span>
+        <span class="n">gone</span><span class="p">,</span> <span class="n">now</span> <span class="o">=</span> <span class="mi">0</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">_clock</span><span class="p">()</span>
+        <span class="k">try</span><span class="p">:</span>
+            <span class="n">names</span> <span class="o">=</span> <span class="nb">list</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_list_keys</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_store</span><span class="p">))</span>
+        <span class="k">except</span> <span class="ne">Exception</span><span class="p">:</span>  <span class="c1"># noqa: BLE001 - said, and tried again at the next start</span>
+            <span class="n">_logger</span><span class="o">.</span><span class="n">warning</span><span class="p">(</span><span class="s2">"enlace_auth: the rate limits cannot be listed to sweep"</span><span class="p">)</span>
+            <span class="k">return</span> <span class="mi">0</span>
+        <span class="n">without_a_secret</span><span class="p">,</span> <span class="n">to_read</span> <span class="o">=</span> <span class="p">[],</span> <span class="p">[]</span>
+        <span class="k">for</span> <span class="n">name</span> <span class="ow">in</span> <span class="n">names</span><span class="p">:</span>
+            <span class="p">(</span><span class="n">without_a_secret</span> <span class="k">if</span> <span class="n">_named_without_a_secret</span><span class="p">(</span><span class="n">name</span><span class="p">)</span> <span class="k">else</span> <span class="n">to_read</span><span class="p">)</span><span class="o">.</span><span class="n">append</span><span class="p">(</span>
+                <span class="n">name</span>
+            <span class="p">)</span>
+        <span class="n">chosen</span> <span class="o">=</span> <span class="p">[</span>
+            <span class="n">name</span>
+            <span class="k">for</span> <span class="n">some</span> <span class="ow">in</span> <span class="p">(</span><span class="n">without_a_secret</span><span class="p">,</span> <span class="n">to_read</span><span class="p">)</span>
+            <span class="k">for</span> <span class="n">name</span> <span class="ow">in</span> <span class="n">random</span><span class="o">.</span><span class="n">sample</span><span class="p">(</span><span class="n">some</span><span class="p">,</span> <span class="nb">min</span><span class="p">(</span><span class="n">at_most</span><span class="p">,</span> <span class="nb">len</span><span class="p">(</span><span class="n">some</span><span class="p">)))</span>
+        <span class="p">]</span>
+        <span class="k">for</span> <span class="n">name</span> <span class="ow">in</span> <span class="n">chosen</span><span class="p">:</span>
+            <span class="k">try</span><span class="p">:</span>
+                <span class="k">if</span> <span class="n">_named_without_a_secret</span><span class="p">(</span><span class="n">name</span><span class="p">)</span> <span class="ow">or</span> <span class="bp">self</span><span class="o">.</span><span class="n">_counts_no_more</span><span class="p">(</span><span class="n">name</span><span class="p">,</span> <span class="n">now</span><span class="p">):</span>
+                    <span class="k">del</span> <span class="bp">self</span><span class="o">.</span><span class="n">_store</span><span class="p">[</span><span class="n">name</span><span class="p">]</span>
+                    <span class="n">gone</span> <span class="o">+=</span> <span class="mi">1</span>
+            <span class="k">except</span> <span class="ne">Exception</span><span class="p">:</span>  <span class="c1"># noqa: BLE001 - raced, or not ours to read: skip it</span>
+                <span class="k">pass</span>
+        <span class="k">return</span> <span class="n">gone</span></div>
+
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">_counts_no_more</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">name</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">now</span><span class="p">:</span> <span class="nb">float</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+        <span class="k">if</span> <span class="n">_LEGACY_KEY</span><span class="o">.</span><span class="n">fullmatch</span><span class="p">(</span><span class="nb">str</span><span class="p">(</span><span class="n">name</span><span class="p">)):</span>
+            <span class="k">return</span> <span class="n">_is_legacy_entry</span><span class="p">(</span><span class="n">name</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">_store</span><span class="p">[</span><span class="n">name</span><span class="p">])</span>
+        <span class="n">entry</span> <span class="o">=</span> <span class="n">_ENTRY</span><span class="o">.</span><span class="n">fullmatch</span><span class="p">(</span><span class="nb">str</span><span class="p">(</span><span class="n">name</span><span class="p">))</span>
+        <span class="k">if</span> <span class="n">entry</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="k">return</span> <span class="kc">False</span>
+        <span class="k">try</span><span class="p">:</span>
+            <span class="n">times</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_store</span><span class="p">[</span><span class="n">name</span><span class="p">]</span>
+            <span class="k">return</span> <span class="n">now</span> <span class="o">-</span> <span class="nb">max</span><span class="p">(</span><span class="n">times</span><span class="p">)</span> <span class="o">&gt;=</span> <span class="nb">float</span><span class="p">(</span><span class="n">entry</span><span class="p">[</span><span class="s2">"window"</span><span class="p">])</span>
+        <span class="k">except</span> <span class="p">(</span><span class="ne">KeyError</span><span class="p">,</span> <span class="ne">TypeError</span><span class="p">,</span> <span class="ne">ValueError</span><span class="p">):</span>  <span class="c1"># damaged: it counts as no hit</span>
+            <span class="k">return</span> <span class="kc">True</span></div>
 
 </pre></div>
 

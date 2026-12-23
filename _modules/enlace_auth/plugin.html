@@ -41,7 +41,7 @@
   <link rel="preload" as="script" href="../../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../../_static/documentation_options.js?v=07422cd4"></script>
+    <script src="../../_static/documentation_options.js?v=a33aa8cd"></script>
     <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -411,7 +411,7 @@ window.runMermaid = runMermaid;</script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.1.122" />
+  <meta name="docsearch:version" content="0.1.123" />
   
     
     <script src="../../_static/searchtools.js"></script>
@@ -1707,6 +1707,7 @@ window.runMermaid = runMermaid;</script>
     <span class="n">admin_emails</span><span class="p">:</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="o">...</span><span class="p">],</span>
     <span class="n">delete_account</span><span class="p">,</span>
     <span class="n">client_ip</span><span class="p">:</span> <span class="n">Callable</span><span class="p">[</span><span class="o">...</span><span class="p">,</span> <span class="nb">str</span><span class="p">],</span>
+    <span class="n">rate_limits</span><span class="p">,</span>
     <span class="n">single_use</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">Callable</span><span class="p">[[</span><span class="nb">str</span><span class="p">],</span> <span class="nb">bool</span><span class="p">]]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="n">terms_version</span><span class="p">:</span> <span class="n">Union</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Callable</span><span class="p">[[],</span> <span class="nb">str</span><span class="p">],</span> <span class="kc">None</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">:</span>
@@ -1719,7 +1720,6 @@ window.runMermaid = runMermaid;</script>
 <span class="sd">    configured, so it never promises a mail that only reaches the log.</span>
 <span class="sd">    """</span>
     <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.auth.email</span><span class="w"> </span><span class="kn">import</span> <span class="n">make_console_sender</span>
-    <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.ratelimit</span><span class="w"> </span><span class="kn">import</span> <span class="n">SlidingWindowLimiter</span>
     <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.signup.botcheck</span><span class="w"> </span><span class="kn">import</span> <span class="n">TimedHoneypot</span>
     <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.signup.codes</span><span class="w"> </span><span class="kn">import</span> <span class="n">PendingCodes</span>
     <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.signup.pages</span><span class="w"> </span><span class="kn">import</span> <span class="n">render_delete_section</span><span class="p">,</span> <span class="n">render_email_section</span>
@@ -1729,10 +1729,7 @@ window.runMermaid = runMermaid;</script>
 
     <span class="n">cfg</span> <span class="o">=</span> <span class="n">auth_cfg</span><span class="o">.</span><span class="n">signup</span>
     <span class="n">limits</span> <span class="o">=</span> <span class="n">cfg</span><span class="o">.</span><span class="n">limits</span><span class="o">.</span><span class="n">model_dump</span><span class="p">()</span>
-    <span class="c1"># On the platform's disk, so every worker process counts against one budget.</span>
-    <span class="c1"># drop_legacy: the store holds only rate-limit entries; old-format ones go.</span>
-    <span class="n">limiter</span> <span class="o">=</span> <span class="n">SlidingWindowLimiter</span><span class="p">(</span><span class="n">platform_factory</span><span class="p">(</span><span class="s2">"rate_limits"</span><span class="p">),</span> <span class="n">drop_legacy</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-    <span class="n">mail_allowed</span><span class="p">,</span> <span class="n">_</span> <span class="o">=</span> <span class="n">make_limit_gates</span><span class="p">(</span><span class="n">limiter</span><span class="p">,</span> <span class="n">limits</span><span class="p">)</span>
+    <span class="n">mail_allowed</span><span class="p">,</span> <span class="n">_</span> <span class="o">=</span> <span class="n">make_limit_gates</span><span class="p">(</span><span class="n">rate_limits</span><span class="p">,</span> <span class="n">limits</span><span class="p">)</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">reset_allowed</span><span class="p">(</span><span class="n">email</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">request</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
         <span class="k">return</span> <span class="n">mail_allowed</span><span class="p">(</span><span class="n">email</span><span class="p">,</span> <span class="n">client_ip</span><span class="p">(</span><span class="n">request</span><span class="p">),</span> <span class="n">kind</span><span class="o">=</span><span class="s2">"reset"</span><span class="p">)</span>
@@ -1781,7 +1778,7 @@ window.runMermaid = runMermaid;</script>
         <span class="p">),</span>
         <span class="n">policy</span><span class="o">=</span><span class="n">policy</span><span class="p">,</span>
         <span class="n">codes</span><span class="o">=</span><span class="n">codes</span><span class="p">,</span>
-        <span class="n">rate_limiter</span><span class="o">=</span><span class="n">limiter</span><span class="p">,</span>
+        <span class="n">rate_limiter</span><span class="o">=</span><span class="n">rate_limits</span><span class="p">,</span>
         <span class="n">bot_check</span><span class="o">=</span><span class="n">bot_check</span><span class="p">,</span>
         <span class="n">limits</span><span class="o">=</span><span class="n">limits</span><span class="p">,</span>
         <span class="n">client_ip</span><span class="o">=</span><span class="n">client_ip</span><span class="p">,</span>
@@ -2073,10 +2070,12 @@ window.runMermaid = runMermaid;</script>
     <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.auth.share_routes</span><span class="w"> </span><span class="kn">import</span> <span class="n">make_share_router</span>
     <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.auth.shares</span><span class="w"> </span><span class="kn">import</span> <span class="n">ShareStore</span><span class="p">,</span> <span class="n">shares_lock</span>
     <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.locks</span><span class="w"> </span><span class="kn">import</span> <span class="n">striped_file_locks</span>
+    <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.ratelimit</span><span class="w"> </span><span class="kn">import</span> <span class="n">RateLimits</span>
     <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.stores</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
         <span class="n">StoreInjectionMiddleware</span><span class="p">,</span>
         <span class="n">make_file_store_factory</span><span class="p">,</span>
     <span class="p">)</span>
+    <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.stores.backends</span><span class="w"> </span><span class="kn">import</span> <span class="n">every_key</span>
     <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.stores.middleware</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
         <span class="n">StoreAndNothingElse</span><span class="p">,</span>
         <span class="n">is_reserved_segment</span><span class="p">,</span>
@@ -2357,6 +2356,11 @@ window.runMermaid = runMermaid;</script>
     <span class="n">handles</span> <span class="o">=</span> <span class="n">handles_registry</span> <span class="k">if</span> <span class="n">auth_cfg</span><span class="o">.</span><span class="n">handles</span><span class="o">.</span><span class="n">enabled</span> <span class="k">else</span> <span class="kc">None</span>
     <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.conditions.service</span><span class="w"> </span><span class="kn">import</span> <span class="n">make_forgetter</span>
 
+    <span class="c1"># On the platform's disk, so every worker process counts against one budget.</span>
+    <span class="n">rate_limits</span> <span class="o">=</span> <span class="n">RateLimits</span><span class="p">(</span>
+        <span class="n">platform_factory</span><span class="p">(</span><span class="s2">"rate_limits"</span><span class="p">),</span> <span class="n">secret</span><span class="o">=</span><span class="n">signing_key</span><span class="p">,</span> <span class="n">list_keys</span><span class="o">=</span><span class="n">every_key</span>
+    <span class="p">)</span>
+    <span class="n">rate_limits</span><span class="o">.</span><span class="n">sweep</span><span class="p">()</span>
     <span class="n">delete_account</span> <span class="o">=</span> <span class="n">make_account_deleter</span><span class="p">(</span>
         <span class="n">user_store</span><span class="o">=</span><span class="n">user_backend</span><span class="p">,</span>
         <span class="n">credentials_changed</span><span class="o">=</span><span class="n">on_credentials_changed</span><span class="p">,</span>
@@ -2372,6 +2376,7 @@ window.runMermaid = runMermaid;</script>
             <span class="n">store_root</span><span class="o">=</span><span class="n">auth_cfg</span><span class="o">.</span><span class="n">stores</span><span class="o">.</span><span class="n">path</span><span class="p">,</span>
             <span class="n">lock</span><span class="o">=</span><span class="n">conditions</span> <span class="ow">and</span> <span class="n">conditions</span><span class="o">.</span><span class="n">ledger</span> <span class="ow">and</span> <span class="n">conditions</span><span class="o">.</span><span class="n">lock</span><span class="p">,</span>
         <span class="p">),</span>
+        <span class="n">forget_limits</span><span class="o">=</span><span class="n">rate_limits</span><span class="o">.</span><span class="n">forget</span><span class="p">,</span>
     <span class="p">)</span>
     <span class="n">signed_in</span> <span class="o">=</span> <span class="n">_make_signed_in</span><span class="p">(</span>
         <span class="n">session_store</span><span class="p">,</span>
@@ -2381,27 +2386,23 @@ window.runMermaid = runMermaid;</script>
     <span class="p">)</span>
     <span class="k">if</span> <span class="n">conditions</span> <span class="ow">and</span> <span class="n">conditions</span><span class="o">.</span><span class="n">ledger</span><span class="p">:</span>
         <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.conditions.routes</span><span class="w"> </span><span class="kn">import</span> <span class="n">make_conditions_router</span>
-        <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.ratelimit</span><span class="w"> </span><span class="kn">import</span> <span class="n">SlidingWindowLimiter</span>
 
         <span class="n">parent</span><span class="o">.</span><span class="n">include_router</span><span class="p">(</span>
             <span class="n">make_conditions_router</span><span class="p">(</span>
                 <span class="n">conditions</span><span class="p">,</span>
                 <span class="n">signed_in</span><span class="o">=</span><span class="n">signed_in</span><span class="p">,</span>
                 <span class="n">cookie_domain</span><span class="o">=</span><span class="n">auth_cfg</span><span class="o">.</span><span class="n">cookie_domain</span><span class="p">,</span>
-                <span class="n">rate_limiter</span><span class="o">=</span><span class="n">SlidingWindowLimiter</span><span class="p">(</span><span class="n">platform_factory</span><span class="p">(</span><span class="s2">"rate_limits"</span><span class="p">)),</span>
+                <span class="n">rate_limiter</span><span class="o">=</span><span class="n">rate_limits</span><span class="p">,</span>
             <span class="p">)</span>
         <span class="p">)</span>
     <span class="k">if</span> <span class="n">handles</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
         <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.handles.routes</span><span class="w"> </span><span class="kn">import</span> <span class="n">make_handle_router</span>
-        <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.ratelimit</span><span class="w"> </span><span class="kn">import</span> <span class="n">SlidingWindowLimiter</span>
 
         <span class="n">parent</span><span class="o">.</span><span class="n">include_router</span><span class="p">(</span>
             <span class="n">make_handle_router</span><span class="p">(</span>
                 <span class="n">registry</span><span class="o">=</span><span class="n">handles</span><span class="p">,</span>
                 <span class="n">display_names</span><span class="o">=</span><span class="n">display_names</span><span class="p">,</span>
-                <span class="n">rate_limiter</span><span class="o">=</span><span class="n">SlidingWindowLimiter</span><span class="p">(</span>
-                    <span class="n">platform_factory</span><span class="p">(</span><span class="s2">"rate_limits"</span><span class="p">),</span> <span class="n">drop_legacy</span><span class="o">=</span><span class="kc">True</span>
-                <span class="p">),</span>
+                <span class="n">rate_limiter</span><span class="o">=</span><span class="n">rate_limits</span><span class="p">,</span>
                 <span class="n">check_limit</span><span class="o">=</span><span class="n">auth_cfg</span><span class="o">.</span><span class="n">handles</span><span class="o">.</span><span class="n">check_per_minute</span><span class="p">,</span>
                 <span class="n">cookie_domain</span><span class="o">=</span><span class="n">auth_cfg</span><span class="o">.</span><span class="n">cookie_domain</span><span class="p">,</span>
                 <span class="n">signing_key</span><span class="o">=</span><span class="n">signing_key</span><span class="p">,</span>
@@ -2425,6 +2426,7 @@ window.runMermaid = runMermaid;</script>
         <span class="n">admin_emails</span><span class="o">=</span><span class="n">admin_emails</span><span class="p">,</span>
         <span class="n">delete_account</span><span class="o">=</span><span class="n">delete_account</span><span class="p">,</span>
         <span class="n">client_ip</span><span class="o">=</span><span class="n">client_ip</span><span class="p">,</span>
+        <span class="n">rate_limits</span><span class="o">=</span><span class="n">rate_limits</span><span class="p">,</span>
         <span class="n">single_use</span><span class="o">=</span><span class="n">single_use</span><span class="p">,</span>
         <span class="n">terms_version</span><span class="o">=</span><span class="n">terms_version</span><span class="p">,</span>
     <span class="p">)</span>
@@ -2437,15 +2439,8 @@ window.runMermaid = runMermaid;</script>
     <span class="n">link_previews</span> <span class="o">=</span> <span class="n">load_link_previews</span><span class="p">(</span>
         <span class="nb">getattr</span><span class="p">(</span><span class="n">config</span><span class="p">,</span> <span class="s2">"apps"</span><span class="p">,</span> <span class="p">[]),</span> <span class="n">owns</span><span class="o">=</span><span class="n">page_owner_check</span><span class="p">(</span><span class="n">access_rules</span><span class="p">)</span>
     <span class="p">)</span>
-    <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.ratelimit</span><span class="w"> </span><span class="kn">import</span> <span class="n">FailureLimit</span>
-
     <span class="n">signin_limits</span> <span class="o">=</span> <span class="n">auth_cfg</span><span class="o">.</span><span class="n">signin_limits</span>
-    <span class="c1"># On the platform's disk, so every worker process counts the same failures.</span>
-    <span class="n">failure_limit</span> <span class="o">=</span> <span class="n">partial</span><span class="p">(</span>
-        <span class="n">FailureLimit</span><span class="p">,</span>
-        <span class="n">platform_factory</span><span class="p">(</span><span class="s2">"rate_limits"</span><span class="p">),</span>
-        <span class="n">window</span><span class="o">=</span><span class="n">signin_limits</span><span class="o">.</span><span class="n">window_seconds</span><span class="p">,</span>
-    <span class="p">)</span>
+    <span class="n">failure_limit</span> <span class="o">=</span> <span class="n">partial</span><span class="p">(</span><span class="n">rate_limits</span><span class="o">.</span><span class="n">failures</span><span class="p">,</span> <span class="n">window</span><span class="o">=</span><span class="n">signin_limits</span><span class="o">.</span><span class="n">window_seconds</span><span class="p">)</span>
     <span class="n">auth_router</span> <span class="o">=</span> <span class="n">make_auth_router</span><span class="p">(</span>
         <span class="n">session_store</span><span class="o">=</span><span class="n">session_store</span><span class="p">,</span>
         <span class="n">user_store</span><span class="o">=</span><span class="n">user_backend</span><span class="p">,</span>

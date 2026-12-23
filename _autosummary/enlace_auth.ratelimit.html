@@ -44,7 +44,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../_static/documentation_options.js?v=07422cd4"></script>
+    <script src="../_static/documentation_options.js?v=a33aa8cd"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -58,7 +58,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.1.122" />
+  <meta name="docsearch:version" content="0.1.123" />
   
     
     <script src="../_static/searchtools.js"></script>
@@ -482,7 +482,9 @@ sign-up budgets away).</p>
 With a file store the read-modify-write is not atomic, so concurrent hits can each
 see the same count: the limit is approximate by a few hits, which is what a rate
 limit needs, and why a hard cap (an attempt counter) must not be built from this.</p>
-<p><a class="reference internal" href="#enlace_auth.ratelimit.FailureLimit" title="enlace_auth.ratelimit.FailureLimit"><code class="xref py py-class docutils literal notranslate"><span class="pre">FailureLimit</span></code></a> counts only what failed, for passwords.</p>
+<p><a class="reference internal" href="#enlace_auth.ratelimit.FailureLimit" title="enlace_auth.ratelimit.FailureLimit"><code class="xref py py-class docutils literal notranslate"><span class="pre">FailureLimit</span></code></a> counts only what failed, for passwords. <a class="reference internal" href="#enlace_auth.ratelimit.RateLimits" title="enlace_auth.ratelimit.RateLimits"><code class="xref py py-class docutils literal notranslate"><span class="pre">RateLimits</span></code></a> is
+what a platform uses: every limit it has, in one store, under names that hashing
+addresses does not find.</p>
 <div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="n">now</span> <span class="o">=</span> <span class="p">[</span><span class="mf">0.0</span><span class="p">]</span>
 <span class="gp">&gt;&gt;&gt; </span><span class="n">allow</span> <span class="o">=</span> <span class="n">SlidingWindowLimiter</span><span class="p">({},</span> <span class="n">clock</span><span class="o">=</span><span class="k">lambda</span><span class="p">:</span> <span class="n">now</span><span class="p">[</span><span class="mi">0</span><span class="p">])</span>
 <span class="gp">&gt;&gt;&gt; </span><span class="p">[</span><span class="n">allow</span><span class="p">(</span><span class="s2">"ip:1"</span><span class="p">,</span> <span class="n">limit</span><span class="o">=</span><span class="mi">2</span><span class="p">,</span> <span class="n">window</span><span class="o">=</span><span class="mi">60</span><span class="p">)</span> <span class="k">for</span> <span class="n">_</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="mi">3</span><span class="p">)]</span>
@@ -492,14 +494,29 @@ limit needs, and why a hard cap (an attempt counter) must not be built from this
 <span class="go">True</span>
 </pre></div>
 </div>
+<p class="rubric">Module Attributes</p>
+<div class="pst-scrollable-table-container"><table class="autosummary longtable table">
+<tbody>
+<tr class="row-odd"><td><p><a class="reference internal" href="#enlace_auth.ratelimit.SWEEP_AT_MOST" title="enlace_auth.ratelimit.SWEEP_AT_MOST"><code class="xref py py-obj docutils literal notranslate"><span class="pre">SWEEP_AT_MOST</span></code></a></p></td>
+<td><p>Entries that one start reads, and that it removes by their name alone, so that a large store does not hold it up.</p></td>
+</tr>
+</tbody>
+</table>
+</div>
 <p class="rubric">Classes</p>
 <div class="pst-scrollable-table-container"><table class="autosummary longtable table">
 <tbody>
-<tr class="row-odd"><td><p><a class="reference internal" href="#enlace_auth.ratelimit.FailureLimit" title="enlace_auth.ratelimit.FailureLimit"><code class="xref py py-obj docutils literal notranslate"><span class="pre">FailureLimit</span></code></a>([store, limit, window, clock])</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#enlace_auth.ratelimit.AccountKey" title="enlace_auth.ratelimit.AccountKey"><code class="xref py py-obj docutils literal notranslate"><span class="pre">AccountKey</span></code></a>(key, *, account)</p></td>
+<td><p>A key that is of one <em>account</em>, so that <a class="reference internal" href="#enlace_auth.ratelimit.RateLimits.forget" title="enlace_auth.ratelimit.RateLimits.forget"><code class="xref py py-meth docutils literal notranslate"><span class="pre">RateLimits.forget()</span></code></a> finds it.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#enlace_auth.ratelimit.FailureLimit" title="enlace_auth.ratelimit.FailureLimit"><code class="xref py py-obj docutils literal notranslate"><span class="pre">FailureLimit</span></code></a>([store, limit, window, clock, ...])</p></td>
 <td><p>At most <em>limit</em> failures per <em>window</em> seconds for each key, over <em>store</em>.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#enlace_auth.ratelimit.RateLimiter" title="enlace_auth.ratelimit.RateLimiter"><code class="xref py py-obj docutils literal notranslate"><span class="pre">RateLimiter</span></code></a>(*args, **kwargs)</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#enlace_auth.ratelimit.RateLimiter" title="enlace_auth.ratelimit.RateLimiter"><code class="xref py py-obj docutils literal notranslate"><span class="pre">RateLimiter</span></code></a>(*args, **kwargs)</p></td>
 <td><p>Records one hit on <em>key</em>; True while it is within the limit.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#enlace_auth.ratelimit.RateLimits" title="enlace_auth.ratelimit.RateLimits"><code class="xref py py-obj docutils literal notranslate"><span class="pre">RateLimits</span></code></a>(store, *, secret[, clock, list_keys])</p></td>
+<td><p>Every limit of a platform, over one <em>store</em> that does not say whom it counts.</p></td>
 </tr>
 <tr class="row-odd"><td><p><a class="reference internal" href="#enlace_auth.ratelimit.SlidingWindowLimiter" title="enlace_auth.ratelimit.SlidingWindowLimiter"><code class="xref py py-obj docutils literal notranslate"><span class="pre">SlidingWindowLimiter</span></code></a>([store, clock, ...])</p></td>
 <td><p>Allow at most <em>limit</em> hits per <em>window</em> seconds for each key, over <em>store</em>.</p></td>
@@ -508,15 +525,30 @@ limit needs, and why a hard cap (an attempt counter) must not be built from this
 </table>
 </div>
 <dl class="py class">
+<dt class="sig sig-object py" id="enlace_auth.ratelimit.AccountKey">
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">enlace_auth.ratelimit.</span></span><span class="sig-name descname"><span class="pre">AccountKey</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">key</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">account</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/enlace_auth/ratelimit.html#AccountKey"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#enlace_auth.ratelimit.AccountKey" title="Link to this definition">#</a></dt>
+<dd><p>Bases: <a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">str</span></code></a></p>
+<p>A key that is of one <em>account</em>, so that <a class="reference internal" href="#enlace_auth.ratelimit.RateLimits.forget" title="enlace_auth.ratelimit.RateLimits.forget"><code class="xref py py-meth docutils literal notranslate"><span class="pre">RateLimits.forget()</span></code></a> finds it.</p>
+<div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="n">key</span> <span class="o">=</span> <span class="n">AccountKey</span><span class="p">(</span><span class="s2">"sign-in:ann@x.io:192.0.2.1"</span><span class="p">,</span> <span class="n">account</span><span class="o">=</span><span class="s2">"ann@x.io"</span><span class="p">)</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">key</span> <span class="o">==</span> <span class="s2">"sign-in:ann@x.io:192.0.2.1"</span><span class="p">,</span> <span class="n">key</span><span class="o">.</span><span class="n">account</span>
+<span class="go">(True, 'ann@x.io')</span>
+</pre></div>
+</div>
+<dl class="field-list simple">
+</dl>
+</dd></dl>
+
+<dl class="py class">
 <dt class="sig sig-object py" id="enlace_auth.ratelimit.FailureLimit">
-<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">enlace_auth.ratelimit.</span></span><span class="sig-name descname"><span class="pre">FailureLimit</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">store</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">*</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">limit</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">10</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">window</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">300</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">clock</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">&lt;built-in</span> <span class="pre">function</span> <span class="pre">time&gt;</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/enlace_auth/ratelimit.html#FailureLimit"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#enlace_auth.ratelimit.FailureLimit" title="Link to this definition">#</a></dt>
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">enlace_auth.ratelimit.</span></span><span class="sig-name descname"><span class="pre">FailureLimit</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">store</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">*</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">limit</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">10</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">window</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">300</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">clock</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">&lt;built-in</span> <span class="pre">function</span> <span class="pre">time&gt;</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">secret</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/enlace_auth/ratelimit.html#FailureLimit"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#enlace_auth.ratelimit.FailureLimit" title="Link to this definition">#</a></dt>
 <dd><p>Bases: <a class="reference external" href="https://docs.python.org/3/builtins/functions.html#object" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">object</span></code></a></p>
 <p>At most <em>limit</em> failures per <em>window</em> seconds for each key, over <em>store</em>.</p>
 <p>Unlike <a class="reference internal" href="#enlace_auth.ratelimit.SlidingWindowLimiter" title="enlace_auth.ratelimit.SlidingWindowLimiter"><code class="xref py py-class docutils literal notranslate"><span class="pre">SlidingWindowLimiter</span></code></a> it counts only what is reported as failed, so
 that people who get it right are not slowed, however many of them share an address.
 Ask <a class="reference internal" href="#enlace_auth.ratelimit.FailureLimit.wait" title="enlace_auth.ratelimit.FailureLimit.wait"><code class="xref py py-meth docutils literal notranslate"><span class="pre">wait()</span></code></a> before trying; call <a class="reference internal" href="#enlace_auth.ratelimit.FailureLimit.failed" title="enlace_auth.ratelimit.FailureLimit.failed"><code class="xref py py-meth docutils literal notranslate"><span class="pre">failed()</span></code></a> after a failure. A key that is
 over gets free again as its failures age, whatever is asked in between. What this
-process counted holds also while <em>store</em> cannot be read or written.</p>
+process counted holds also while <em>store</em> cannot be read or written. With a <em>secret</em>
+the entries are named by it.</p>
 <div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="n">now</span> <span class="o">=</span> <span class="p">[</span><span class="mf">0.0</span><span class="p">]</span>
 <span class="gp">&gt;&gt;&gt; </span><span class="n">tries</span> <span class="o">=</span> <span class="n">FailureLimit</span><span class="p">(</span><span class="n">limit</span><span class="o">=</span><span class="mi">2</span><span class="p">,</span> <span class="n">window</span><span class="o">=</span><span class="mi">60</span><span class="p">,</span> <span class="n">clock</span><span class="o">=</span><span class="k">lambda</span><span class="p">:</span> <span class="n">now</span><span class="p">[</span><span class="mi">0</span><span class="p">])</span>
 <span class="gp">&gt;&gt;&gt; </span><span class="n">tries</span><span class="o">.</span><span class="n">failed</span><span class="p">(</span><span class="s2">"ann"</span><span class="p">);</span> <span class="n">tries</span><span class="o">.</span><span class="n">wait</span><span class="p">(</span><span class="s2">"ann"</span><span class="p">)</span>
@@ -563,8 +595,82 @@ process counted holds also while <em>store</em> cannot be read or written.</p>
 </dd></dl>
 
 <dl class="py class">
+<dt class="sig sig-object py" id="enlace_auth.ratelimit.RateLimits">
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">enlace_auth.ratelimit.</span></span><span class="sig-name descname"><span class="pre">RateLimits</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">store</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">*</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">secret</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">clock</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">&lt;built-in</span> <span class="pre">function</span> <span class="pre">time&gt;</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">list_keys</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">&lt;class</span> <span class="pre">'list'&gt;</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/enlace_auth/ratelimit.html#RateLimits"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#enlace_auth.ratelimit.RateLimits" title="Link to this definition">#</a></dt>
+<dd><p>Bases: <a class="reference external" href="https://docs.python.org/3/builtins/functions.html#object" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">object</span></code></a></p>
+<p>Every limit of a platform, over one <em>store</em> that does not say whom it counts.</p>
+<p>Calling it records a hit, as <a class="reference internal" href="#enlace_auth.ratelimit.SlidingWindowLimiter" title="enlace_auth.ratelimit.SlidingWindowLimiter"><code class="xref py py-class docutils literal notranslate"><span class="pre">SlidingWindowLimiter</span></code></a> does (it is a
+<a class="reference internal" href="#enlace_auth.ratelimit.RateLimiter" title="enlace_auth.ratelimit.RateLimiter"><code class="xref py py-class docutils literal notranslate"><span class="pre">RateLimiter</span></code></a>); <a class="reference internal" href="#enlace_auth.ratelimit.RateLimits.failures" title="enlace_auth.ratelimit.RateLimits.failures"><code class="xref py py-meth docutils literal notranslate"><span class="pre">failures()</span></code></a> makes a <a class="reference internal" href="#enlace_auth.ratelimit.FailureLimit" title="enlace_auth.ratelimit.FailureLimit"><code class="xref py py-class docutils literal notranslate"><span class="pre">FailureLimit</span></code></a>. Its entries
+are named by <em>secret</em>, and those of an <a class="reference internal" href="#enlace_auth.ratelimit.AccountKey" title="enlace_auth.ratelimit.AccountKey"><code class="xref py py-class docutils literal notranslate"><span class="pre">AccountKey</span></code></a> go with
+<a class="reference internal" href="#enlace_auth.ratelimit.RateLimits.forget" title="enlace_auth.ratelimit.RateLimits.forget"><code class="xref py py-meth docutils literal notranslate"><span class="pre">forget()</span></code></a>. <em>list_keys</em> lists the store, and raises when it cannot.</p>
+<div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="n">store</span> <span class="o">=</span> <span class="p">{}</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">allow</span> <span class="o">=</span> <span class="n">RateLimits</span><span class="p">(</span><span class="n">store</span><span class="p">,</span> <span class="n">secret</span><span class="o">=</span><span class="s2">"s3cret"</span><span class="p">,</span> <span class="n">clock</span><span class="o">=</span><span class="k">lambda</span><span class="p">:</span> <span class="mf">0.0</span><span class="p">)</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">mail</span> <span class="o">=</span> <span class="n">AccountKey</span><span class="p">(</span><span class="s2">"mail:ann@x.io"</span><span class="p">,</span> <span class="n">account</span><span class="o">=</span><span class="s2">"ann@x.io"</span><span class="p">)</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">allow</span><span class="p">(</span><span class="n">mail</span><span class="p">,</span> <span class="n">limit</span><span class="o">=</span><span class="mi">1</span><span class="p">,</span> <span class="n">window</span><span class="o">=</span><span class="mi">60</span><span class="p">),</span> <span class="n">allow</span><span class="p">(</span><span class="n">mail</span><span class="p">,</span> <span class="n">limit</span><span class="o">=</span><span class="mi">1</span><span class="p">,</span> <span class="n">window</span><span class="o">=</span><span class="mi">60</span><span class="p">)</span>
+<span class="go">(True, False)</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">allow</span><span class="p">(</span><span class="s2">"mail:everybody"</span><span class="p">,</span> <span class="n">limit</span><span class="o">=</span><span class="mi">9</span><span class="p">,</span> <span class="n">window</span><span class="o">=</span><span class="mi">60</span><span class="p">),</span> <span class="nb">len</span><span class="p">(</span><span class="n">store</span><span class="p">)</span>
+<span class="go">(True, 2)</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">allow</span><span class="o">.</span><span class="n">forget</span><span class="p">(</span><span class="s2">"ann@x.io"</span><span class="p">),</span> <span class="nb">len</span><span class="p">(</span><span class="n">store</span><span class="p">),</span> <span class="n">allow</span><span class="p">(</span><span class="n">mail</span><span class="p">,</span> <span class="n">limit</span><span class="o">=</span><span class="mi">1</span><span class="p">,</span> <span class="n">window</span><span class="o">=</span><span class="mi">60</span><span class="p">)</span>
+<span class="go">(1, 1, True)</span>
+</pre></div>
+</div>
+<dl class="field-list simple">
+</dl>
+<dl class="py method">
+<dt class="sig sig-object py" id="enlace_auth.ratelimit.RateLimits.failures">
+<span class="sig-name descname"><span class="pre">failures</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">limit</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">window</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/enlace_auth/ratelimit.html#RateLimits.failures"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#enlace_auth.ratelimit.RateLimits.failures" title="Link to this definition">#</a></dt>
+<dd><p>A limit on what failed, in the same store.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><a class="reference internal" href="#enlace_auth.ratelimit.FailureLimit" title="enlace_auth.ratelimit.FailureLimit"><code class="xref py py-class docutils literal notranslate"><span class="pre">FailureLimit</span></code></a></span></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="enlace_auth.ratelimit.RateLimits.forget">
+<span class="sig-name descname"><span class="pre">forget</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="o"><span class="pre">*</span></span><span class="n"><span class="pre">accounts</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/enlace_auth/ratelimit.html#RateLimits.forget"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#enlace_auth.ratelimit.RateLimits.forget" title="Link to this definition">#</a></dt>
+<dd><p>Remove the entries of <em>accounts</em>, spelled as in their <a class="reference internal" href="#enlace_auth.ratelimit.AccountKey" title="enlace_auth.ratelimit.AccountKey"><code class="xref py py-class docutils literal notranslate"><span class="pre">AccountKey</span></code></a>;
+return how many. Raises when the store cannot be listed, or, once the others are
+gone, when one cannot be removed.</p>
+<p>What each process counted in memory stays there until it is too old to count.
+Entries made with another secret are not found: they go when they are too old.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#int" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">int</span></code></a></span></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="enlace_auth.ratelimit.RateLimits.sweep">
+<span class="sig-name descname"><span class="pre">sweep</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">at_most</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">10000</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/enlace_auth/ratelimit.html#RateLimits.sweep"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#enlace_auth.ratelimit.RateLimits.sweep" title="Link to this definition">#</a></dt>
+<dd><p>Remove what counts no more; return how many. For the start of a platform.</p>
+<p>The limiters clear up after themselves, but only what is of a rate still in use,
+and only once they are used enough. This goes by the names, so it also
+removes what a rate since changed left, and what was named without a secret.
+It looks at <em>at_most</em> of each of these two, and of those that must be read to
+tell: any of them, so that the next start gets to the others. Never raises: a
+store that cannot be swept is no reason not to start.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#int" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">int</span></code></a></span></p>
+</dd>
+</dl>
+</dd></dl>
+
+</dd></dl>
+
+<dl class="py data">
+<dt class="sig sig-object py" id="enlace_auth.ratelimit.SWEEP_AT_MOST">
+<span class="sig-prename descclassname"><span class="pre">enlace_auth.ratelimit.</span></span><span class="sig-name descname"><span class="pre">SWEEP_AT_MOST</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">10000</span></span><a class="headerlink" href="#enlace_auth.ratelimit.SWEEP_AT_MOST" title="Link to this definition">#</a></dt>
+<dd><p>Entries that one start reads, and that it removes by their name alone, so that a
+large store does not hold it up.</p>
+</dd></dl>
+
+<dl class="py class">
 <dt class="sig sig-object py" id="enlace_auth.ratelimit.SlidingWindowLimiter">
-<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">enlace_auth.ratelimit.</span></span><span class="sig-name descname"><span class="pre">SlidingWindowLimiter</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">store</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">*</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">clock</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">&lt;built-in</span> <span class="pre">function</span> <span class="pre">time&gt;</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">sweep_every</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">200</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">sweep_limit</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">500</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">make_limiter</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">drop_legacy</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/enlace_auth/ratelimit.html#SlidingWindowLimiter"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#enlace_auth.ratelimit.SlidingWindowLimiter" title="Link to this definition">#</a></dt>
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">enlace_auth.ratelimit.</span></span><span class="sig-name descname"><span class="pre">SlidingWindowLimiter</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">store</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">*</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">clock</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">&lt;built-in</span> <span class="pre">function</span> <span class="pre">time&gt;</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">sweep_every</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">200</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">sweep_limit</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">500</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">make_limiter</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">drop_legacy</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">secret</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/enlace_auth/ratelimit.html#SlidingWindowLimiter"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#enlace_auth.ratelimit.SlidingWindowLimiter" title="Link to this definition">#</a></dt>
 <dd><p>Bases: <a class="reference external" href="https://docs.python.org/3/builtins/functions.html#object" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">object</span></code></a></p>
 <p>Allow at most <em>limit</em> hits per <em>window</em> seconds for each key, over <em>store</em>.</p>
 <p>One limiter per <code class="docutils literal notranslate"><span class="pre">(limit,</span> <span class="pre">window)</span></code>, all over the same store, made by
@@ -576,6 +682,8 @@ of <code class="docutils literal notranslate"><span class="pre">enlace.ratelimit
 version of this class left in <em>store</em> (64-hex keys holding a list of hit
 times), which nothing reads any more. Only for a store that held nothing but
 that limiter’s entries.</p>
+<p>With a <em>secret</em> the default limiter names the entries by it, so that <em>store</em> does
+not say whom they count. A <em>make_limiter</em> names its own.</p>
 <dl class="field-list simple">
 </dl>
 <dl class="py method">
@@ -637,12 +745,20 @@ that limiter’s entries.</p>
   </div>
   <nav id="pst-page-toc-nav" class="page-toc" aria-labelledby="pst-page-navigation-heading-2">
     <ul class="pst-show_toc_level nav section-nav flex-column">
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.ratelimit.AccountKey"><code class="docutils literal notranslate"><span class="pre">AccountKey</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.ratelimit.FailureLimit"><code class="docutils literal notranslate"><span class="pre">FailureLimit</span></code></a><ul class="nav section-nav flex-column">
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.ratelimit.FailureLimit.failed"><code class="docutils literal notranslate"><span class="pre">FailureLimit.failed()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.ratelimit.FailureLimit.wait"><code class="docutils literal notranslate"><span class="pre">FailureLimit.wait()</span></code></a></li>
 </ul>
 </li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.ratelimit.RateLimiter"><code class="docutils literal notranslate"><span class="pre">RateLimiter</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.ratelimit.RateLimits"><code class="docutils literal notranslate"><span class="pre">RateLimits</span></code></a><ul class="nav section-nav flex-column">
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.ratelimit.RateLimits.failures"><code class="docutils literal notranslate"><span class="pre">RateLimits.failures()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.ratelimit.RateLimits.forget"><code class="docutils literal notranslate"><span class="pre">RateLimits.forget()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.ratelimit.RateLimits.sweep"><code class="docutils literal notranslate"><span class="pre">RateLimits.sweep()</span></code></a></li>
+</ul>
+</li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.ratelimit.SWEEP_AT_MOST"><code class="docutils literal notranslate"><span class="pre">SWEEP_AT_MOST</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.ratelimit.SlidingWindowLimiter"><code class="docutils literal notranslate"><span class="pre">SlidingWindowLimiter</span></code></a><ul class="nav section-nav flex-column">
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.ratelimit.SlidingWindowLimiter.limiter"><code class="docutils literal notranslate"><span class="pre">SlidingWindowLimiter.limiter()</span></code></a></li>
 </ul>
