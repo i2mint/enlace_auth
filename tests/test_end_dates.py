@@ -149,3 +149,38 @@ def test_what_is_no_date_to_come_is_refused(platform, never):  # noqa: F811
     )
     assert r.status_code == 422
     assert kid.get(URL).json()["granted"] == []
+
+
+@pytest.mark.parametrize("blank", ["", "   ", "\t\n"])
+def test_a_blank_end_date_is_refused(platform, blank):  # noqa: F811
+    """An empty form field is not "never": null, or no name at all, says that."""
+    kid = _signed_in(platform, KID)
+    _signed_in(platform, MUM)
+    dad = _signed_in(platform, DAD)
+    ends = {"expires_at": blank}
+    pair = {"app_id": "practice", "owner": KID, "grantee": MUM}
+    for r in (
+        kid.put(f"{URL}/{MUM}", json=ends),
+        kid.post(f"{URL}/links", json=ends),
+        dad.post("/_admin/api/shares", json={**pair, **ends}),
+    ):
+        assert r.status_code == 422 and "blank" in r.json()["detail"]
+    assert kid.get(URL).json()["granted"] == []
+    assert kid.get(f"{URL}/links").json()["links"] == []
+
+
+def test_a_blank_end_date_leaves_a_share_as_it_was(platform):  # noqa: F811
+    kid = _signed_in(platform, KID)
+    _signed_in(platform, MUM)
+    kid.put(f"{URL}/{MUM}", json={"expires_at": "2099-06-01"})
+    (before,) = kid.get(URL).json()["granted"]
+    assert kid.put(f"{URL}/{MUM}", json={"expires_at": ""}).status_code == 422
+    assert kid.get(URL).json()["granted"] == [before]
+
+
+@pytest.mark.parametrize("never", [{}, {"expires_at": None}])
+def test_never_is_said_with_null_or_nothing(platform, never):  # noqa: F811
+    kid = _signed_in(platform, KID)
+    _signed_in(platform, MUM)
+    r = kid.put(f"{URL}/{MUM}", json=never)
+    assert r.status_code == 200 and r.json()["share"]["expires_at"] is None
