@@ -992,7 +992,7 @@ def _said_without_the_name(error: OSError) -> str:
     if not error.filename:
         return reason
     path = Path(os.fsdecode(error.filename))
-    folder = path if path.is_dir() else path.parent
+    folder = path if os.path.isdir(path) else path.parent  # is_dir() can raise
     return f"{reason} (in the folder {folder.name!r})"
 
 

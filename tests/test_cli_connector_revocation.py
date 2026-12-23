@@ -161,7 +161,8 @@ def test_another_family_and_another_account_go_on(platform):
     assert RESOURCE in {refresh[k].get("resource") for k in refresh}
 
 
-def test_a_code_that_cannot_be_read_is_not_named(platform, capsys, monkeypatch):
+@pytest.mark.parametrize("closed", ["the file", "the folder"])
+def test_a_code_that_cannot_be_read_is_not_named(platform, capsys, monkeypatch, closed):
     """Its file is named after it, and it still opens a session."""
     client, cookie, _, codes, toml = platform
     _, challenge = _pkce()
@@ -179,6 +180,15 @@ def test_a_code_that_cannot_be_read_is_not_named(platform, capsys, monkeypatch):
             lambda path, *a, _real=real, **kw: (
                 unreadable if code in path.name else _real
             )(path, *a, **kw),
+        )
+    if closed == "the folder":  # it can be listed, and nothing in it looked at
+        stat = os.stat
+        monkeypatch.setattr(
+            os,
+            "stat",
+            lambda path, *a, **kw: (unreadable if code in str(path) else stat)(
+                path, *a, **kw
+            ),
         )
     with pytest.raises(SystemExit) as stopped:
         revoke_connector_session(email="other@example.com", toml=toml)
