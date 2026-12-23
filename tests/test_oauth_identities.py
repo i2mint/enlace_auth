@@ -446,7 +446,7 @@ def test_a_platform_keeps_what_it_learned_until_the_account_goes(tmp_path, monke
 
     admin, r = sign_in(BEA, "2")
     assert _opened(r) == BEA
-    csrf = {"X-CSRF-Token": admin.get("/auth/csrf").json()["csrf_token"]}
+    csrf = {"X-CSRF-Token": admin.get("/auth/csrf").json()["csrf"]}
     r = admin.delete(f"/_admin/api/users/{ANN}", headers=csrf)
     assert r.status_code == 200 and r.json()["removed"]["linked identities"] == 1
     assert [f.read_text() for f in entries.iterdir()] == [f'"{BEA}"']
