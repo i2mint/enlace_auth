@@ -18,6 +18,12 @@ SITE = UPSTREAM + 'access = "public"\nroute = "/"\n'
 REFUSED = {"detail": "CSRF check failed"}
 
 
+@pytest.fixture(autouse=True)
+def _no_admin(monkeypatch):
+    """The gate then leaves ``/_admin`` to the check, whoever runs the tests."""
+    monkeypatch.delenv("ENLACE_ADMIN_EMAILS", raising=False)
+
+
 @pytest.fixture
 def client(tmp_path, monkeypatch):
     app = _platform(

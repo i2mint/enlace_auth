@@ -715,7 +715,8 @@ def app_csrf_prefixes(app) -> list[str]:
 
 # Platform-owned path prefixes, besides the CSRF-exempt ones. No app's ``csrf`` may
 # cover one (an app named ``api`` or ``auth`` would otherwise do so), and no proxied
-# app's exemption reaches into one (``proxied_mounts``): a new one is added here.
+# app's exemption reaches into one (``proxied_mounts``; ``/api`` aside, where only the
+# stores are the platform's): a new one is added here.
 PLATFORM_PREFIXES = ("/api", "/auth", "/_admin", "/_apps", "/_meta")
 
 
@@ -780,6 +781,10 @@ def proxied_mounts(apps) -> dict[str, list[str]]:
     {'': ['/auth', '/_admin', '/_apps', '/_meta', '/ed', '/api/ed']}
     >>> proxied_mounts([App(name="raw", route_prefix="/api/raw", mode="process"), ed])
     {'/api/raw': ['/auth', '/_admin', '/_apps', '/_meta']}
+    >>> shop = App(name="shop", route_prefix="/Shop", mode="external")
+    >>> adm = App(name="adm", route_prefix="/shop/adm", mode="asgi")
+    >>> proxied_mounts([shop, adm])["/Shop"][-1]  # whatever the case it is written in
+    '/shop/adm'
     """
     from enlace.response_headers import app_mounts
 
