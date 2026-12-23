@@ -634,7 +634,12 @@ def make_oauth_router(
             )
 
     def _check_not_disabled(provider: str, subject: Optional[str]) -> None:
-        """Refuse a new account to the identity of a disabled one, however old."""
+        """Refuse another account to the identity of a disabled one, however old.
+
+        By the provider's name and the subject alone, which is all that an account's
+        record says: where a name was pointed at another server, or a login name was
+        given to somebody else, a new person may be refused. The log says for whom.
+        """
         try:
             shut = [
                 email
@@ -691,24 +696,20 @@ def make_oauth_router(
         email = raw_email.lower() if raw_email else None
         # First by the address: an account that says itself that it is linked needs no
         # index, so one that cannot be read stops only who has another address by now.
-        by_address = email is not None and is_linked(
-            user_store.get(email), provider, subject
-        )
-        known = None if by_address else _account_known(provider, claims, subject)
+        record = user_store.get(email) if email is not None else None
+        linked = is_linked(record, provider, subject)
+        known = None if linked else _account_known(provider, claims, subject)
         if known is not None:
             raw_email = email = known
+            record = user_store.get(known)
+            if record is None:  # deleted since it was looked up
+                raise HTTPException(status_code=401, detail="Invalid credentials")
         elif not_vouched is not None:
             raise not_vouched
         verified_by_provider = _email_verified_by_provider(
             provider, providers.get(provider), claims
         )
-        try:
-            record = user_store[email]
-        except KeyError:
-            record = None
-        if record is None and known is not None:  # deleted since it was looked up
-            raise HTTPException(status_code=401, detail="Invalid credentials")
-        if known is None and is_linked(record, provider, subject):
+        if linked:
             # Also when it is refused below: a disabled account must be known by then.
             _remember(provider, claims, subject, email)
         if record is None:
@@ -826,13 +827,14 @@ def make_oauth_router(
                     links = {**(now.get("oauth_links") or {}), provider: subject}
                     return {**now, "oauth_links": links}
 
+                _check_not_disabled(provider, subject)
                 try:
                     revise_account(user_store, email, bind)
                 except KeyError:
                     raise HTTPException(
                         status_code=401, detail="Invalid credentials"
                     ) from None
-        if known is None:
+        if known is None and not linked:  # it is by now
             _remember(provider, claims, subject, email)
         session_id = open_session(
             session_store,

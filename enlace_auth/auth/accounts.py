@@ -459,22 +459,23 @@ def record_or_none(store: MutableMapping, key: str) -> Any:
 
 def disabled_accounts(user_store: MutableMapping) -> Iterator[tuple[str, Any]]:
     """Each disabled account and its record; an ``OSError`` when they cannot be listed.
-    One whose record cannot be read is left out, and said in the log: it must not stand
-    in the way of everybody else.
+    A mark counts, readable or not. An account whose record cannot be read is left out,
+    and said in the log: it must not stand in the way of everybody else.
 
     >>> users = AccountRecords({"a@x.io": {}, "b@x.io": {}}, {})
     >>> _ = users.set_disabled("a@x.io", True, now=5)
     >>> list(disabled_accounts(users))
-    [('a@x.io', {'disabled_at': 5})]
+    [('a@x.io', {})]
     """
-    apart = isinstance(user_store, AccountRecords)
-    for email in every_key(user_store.disabled if apart else user_store):
+    marked = isinstance(user_store, AccountRecords)
+    records = user_store.users if marked else user_store
+    for email in every_key(user_store.disabled if marked else user_store):
         try:
-            record = record_or_none(user_store, email)
+            record = record_or_none(records, email)
         except OSError as e:
             _logger.error("The record of a disabled account cannot be read: %s", e)
             continue
-        if is_disabled(record):
+        if record is not None and (marked or is_disabled(record)):
             yield email, record
 
 

@@ -20,12 +20,15 @@ from __future__ import annotations
 import contextlib
 import hashlib
 import json
+import logging
 from collections.abc import Callable, Iterable, MutableMapping
 from typing import Any, Optional
 
 from enlace_auth.auth.accounts import record_or_none
 
 __all__ = ["LinkedIdentities", "is_linked"]
+
+_logger = logging.getLogger("enlace_auth")
 
 
 def is_linked(record: Any, provider: str, subject: Optional[str]) -> bool:
@@ -119,17 +122,24 @@ class LinkedIdentities:
         >>> known.forget_account("ann@x.io"), known.forget_account("ann@x.io")
         (1, 0)
         """
-        gone, failure = 0, None
+        gone, damaged, failure = 0, 0, None
         for name in self._list_keys(self._entries):
             try:
                 whose = self._entries.get(name)
                 if whose is None or whose == account:
                     del self._entries[name]
                     gone += whose == account
+                    damaged += whose is None
             except KeyError:  # removed meanwhile
                 continue
             except OSError as e:
                 failure = e
+        if damaged:
+            _logger.warning(
+                "%s damaged entries of linked identities removed: the people they were "
+                "of are known again after a sign-in with their account's address",
+                damaged,
+            )
         if failure is not None:
             raise failure
         return gone

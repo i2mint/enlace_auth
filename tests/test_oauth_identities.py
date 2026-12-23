@@ -53,6 +53,7 @@ class World:
         place="https://idp.example/userinfo",
         id_token=None,
         admins=(),
+        provider="stub",
     ):
         config = OAuthProviderConfig(
             client_id_env="STUB_ID",
@@ -62,6 +63,10 @@ class World:
             userinfo_url=place,
             trust_unverified_email=trust,
         )
+        if provider == "github":  # as it comes
+            config = OAuthProviderConfig(
+                client_id_env="STUB_ID", client_secret_env="STUB_SECRET"
+            )
         build = oauth._build_oauth_registry
 
         def over_our_wire(providers):
@@ -69,13 +74,14 @@ class World:
             token = {"access_token": "at", "token_type": "Bearer"}
             if id_token is not None:
                 token["userinfo"] = id_token
-            registry.stub.fetch_access_token = AsyncMock(return_value=token)
-            registry.stub.userinfo = AsyncMock(return_value=claims)
+            client = getattr(registry, provider)
+            client.fetch_access_token = AsyncMock(return_value=token)
+            client.userinfo = AsyncMock(return_value=claims)
             return registry
 
         with patch.object(oauth, "_build_oauth_registry", over_our_wire):
             router = oauth.make_oauth_router(
-                providers={"stub": config},
+                providers={provider: config},
                 session_store=self.sessions,
                 user_store=self.users,
                 signing_key=KEY,
@@ -92,11 +98,11 @@ class World:
         claims = {"sub": sub, "email": email, "email_verified": verified}
         return self.sign_in_as(claims, **config)
 
-    def sign_in_as(self, claims, **config):
-        client = self.client(claims, **config)
-        away = client.get("/auth/login/stub").headers["location"]
+    def sign_in_as(self, claims, *, provider="stub", **config):
+        client = self.client(claims, provider=provider, **config)
+        away = client.get(f"/auth/login/{provider}").headers["location"]
         state = parse_qs(urlparse(away).query)["state"][0]
-        return client.get(f"/auth/callback/stub?code=c&state={state}")
+        return client.get(f"/auth/callback/{provider}?code=c&state={state}")
 
 
 @pytest.fixture
@@ -170,6 +176,14 @@ def test_so_does_one_that_no_sign_in_has_shown_yet(world, at_its_own_address_fir
     assert _opened(world.sign_in(ANN)) == ANN
 
 
+def test_nor_is_an_older_account_linked_to_it(world):
+    world.users[ANN] = {"password_hash": None, "oauth_links": {"stub": "1"}}
+    set_disabled(world.users, ANN, True)
+    old = {"password_hash": None, "oauth_provider": "stub"}  # from before links
+    world.users[NEW] = old
+    assert world.sign_in(NEW).status_code == 403 and world.users[NEW] == old
+
+
 def test_a_damaged_record_of_a_disabled_account_stops_nobody_else(tmp_path, caplog):
     stores = make_file_store_factory(str(tmp_path))
     users = AccountRecords(stores("users"), stores("disabled_accounts"))
@@ -199,6 +213,15 @@ def test_a_name_that_may_be_given_to_somebody_else_is_no_proof(world):
     # Nor does it stand for a ``sub`` that says the same.
     world.sign_in(NEW, "9")
     assert world.sign_in_as({"id": "9"}).status_code == 401
+
+
+def test_the_number_of_a_github_account_is(world):
+    ann = {"id": 42, "login": "ann", "email": ANN}
+    assert _opened(world.sign_in_as(ann, provider="github")) == ANN
+    renamed = {"id": 42, "login": "anna", "email": NEW}
+    assert _opened(world.sign_in_as(renamed, provider="github")) == ANN
+    other = {"id": 43, "login": "ann", "email": NEW}  # who took the old name
+    assert _opened(world.sign_in_as(other, provider="github")) == NEW
 
 
 def test_an_admin_s_account_opens_for_its_address_only(world):
@@ -311,19 +334,38 @@ def test_a_damaged_account_is_not_made_anew(on_disk):
 
 
 @needs_modes
-def test_a_deletion_does_all_it_can_and_drops_what_is_damaged(on_disk):
+def test_a_deletion_does_all_it_can_and_drops_what_is_damaged(on_disk, caplog):
     for n, email in enumerate([ANN, BEA, NEW]):
         on_disk.sign_in(email, str(n))
     files = {f.read_text(): f for f in (on_disk.root / "linked_identities").iterdir()}
-    whose = {
-        email: next(f for t, f in files.items() if email in t) for email in (BEA, NEW)
-    }
-    _close(whose[BEA])
-    _empty(whose[NEW])
+    ann, bea, new = (files[f'"{email}"'] for email in (ANN, BEA, NEW))
+    _close(bea)
+    _empty(new)
+    in_this_order = [bea.name, new.name, ann.name]
+    known = LinkedIdentities(
+        on_disk.entries, on_disk.users, list_keys=lambda _: in_this_order
+    )
     with pytest.raises(OSError):
-        on_disk.known.forget_account(ANN)
-    whose[BEA].chmod(0o600)
+        known.forget_account(ANN)
+    bea.chmod(0o600)
     assert list(on_disk.entries.values()) == [BEA]
+    assert "1 damaged entries" in caplog.text
+
+
+@needs_modes
+@pytest.mark.parametrize("harm, status", [(0o300, 503), (0o700, 403)])
+def test_marks_that_cannot_be_read_are_not_taken_for_none(on_disk, harm, status):
+    """The folder that cannot be listed, or the one mark in it that cannot be read."""
+    on_disk.users[ANN] = {"password_hash": None, "oauth_links": {"stub": "1"}}
+    set_disabled(on_disk.users, ANN, True)
+    mark = _file(on_disk, "disabled_accounts")
+    _close(mark)
+    mark.parent.chmod(harm)
+    try:
+        assert on_disk.sign_in(NEW).status_code == status
+    finally:
+        mark.parent.chmod(0o700)
+    assert list(on_disk.users) == [ANN]
 
 
 def test_an_account_deleted_during_the_sign_in_is_not_made_again(world, monkeypatch):
