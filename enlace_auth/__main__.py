@@ -147,6 +147,25 @@ def _revoke_connector_subject(
     )
 
 
+def _revoke_connector_address(email: str, toml_path: Path) -> int:
+    """:func:`_revoke_connector_subject` for each spelling of a typed address, as it was
+    typed included: an old account can have a space in its key.
+
+    One that fails does not keep the other: its ``OSError`` is raised at the end.
+    """
+    from enlace_auth.emails import account_spellings
+
+    revoked, failed = 0, []
+    for spelling in dict.fromkeys((email, *account_spellings(email))):
+        try:
+            revoked += _revoke_connector_subject(spelling, toml_path)
+        except OSError as error:
+            failed.append(error)
+    if failed:
+        raise failed[0]
+    return revoked
+
+
 def _revoke_connector_family(family: str, toml_path: Path) -> int:
     """Revoke one connector refresh family (tombstoned); return its token count."""
     from enlace_auth.auth.revocation import revoke_refresh_family
@@ -1003,14 +1022,19 @@ def revoke_connector_session(
 
     What is ended stays ended: a connector that renews while this runs, or one that
     the person of *email* has just approved, gets no new session out of it. They can
-    connect again afterwards. Run it as the user the server runs as: a mark of
-    another user's that the server cannot read keeps that account's connectors out.
+    connect again afterwards. An address ends the sessions of both spellings of its
+    domain (``bücher.example``, ``xn--bcher-kva.example``). Run it as the user the
+    server runs as: a mark of another user's that the server cannot read keeps that
+    account's connectors out.
 
     The access tokens this server issues are self-contained JWTs with no
     denylist, so revoking here stops *renewal*: the session ends within one
     access-token lifetime rather than instantly. That is the only revocation
     path there is, which is the reason to keep access-token TTLs short.
     """
+    if email and not email.strip():
+        print("The address is blank: nothing was revoked.", file=sys.stderr)
+        sys.exit(1)
     if not family and not email:
         print("Give a family id or --email.")
         return
@@ -1021,8 +1045,10 @@ def revoke_connector_session(
             if not n:
                 print("No session has that id: see list-connector-sessions.")
         if email:
-            n = _revoke_connector_subject(email, Path(toml))
+            n = _revoke_connector_address(email, Path(toml))
             print(f"Revoked {n} connector session(s) for {email}.")
+            if not n:
+                print("No session has that address: see list-connector-sessions.")
     except OSError as e:
         print(
             "The connector sessions cannot be listed, read or written; some may go on: "

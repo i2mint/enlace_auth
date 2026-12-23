@@ -195,3 +195,73 @@ def test_a_code_that_cannot_be_read_is_not_named(platform, capsys, monkeypatch, 
     said = capsys.readouterr()
     assert stopped.value.code == 1 and code not in said.err + said.out
     assert "Permission denied" in said.err and "'oauth_codes'" in said.err
+
+
+_TWO_SPELLINGS = ("ann@b\u00fccher.example", "ann@xn--bcher-kva.example")
+
+
+@pytest.mark.parametrize("stored", _TWO_SPELLINGS)
+@pytest.mark.parametrize("typed", [*_TWO_SPELLINGS, " Ann@XN--Bcher-kva.example\t"])
+def test_an_address_ends_its_sessions_in_either_spelling(
+    tmp_path, capsys, stored, typed
+):
+    toml = _make_platform_toml(tmp_path)
+    store = _load_refresh_store(toml)
+    store["hash"] = {"family": "f1", "email": stored}
+    store["other"] = {"family": "f2", "email": "ann@bucher.example"}
+    revoke_connector_session(email=typed, toml=str(toml))
+    said = capsys.readouterr().out
+    assert "Revoked 1 connector session(s)" in said and "list-" not in said
+    assert "hash" not in store and "other" in store
+    # And a sign-in under way as either is refused.
+    assert all(subject_marker_key(spelling) in store for spelling in _TWO_SPELLINGS)
+
+
+def test_an_old_key_with_a_space_is_one_that_can_be_named(tmp_path, capsys):
+    toml = _make_platform_toml(tmp_path)
+    store = _load_refresh_store(toml)
+    store["hash"] = {"family": "f1", "email": " ann@example.com"}
+    revoke_connector_session(email=" ann@example.com", toml=str(toml))
+    assert "Revoked 1" in capsys.readouterr().out and "hash" not in store
+
+
+@pytest.mark.parametrize("family", [None, "f1"])
+def test_a_blank_address_revokes_nothing(tmp_path, capsys, family):
+    toml = _make_platform_toml(tmp_path)
+    store = _load_refresh_store(toml)
+    store["hash"] = {"family": "f1", "email": "ann@example.com"}
+    with pytest.raises(SystemExit) as stopped:
+        revoke_connector_session(family, email=" \t", toml=str(toml))
+    said = capsys.readouterr()
+    assert stopped.value.code == 1 and "blank" in said.err
+    assert "Revoked" not in said.out and "hash" in store
+
+
+def test_an_address_that_has_no_session_is_said(tmp_path, capsys):
+    toml = _make_platform_toml(tmp_path)
+    revoke_connector_session(email="no@example.com", toml=str(toml))
+    said = capsys.readouterr().out
+    assert "Revoked 0" in said and "see list-connector-sessions" in said
+
+
+def test_a_failure_for_one_spelling_does_not_keep_the_other(
+    tmp_path, capsys, monkeypatch
+):
+    from enlace_auth.auth import revocation
+
+    toml = _make_platform_toml(tmp_path)
+    store = _load_refresh_store(toml)
+    store["hash"] = {"family": "f1", "email": _TWO_SPELLINGS[1]}
+    revoke = revocation.revoke_refresh_subject
+
+    def fails_first(refresh_store, email, **kw):
+        if email == _TWO_SPELLINGS[0]:
+            raise PermissionError(13, "Permission denied")
+        return revoke(refresh_store, email, **kw)
+
+    monkeypatch.setattr(revocation, "revoke_refresh_subject", fails_first)
+    with pytest.raises(SystemExit) as stopped:
+        revoke_connector_session(email=_TWO_SPELLINGS[0], toml=str(toml))
+    said = capsys.readouterr()
+    assert stopped.value.code == 1 and "some may go on" in said.err
+    assert "Revoked" not in said.out and "hash" not in store
