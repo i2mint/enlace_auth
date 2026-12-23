@@ -41,7 +41,7 @@
   <link rel="preload" as="script" href="../../../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../../../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../../../_static/documentation_options.js?v=68b33800"></script>
+    <script src="../../../_static/documentation_options.js?v=cccbbc19"></script>
     <script src="../../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -411,7 +411,7 @@ window.runMermaid = runMermaid;</script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.1.124" />
+  <meta name="docsearch:version" content="0.1.125" />
   
     
     <script src="../../../_static/searchtools.js"></script>
@@ -730,8 +730,10 @@ window.runMermaid = runMermaid;</script>
 <span class="sd">- **An identity is bound to the provider's stable subject** (``sub``, or</span>
 <span class="sd">  ``tid``/``oid`` for Microsoft, GitHub's numeric ``id``), recorded as</span>
 <span class="sd">  ``oauth_links[provider]`` on the account. A later login must present the same</span>
-<span class="sd">  subject. An existing *password* account, or one linked to another provider, is</span>
-<span class="sd">  never taken over by an email match alone.</span>
+<span class="sd">  subject, and opens that account whatever address the provider shows by then</span>
+<span class="sd">  (:mod:`enlace_auth.auth.identities`); only an identity that no account is known to</span>
+<span class="sd">  have is looked up by its address. An existing *password* account, or one linked to</span>
+<span class="sd">  another provider, is never taken over by an email match alone.</span>
 
 <span class="sd">Residual limits, by design: the state cookie is signed but not bound to the</span>
 <span class="sd">browser, so a script that can set cookies on the platform origin (any</span>
@@ -764,12 +766,14 @@ window.runMermaid = runMermaid;</script>
     <span class="n">DISABLED_DETAIL</span><span class="p">,</span>
     <span class="n">AddressHeld</span><span class="p">,</span>
     <span class="n">add_account</span><span class="p">,</span>
+    <span class="n">disabled_accounts</span><span class="p">,</span>
     <span class="n">is_disabled</span><span class="p">,</span>
     <span class="n">open_session</span><span class="p">,</span>
     <span class="n">revise_account</span><span class="p">,</span>
 <span class="p">)</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.auth.cookie_policy</span><span class="w"> </span><span class="kn">import</span> <span class="n">CookiePolicy</span><span class="p">,</span> <span class="n">SessionCookies</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.auth.cookies</span><span class="w"> </span><span class="kn">import</span> <span class="n">sign_cookie</span><span class="p">,</span> <span class="n">verify_cookie</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.auth.identities</span><span class="w"> </span><span class="kn">import</span> <span class="n">LinkedIdentities</span><span class="p">,</span> <span class="n">is_linked</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.auth.pages</span><span class="w"> </span><span class="kn">import</span> <span class="n">safe_next</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.auth.sessions</span><span class="w"> </span><span class="kn">import</span> <span class="n">SessionStore</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.config</span><span class="w"> </span><span class="kn">import</span> <span class="n">OAuthProviderConfig</span>
@@ -971,6 +975,22 @@ window.runMermaid = runMermaid;</script>
     <span class="k">return</span> <span class="kc">None</span>
 
 
+<span class="k">def</span><span class="w"> </span><span class="nf">_names_for_good</span><span class="p">(</span><span class="n">provider</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">cfg</span><span class="p">,</span> <span class="n">claims</span><span class="p">:</span> <span class="nb">dict</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Whether the subject of *claims* can never become somebody else's.</span>
+
+<span class="sd">    OpenID Connect promises that of ``sub``. Of a bare ``id`` it is known of GitHub's</span>
+<span class="sd">    only: elsewhere it may be a login name, which one person gives up and another takes.</span>
+
+<span class="sd">    &gt;&gt;&gt; from enlace_auth.config import OAuthProviderConfig as C</span>
+<span class="sd">    &gt;&gt;&gt; cfg = C(client_id_env="I", client_secret_env="S")</span>
+<span class="sd">    &gt;&gt;&gt; _names_for_good("custom", cfg, {"sub": "1"})</span>
+<span class="sd">    True</span>
+<span class="sd">    &gt;&gt;&gt; _names_for_good("github", cfg, {"id": 1}), _names_for_good("x", cfg, {"id": 1})</span>
+<span class="sd">    (True, False)</span>
+<span class="sd">    """</span>
+    <span class="k">return</span> <span class="n">claims</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"sub"</span><span class="p">)</span> <span class="ow">not</span> <span class="ow">in</span> <span class="p">(</span><span class="kc">None</span><span class="p">,</span> <span class="s2">""</span><span class="p">)</span> <span class="ow">or</span> <span class="n">_preset_vouches</span><span class="p">(</span><span class="n">provider</span><span class="p">,</span> <span class="n">cfg</span><span class="p">)</span>
+
+
 <span class="k">def</span><span class="w"> </span><span class="nf">_login_refusal</span><span class="p">(</span><span class="n">record</span><span class="p">:</span> <span class="n">Any</span><span class="p">,</span> <span class="n">provider</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">subject</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]:</span>
 <span class="w">    </span><span class="sd">"""Why *record* must not be opened by this OAuth identity, or None if it may.</span>
 
@@ -1002,6 +1022,22 @@ window.runMermaid = runMermaid;</script>
     <span class="k">if</span> <span class="n">record</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"oauth_provider"</span><span class="p">)</span> <span class="o">==</span> <span class="n">provider</span><span class="p">:</span>
         <span class="k">return</span> <span class="kc">None</span>  <span class="c1"># created by this provider before links were recorded</span>
     <span class="k">return</span> <span class="s2">"This account is linked to a different sign-in method."</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_place</span><span class="p">(</span><span class="n">provider</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">cfg</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Where *provider* is asked who signs in: its subjects are people of that place.</span>
+
+<span class="sd">    &gt;&gt;&gt; from enlace_auth.config import OAuthProviderConfig as C</span>
+<span class="sd">    &gt;&gt;&gt; _place("github", C(client_id_env="I", client_secret_env="S"))</span>
+<span class="sd">    'https://api.github.com/user'</span>
+<span class="sd">    &gt;&gt;&gt; _place("github", C(client_id_env="I", client_secret_env="S",</span>
+<span class="sd">    ...     userinfo_url="https://ghe.example.com/api/v3/user"))</span>
+<span class="sd">    'https://ghe.example.com/api/v3/user'</span>
+<span class="sd">    """</span>
+    <span class="n">preset</span> <span class="o">=</span> <span class="n">_PROVIDER_PRESETS</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">provider</span><span class="p">,</span> <span class="p">{})</span>
+    <span class="n">fields</span> <span class="o">=</span> <span class="p">(</span><span class="s2">"server_metadata_url"</span><span class="p">,</span> <span class="s2">"userinfo_url"</span><span class="p">,</span> <span class="s2">"token_url"</span><span class="p">)</span>
+    <span class="n">places</span> <span class="o">=</span> <span class="p">(</span><span class="nb">getattr</span><span class="p">(</span><span class="n">cfg</span><span class="p">,</span> <span class="n">field</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span> <span class="ow">or</span> <span class="n">preset</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">field</span><span class="p">)</span> <span class="k">for</span> <span class="n">field</span> <span class="ow">in</span> <span class="n">fields</span><span class="p">)</span>
+    <span class="k">return</span> <span class="nb">next</span><span class="p">(</span><span class="nb">filter</span><span class="p">(</span><span class="kc">None</span><span class="p">,</span> <span class="n">places</span><span class="p">),</span> <span class="s2">""</span><span class="p">)</span>
 
 
 <span class="k">def</span><span class="w"> </span><span class="nf">_build_oauth_registry</span><span class="p">(</span><span class="n">providers</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">OAuthProviderConfig</span><span class="p">]):</span>
@@ -1058,6 +1094,7 @@ window.runMermaid = runMermaid;</script>
     <span class="n">on_created</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">Callable</span><span class="p">[[</span><span class="nb">str</span><span class="p">],</span> <span class="kc">None</span><span class="p">]]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="n">terms_version</span><span class="p">:</span> <span class="n">Union</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Callable</span><span class="p">[[],</span> <span class="nb">str</span><span class="p">],</span> <span class="kc">None</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="n">admin_emails</span><span class="p">:</span> <span class="n">Iterable</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="p">(),</span>
+    <span class="n">identities</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">LinkedIdentities</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="n">state_cookie_name</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">"enlace_oauth_state"</span><span class="p">,</span>
     <span class="n">state_max_age</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="mi">600</span><span class="p">,</span>
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Optional</span><span class="p">[</span><span class="n">APIRouter</span><span class="p">]:</span>
@@ -1089,12 +1126,19 @@ window.runMermaid = runMermaid;</script>
 <span class="sd">    (:func:`_email_verified_by_provider`). That is the one self-service way to</span>
 <span class="sd">    set up an admin who never uses a password: ``/auth/register`` cannot prove</span>
 <span class="sd">    ownership and refuses admin addresses (i2mint/enlace_auth#38).</span>
+
+<span class="sd">    *identities* finds the account of a person whose address at the provider changed.</span>
+<span class="sd">    It learns an identity when it signs in with the account's own address, verified by</span>
+<span class="sd">    the provider: until then its account is found by its address. The default is kept</span>
+<span class="sd">    in memory, by this process alone: pass one over a store that lasts, and give the</span>
+<span class="sd">    same one to :func:`enlace_auth.auth.accounts.make_account_deleter`.</span>
 <span class="sd">    """</span>
     <span class="k">if</span> <span class="ow">not</span> <span class="n">providers</span><span class="p">:</span>
         <span class="k">return</span> <span class="kc">None</span>
     <span class="n">admins</span> <span class="o">=</span> <span class="nb">frozenset</span><span class="p">(</span><span class="n">e</span><span class="o">.</span><span class="n">strip</span><span class="p">()</span><span class="o">.</span><span class="n">lower</span><span class="p">()</span> <span class="k">for</span> <span class="n">e</span> <span class="ow">in</span> <span class="n">admin_emails</span><span class="p">)</span>
     <span class="n">apps</span> <span class="o">=</span> <span class="nb">frozenset</span><span class="p">(</span><span class="n">known_apps</span><span class="p">)</span>
 
+    <span class="n">identities</span> <span class="o">=</span> <span class="n">identities</span> <span class="ow">or</span> <span class="n">LinkedIdentities</span><span class="p">({},</span> <span class="n">user_store</span><span class="p">)</span>
     <span class="n">oauth</span> <span class="o">=</span> <span class="n">_build_oauth_registry</span><span class="p">(</span><span class="n">providers</span><span class="p">)</span>
     <span class="n">router</span> <span class="o">=</span> <span class="n">APIRouter</span><span class="p">(</span><span class="n">prefix</span><span class="o">=</span><span class="s2">"/auth"</span><span class="p">)</span>
 
@@ -1224,37 +1268,8 @@ window.runMermaid = runMermaid;</script>
             <span class="n">_write_state_cookie</span><span class="p">(</span><span class="n">resp</span><span class="p">,</span> <span class="n">request</span><span class="o">.</span><span class="n">session</span><span class="p">)</span>
         <span class="k">return</span> <span class="n">resp</span>
 
-    <span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">_complete_login</span><span class="p">(</span>
-        <span class="n">provider</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">client</span><span class="p">,</span> <span class="n">request</span><span class="p">:</span> <span class="n">Request</span><span class="p">,</span> <span class="n">wanted</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">""</span>
-    <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Response</span><span class="p">:</span>
-        <span class="k">try</span><span class="p">:</span>
-            <span class="n">token</span> <span class="o">=</span> <span class="k">await</span> <span class="n">client</span><span class="o">.</span><span class="n">authorize_access_token</span><span class="p">(</span><span class="n">request</span><span class="p">)</span>
-        <span class="k">except</span> <span class="ne">Exception</span> <span class="k">as</span> <span class="n">e</span><span class="p">:</span>
-            <span class="c1"># The error text can echo attacker-supplied callback parameters.</span>
-            <span class="n">_logger</span><span class="o">.</span><span class="n">warning</span><span class="p">(</span><span class="s2">"OAuth callback failed for </span><span class="si">%s</span><span class="s2">: </span><span class="si">%s</span><span class="s2">"</span><span class="p">,</span> <span class="n">provider</span><span class="p">,</span> <span class="n">e</span><span class="p">)</span>
-            <span class="k">raise</span> <span class="n">HTTPException</span><span class="p">(</span><span class="n">status_code</span><span class="o">=</span><span class="mi">401</span><span class="p">,</span> <span class="n">detail</span><span class="o">=</span><span class="s2">"OAuth sign-in failed"</span><span class="p">)</span> <span class="kn">from</span><span class="w"> </span><span class="nn">e</span>
-
-        <span class="n">email</span> <span class="o">=</span> <span class="kc">None</span>
-        <span class="n">claims</span><span class="p">:</span> <span class="nb">dict</span> <span class="o">=</span> <span class="p">{}</span>
-        <span class="n">userinfo</span> <span class="o">=</span> <span class="n">token</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"userinfo"</span><span class="p">)</span> <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">token</span><span class="p">,</span> <span class="nb">dict</span><span class="p">)</span> <span class="k">else</span> <span class="kc">None</span>
-        <span class="k">if</span> <span class="n">userinfo</span> <span class="ow">and</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">userinfo</span><span class="p">,</span> <span class="nb">dict</span><span class="p">):</span>
-            <span class="n">claims</span> <span class="o">=</span> <span class="n">userinfo</span>
-            <span class="n">email</span> <span class="o">=</span> <span class="n">userinfo</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"email"</span><span class="p">)</span>
-
-        <span class="k">if</span> <span class="ow">not</span> <span class="n">email</span> <span class="ow">and</span> <span class="nb">hasattr</span><span class="p">(</span><span class="n">client</span><span class="p">,</span> <span class="s2">"userinfo"</span><span class="p">):</span>
-            <span class="k">try</span><span class="p">:</span>
-                <span class="n">info</span> <span class="o">=</span> <span class="k">await</span> <span class="n">client</span><span class="o">.</span><span class="n">userinfo</span><span class="p">(</span><span class="n">token</span><span class="o">=</span><span class="n">token</span><span class="p">)</span>
-                <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">info</span><span class="p">,</span> <span class="nb">dict</span><span class="p">):</span>
-                    <span class="n">claims</span> <span class="o">=</span> <span class="n">info</span>
-                    <span class="n">email</span> <span class="o">=</span> <span class="n">info</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"email"</span><span class="p">)</span>
-            <span class="k">except</span> <span class="ne">Exception</span><span class="p">:</span>
-                <span class="k">pass</span>
-
-        <span class="k">if</span> <span class="ow">not</span> <span class="n">email</span><span class="p">:</span>
-            <span class="n">email</span> <span class="o">=</span> <span class="k">await</span> <span class="n">_address_not_shown</span><span class="p">(</span>
-                <span class="n">provider</span><span class="p">,</span> <span class="n">providers</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">provider</span><span class="p">),</span> <span class="n">client</span><span class="p">,</span> <span class="n">token</span><span class="p">,</span> <span class="n">claims</span><span class="o">=</span><span class="n">claims</span>
-            <span class="p">)</span>
-
+    <span class="k">def</span><span class="w"> </span><span class="nf">_vouched_address</span><span class="p">(</span><span class="n">provider</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">claims</span><span class="p">:</span> <span class="nb">dict</span><span class="p">,</span> <span class="n">email</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""*email* as the provider wrote it, when it may say whose account to open."""</span>
         <span class="k">if</span> <span class="ow">not</span> <span class="n">email</span><span class="p">:</span>
             <span class="k">raise</span> <span class="n">HTTPException</span><span class="p">(</span><span class="n">status_code</span><span class="o">=</span><span class="mi">401</span><span class="p">,</span> <span class="n">detail</span><span class="o">=</span><span class="s2">"No email from OAuth provider"</span><span class="p">)</span>
         <span class="c1"># Accounts are keyed by email, so an address the provider has not</span>
@@ -1279,15 +1294,140 @@ window.runMermaid = runMermaid;</script>
                 <span class="n">status_code</span><span class="o">=</span><span class="mi">401</span><span class="p">,</span>
                 <span class="n">detail</span><span class="o">=</span><span class="s2">"The OAuth provider sent an address with a look-alike letter"</span><span class="p">,</span>
             <span class="p">)</span>
-        <span class="n">raw_email</span><span class="p">,</span> <span class="n">email</span> <span class="o">=</span> <span class="n">email</span><span class="p">,</span> <span class="n">email</span><span class="o">.</span><span class="n">lower</span><span class="p">()</span>
+        <span class="k">return</span> <span class="n">email</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">_cannot_tell</span><span class="p">(</span><span class="n">provider</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">e</span><span class="p">:</span> <span class="ne">OSError</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">HTTPException</span><span class="p">:</span>
+        <span class="c1"># Not "none": the person would be given a second, empty account.</span>
+        <span class="n">_logger</span><span class="o">.</span><span class="n">error</span><span class="p">(</span><span class="s2">"OAuth identities of </span><span class="si">%s</span><span class="s2"> cannot be read: </span><span class="si">%s</span><span class="s2">"</span><span class="p">,</span> <span class="n">provider</span><span class="p">,</span> <span class="n">e</span><span class="p">)</span>
+        <span class="k">return</span> <span class="n">HTTPException</span><span class="p">(</span>
+            <span class="n">status_code</span><span class="o">=</span><span class="mi">503</span><span class="p">,</span> <span class="n">detail</span><span class="o">=</span><span class="s2">"Sign-in is not possible now. Try again later."</span>
+        <span class="p">)</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">_account_known</span><span class="p">(</span>
+        <span class="n">provider</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">claims</span><span class="p">:</span> <span class="nb">dict</span><span class="p">,</span> <span class="n">subject</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span>
+    <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]:</span>
+<span class="w">        </span><span class="sd">"""The account that this identity opened before, whatever its address.</span>
+
+<span class="sd">        Never an admin's: who may act as one is said by address (``admin_emails``), so</span>
+<span class="sd">        the provider must show it at each sign-in.</span>
+<span class="sd">        """</span>
+        <span class="n">cfg</span> <span class="o">=</span> <span class="n">providers</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">provider</span><span class="p">)</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="n">_names_for_good</span><span class="p">(</span><span class="n">provider</span><span class="p">,</span> <span class="n">cfg</span><span class="p">,</span> <span class="n">claims</span><span class="p">):</span>
+            <span class="k">return</span> <span class="kc">None</span>
+        <span class="k">try</span><span class="p">:</span>
+            <span class="n">known</span> <span class="o">=</span> <span class="n">identities</span><span class="o">.</span><span class="n">account_of</span><span class="p">(</span><span class="n">provider</span><span class="p">,</span> <span class="n">_place</span><span class="p">(</span><span class="n">provider</span><span class="p">,</span> <span class="n">cfg</span><span class="p">),</span> <span class="n">subject</span><span class="p">)</span>
+        <span class="k">except</span> <span class="ne">OSError</span> <span class="k">as</span> <span class="n">e</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="n">_cannot_tell</span><span class="p">(</span><span class="n">provider</span><span class="p">,</span> <span class="n">e</span><span class="p">)</span> <span class="kn">from</span><span class="w"> </span><span class="nn">e</span>
+        <span class="k">return</span> <span class="kc">None</span> <span class="k">if</span> <span class="n">known</span> <span class="ow">is</span> <span class="kc">None</span> <span class="ow">or</span> <span class="n">known</span><span class="o">.</span><span class="n">strip</span><span class="p">()</span><span class="o">.</span><span class="n">lower</span><span class="p">()</span> <span class="ow">in</span> <span class="n">admins</span> <span class="k">else</span> <span class="n">known</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">_remember</span><span class="p">(</span>
+        <span class="n">provider</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">claims</span><span class="p">:</span> <span class="nb">dict</span><span class="p">,</span> <span class="n">subject</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">],</span> <span class="n">account</span><span class="p">:</span> <span class="nb">str</span>
+    <span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Note whose account this is, as shown by its own address.</span>
+
+<span class="sd">        Only when the provider verified that address: on the operator's word alone</span>
+<span class="sd">        (``trust_unverified_email``), taking the word back must end the access.</span>
+<span class="sd">        """</span>
+        <span class="n">cfg</span> <span class="o">=</span> <span class="n">providers</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">provider</span><span class="p">)</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="p">(</span>
+            <span class="n">_names_for_good</span><span class="p">(</span><span class="n">provider</span><span class="p">,</span> <span class="n">cfg</span><span class="p">,</span> <span class="n">claims</span><span class="p">)</span>
+            <span class="ow">and</span> <span class="n">_email_verified_by_provider</span><span class="p">(</span><span class="n">provider</span><span class="p">,</span> <span class="n">cfg</span><span class="p">,</span> <span class="n">claims</span><span class="p">)</span>
+        <span class="p">):</span>
+            <span class="k">return</span>
+        <span class="n">place</span> <span class="o">=</span> <span class="n">_place</span><span class="p">(</span><span class="n">provider</span><span class="p">,</span> <span class="n">cfg</span><span class="p">)</span>
+        <span class="k">try</span><span class="p">:</span>
+            <span class="n">other</span> <span class="o">=</span> <span class="n">identities</span><span class="o">.</span><span class="n">remember</span><span class="p">(</span><span class="n">provider</span><span class="p">,</span> <span class="n">place</span><span class="p">,</span> <span class="n">subject</span><span class="p">,</span> <span class="n">account</span><span class="o">=</span><span class="n">account</span><span class="p">)</span>
+        <span class="k">except</span> <span class="ne">OSError</span> <span class="k">as</span> <span class="n">e</span><span class="p">:</span>  <span class="c1"># found by its address, as it was now</span>
+            <span class="n">_logger</span><span class="o">.</span><span class="n">warning</span><span class="p">(</span><span class="s2">"OAuth identity of </span><span class="si">%s</span><span class="s2"> not noted: </span><span class="si">%s</span><span class="s2">"</span><span class="p">,</span> <span class="n">provider</span><span class="p">,</span> <span class="n">e</span><span class="p">)</span>
+            <span class="k">return</span>
+        <span class="k">if</span> <span class="n">other</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="n">_logger</span><span class="o">.</span><span class="n">warning</span><span class="p">(</span>
+                <span class="s2">"OAuth sign-in via </span><span class="si">%s</span><span class="s2">: </span><span class="si">%s</span><span class="s2"> and </span><span class="si">%s</span><span class="s2"> are linked to one identity; its "</span>
+                <span class="s2">"address opens the first"</span><span class="p">,</span>
+                <span class="n">provider</span><span class="p">,</span>
+                <span class="n">account</span><span class="p">,</span>
+                <span class="n">other</span><span class="p">,</span>
+            <span class="p">)</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">_check_not_disabled</span><span class="p">(</span><span class="n">provider</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">subject</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Refuse another account to the identity of a disabled one, however old.</span>
+
+<span class="sd">        By the provider's name and the subject alone, which is all that an account's</span>
+<span class="sd">        record says: where a name was pointed at another server, or a login name was</span>
+<span class="sd">        given to somebody else, a new person may be refused. The log says for whom.</span>
+<span class="sd">        """</span>
+        <span class="k">try</span><span class="p">:</span>
+            <span class="n">shut</span> <span class="o">=</span> <span class="p">[</span>
+                <span class="n">email</span>
+                <span class="k">for</span> <span class="n">email</span><span class="p">,</span> <span class="n">record</span> <span class="ow">in</span> <span class="n">disabled_accounts</span><span class="p">(</span><span class="n">user_store</span><span class="p">)</span>
+                <span class="k">if</span> <span class="n">is_linked</span><span class="p">(</span><span class="n">record</span><span class="p">,</span> <span class="n">provider</span><span class="p">,</span> <span class="n">subject</span><span class="p">)</span>
+            <span class="p">]</span>
+        <span class="k">except</span> <span class="ne">OSError</span> <span class="k">as</span> <span class="n">e</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="n">_cannot_tell</span><span class="p">(</span><span class="n">provider</span><span class="p">,</span> <span class="n">e</span><span class="p">)</span> <span class="kn">from</span><span class="w"> </span><span class="nn">e</span>
+        <span class="k">if</span> <span class="n">shut</span><span class="p">:</span>
+            <span class="n">_logger</span><span class="o">.</span><span class="n">warning</span><span class="p">(</span>
+                <span class="s2">"OAuth sign-up via </span><span class="si">%s</span><span class="s2"> refused: </span><span class="si">%s</span><span class="s2"> is disabled"</span><span class="p">,</span> <span class="n">provider</span><span class="p">,</span> <span class="n">shut</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span>
+            <span class="p">)</span>
+            <span class="k">raise</span> <span class="n">HTTPException</span><span class="p">(</span><span class="n">status_code</span><span class="o">=</span><span class="mi">403</span><span class="p">,</span> <span class="n">detail</span><span class="o">=</span><span class="n">DISABLED_DETAIL</span><span class="p">)</span>
+
+    <span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">_complete_login</span><span class="p">(</span>
+        <span class="n">provider</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">client</span><span class="p">,</span> <span class="n">request</span><span class="p">:</span> <span class="n">Request</span><span class="p">,</span> <span class="n">wanted</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">""</span>
+    <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Response</span><span class="p">:</span>
+        <span class="k">try</span><span class="p">:</span>
+            <span class="n">token</span> <span class="o">=</span> <span class="k">await</span> <span class="n">client</span><span class="o">.</span><span class="n">authorize_access_token</span><span class="p">(</span><span class="n">request</span><span class="p">)</span>
+        <span class="k">except</span> <span class="ne">Exception</span> <span class="k">as</span> <span class="n">e</span><span class="p">:</span>
+            <span class="c1"># The error text can echo attacker-supplied callback parameters.</span>
+            <span class="n">_logger</span><span class="o">.</span><span class="n">warning</span><span class="p">(</span><span class="s2">"OAuth callback failed for </span><span class="si">%s</span><span class="s2">: </span><span class="si">%s</span><span class="s2">"</span><span class="p">,</span> <span class="n">provider</span><span class="p">,</span> <span class="n">e</span><span class="p">)</span>
+            <span class="k">raise</span> <span class="n">HTTPException</span><span class="p">(</span><span class="n">status_code</span><span class="o">=</span><span class="mi">401</span><span class="p">,</span> <span class="n">detail</span><span class="o">=</span><span class="s2">"OAuth sign-in failed"</span><span class="p">)</span> <span class="kn">from</span><span class="w"> </span><span class="nn">e</span>
+
+        <span class="n">email</span> <span class="o">=</span> <span class="kc">None</span>
+        <span class="n">claims</span><span class="p">:</span> <span class="nb">dict</span> <span class="o">=</span> <span class="p">{}</span>
+        <span class="n">userinfo</span> <span class="o">=</span> <span class="n">token</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"userinfo"</span><span class="p">)</span> <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">token</span><span class="p">,</span> <span class="nb">dict</span><span class="p">)</span> <span class="k">else</span> <span class="kc">None</span>
+        <span class="k">if</span> <span class="n">userinfo</span> <span class="ow">and</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">userinfo</span><span class="p">,</span> <span class="nb">dict</span><span class="p">):</span>
+            <span class="n">claims</span> <span class="o">=</span> <span class="n">userinfo</span>
+            <span class="n">email</span> <span class="o">=</span> <span class="n">userinfo</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"email"</span><span class="p">)</span>
+
+        <span class="k">if</span> <span class="ow">not</span> <span class="n">email</span> <span class="ow">and</span> <span class="nb">hasattr</span><span class="p">(</span><span class="n">client</span><span class="p">,</span> <span class="s2">"userinfo"</span><span class="p">):</span>
+            <span class="k">try</span><span class="p">:</span>
+                <span class="n">info</span> <span class="o">=</span> <span class="k">await</span> <span class="n">client</span><span class="o">.</span><span class="n">userinfo</span><span class="p">(</span><span class="n">token</span><span class="o">=</span><span class="n">token</span><span class="p">)</span>
+                <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">info</span><span class="p">,</span> <span class="nb">dict</span><span class="p">):</span>
+                    <span class="n">email</span> <span class="o">=</span> <span class="n">info</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"email"</span><span class="p">)</span>
+                    <span class="c1"># Without an address it adds nothing to an ID token that says who</span>
+                    <span class="c1"># this is, and may say it in other words (Entra's does).</span>
+                    <span class="k">if</span> <span class="n">email</span> <span class="ow">or</span> <span class="ow">not</span> <span class="n">_stable_subject</span><span class="p">(</span><span class="n">provider</span><span class="p">,</span> <span class="n">claims</span><span class="p">):</span>
+                        <span class="n">claims</span> <span class="o">=</span> <span class="n">info</span>
+            <span class="k">except</span> <span class="ne">Exception</span><span class="p">:</span>
+                <span class="k">pass</span>
+
+        <span class="k">if</span> <span class="ow">not</span> <span class="n">email</span><span class="p">:</span>
+            <span class="n">email</span> <span class="o">=</span> <span class="k">await</span> <span class="n">_address_not_shown</span><span class="p">(</span>
+                <span class="n">provider</span><span class="p">,</span> <span class="n">providers</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">provider</span><span class="p">),</span> <span class="n">client</span><span class="p">,</span> <span class="n">token</span><span class="p">,</span> <span class="n">claims</span><span class="o">=</span><span class="n">claims</span>
+            <span class="p">)</span>
+
         <span class="n">subject</span> <span class="o">=</span> <span class="n">_stable_subject</span><span class="p">(</span><span class="n">provider</span><span class="p">,</span> <span class="n">claims</span><span class="p">)</span>
+        <span class="k">try</span><span class="p">:</span>
+            <span class="n">raw_email</span><span class="p">,</span> <span class="n">not_vouched</span> <span class="o">=</span> <span class="n">_vouched_address</span><span class="p">(</span><span class="n">provider</span><span class="p">,</span> <span class="n">claims</span><span class="p">,</span> <span class="n">email</span><span class="p">),</span> <span class="kc">None</span>
+        <span class="k">except</span> <span class="n">HTTPException</span> <span class="k">as</span> <span class="n">e</span><span class="p">:</span>
+            <span class="n">raw_email</span><span class="p">,</span> <span class="n">not_vouched</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span> <span class="n">e</span>
+        <span class="n">email</span> <span class="o">=</span> <span class="n">raw_email</span><span class="o">.</span><span class="n">lower</span><span class="p">()</span> <span class="k">if</span> <span class="n">raw_email</span> <span class="k">else</span> <span class="kc">None</span>
+        <span class="c1"># First by the address: an account that says itself that it is linked needs no</span>
+        <span class="c1"># index, so one that cannot be read stops only who has another address by now.</span>
+        <span class="n">record</span> <span class="o">=</span> <span class="n">user_store</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">email</span><span class="p">)</span> <span class="k">if</span> <span class="n">email</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="k">else</span> <span class="kc">None</span>
+        <span class="n">linked</span> <span class="o">=</span> <span class="n">is_linked</span><span class="p">(</span><span class="n">record</span><span class="p">,</span> <span class="n">provider</span><span class="p">,</span> <span class="n">subject</span><span class="p">)</span>
+        <span class="n">known</span> <span class="o">=</span> <span class="kc">None</span> <span class="k">if</span> <span class="n">linked</span> <span class="k">else</span> <span class="n">_account_known</span><span class="p">(</span><span class="n">provider</span><span class="p">,</span> <span class="n">claims</span><span class="p">,</span> <span class="n">subject</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">known</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="n">raw_email</span> <span class="o">=</span> <span class="n">email</span> <span class="o">=</span> <span class="n">known</span>
+            <span class="n">record</span> <span class="o">=</span> <span class="n">user_store</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">known</span><span class="p">)</span>
+            <span class="k">if</span> <span class="n">record</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>  <span class="c1"># deleted since it was looked up</span>
+                <span class="k">raise</span> <span class="n">HTTPException</span><span class="p">(</span><span class="n">status_code</span><span class="o">=</span><span class="mi">401</span><span class="p">,</span> <span class="n">detail</span><span class="o">=</span><span class="s2">"Invalid credentials"</span><span class="p">)</span>
+        <span class="k">elif</span> <span class="n">not_vouched</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="n">not_vouched</span>
         <span class="n">verified_by_provider</span> <span class="o">=</span> <span class="n">_email_verified_by_provider</span><span class="p">(</span>
             <span class="n">provider</span><span class="p">,</span> <span class="n">providers</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">provider</span><span class="p">),</span> <span class="n">claims</span>
         <span class="p">)</span>
-        <span class="k">try</span><span class="p">:</span>
-            <span class="n">record</span> <span class="o">=</span> <span class="n">user_store</span><span class="p">[</span><span class="n">email</span><span class="p">]</span>
-        <span class="k">except</span> <span class="ne">KeyError</span><span class="p">:</span>
-            <span class="n">record</span> <span class="o">=</span> <span class="kc">None</span>
+        <span class="k">if</span> <span class="n">linked</span><span class="p">:</span>
+            <span class="c1"># Also when it is refused below: a disabled account must be known by then.</span>
+            <span class="n">_remember</span><span class="p">(</span><span class="n">provider</span><span class="p">,</span> <span class="n">claims</span><span class="p">,</span> <span class="n">subject</span><span class="p">,</span> <span class="n">email</span><span class="p">)</span>
         <span class="k">if</span> <span class="n">record</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
             <span class="c1"># A new key must name the mailbox the provider verified: lowercasing</span>
             <span class="c1"># İ or ẞ changes the letter, not its case, and a password reset is</span>
@@ -1337,6 +1477,7 @@ window.runMermaid = runMermaid;</script>
                         <span class="s2">"platform. Contact the platform admin."</span>
                     <span class="p">),</span>
                 <span class="p">)</span>
+            <span class="n">_check_not_disabled</span><span class="p">(</span><span class="n">provider</span><span class="p">,</span> <span class="n">subject</span><span class="p">)</span>
             <span class="n">created</span> <span class="o">=</span> <span class="p">{</span>
                 <span class="s2">"password_hash"</span><span class="p">:</span> <span class="kc">None</span><span class="p">,</span>
                 <span class="s2">"created_at"</span><span class="p">:</span> <span class="n">time</span><span class="o">.</span><span class="n">time</span><span class="p">(),</span>
@@ -1402,12 +1543,15 @@ window.runMermaid = runMermaid;</script>
                     <span class="n">links</span> <span class="o">=</span> <span class="p">{</span><span class="o">**</span><span class="p">(</span><span class="n">now</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"oauth_links"</span><span class="p">)</span> <span class="ow">or</span> <span class="p">{}),</span> <span class="n">provider</span><span class="p">:</span> <span class="n">subject</span><span class="p">}</span>
                     <span class="k">return</span> <span class="p">{</span><span class="o">**</span><span class="n">now</span><span class="p">,</span> <span class="s2">"oauth_links"</span><span class="p">:</span> <span class="n">links</span><span class="p">}</span>
 
+                <span class="n">_check_not_disabled</span><span class="p">(</span><span class="n">provider</span><span class="p">,</span> <span class="n">subject</span><span class="p">)</span>
                 <span class="k">try</span><span class="p">:</span>
                     <span class="n">revise_account</span><span class="p">(</span><span class="n">user_store</span><span class="p">,</span> <span class="n">email</span><span class="p">,</span> <span class="n">bind</span><span class="p">)</span>
                 <span class="k">except</span> <span class="ne">KeyError</span><span class="p">:</span>
                     <span class="k">raise</span> <span class="n">HTTPException</span><span class="p">(</span>
                         <span class="n">status_code</span><span class="o">=</span><span class="mi">401</span><span class="p">,</span> <span class="n">detail</span><span class="o">=</span><span class="s2">"Invalid credentials"</span>
                     <span class="p">)</span> <span class="kn">from</span><span class="w"> </span><span class="kc">None</span>
+        <span class="k">if</span> <span class="n">known</span> <span class="ow">is</span> <span class="kc">None</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">linked</span><span class="p">:</span>  <span class="c1"># it is by now</span>
+            <span class="n">_remember</span><span class="p">(</span><span class="n">provider</span><span class="p">,</span> <span class="n">claims</span><span class="p">,</span> <span class="n">subject</span><span class="p">,</span> <span class="n">email</span><span class="p">)</span>
         <span class="n">session_id</span> <span class="o">=</span> <span class="n">open_session</span><span class="p">(</span>
             <span class="n">session_store</span><span class="p">,</span>
             <span class="n">user_store</span><span class="p">,</span>

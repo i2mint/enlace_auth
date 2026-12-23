@@ -1,0 +1,18 @@
+enlace\_auth.auth.identities
+============================
+
+.. automodule:: enlace_auth.auth.identities
+
+   
+   .. rubric:: Functions
+
+   .. autosummary::
+   
+      is_linked
+   
+   .. rubric:: Classes
+
+   .. autosummary::
+   
+      LinkedIdentities
+   

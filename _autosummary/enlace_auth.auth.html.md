@@ -511,6 +511,7 @@ Return True iff `password` matches the stored `hashed` value.
 | [`email`](enlace_auth.auth.email.html.md#module-enlace_auth.auth.email)                 | Outbound email for enlace_auth — used by the password-recovery flow.                |
 | [`end_dates`](enlace_auth.auth.end_dates.html.md#module-enlace_auth.auth.end_dates)         | The body of a request that gives access until a date: no unknown name in it.        |
 | [`grants`](enlace_auth.auth.grants.html.md#module-enlace_auth.auth.grants)               | Runtime per-app access grants, with optional UTC expiry.                            |
+| [`identities`](enlace_auth.auth.identities.html.md#module-enlace_auth.auth.identities)       | Which account an outside identity opens, whatever address it shows today.           |
 | [`link_previews`](enlace_auth.auth.link_previews.html.md#module-enlace_auth.auth.link_previews) | Link previews of gated pages: what the sign-in page says about the page asked for.  |
 | [`middleware`](enlace_auth.auth.middleware.html.md#module-enlace_auth.auth.middleware)       | Platform auth middleware (pure ASGI).                                               |
 | [`oauth`](enlace_auth.auth.oauth.html.md#module-enlace_auth.auth.oauth)                 | OAuth2/OIDC login via Authlib.                                                      |

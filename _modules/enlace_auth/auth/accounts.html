@@ -41,7 +41,7 @@
   <link rel="preload" as="script" href="../../../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../../../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../../../_static/documentation_options.js?v=68b33800"></script>
+    <script src="../../../_static/documentation_options.js?v=cccbbc19"></script>
     <script src="../../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -411,7 +411,7 @@ window.runMermaid = runMermaid;</script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.1.124" />
+  <meta name="docsearch:version" content="0.1.125" />
   
     
     <script src="../../../_static/searchtools.js"></script>
@@ -1083,7 +1083,7 @@ window.runMermaid = runMermaid;</script>
 
 
 <span class="k">def</span><span class="w"> </span><span class="nf">_is_stored</span><span class="p">(</span><span class="n">marks</span><span class="p">:</span> <span class="n">MutableMapping</span><span class="p">,</span> <span class="n">email</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
-<span class="w">    </span><span class="sd">"""Whether there is a mark: a file store says so even when it cannot be read."""</span>
+<span class="w">    </span><span class="sd">"""Whether it is there: a file store says so even when it cannot be read."""</span>
     <span class="n">stored</span> <span class="o">=</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">marks</span><span class="p">,</span> <span class="s2">"stored"</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span>
     <span class="k">return</span> <span class="n">stored</span><span class="p">(</span><span class="n">email</span><span class="p">)</span> <span class="k">if</span> <span class="nb">callable</span><span class="p">(</span><span class="n">stored</span><span class="p">)</span> <span class="k">else</span> <span class="n">email</span> <span class="ow">in</span> <span class="n">marks</span>
 
@@ -1212,6 +1212,50 @@ window.runMermaid = runMermaid;</script>
         <span class="k">return</span> <span class="n">record</span>
 
     <span class="k">return</span> <span class="n">change</span></div>
+
+
+
+<div class="viewcode-block" id="record_or_none">
+<a class="viewcode-back" href="../../../_autosummary/enlace_auth.auth.accounts.html#enlace_auth.auth.accounts.record_or_none">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">record_or_none</span><span class="p">(</span><span class="n">store</span><span class="p">:</span> <span class="n">MutableMapping</span><span class="p">,</span> <span class="n">key</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Any</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""What is stored under *key*, or None when nothing is. Raises ``OSError`` when</span>
+<span class="sd">    something is there and cannot be read, or is damaged.</span>
+
+<span class="sd">    &gt;&gt;&gt; record_or_none({"a@x.io": {"n": 1}}, "a@x.io"), record_or_none({}, "a@x.io")</span>
+<span class="sd">    ({'n': 1}, None)</span>
+<span class="sd">    """</span>
+    <span class="k">try</span><span class="p">:</span>
+        <span class="k">return</span> <span class="n">store</span><span class="p">[</span><span class="n">key</span><span class="p">]</span>
+    <span class="k">except</span> <span class="ne">KeyError</span><span class="p">:</span>
+        <span class="n">users</span> <span class="o">=</span> <span class="n">store</span><span class="o">.</span><span class="n">users</span> <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">store</span><span class="p">,</span> <span class="n">AccountRecords</span><span class="p">)</span> <span class="k">else</span> <span class="n">store</span>
+        <span class="k">if</span> <span class="n">_is_stored</span><span class="p">(</span><span class="n">users</span><span class="p">,</span> <span class="n">key</span><span class="p">):</span>
+            <span class="k">raise</span> <span class="ne">OSError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"a damaged record: </span><span class="si">{</span><span class="n">key</span><span class="si">!r}</span><span class="s2">"</span><span class="p">)</span> <span class="kn">from</span><span class="w"> </span><span class="kc">None</span>
+        <span class="k">return</span> <span class="kc">None</span></div>
+
+
+
+<div class="viewcode-block" id="disabled_accounts">
+<a class="viewcode-back" href="../../../_autosummary/enlace_auth.auth.accounts.html#enlace_auth.auth.accounts.disabled_accounts">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">disabled_accounts</span><span class="p">(</span><span class="n">user_store</span><span class="p">:</span> <span class="n">MutableMapping</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Iterator</span><span class="p">[</span><span class="nb">tuple</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]]:</span>
+<span class="w">    </span><span class="sd">"""Each disabled account and its record; an ``OSError`` when they cannot be listed.</span>
+<span class="sd">    A mark counts, readable or not. An account whose record cannot be read is left out,</span>
+<span class="sd">    and said in the log: it must not stand in the way of everybody else.</span>
+
+<span class="sd">    &gt;&gt;&gt; users = AccountRecords({"a@x.io": {}, "b@x.io": {}}, {})</span>
+<span class="sd">    &gt;&gt;&gt; _ = users.set_disabled("a@x.io", True, now=5)</span>
+<span class="sd">    &gt;&gt;&gt; list(disabled_accounts(users))</span>
+<span class="sd">    [('a@x.io', {})]</span>
+<span class="sd">    """</span>
+    <span class="n">marked</span> <span class="o">=</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">user_store</span><span class="p">,</span> <span class="n">AccountRecords</span><span class="p">)</span>
+    <span class="n">records</span> <span class="o">=</span> <span class="n">user_store</span><span class="o">.</span><span class="n">users</span> <span class="k">if</span> <span class="n">marked</span> <span class="k">else</span> <span class="n">user_store</span>
+    <span class="k">for</span> <span class="n">email</span> <span class="ow">in</span> <span class="n">every_key</span><span class="p">(</span><span class="n">user_store</span><span class="o">.</span><span class="n">disabled</span> <span class="k">if</span> <span class="n">marked</span> <span class="k">else</span> <span class="n">user_store</span><span class="p">):</span>
+        <span class="k">try</span><span class="p">:</span>
+            <span class="n">record</span> <span class="o">=</span> <span class="n">record_or_none</span><span class="p">(</span><span class="n">records</span><span class="p">,</span> <span class="n">email</span><span class="p">)</span>
+        <span class="k">except</span> <span class="ne">OSError</span> <span class="k">as</span> <span class="n">e</span><span class="p">:</span>
+            <span class="n">_logger</span><span class="o">.</span><span class="n">error</span><span class="p">(</span><span class="s2">"The record of a disabled account cannot be read: </span><span class="si">%s</span><span class="s2">"</span><span class="p">,</span> <span class="n">e</span><span class="p">)</span>
+            <span class="k">continue</span>
+        <span class="k">if</span> <span class="n">record</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="p">(</span><span class="n">marked</span> <span class="ow">or</span> <span class="n">is_disabled</span><span class="p">(</span><span class="n">record</span><span class="p">)):</span>
+            <span class="k">yield</span> <span class="n">email</span><span class="p">,</span> <span class="n">record</span></div>
 
 
 
@@ -1450,6 +1494,7 @@ window.runMermaid = runMermaid;</script>
     <span class="s2">"user data"</span><span class="p">,</span>
     <span class="s2">"last sign-in"</span><span class="p">,</span>
     <span class="s2">"passkeys"</span><span class="p">,</span>
+    <span class="s2">"linked identities"</span><span class="p">,</span>
     <span class="s2">"handle"</span><span class="p">,</span>
     <span class="s2">"display name"</span><span class="p">,</span>
     <span class="s2">"conditions"</span><span class="p">,</span>
@@ -1483,6 +1528,7 @@ window.runMermaid = runMermaid;</script>
     <span class="n">user_data</span><span class="p">:</span> <span class="n">Any</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="n">sign_ins</span><span class="p">:</span> <span class="n">Any</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="n">passkeys</span><span class="p">:</span> <span class="n">Any</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="n">identities</span><span class="p">:</span> <span class="n">Any</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="n">handles</span><span class="p">:</span> <span class="n">Any</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="n">display_names</span><span class="p">:</span> <span class="n">Any</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="n">forget_conditions</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">Callable</span><span class="p">[[</span><span class="nb">str</span><span class="p">],</span> <span class="nb">int</span><span class="p">]]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
@@ -1499,8 +1545,9 @@ window.runMermaid = runMermaid;</script>
 <span class="sd">       failing alone: the shares naming it, its runtime grants (stored under exactly its</span>
 <span class="sd">       key: the other spelling of the address may be another account), its per-user data</span>
 <span class="sd">       (every key under ``{email}/`` in the base store), its last-sign-in time, its</span>
-<span class="sd">       passkeys, its handle (released into quarantine with the email erased) and display</span>
-<span class="sd">       name, what it accepted (``forget_conditions``), and what the rate limits counted</span>
+<span class="sd">       passkeys, which outside identities open it, its handle (released into quarantine</span>
+<span class="sd">       with the email erased) and display name, what it accepted</span>
+<span class="sd">       (``forget_conditions``), and what the rate limits counted</span>
 <span class="sd">       of it (``forget_limits``, :meth:`enlace_auth.ratelimit.RateLimits.forget`), but</span>
 <span class="sd">       for its tries at an app's shared password, which guard the app.</span>
 <span class="sd">    4. When nothing failed, the address is free again.</span>
@@ -1684,6 +1731,7 @@ window.runMermaid = runMermaid;</script>
             <span class="p">),</span>
             <span class="p">(</span><span class="s2">"last sign-in"</span><span class="p">,</span> <span class="n">sign_ins</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">by_address</span><span class="p">(</span><span class="n">_forget_sign_in</span><span class="p">)),</span>
             <span class="p">(</span><span class="s2">"passkeys"</span><span class="p">,</span> <span class="n">passkeys</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">passkeys</span><span class="o">.</span><span class="n">remove_account</span><span class="p">),</span>
+            <span class="p">(</span><span class="s2">"linked identities"</span><span class="p">,</span> <span class="n">identities</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">identities</span><span class="o">.</span><span class="n">forget_account</span><span class="p">),</span>
             <span class="p">(</span>
                 <span class="s2">"handle"</span><span class="p">,</span>
                 <span class="n">handles</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">by_address</span><span class="p">(</span><span class="n">_of_both</span><span class="p">(</span><span class="n">handles</span><span class="o">.</span><span class="n">release_account</span><span class="p">)),</span>

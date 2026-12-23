@@ -41,7 +41,7 @@
   <link rel="preload" as="script" href="../../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../../_static/documentation_options.js?v=68b33800"></script>
+    <script src="../../_static/documentation_options.js?v=cccbbc19"></script>
     <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -411,7 +411,7 @@ window.runMermaid = runMermaid;</script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.1.124" />
+  <meta name="docsearch:version" content="0.1.125" />
   
     
     <script src="../../_static/searchtools.js"></script>
@@ -815,6 +815,10 @@ window.runMermaid = runMermaid;</script>
     <span class="c1"># verifies emails but does not send the claim; the ``github`` preset is</span>
     <span class="c1"># trusted without it (GitHub exposes only verified emails on /user).</span>
     <span class="c1"># Never set it for Microsoft Entra ID: its ``email`` is tenant-editable.</span>
+    <span class="c1"># A person whose address changes keeps their account only where the provider sends</span>
+    <span class="c1"># the claim (or is the ``github`` preset), and names people by a ``sub`` that is</span>
+    <span class="c1"># never given to somebody else. Editing the addresses above forgets who was who:</span>
+    <span class="c1"># each is known again after a sign-in with the account's own address.</span>
     <span class="n">trust_unverified_email</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span></div>
 
 

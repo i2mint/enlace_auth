@@ -95,7 +95,7 @@ print(client.get("/auth/whoami").json())
 - per-user data injection via `request.state.store` (the user’s own, which the browser reads and writes) and `request.state.server_store` (which only the backend can write)
 - usernames (handles): a public, unique, case-insensitive name per account while the email stays private; `request.state.handles` for apps (“by @name”), `/auth/handles/*` for a “choose your username” step, `enlace-auth set-handle` for admins. The default is the email’s local part plus a number and stays private until the person confirms it. A free-form display name (any script, not unique) can sit beside the handle. A chosen name that matches the offensive-words lists (LDNOOBW, CC-BY-4.0, see `enlace_auth/handles/data/offensive/NOTICE`) is held for an admin’s review rather than refused. Details in the consumer skill; research in `misc/docs/research/general/usernames.md`
 - `PlatformAuthMiddleware` and `CSRFMiddleware`
-- optional OAuth2 / OIDC login via Authlib, and an OAuth 2.1 authorization server for MCP connectors
+- optional OAuth2 / OIDC login via Authlib, and an OAuth 2.1 authorization server for MCP connectors. Who signed in with an address that the provider verified is known by the identity it names from then on: when their address there changes, they open the same account here, under the address it has here. It is not so for an account in `admin_emails`, where the provider must show that address each time. Who loses the mailbox therefore keeps the account: disable it to keep somebody out, which holds for a new account with that identity too, or let its owner reset the password, which unlinks it from every provider
 
 `enlace` itself is auth-agnostic: it composes apps and routes traffic. This package plugs in at compose time.
 

@@ -45,6 +45,7 @@ enlace\_auth.auth
    email
    end_dates
    grants
+   identities
    link_previews
    middleware
    oauth

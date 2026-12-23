@@ -49,6 +49,7 @@ it in its own mapping (`sign_ins`).
 | [`add_account`](#enlace_auth.auth.accounts.add_account)(user_store, email, record)             | Make an account; `False`, writing nothing, when there is one already.                                                                                            |
 | [`check_address_is_free`](#enlace_auth.auth.accounts.check_address_is_free)(user_store, email)           | Raise [`AddressHeld`](#enlace_auth.auth.accounts.AddressHeld) when no account can be made for *email* yet.                                                  |
 | [`deletions_lock`](#enlace_auth.auth.accounts.deletions_lock)(store_root)                         | The lock every process that deletes an account under *store_root* holds.                                                                                         |
+| [`disabled_accounts`](#enlace_auth.auth.accounts.disabled_accounts)(user_store)                      | Each disabled account and its record; an `OSError` when they cannot be listed.                                                                                   |
 | [`is_being_deleted`](#enlace_auth.auth.accounts.is_being_deleted)(user_store, email)                | Whether a deletion of *email* began and has not finished.                                                                                                        |
 | [`is_disabled`](#enlace_auth.auth.accounts.is_disabled)(record)                                | True when *record* is a user record marked disabled.                                                                                                             |
 | [`is_listed`](#enlace_auth.auth.accounts.is_listed)(user_store, key)                         | Whether *key* is, letter for letter, an account's or an unfinished deletion's.                                                                                   |
@@ -56,6 +57,7 @@ it in its own mapping (`sign_ins`).
 | [`make_account_records`](#enlace_auth.auth.accounts.make_account_records)(store_factory, \*[, ...])     | The platform's user records: `users`, the `disabled_accounts` marks, and the `unfinished_deletions`.                                                             |
 | [`open_session`](#enlace_auth.auth.accounts.open_session)(session_store, user_store, email, \*) | Create a session for *email* and return its id, unless it is disabled.                                                                                           |
 | [`reads_as_another`](#enlace_auth.auth.accounts.reads_as_another)(user_store, key)                  | Whether *key* is an old one (capitals, a space) beside the account it reads as.                                                                                  |
+| [`record_or_none`](#enlace_auth.auth.accounts.record_or_none)(store, key)                         | What is stored under *key*, or None when nothing is.                                                                                                             |
 | [`revise_account`](#enlace_auth.auth.accounts.revise_account)(user_store, email, change)          | Write `change(record)` over the account's record as it is now; return it.                                                                                        |
 | [`set_disabled`](#enlace_auth.auth.accounts.set_disabled)(user_store, email, disabled, \*)      | Mark *email*'s record disabled (or not); return the new record.                                                                                                  |
 | [`unfinished_deletions`](#enlace_auth.auth.accounts.unfinished_deletions)(user_store)                   | The accounts that are gone, but not all that hung off them, in order; with what could not be removed of each (nothing for one that stopped before it could say). |
@@ -334,6 +336,22 @@ The lock every process that deletes an account under *store_root* holds.
 * **Return type:**
   [`Callable`](https://docs.python.org/3/library/collections.abc.html#collections.abc.Callable)[[], [`ContextManager`](https://docs.python.org/3/library/typing.html#typing.ContextManager)]
 
+### enlace_auth.auth.accounts.disabled_accounts(user_store)
+
+Each disabled account and its record; an `OSError` when they cannot be listed.
+A mark counts, readable or not. An account whose record cannot be read is left out,
+and said in the log: it must not stand in the way of everybody else.
+
+```pycon
+>>> users = AccountRecords({"a@x.io": {}, "b@x.io": {}}, {})
+>>> _ = users.set_disabled("a@x.io", True, now=5)
+>>> list(disabled_accounts(users))
+[('a@x.io', {})]
+```
+
+* **Return type:**
+  [`Iterator`](https://docs.python.org/3/library/collections.abc.html#collections.abc.Iterator)[[`tuple`](https://docs.python.org/3/builtins/stdtypes.html#tuple)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`Any`](https://docs.python.org/3/library/typing.html#typing.Any)]]
+
 ### enlace_auth.auth.accounts.is_being_deleted(user_store, email)
 
 Whether a deletion of *email* began and has not finished.
@@ -368,7 +386,7 @@ False
 * **Return type:**
   [`bool`](https://docs.python.org/3/builtins/functions.html#bool)
 
-### enlace_auth.auth.accounts.make_account_deleter(`*`, user_store, credentials_changed, share_store=None, grant_store=None, user_data=None, sign_ins=None, passkeys=None, handles=None, display_names=None, forget_conditions=None, forget_limits=None)
+### enlace_auth.auth.accounts.make_account_deleter(`*`, user_store, credentials_changed, share_store=None, grant_store=None, user_data=None, sign_ins=None, passkeys=None, identities=None, handles=None, display_names=None, forget_conditions=None, forget_limits=None)
 
 Return `delete(email, *, keep_data=False, give_up=())`: remove an account and
 what hangs off it (all but its per-user data, with `keep_data`).
@@ -381,8 +399,9 @@ what hangs off it (all but its per-user data, with `keep_data`).
    failing alone: the shares naming it, its runtime grants (stored under exactly its
    key: the other spelling of the address may be another account), its per-user data
    (every key under `{email}/` in the base store), its last-sign-in time, its
-   passkeys, its handle (released into quarantine with the email erased) and display
-   name, what it accepted (`forget_conditions`), and what the rate limits counted
+   passkeys, which outside identities open it, its handle (released into quarantine
+   with the email erased) and display name, what it accepted
+   (`forget_conditions`), and what the rate limits counted
    of it (`forget_limits`, [`enlace_auth.ratelimit.RateLimits.forget()`](enlace_auth.ratelimit.html.md#enlace_auth.ratelimit.RateLimits.forget)), but
    for its tries at an app’s shared password, which guard the app.
 4. When nothing failed, the address is free again.
@@ -485,6 +504,19 @@ can only be deleted.
 
 * **Return type:**
   [`bool`](https://docs.python.org/3/builtins/functions.html#bool)
+
+### enlace_auth.auth.accounts.record_or_none(store, key)
+
+What is stored under *key*, or None when nothing is. Raises `OSError` when
+something is there and cannot be read, or is damaged.
+
+```pycon
+>>> record_or_none({"a@x.io": {"n": 1}}, "a@x.io"), record_or_none({}, "a@x.io")
+({'n': 1}, None)
+```
+
+* **Return type:**
+  [`Any`](https://docs.python.org/3/library/typing.html#typing.Any)
 
 ### enlace_auth.auth.accounts.revise_account(user_store, email, change)
 

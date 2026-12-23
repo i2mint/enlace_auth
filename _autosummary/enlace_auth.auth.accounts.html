@@ -44,7 +44,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../_static/documentation_options.js?v=68b33800"></script>
+    <script src="../_static/documentation_options.js?v=cccbbc19"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -58,7 +58,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.1.124" />
+  <meta name="docsearch:version" content="0.1.125" />
   
     
     <script src="../_static/searchtools.js"></script>
@@ -332,6 +332,7 @@
 <li class="toctree-l3"><a class="reference internal" href="enlace_auth.auth.email.html">enlace_auth.auth.email</a></li>
 <li class="toctree-l3"><a class="reference internal" href="enlace_auth.auth.end_dates.html">enlace_auth.auth.end_dates</a></li>
 <li class="toctree-l3"><a class="reference internal" href="enlace_auth.auth.grants.html">enlace_auth.auth.grants</a></li>
+<li class="toctree-l3"><a class="reference internal" href="enlace_auth.auth.identities.html">enlace_auth.auth.identities</a></li>
 <li class="toctree-l3"><a class="reference internal" href="enlace_auth.auth.link_previews.html">enlace_auth.auth.link_previews</a></li>
 <li class="toctree-l3"><a class="reference internal" href="enlace_auth.auth.middleware.html">enlace_auth.auth.middleware</a></li>
 <li class="toctree-l3"><a class="reference internal" href="enlace_auth.auth.oauth.html">enlace_auth.auth.oauth</a></li>
@@ -532,26 +533,32 @@ it in its own mapping (<code class="docutils literal notranslate"><span class="p
 <tr class="row-odd"><td><p><a class="reference internal" href="#enlace_auth.auth.accounts.deletions_lock" title="enlace_auth.auth.accounts.deletions_lock"><code class="xref py py-obj docutils literal notranslate"><span class="pre">deletions_lock</span></code></a>(store_root)</p></td>
 <td><p>The lock every process that deletes an account under <em>store_root</em> holds.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#enlace_auth.auth.accounts.is_being_deleted" title="enlace_auth.auth.accounts.is_being_deleted"><code class="xref py py-obj docutils literal notranslate"><span class="pre">is_being_deleted</span></code></a>(user_store, email)</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#enlace_auth.auth.accounts.disabled_accounts" title="enlace_auth.auth.accounts.disabled_accounts"><code class="xref py py-obj docutils literal notranslate"><span class="pre">disabled_accounts</span></code></a>(user_store)</p></td>
+<td><p>Each disabled account and its record; an <code class="docutils literal notranslate"><span class="pre">OSError</span></code> when they cannot be listed.</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#enlace_auth.auth.accounts.is_being_deleted" title="enlace_auth.auth.accounts.is_being_deleted"><code class="xref py py-obj docutils literal notranslate"><span class="pre">is_being_deleted</span></code></a>(user_store, email)</p></td>
 <td><p>Whether a deletion of <em>email</em> began and has not finished.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#enlace_auth.auth.accounts.is_disabled" title="enlace_auth.auth.accounts.is_disabled"><code class="xref py py-obj docutils literal notranslate"><span class="pre">is_disabled</span></code></a>(record)</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#enlace_auth.auth.accounts.is_disabled" title="enlace_auth.auth.accounts.is_disabled"><code class="xref py py-obj docutils literal notranslate"><span class="pre">is_disabled</span></code></a>(record)</p></td>
 <td><p>True when <em>record</em> is a user record marked disabled.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#enlace_auth.auth.accounts.is_listed" title="enlace_auth.auth.accounts.is_listed"><code class="xref py py-obj docutils literal notranslate"><span class="pre">is_listed</span></code></a>(user_store, key)</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#enlace_auth.auth.accounts.is_listed" title="enlace_auth.auth.accounts.is_listed"><code class="xref py py-obj docutils literal notranslate"><span class="pre">is_listed</span></code></a>(user_store, key)</p></td>
 <td><p>Whether <em>key</em> is, letter for letter, an account's or an unfinished deletion's.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#enlace_auth.auth.accounts.make_account_deleter" title="enlace_auth.auth.accounts.make_account_deleter"><code class="xref py py-obj docutils literal notranslate"><span class="pre">make_account_deleter</span></code></a>(*, user_store, ...[, ...])</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#enlace_auth.auth.accounts.make_account_deleter" title="enlace_auth.auth.accounts.make_account_deleter"><code class="xref py py-obj docutils literal notranslate"><span class="pre">make_account_deleter</span></code></a>(*, user_store, ...[, ...])</p></td>
 <td><p>Return <code class="docutils literal notranslate"><span class="pre">delete(email,</span> <span class="pre">*,</span> <span class="pre">keep_data=False,</span> <span class="pre">give_up=())</span></code>: remove an account and what hangs off it (all but its per-user data, with <code class="docutils literal notranslate"><span class="pre">keep_data</span></code>).</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#enlace_auth.auth.accounts.make_account_records" title="enlace_auth.auth.accounts.make_account_records"><code class="xref py py-obj docutils literal notranslate"><span class="pre">make_account_records</span></code></a>(store_factory, *[, ...])</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#enlace_auth.auth.accounts.make_account_records" title="enlace_auth.auth.accounts.make_account_records"><code class="xref py py-obj docutils literal notranslate"><span class="pre">make_account_records</span></code></a>(store_factory, *[, ...])</p></td>
 <td><p>The platform's user records: <code class="docutils literal notranslate"><span class="pre">users</span></code>, the <code class="docutils literal notranslate"><span class="pre">disabled_accounts</span></code> marks, and the <code class="docutils literal notranslate"><span class="pre">unfinished_deletions</span></code>.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#enlace_auth.auth.accounts.open_session" title="enlace_auth.auth.accounts.open_session"><code class="xref py py-obj docutils literal notranslate"><span class="pre">open_session</span></code></a>(session_store, user_store, email, *)</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#enlace_auth.auth.accounts.open_session" title="enlace_auth.auth.accounts.open_session"><code class="xref py py-obj docutils literal notranslate"><span class="pre">open_session</span></code></a>(session_store, user_store, email, *)</p></td>
 <td><p>Create a session for <em>email</em> and return its id, unless it is disabled.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#enlace_auth.auth.accounts.reads_as_another" title="enlace_auth.auth.accounts.reads_as_another"><code class="xref py py-obj docutils literal notranslate"><span class="pre">reads_as_another</span></code></a>(user_store, key)</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#enlace_auth.auth.accounts.reads_as_another" title="enlace_auth.auth.accounts.reads_as_another"><code class="xref py py-obj docutils literal notranslate"><span class="pre">reads_as_another</span></code></a>(user_store, key)</p></td>
 <td><p>Whether <em>key</em> is an old one (capitals, a space) beside the account it reads as.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#enlace_auth.auth.accounts.record_or_none" title="enlace_auth.auth.accounts.record_or_none"><code class="xref py py-obj docutils literal notranslate"><span class="pre">record_or_none</span></code></a>(store, key)</p></td>
+<td><p>What is stored under <em>key</em>, or None when nothing is.</p></td>
 </tr>
 <tr class="row-odd"><td><p><a class="reference internal" href="#enlace_auth.auth.accounts.revise_account" title="enlace_auth.auth.accounts.revise_account"><code class="xref py py-obj docutils literal notranslate"><span class="pre">revise_account</span></code></a>(user_store, email, change)</p></td>
 <td><p>Write <code class="docutils literal notranslate"><span class="pre">change(record)</span></code> over the account's record as it is now; return it.</p></td>
@@ -907,6 +914,25 @@ leaves is stored under the address.</p>
 </dd></dl>
 
 <dl class="py function">
+<dt class="sig sig-object py" id="enlace_auth.auth.accounts.disabled_accounts">
+<span class="sig-prename descclassname"><span class="pre">enlace_auth.auth.accounts.</span></span><span class="sig-name descname"><span class="pre">disabled_accounts</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">user_store</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/enlace_auth/auth/accounts.html#disabled_accounts"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#enlace_auth.auth.accounts.disabled_accounts" title="Link to this definition">#</a></dt>
+<dd><p>Each disabled account and its record; an <code class="docutils literal notranslate"><span class="pre">OSError</span></code> when they cannot be listed.
+A mark counts, readable or not. An account whose record cannot be read is left out,
+and said in the log: it must not stand in the way of everybody else.</p>
+<div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="n">users</span> <span class="o">=</span> <span class="n">AccountRecords</span><span class="p">({</span><span class="s2">"a@x.io"</span><span class="p">:</span> <span class="p">{},</span> <span class="s2">"b@x.io"</span><span class="p">:</span> <span class="p">{}},</span> <span class="p">{})</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">_</span> <span class="o">=</span> <span class="n">users</span><span class="o">.</span><span class="n">set_disabled</span><span class="p">(</span><span class="s2">"a@x.io"</span><span class="p">,</span> <span class="kc">True</span><span class="p">,</span> <span class="n">now</span><span class="o">=</span><span class="mi">5</span><span class="p">)</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="nb">list</span><span class="p">(</span><span class="n">disabled_accounts</span><span class="p">(</span><span class="n">users</span><span class="p">))</span>
+<span class="go">[('a@x.io', {})]</span>
+</pre></div>
+</div>
+<dl class="field-list simple">
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/library/collections.abc.html#collections.abc.Iterator" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">Iterator</span></code></a>[<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#tuple" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">tuple</span></code></a>[<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">str</span></code></a>, <a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Any" title="(in Python v3.15)"><code class="xref py py-data docutils literal notranslate"><span class="pre">Any</span></code></a>]]</span></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
 <dt class="sig sig-object py" id="enlace_auth.auth.accounts.is_being_deleted">
 <span class="sig-prename descclassname"><span class="pre">enlace_auth.auth.accounts.</span></span><span class="sig-name descname"><span class="pre">is_being_deleted</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">user_store</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">email</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/enlace_auth/auth/accounts.html#is_being_deleted"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#enlace_auth.auth.accounts.is_being_deleted" title="Link to this definition">#</a></dt>
 <dd><p>Whether a deletion of <em>email</em> began and has not finished.</p>
@@ -951,7 +977,7 @@ leaves is stored under the address.</p>
 
 <dl class="py function">
 <dt class="sig sig-object py" id="enlace_auth.auth.accounts.make_account_deleter">
-<span class="sig-prename descclassname"><span class="pre">enlace_auth.auth.accounts.</span></span><span class="sig-name descname"><span class="pre">make_account_deleter</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">user_store</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">credentials_changed</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">share_store</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">grant_store</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">user_data</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">sign_ins</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">passkeys</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">handles</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">display_names</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">forget_conditions</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">forget_limits</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/enlace_auth/auth/accounts.html#make_account_deleter"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#enlace_auth.auth.accounts.make_account_deleter" title="Link to this definition">#</a></dt>
+<span class="sig-prename descclassname"><span class="pre">enlace_auth.auth.accounts.</span></span><span class="sig-name descname"><span class="pre">make_account_deleter</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">user_store</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">credentials_changed</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">share_store</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">grant_store</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">user_data</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">sign_ins</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">passkeys</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">identities</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">handles</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">display_names</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">forget_conditions</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">forget_limits</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/enlace_auth/auth/accounts.html#make_account_deleter"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#enlace_auth.auth.accounts.make_account_deleter" title="Link to this definition">#</a></dt>
 <dd><p>Return <code class="docutils literal notranslate"><span class="pre">delete(email,</span> <span class="pre">*,</span> <span class="pre">keep_data=False,</span> <span class="pre">give_up=())</span></code>: remove an account and
 what hangs off it (all but its per-user data, with <code class="docutils literal notranslate"><span class="pre">keep_data</span></code>).</p>
 <ol class="arabic simple">
@@ -963,8 +989,9 @@ the account is there turns away what is under way.</p></li>
 failing alone: the shares naming it, its runtime grants (stored under exactly its
 key: the other spelling of the address may be another account), its per-user data
 (every key under <code class="docutils literal notranslate"><span class="pre">{email}/</span></code> in the base store), its last-sign-in time, its
-passkeys, its handle (released into quarantine with the email erased) and display
-name, what it accepted (<code class="docutils literal notranslate"><span class="pre">forget_conditions</span></code>), and what the rate limits counted
+passkeys, which outside identities open it, its handle (released into quarantine
+with the email erased) and display name, what it accepted
+(<code class="docutils literal notranslate"><span class="pre">forget_conditions</span></code>), and what the rate limits counted
 of it (<code class="docutils literal notranslate"><span class="pre">forget_limits</span></code>, <a class="reference internal" href="enlace_auth.ratelimit.html#enlace_auth.ratelimit.RateLimits.forget" title="enlace_auth.ratelimit.RateLimits.forget"><code class="xref py py-meth docutils literal notranslate"><span class="pre">enlace_auth.ratelimit.RateLimits.forget()</span></code></a>), but
 for its tries at an app’s shared password, which guard the app.</p></li>
 <li><p>When nothing failed, the address is free again.</p></li>
@@ -1067,6 +1094,22 @@ can only be deleted.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Return type<span class="colon">:</span></dt>
 <dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">bool</span></code></a></span></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="enlace_auth.auth.accounts.record_or_none">
+<span class="sig-prename descclassname"><span class="pre">enlace_auth.auth.accounts.</span></span><span class="sig-name descname"><span class="pre">record_or_none</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">store</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">key</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/enlace_auth/auth/accounts.html#record_or_none"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#enlace_auth.auth.accounts.record_or_none" title="Link to this definition">#</a></dt>
+<dd><p>What is stored under <em>key</em>, or None when nothing is. Raises <code class="docutils literal notranslate"><span class="pre">OSError</span></code> when
+something is there and cannot be read, or is damaged.</p>
+<div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="n">record_or_none</span><span class="p">({</span><span class="s2">"a@x.io"</span><span class="p">:</span> <span class="p">{</span><span class="s2">"n"</span><span class="p">:</span> <span class="mi">1</span><span class="p">}},</span> <span class="s2">"a@x.io"</span><span class="p">),</span> <span class="n">record_or_none</span><span class="p">({},</span> <span class="s2">"a@x.io"</span><span class="p">)</span>
+<span class="go">({'n': 1}, None)</span>
+</pre></div>
+</div>
+<dl class="field-list simple">
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Any" title="(in Python v3.15)"><code class="xref py py-data docutils literal notranslate"><span class="pre">Any</span></code></a></span></p>
 </dd>
 </dl>
 </dd></dl>
@@ -1218,6 +1261,7 @@ external sign-ins too, or whoever linked one walks straight back in.</p>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.auth.accounts.add_account"><code class="docutils literal notranslate"><span class="pre">add_account()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.auth.accounts.check_address_is_free"><code class="docutils literal notranslate"><span class="pre">check_address_is_free()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.auth.accounts.deletions_lock"><code class="docutils literal notranslate"><span class="pre">deletions_lock()</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.auth.accounts.disabled_accounts"><code class="docutils literal notranslate"><span class="pre">disabled_accounts()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.auth.accounts.is_being_deleted"><code class="docutils literal notranslate"><span class="pre">is_being_deleted()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.auth.accounts.is_disabled"><code class="docutils literal notranslate"><span class="pre">is_disabled()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.auth.accounts.is_listed"><code class="docutils literal notranslate"><span class="pre">is_listed()</span></code></a></li>
@@ -1225,6 +1269,7 @@ external sign-ins too, or whoever linked one walks straight back in.</p>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.auth.accounts.make_account_records"><code class="docutils literal notranslate"><span class="pre">make_account_records()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.auth.accounts.open_session"><code class="docutils literal notranslate"><span class="pre">open_session()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.auth.accounts.reads_as_another"><code class="docutils literal notranslate"><span class="pre">reads_as_another()</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.auth.accounts.record_or_none"><code class="docutils literal notranslate"><span class="pre">record_or_none()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.auth.accounts.revise_account"><code class="docutils literal notranslate"><span class="pre">revise_account()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.auth.accounts.set_disabled"><code class="docutils literal notranslate"><span class="pre">set_disabled()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.auth.accounts.unfinished_deletions"><code class="docutils literal notranslate"><span class="pre">unfinished_deletions()</span></code></a></li>

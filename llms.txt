@@ -17,6 +17,7 @@
 - [enlace_auth.auth.email](_autosummary/enlace_auth.auth.email.html.md): Outbound email for enlace_auth — used by the password-recovery flow.
 - [enlace_auth.auth.end_dates](_autosummary/enlace_auth.auth.end_dates.html.md): The body of a request that gives access until a date: no unknown name in it.
 - [enlace_auth.auth.grants](_autosummary/enlace_auth.auth.grants.html.md): Runtime per-app access grants, with optional UTC expiry.
+- [enlace_auth.auth.identities](_autosummary/enlace_auth.auth.identities.html.md): Which account an outside identity opens, whatever address it shows today.
 - [enlace_auth.auth.link_previews](_autosummary/enlace_auth.auth.link_previews.html.md): Link previews of gated pages: what the sign-in page says about the page asked for.
 - [enlace_auth.auth.middleware](_autosummary/enlace_auth.auth.middleware.html.md): Platform auth middleware (pure ASGI).
 - [enlace_auth.auth.oauth](_autosummary/enlace_auth.auth.oauth.html.md): OAuth2/OIDC login via Authlib.
@@ -76,7 +77,7 @@
 - [enlace_auth.stores.scope](_autosummary/enlace_auth.stores.scope.html.md): Which keys of a per-user store a scoped share reaches.
 - [enlace_auth.stores.validation](_autosummary/enlace_auth.stores.validation.html.md): Key sanitization for user-supplied store keys.
 - [For AI agents](ai-agents.html.md): enlace_auth ships artifacts for coding agents alongside its code. This page lists
-- [About this build](about-this-build.html.md): This documentation was built on 2026-12-23 10:57 UTC from commit b18793f on branch main, for enlace&#95;...
+- [About this build](about-this-build.html.md): This documentation was built on 2026-12-23 11:18 UTC from commit 9f09e95 on branch main, for enlace&#95;...
 
 ## Optional
 

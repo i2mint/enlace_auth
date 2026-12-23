@@ -41,7 +41,7 @@
   <link rel="preload" as="script" href="../../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../../_static/documentation_options.js?v=68b33800"></script>
+    <script src="../../_static/documentation_options.js?v=cccbbc19"></script>
     <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -411,7 +411,7 @@ window.runMermaid = runMermaid;</script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.1.124" />
+  <meta name="docsearch:version" content="0.1.125" />
   
     
     <script src="../../_static/searchtools.js"></script>
@@ -2082,6 +2082,7 @@ window.runMermaid = runMermaid;</script>
         <span class="n">make_account_deleter</span><span class="p">,</span>
         <span class="n">make_account_records</span><span class="p">,</span>
     <span class="p">)</span>
+    <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.auth.identities</span><span class="w"> </span><span class="kn">import</span> <span class="n">LinkedIdentities</span>
     <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.auth.link_previews</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
         <span class="n">IMAGE_ROUTE</span><span class="p">,</span>
         <span class="n">load_link_previews</span><span class="p">,</span>
@@ -2383,6 +2384,9 @@ window.runMermaid = runMermaid;</script>
         <span class="n">platform_factory</span><span class="p">(</span><span class="s2">"rate_limits"</span><span class="p">),</span> <span class="n">secret</span><span class="o">=</span><span class="n">signing_key</span><span class="p">,</span> <span class="n">list_keys</span><span class="o">=</span><span class="n">every_key</span>
     <span class="p">)</span>
     <span class="n">rate_limits</span><span class="o">.</span><span class="n">sweep</span><span class="p">()</span>
+    <span class="n">identities</span> <span class="o">=</span> <span class="n">LinkedIdentities</span><span class="p">(</span>
+        <span class="n">platform_factory</span><span class="p">(</span><span class="s2">"linked_identities"</span><span class="p">),</span> <span class="n">user_backend</span><span class="p">,</span> <span class="n">list_keys</span><span class="o">=</span><span class="n">every_key</span>
+    <span class="p">)</span>
     <span class="n">delete_account</span> <span class="o">=</span> <span class="n">make_account_deleter</span><span class="p">(</span>
         <span class="n">user_store</span><span class="o">=</span><span class="n">user_backend</span><span class="p">,</span>
         <span class="n">credentials_changed</span><span class="o">=</span><span class="n">on_credentials_changed</span><span class="p">,</span>
@@ -2391,6 +2395,7 @@ window.runMermaid = runMermaid;</script>
         <span class="n">user_data</span><span class="o">=</span><span class="n">user_data_backend</span><span class="p">,</span>
         <span class="n">sign_ins</span><span class="o">=</span><span class="n">platform_factory</span><span class="p">(</span><span class="s2">"sign_ins"</span><span class="p">),</span>
         <span class="n">passkeys</span><span class="o">=</span><span class="n">passkey_records</span><span class="p">,</span>
+        <span class="n">identities</span><span class="o">=</span><span class="n">identities</span><span class="p">,</span>
         <span class="n">handles</span><span class="o">=</span><span class="n">handles_registry</span><span class="p">,</span>
         <span class="n">display_names</span><span class="o">=</span><span class="n">display_names</span><span class="p">,</span>
         <span class="n">forget_conditions</span><span class="o">=</span><span class="n">make_forgetter</span><span class="p">(</span>
@@ -2538,6 +2543,7 @@ window.runMermaid = runMermaid;</script>
                 <span class="n">on_created</span><span class="o">=</span><span class="n">signup_policy</span><span class="o">.</span><span class="n">on_created</span><span class="p">,</span>
                 <span class="n">terms_version</span><span class="o">=</span><span class="n">terms_version</span><span class="p">,</span>
                 <span class="n">admin_emails</span><span class="o">=</span><span class="n">admin_emails</span><span class="p">,</span>
+                <span class="n">identities</span><span class="o">=</span><span class="n">identities</span><span class="p">,</span>
             <span class="p">)</span>
             <span class="k">if</span> <span class="n">oauth_router</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
                 <span class="n">parent</span><span class="o">.</span><span class="n">include_router</span><span class="p">(</span><span class="n">oauth_router</span><span class="p">)</span>

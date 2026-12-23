@@ -21,6 +21,7 @@ enlace\_auth.auth.accounts
       add_account
       check_address_is_free
       deletions_lock
+      disabled_accounts
       is_being_deleted
       is_disabled
       is_listed
@@ -28,6 +29,7 @@ enlace\_auth.auth.accounts
       make_account_records
       open_session
       reads_as_another
+      record_or_none
       revise_account
       set_disabled
       unfinished_deletions

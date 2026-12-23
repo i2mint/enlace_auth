@@ -18,8 +18,10 @@ Two rules keep an OAuth login from being weaker than the account it opens:
 - **An identity is bound to the provider’s stable subject** (`sub`, or
   `tid`/`oid` for Microsoft, GitHub’s numeric `id`), recorded as
   `oauth_links[provider]` on the account. A later login must present the same
-  subject. An existing *password* account, or one linked to another provider, is
-  never taken over by an email match alone.
+  subject, and opens that account whatever address the provider shows by then
+  ([`enlace_auth.auth.identities`](enlace_auth.auth.identities.html.md#module-enlace_auth.auth.identities)); only an identity that no account is known to
+  have is looked up by its address. An existing *password* account, or one linked to
+  another provider, is never taken over by an email match alone.
 
 Residual limits, by design: the state cookie is signed but not bound to the
 browser, so a script that can set cookies on the platform origin (any
@@ -39,7 +41,7 @@ shows no address is signed in by the account’s primary verified one.
 | [`make_oauth_router`](#enlace_auth.auth.oauth.make_oauth_router)(\*, providers, ...[, ...])   | Build an OAuth router or return None if no providers are configured.   |
 |-------------------------------------------------------------------------------------------------|------------------------------------------------------------------------|
 
-### enlace_auth.auth.oauth.make_oauth_router(\*, providers, session_store, user_store, signing_key, cookie_name='enlace_session', session_max_age=86400, secure_cookies=True, cookie_domain=None, can_register=<function <lambda>>, can_register_for_app=None, known_apps=(), on_created=None, terms_version=None, admin_emails=(), state_cookie_name='enlace_oauth_state', state_max_age=600)
+### enlace_auth.auth.oauth.make_oauth_router(\*, providers, session_store, user_store, signing_key, cookie_name='enlace_session', session_max_age=86400, secure_cookies=True, cookie_domain=None, can_register=<function <lambda>>, can_register_for_app=None, known_apps=(), on_created=None, terms_version=None, admin_emails=(), identities=None, state_cookie_name='enlace_oauth_state', state_max_age=600)
 
 Build an OAuth router or return None if no providers are configured.
 
@@ -69,6 +71,12 @@ is called to say which they are, when the account is made.
 (`_email_verified_by_provider()`). That is the one self-service way to
 set up an admin who never uses a password: `/auth/register` cannot prove
 ownership and refuses admin addresses (i2mint/enlace_auth#38).
+
+*identities* finds the account of a person whose address at the provider changed.
+It learns an identity when it signs in with the account’s own address, verified by
+the provider: until then its account is found by its address. The default is kept
+in memory, by this process alone: pass one over a store that lasts, and give the
+same one to [`enlace_auth.auth.accounts.make_account_deleter()`](enlace_auth.auth.accounts.html.md#enlace_auth.auth.accounts.make_account_deleter).
 
 * **Return type:**
   [`Optional`](https://docs.python.org/3/library/typing.html#typing.Optional)[`APIRouter`]
