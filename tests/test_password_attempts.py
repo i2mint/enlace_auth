@@ -65,7 +65,7 @@ def platform(tmp_path, monkeypatch):
                 "enabled": True,
                 "secure_cookies": False,
                 "stores": {"backend": "file", "path": str(root)},
-                "signin_limits": limits,
+                **({"signin_limits": limits} if limits else {}),
             },
         )
         return build_backend(discover_apps(config), plugins=[auth_plugin])
