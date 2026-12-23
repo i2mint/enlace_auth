@@ -1,8 +1,8 @@
 """What a request is told when its body is not one that a route takes: where, and why.
 
 FastAPI's own answer (a 422) also repeats the value it refused. That value may be a
-password, and it may be one that is no JSON (``NaN``, ``1e999``), which makes a 500 of the
-refusal. A route of :class:`RefusalRoute` leaves it out:
+password, and it may be one that is no JSON (``NaN``, ``1e999``), which makes a 500 of
+the refusal. A route of :class:`RefusalRoute` leaves it out:
 
 >>> from fastapi.exceptions import RequestValidationError
 >>> e = RequestValidationError(
