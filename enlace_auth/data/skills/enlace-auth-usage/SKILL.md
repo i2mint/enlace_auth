@@ -133,7 +133,7 @@ Raw endpoints, for a client without the helper: `POST /auth/passkeys/step-up/opt
 
 ## 4. Calling the HTTP API correctly
 
-Every POST, PUT, PATCH and DELETE needs the CSRF pair, except the OAuth callback and consent routes (`/auth/callback`, `/auth/login/<provider>`, `/auth/oauth/`), the step-up redeem (`/auth/passkeys/step-up/redeem`), sub-app APIs under `/api/` (but not `/api/{app}/store`, nor the paths an app opts in with `csrf`), and proxied `process`/`external` apps. That covers `/auth`, `/_admin`, `/_apps/{name}/meta` and the per-user store. Fetch the token first, then echo it in a header:
+Every POST, PUT, PATCH and DELETE needs the CSRF pair, except the OAuth callback and consent routes (`/auth/callback`, `/auth/login/<provider>`, `/auth/oauth/`), the step-up request and redeem (`/auth/passkeys/step-up/request`, `/auth/passkeys/step-up/redeem`), sub-app APIs under `/api/` (but not `/api/{app}/store`, nor the paths an app opts in with `csrf`), and proxied `process`/`external` apps on the paths below their route (never the platform's, nor another app's in there, by its route or its `/{name}`). That covers `/auth`, `/_admin`, `/_apps/{name}/meta` and the per-user store. Fetch the token first, then echo it in a header:
 
 ```python
 token = client.get("/auth/csrf").json()["csrf"]
