@@ -44,7 +44,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../_static/documentation_options.js?v=5f4bb26a"></script>
+    <script src="../_static/documentation_options.js?v=b75111a8"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -58,7 +58,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.1.127" />
+  <meta name="docsearch:version" content="0.1.128" />
   
     
     <script src="../_static/searchtools.js"></script>
@@ -515,6 +515,9 @@ shows no address is signed in by the account’s primary verified one.</p>
 <tr class="row-even"><td><p><a class="reference internal" href="#enlace_auth.auth.oauth.provider_label" title="enlace_auth.auth.oauth.provider_label"><code class="xref py py-obj docutils literal notranslate"><span class="pre">provider_label</span></code></a>(name)</p></td>
 <td><p>The name of a provider as a person knows it.</p></td>
 </tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#enlace_auth.auth.oauth.ready_providers" title="enlace_auth.auth.oauth.ready_providers"><code class="xref py py-obj docutils literal notranslate"><span class="pre">ready_providers</span></code></a>(providers)</p></td>
+<td><p>Those of <em>providers</em> whose client id and secret are in the environment: the ones the routes know, and the sign-in page offers.</p></td>
+</tr>
 </tbody>
 </table>
 </div>
@@ -574,6 +577,23 @@ same one to <a class="reference internal" href="enlace_auth.auth.accounts.html#e
 </dl>
 </dd></dl>
 
+<dl class="py function">
+<dt class="sig sig-object py" id="enlace_auth.auth.oauth.ready_providers">
+<span class="sig-prename descclassname"><span class="pre">enlace_auth.auth.oauth.</span></span><span class="sig-name descname"><span class="pre">ready_providers</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">providers</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/enlace_auth/auth/oauth.html#ready_providers"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#enlace_auth.auth.oauth.ready_providers" title="Link to this definition">#</a></dt>
+<dd><p>Those of <em>providers</em> whose client id and secret are in the environment: the ones
+the routes know, and the sign-in page offers. None without Authlib.</p>
+<div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="n">ready_providers</span><span class="p">({</span><span class="s2">"google"</span><span class="p">:</span> <span class="n">OAuthProviderConfig</span><span class="p">(</span>
+<span class="gp">... </span>    <span class="n">client_id_env</span><span class="o">=</span><span class="s2">"NOT_SET_ID"</span><span class="p">,</span> <span class="n">client_secret_env</span><span class="o">=</span><span class="s2">"NOT_SET_SECRET"</span><span class="p">)})</span>
+<span class="go">{}</span>
+</pre></div>
+</div>
+<dl class="field-list simple">
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">dict</span></code></a>[<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">str</span></code></a>, <a class="reference internal" href="enlace_auth.config.html#enlace_auth.config.OAuthProviderConfig" title="enlace_auth.config.OAuthProviderConfig"><code class="xref py py-class docutils literal notranslate"><span class="pre">OAuthProviderConfig</span></code></a>]</span></p>
+</dd>
+</dl>
+</dd></dl>
+
 </section>
 
 
@@ -625,6 +645,7 @@ same one to <a class="reference internal" href="enlace_auth.auth.accounts.html#e
     <ul class="pst-show_toc_level nav section-nav flex-column">
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.auth.oauth.make_oauth_router"><code class="docutils literal notranslate"><span class="pre">make_oauth_router()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.auth.oauth.provider_label"><code class="docutils literal notranslate"><span class="pre">provider_label()</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.auth.oauth.ready_providers"><code class="docutils literal notranslate"><span class="pre">ready_providers()</span></code></a></li>
 </ul>
   </nav></div>
 

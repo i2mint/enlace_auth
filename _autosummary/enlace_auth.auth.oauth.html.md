@@ -38,9 +38,10 @@ shows no address is signed in by the account’s primary verified one.
 
 ### Functions
 
-| [`make_oauth_router`](#enlace_auth.auth.oauth.make_oauth_router)(\*, providers, ...[, ...])   | Build an OAuth router or return None if no providers are configured.   |
-|-------------------------------------------------------------------------------------------------|------------------------------------------------------------------------|
-| [`provider_label`](#enlace_auth.auth.oauth.provider_label)(name)                           | The name of a provider as a person knows it.                           |
+| [`make_oauth_router`](#enlace_auth.auth.oauth.make_oauth_router)(\*, providers, ...[, ...])   | Build an OAuth router or return None if no providers are configured.                                                           |
+|-------------------------------------------------------------------------------------------------|--------------------------------------------------------------------------------------------------------------------------------|
+| [`provider_label`](#enlace_auth.auth.oauth.provider_label)(name)                           | The name of a provider as a person knows it.                                                                                   |
+| [`ready_providers`](#enlace_auth.auth.oauth.ready_providers)(providers)                     | Those of *providers* whose client id and secret are in the environment: the ones the routes know, and the sign-in page offers. |
 
 ### enlace_auth.auth.oauth.make_oauth_router(\*, providers, session_store, user_store, signing_key, cookie_name='enlace_session', session_max_age=86400, secure_cookies=True, cookie_domain=None, can_register=<function <lambda>>, can_register_for_app=None, known_apps=(), on_created=None, terms_version=None, admin_emails=(), identities=None, state_cookie_name='enlace_oauth_state', state_max_age=600)
 
@@ -97,3 +98,17 @@ The name of a provider as a person knows it.
 
 * **Return type:**
   [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)
+
+### enlace_auth.auth.oauth.ready_providers(providers)
+
+Those of *providers* whose client id and secret are in the environment: the ones
+the routes know, and the sign-in page offers. None without Authlib.
+
+```pycon
+>>> ready_providers({"google": OAuthProviderConfig(
+...     client_id_env="NOT_SET_ID", client_secret_env="NOT_SET_SECRET")})
+{}
+```
+
+* **Return type:**
+  [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`OAuthProviderConfig`](enlace_auth.config.html.md#enlace_auth.config.OAuthProviderConfig)]

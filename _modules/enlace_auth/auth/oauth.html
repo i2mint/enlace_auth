@@ -41,7 +41,7 @@
   <link rel="preload" as="script" href="../../../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../../../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../../../_static/documentation_options.js?v=5f4bb26a"></script>
+    <script src="../../../_static/documentation_options.js?v=b75111a8"></script>
     <script src="../../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -411,7 +411,7 @@ window.runMermaid = runMermaid;</script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.1.127" />
+  <meta name="docsearch:version" content="0.1.128" />
   
     
     <script src="../../../_static/searchtools.js"></script>
@@ -756,7 +756,7 @@ window.runMermaid = runMermaid;</script>
 <span class="kn">import</span><span class="w"> </span><span class="nn">os</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">secrets</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">time</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Any</span><span class="p">,</span> <span class="n">Callable</span><span class="p">,</span> <span class="n">Iterable</span><span class="p">,</span> <span class="n">Optional</span><span class="p">,</span> <span class="n">Union</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Any</span><span class="p">,</span> <span class="n">Callable</span><span class="p">,</span> <span class="n">Iterable</span><span class="p">,</span> <span class="n">Mapping</span><span class="p">,</span> <span class="n">Optional</span><span class="p">,</span> <span class="n">Union</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">urllib.parse</span><span class="w"> </span><span class="kn">import</span> <span class="n">urlencode</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">fastapi</span><span class="w"> </span><span class="kn">import</span> <span class="n">APIRouter</span><span class="p">,</span> <span class="n">HTTPException</span><span class="p">,</span> <span class="n">Request</span><span class="p">,</span> <span class="n">Response</span>
@@ -1097,20 +1097,51 @@ window.runMermaid = runMermaid;</script>
     <span class="k">return</span> <span class="nb">next</span><span class="p">(</span><span class="nb">filter</span><span class="p">(</span><span class="kc">None</span><span class="p">,</span> <span class="n">places</span><span class="p">),</span> <span class="s2">""</span><span class="p">)</span>
 
 
+<div class="viewcode-block" id="ready_providers">
+<a class="viewcode-back" href="../../../_autosummary/enlace_auth.auth.oauth.html#enlace_auth.auth.oauth.ready_providers">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">ready_providers</span><span class="p">(</span>
+    <span class="n">providers</span><span class="p">:</span> <span class="n">Mapping</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">OAuthProviderConfig</span><span class="p">],</span>
+<span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">OAuthProviderConfig</span><span class="p">]:</span>
+<span class="w">    </span><span class="sd">"""Those of *providers* whose client id and secret are in the environment: the ones</span>
+<span class="sd">    the routes know, and the sign-in page offers. None without Authlib.</span>
+
+<span class="sd">    &gt;&gt;&gt; ready_providers({"google": OAuthProviderConfig(</span>
+<span class="sd">    ...     client_id_env="NOT_SET_ID", client_secret_env="NOT_SET_SECRET")})</span>
+<span class="sd">    {}</span>
+<span class="sd">    """</span>
+    <span class="n">ready</span> <span class="o">=</span> <span class="p">{</span><span class="n">name</span><span class="p">:</span> <span class="n">cfg</span> <span class="k">for</span> <span class="n">name</span><span class="p">,</span> <span class="n">cfg</span> <span class="ow">in</span> <span class="n">providers</span><span class="o">.</span><span class="n">items</span><span class="p">()</span> <span class="k">if</span> <span class="ow">not</span> <span class="n">_unset_keys</span><span class="p">(</span><span class="n">cfg</span><span class="p">)}</span>
+    <span class="k">if</span> <span class="n">ready</span><span class="p">:</span>  <span class="c1"># else a platform that uses no provider would import Authlib too</span>
+        <span class="k">try</span><span class="p">:</span>
+            <span class="n">_import_authlib</span><span class="p">()</span>
+        <span class="k">except</span> <span class="ne">ImportError</span><span class="p">:</span>
+            <span class="k">return</span> <span class="p">{}</span>
+    <span class="k">return</span> <span class="n">ready</span></div>
+
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_unset_keys</span><span class="p">(</span><span class="n">cfg</span><span class="p">:</span> <span class="n">OAuthProviderConfig</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">]:</span>
+<span class="w">    </span><span class="sd">"""The settings of *cfg* that name a variable which is not set."""</span>
+    <span class="n">named</span> <span class="o">=</span> <span class="p">(</span><span class="s2">"client_id_env"</span><span class="p">,</span> <span class="s2">"client_secret_env"</span><span class="p">)</span>
+    <span class="k">return</span> <span class="p">[</span><span class="n">setting</span> <span class="k">for</span> <span class="n">setting</span> <span class="ow">in</span> <span class="n">named</span> <span class="k">if</span> <span class="ow">not</span> <span class="n">os</span><span class="o">.</span><span class="n">getenv</span><span class="p">(</span><span class="nb">getattr</span><span class="p">(</span><span class="n">cfg</span><span class="p">,</span> <span class="n">setting</span><span class="p">))]</span>
+
+
 <span class="k">def</span><span class="w"> </span><span class="nf">_build_oauth_registry</span><span class="p">(</span><span class="n">providers</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">OAuthProviderConfig</span><span class="p">]):</span>
     <span class="n">OAuth</span> <span class="o">=</span> <span class="n">_import_authlib</span><span class="p">()</span>
     <span class="n">oauth</span> <span class="o">=</span> <span class="n">OAuth</span><span class="p">()</span>
-    <span class="k">for</span> <span class="n">name</span><span class="p">,</span> <span class="n">cfg</span> <span class="ow">in</span> <span class="n">providers</span><span class="o">.</span><span class="n">items</span><span class="p">():</span>
+    <span class="n">ready</span> <span class="o">=</span> <span class="n">ready_providers</span><span class="p">(</span><span class="n">providers</span><span class="p">)</span>
+    <span class="k">for</span> <span class="n">name</span> <span class="ow">in</span> <span class="nb">sorted</span><span class="p">(</span><span class="n">providers</span><span class="o">.</span><span class="n">keys</span><span class="p">()</span> <span class="o">-</span> <span class="n">ready</span><span class="o">.</span><span class="n">keys</span><span class="p">()):</span>
+        <span class="n">_logger</span><span class="o">.</span><span class="n">warning</span><span class="p">(</span>
+            <span class="s2">"enlace_auth: [auth.oauth.</span><span class="si">%s</span><span class="s2">] is not offered: the environment lacks the "</span>
+            <span class="s2">"variable of its </span><span class="si">%s</span><span class="s2">"</span><span class="p">,</span>
+            <span class="n">name</span><span class="p">,</span>
+            <span class="s2">" and "</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">_unset_keys</span><span class="p">(</span><span class="n">providers</span><span class="p">[</span><span class="n">name</span><span class="p">])),</span>
+        <span class="p">)</span>
+    <span class="k">for</span> <span class="n">name</span><span class="p">,</span> <span class="n">cfg</span> <span class="ow">in</span> <span class="n">ready</span><span class="o">.</span><span class="n">items</span><span class="p">():</span>
         <span class="n">preset</span> <span class="o">=</span> <span class="n">_PROVIDER_PRESETS</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">name</span><span class="p">,</span> <span class="p">{})</span>
-        <span class="n">client_id</span> <span class="o">=</span> <span class="n">os</span><span class="o">.</span><span class="n">environ</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">cfg</span><span class="o">.</span><span class="n">client_id_env</span><span class="p">)</span>
-        <span class="n">client_secret</span> <span class="o">=</span> <span class="n">os</span><span class="o">.</span><span class="n">environ</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">cfg</span><span class="o">.</span><span class="n">client_secret_env</span><span class="p">)</span>
-        <span class="k">if</span> <span class="ow">not</span> <span class="n">client_id</span> <span class="ow">or</span> <span class="ow">not</span> <span class="n">client_secret</span><span class="p">:</span>
-            <span class="c1"># Skip providers whose env vars aren't set; `enlace check` surfaces this.</span>
-            <span class="k">continue</span>
         <span class="n">kwargs</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]</span> <span class="o">=</span> <span class="p">{</span>
             <span class="s2">"name"</span><span class="p">:</span> <span class="n">name</span><span class="p">,</span>
-            <span class="s2">"client_id"</span><span class="p">:</span> <span class="n">client_id</span><span class="p">,</span>
-            <span class="s2">"client_secret"</span><span class="p">:</span> <span class="n">client_secret</span><span class="p">,</span>
+            <span class="s2">"client_id"</span><span class="p">:</span> <span class="n">os</span><span class="o">.</span><span class="n">environ</span><span class="p">[</span><span class="n">cfg</span><span class="o">.</span><span class="n">client_id_env</span><span class="p">],</span>
+            <span class="s2">"client_secret"</span><span class="p">:</span> <span class="n">os</span><span class="o">.</span><span class="n">environ</span><span class="p">[</span><span class="n">cfg</span><span class="o">.</span><span class="n">client_secret_env</span><span class="p">],</span>
             <span class="s2">"client_kwargs"</span><span class="p">:</span> <span class="p">{</span>
                 <span class="s2">"scope"</span><span class="p">:</span> <span class="s2">" "</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">cfg</span><span class="o">.</span><span class="n">scopes</span> <span class="ow">or</span> <span class="n">preset</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"scopes"</span><span class="p">,</span> <span class="p">[])),</span>
             <span class="p">},</span>
@@ -1276,7 +1307,7 @@ window.runMermaid = runMermaid;</script>
         <span class="k">return</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">oauth</span><span class="p">,</span> <span class="n">provider</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span> <span class="k">if</span> <span class="n">provider</span> <span class="ow">in</span> <span class="n">providers</span> <span class="k">else</span> <span class="kc">None</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">_unknown</span><span class="p">(</span><span class="n">request</span><span class="p">:</span> <span class="n">Request</span><span class="p">,</span> <span class="n">provider</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">wanted</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">""</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Response</span><span class="p">:</span>
-        <span class="c1"># A browser is sent here: the sign-in page offers all that are configured.</span>
+        <span class="c1"># A browser comes here by an old link, or an address typed by hand.</span>
         <span class="n">refused</span> <span class="o">=</span> <span class="n">HTTPException</span><span class="p">(</span>
             <span class="n">status_code</span><span class="o">=</span><span class="mi">404</span><span class="p">,</span> <span class="n">detail</span><span class="o">=</span><span class="sa">f</span><span class="s2">"Unknown provider '</span><span class="si">{</span><span class="n">provider</span><span class="si">}</span><span class="s2">'"</span>
         <span class="p">)</span>

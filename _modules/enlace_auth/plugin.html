@@ -41,7 +41,7 @@
   <link rel="preload" as="script" href="../../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../../_static/documentation_options.js?v=5f4bb26a"></script>
+    <script src="../../_static/documentation_options.js?v=b75111a8"></script>
     <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -411,7 +411,7 @@ window.runMermaid = runMermaid;</script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.1.127" />
+  <meta name="docsearch:version" content="0.1.128" />
   
     
     <script src="../../_static/searchtools.js"></script>
@@ -1739,7 +1739,7 @@ window.runMermaid = runMermaid;</script>
 <span class="sd">    configured, so it never promises a mail that only reaches the log.</span>
 <span class="sd">    """</span>
     <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.auth.email</span><span class="w"> </span><span class="kn">import</span> <span class="n">make_console_sender</span>
-    <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.auth.oauth</span><span class="w"> </span><span class="kn">import</span> <span class="n">provider_label</span>
+    <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.auth.oauth</span><span class="w"> </span><span class="kn">import</span> <span class="n">provider_label</span><span class="p">,</span> <span class="n">ready_providers</span>
     <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.signup.botcheck</span><span class="w"> </span><span class="kn">import</span> <span class="n">TimedHoneypot</span>
     <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.signup.codes</span><span class="w"> </span><span class="kn">import</span> <span class="n">PendingCodes</span>
     <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.signup.pages</span><span class="w"> </span><span class="kn">import</span> <span class="n">render_delete_section</span><span class="p">,</span> <span class="n">render_email_section</span>
@@ -1813,7 +1813,8 @@ window.runMermaid = runMermaid;</script>
     <span class="p">)</span>
     <span class="n">offered</span> <span class="o">=</span> <span class="n">cfg</span><span class="o">.</span><span class="n">email_code</span> <span class="ow">is</span> <span class="kc">True</span> <span class="ow">or</span> <span class="n">email_sender</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span>
     <span class="n">providers</span> <span class="o">=</span> <span class="p">[</span>
-        <span class="p">(</span><span class="n">provider_label</span><span class="p">(</span><span class="n">name</span><span class="p">),</span> <span class="sa">f</span><span class="s2">"/auth/login/</span><span class="si">{</span><span class="n">name</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span> <span class="k">for</span> <span class="n">name</span> <span class="ow">in</span> <span class="nb">sorted</span><span class="p">(</span><span class="n">auth_cfg</span><span class="o">.</span><span class="n">oauth</span><span class="p">)</span>
+        <span class="p">(</span><span class="n">provider_label</span><span class="p">(</span><span class="n">name</span><span class="p">),</span> <span class="sa">f</span><span class="s2">"/auth/login/</span><span class="si">{</span><span class="n">name</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+        <span class="k">for</span> <span class="n">name</span> <span class="ow">in</span> <span class="nb">sorted</span><span class="p">(</span><span class="n">ready_providers</span><span class="p">(</span><span class="n">auth_cfg</span><span class="o">.</span><span class="n">oauth</span><span class="p">))</span>
     <span class="p">]</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">login_page_extras</span><span class="p">(</span><span class="n">request</span><span class="p">,</span> <span class="n">next_url</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">:</span>
