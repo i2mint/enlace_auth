@@ -713,8 +713,9 @@ def app_csrf_prefixes(app) -> list[str]:
     ]
 
 
-# Platform-owned path prefixes, besides the CSRF-exempt ones, that no app's
-# ``csrf`` may cover (an app named ``api`` or ``auth`` would otherwise do so).
+# Platform-owned path prefixes, besides the CSRF-exempt ones. No app's ``csrf`` may
+# cover one (an app named ``api`` or ``auth`` would otherwise do so), and no proxied
+# app's exemption reaches into one (``proxied_mounts``): a new one is added here.
 PLATFORM_PREFIXES = ("/api", "/auth", "/_admin", "/_apps", "/_meta")
 
 
@@ -768,8 +769,9 @@ def proxied_mounts(apps) -> dict[str, list[str]]:
     """Where each proxied app is served, with what in there is not its own.
 
     A ``process`` or ``external`` app is a black box that cannot take part in the CSRF
-    check, so its paths are exempt from it: its own, not the platform's or another
-    app's that lie inside its mount, as all of them do for one at the site root.
+    check, so its paths are exempt from it: its own, never the platform's, nor another
+    app's that lie inside its mount (as all of them do for one at the site root). An
+    app has ``/{name}`` whether it serves a page there or not, as for the gate.
 
     >>> from types import SimpleNamespace as App
     >>> site = App(name="site", route_prefix="/", mode="external")
@@ -777,25 +779,22 @@ def proxied_mounts(apps) -> dict[str, list[str]]:
     >>> proxied_mounts([site, ed])
     {'': ['/auth', '/_admin', '/_apps', '/_meta', '/ed', '/api/ed']}
     >>> proxied_mounts([App(name="raw", route_prefix="/api/raw", mode="process"), ed])
-    {'/api/raw': []}
+    {'/api/raw': ['/auth', '/_admin', '/_apps', '/_meta']}
     """
     from enlace.response_headers import app_mounts
 
-    def inside(prefix: str, mount: str) -> bool:
-        return prefix.lower().startswith(mount.lower() + "/")
-
+    # Not "/api": the platform has nothing of its own there but the stores, which are
+    # checked whatever is exempt.
+    platform = [p for p in PLATFORM_PREFIXES if p != "/api"]
     apps = list(apps)
     out = {}
     for app in apps:
         if getattr(app, "mode", "asgi") not in ("process", "external"):
             continue
         mount = app.route_prefix.rstrip("/")
-        # Not "/api": the platform has nothing of its own there but the stores, which
-        # are checked whatever is exempt.
-        platform = [p for p in PLATFORM_PREFIXES if p != "/api"]
         others = [m for a in apps if a is not app for m in app_mounts(a)]
-        out[mount] = [p for p in platform if p == mount.lower() or inside(p, mount)] + [
-            m for m in others if inside(m, mount)
+        out[mount] = platform + [
+            m for m in others if m.lower().startswith(mount.lower() + "/")
         ]
     return out
 

@@ -76,13 +76,54 @@ def test_the_calls_that_carry_no_cookie_stay_exempt(client):
     assert client.post("/auth/callback/github").status_code != 403
 
 
-def test_a_route_that_reads_as_the_platforms_opens_none_of_it(tmp_path, monkeypatch):
+@pytest.mark.parametrize(
+    "route, method, path",
+    [
+        ("/auth", "POST", "/auth/logout"),
+        ("/auth/shares", "POST", "/auth/shares/ed"),
+        ("/_admin/api", "POST", "/_admin/api/users"),
+        ("/_apps/ed", "PATCH", "/_apps/ed/meta"),
+    ],
+)
+def test_a_route_among_the_platforms_opens_none_of_it(
+    tmp_path, monkeypatch, route, method, path
+):
     app = _platform(
         tmp_path,
         monkeypatch,
-        {},
-        external={"signin": UPSTREAM + 'access = "public"\nroute = "/auth"\n'},
+        {"ed": 'access = "public"\n'},
+        external={"other": UPSTREAM + f'access = "public"\nroute = "{route}"\n'},
     )
     client = TestClient(app, raise_server_exceptions=False)
-    r = client.post("/auth/logout")
-    assert r.status_code == 403 and r.json() == REFUSED
+    r = client.request(method, path, json={})
+    assert r.status_code == 403 and r.json() == REFUSED, r.text
+
+
+def test_a_mount_ends_where_another_apps_begins(tmp_path, monkeypatch):
+    """Whole segments, and in whatever case the path is written."""
+    app = _platform(
+        tmp_path,
+        monkeypatch,
+        {
+            "adm": 'access = "public"\nroute = "/shop/Adm"\n',
+            "shopping": 'access = "public"\nroute = "/shopping"\n',
+        },
+        external={"shop": UPSTREAM + 'access = "public"\nroute = "/shop"\n'},
+    )
+    client = TestClient(app, raise_server_exceptions=False)
+    for path in ("/shop/buy", "/shop/admin/buy", "/shop"):
+        assert client.post(path).status_code != 403, path
+    for path in (
+        "/shop/Adm/edit",
+        "/shop/adm/edit",
+        "/shop/ADM/edit",
+        "/shopping/edit",
+    ):
+        r = client.post(path)
+        assert r.status_code == 403 and r.json() == REFUSED, path
+
+
+@pytest.mark.parametrize("path", ["/AUTH/logout", "/Ed/edit", "/auth;x/logout"])
+def test_no_spelling_of_a_path_goes_round_the_check(client, path):
+    r = client.post(path)
+    assert r.status_code == 403 and r.json() == REFUSED, r.text

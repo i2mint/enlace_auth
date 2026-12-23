@@ -887,8 +887,8 @@ class CSRFMiddleware:
     ):
         """``exempt_mounts``: ``{mount: [prefixes in it that are still checked]}``
         for apps whose every path is exempt (``""`` is the site root). The prefixes are
-        matched as ``enforce_prefixes`` are; unlike them, they leave alone what
-        ``exempt_prefixes`` names.
+        matched as ``enforce_prefixes`` are, ignoring case (a looser match only checks
+        more); unlike them, they leave alone what ``exempt_prefixes`` names.
 
         ``enforce_prefixes`` are checked even under an exempt prefix: the per-user
         store routes (``/api/{app}/store``) sit under ``/api/`` but carry data a
