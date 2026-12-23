@@ -848,20 +848,56 @@ def list_connector_sessions(*, json: bool = False, toml: str = "platform.toml"):
     Answers the question that went unanswered for a day during the outage this
     was written after: *does this connector currently have a working session,
     and whose is it?* A connector's process being healthy says nothing about it.
+    A session that was ended is left out, also when a record of it is still there.
     """
     import json as json_module
+    import time
+
+    from enlace_auth.auth.revocation import (
+        RevocationUnknown,
+        authorized_before_revocation,
+        read_mark,
+        revoked_family_key,
+    )
+    from enlace_auth.stores.backends import every_key
 
     store = _load_refresh_store(Path(toml))
+    server = coerce_auth_config(PlatformConfig.from_toml(Path(toml)).auth).oauth_server
+    lifetime = server.refresh_family_max_lifetime_seconds
     families: dict[str, dict] = {}
-    for key in store:
+    unread, unknown, now = 0, set(), time.time()
+
+    def ended(record: dict) -> bool:
+        """Whether the server refuses it, though it has not removed it yet."""
+        ends = [record.get(end) for end in ("exp", "family_exp")]
+        return (
+            any(isinstance(end, (int, float)) and 0 < end <= now for end in ends)
+            or read_mark(store, revoked_family_key(record["family"])) is not None
+            or authorized_before_revocation(store, record, family_max_lifetime=lifetime)
+        )
+
+    try:
+        keys = every_key(store)
+    except OSError as e:
+        print(f"The store of connector sessions cannot be listed: {e}", file=sys.stderr)
+        sys.exit(1)
+    for key in keys:
         try:
             record = store[key]
+            if not isinstance(record, dict) or record.get("consumed_at") is not None:
+                continue  # spent tokens are tombstones, not sessions
+            if not record.get("family") or not record.get("email"):
+                continue  # revocation markers, not sessions
+            if ended(record):
+                continue
         except KeyError:
             continue
-        if not record or record.get("consumed_at") is not None:
-            continue  # spent tokens are tombstones, not sessions
-        if not record.get("family") or not record.get("email"):
-            continue  # revocation markers, not sessions
+        except OSError:
+            unread += 1
+            continue
+        except RevocationUnknown:
+            unknown.add(record["family"])
+            continue
         families[record.get("family", key)] = {
             "family": record.get("family"),
             "email": record.get("email"),
@@ -871,6 +907,18 @@ def list_connector_sessions(*, json: bool = False, toml: str = "platform.toml"):
             "expires_at": record.get("exp"),
             "family_expires_at": record.get("family_exp"),
         }
+    if unread:
+        print(
+            f"{unread} record(s) of the store cannot be read by this user: what they "
+            "say is not in this list.",
+            file=sys.stderr,
+        )
+    if unknown:
+        print(
+            f"Not in this list either, for the mark that may have ended them cannot be "
+            f"read: {', '.join(sorted(unknown))}.",
+            file=sys.stderr,
+        )
     rows = sorted(
         families.values(), key=lambda r: (r["resource"] or "", r["email"] or "")
     )
