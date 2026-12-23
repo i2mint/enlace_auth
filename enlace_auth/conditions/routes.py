@@ -156,7 +156,13 @@ def make_conditions_router(
         offers = [_shown(c, languages) for c in _left(asked.offer, subject)]
         return _html(
             render_ask_page(
-                lang=lang, ask=ask, required=required, offered=offers, next_url=going
+                lang=lang,
+                ask=ask,
+                required=required,
+                offered=offers,
+                next_url=going,
+                connector=asked.connector,
+                not_now=asked.not_now,
             )
         )
 
