@@ -31,11 +31,11 @@ from __future__ import annotations
 import hashlib
 import hmac
 import logging
+import random
 import re
 import threading
 import time
 from collections.abc import Callable, Iterable, MutableMapping
-from itertools import islice
 from numbers import Real
 from typing import Any, Optional, Protocol
 
@@ -52,7 +52,7 @@ _ENTRY = re.compile(
     r"[A-Za-z0-9_-]*_\d+_per_(?P<window>[0-9.e+-]+)s_"
     r"(?:(?P<whose>[0-9a-f]{32})-)?[0-9a-f]{64}"
 )
-#: Entries that one start looks at, so that a large store does not hold it up.
+#: Entries that one start reads, so that a large store does not hold it up.
 SWEEP_AT_MOST = 10_000
 
 _logger = logging.getLogger("enlace_auth")
@@ -73,6 +73,10 @@ class AccountKey(str):
         made.account = account
         return made
 
+    def __getnewargs_ex__(self):
+        # Copied and pickled whole, for a limiter that hands it to another process.
+        return (str(self),), {"account": self.account}
+
 
 def _whose(account: str, secret: str) -> str:
     """The part of a name that all the entries of *account* share."""
@@ -88,6 +92,12 @@ def _secret_name(key: str, secret: str) -> str:
     said = f"rate-limit key:{key}".encode()
     name = hmac.new(secret.encode(), said, hashlib.sha256).hexdigest()
     return f"{_whose(getattr(key, 'account', ''), secret)}-{name}"
+
+
+def _named_without_a_secret(name: Any) -> bool:
+    """Whether the enlace limiter wrote *name* before names were made with a secret."""
+    entry = _ENTRY.fullmatch(str(name))
+    return entry is not None and entry["whose"] is None
 
 
 class _SecretlyNamed(MappingSlidingWindowLimiter):
@@ -315,21 +325,28 @@ class RateLimits:
             secret=self._secret,
         )
 
-    def forget(self, account: str) -> int:
-        """Remove the entries of *account*, spelled as in their :class:`AccountKey`;
-        return how many. Raises when the store cannot be listed or written.
+    def forget(self, *accounts: str) -> int:
+        """Remove the entries of *accounts*, spelled as in their :class:`AccountKey`;
+        return how many. Raises when the store cannot be listed, or, once the others are
+        gone, when one cannot be removed.
 
         What each process counted in memory stays there until it is too old to count.
+        Entries made with another secret are not found: they go when they are too old.
         """
-        whose, gone = _whose(account, self._secret), 0
+        theirs = {_whose(account, self._secret) for account in accounts}
+        gone, failed = 0, []
         for name in self._list_keys(self._store):
             entry = _ENTRY.fullmatch(str(name))
-            if entry and entry["whose"] == whose:
+            if entry and entry["whose"] in theirs:
                 try:
                     del self._store[name]
                     gone += 1
                 except KeyError:  # another process was first
                     pass
+                except Exception as error:  # noqa: BLE001 - do the rest, then say so
+                    failed.append(error)
+        if failed:
+            raise failed[0]
         return gone
 
     def sweep(self, *, at_most: int = SWEEP_AT_MOST) -> int:
@@ -338,17 +355,23 @@ class RateLimits:
         The limiters clear up after themselves, but only what is of a rate still in use,
         and only once they are used enough. This goes by the names, so it also
         removes what a rate since changed left, and what was named without a secret.
-        Never raises: a store that cannot be swept is no reason not to start.
+        Of those that must be read to tell it reads *at_most*, any of them: the next
+        start reads others. Never raises: a store that cannot be swept is no reason not
+        to start.
         """
         gone, now = 0, self._clock()
         try:
-            names = list(islice(iter(self._store), at_most))
+            names = list(self._list_keys(self._store))
         except Exception:  # noqa: BLE001 - said, and tried again at the next start
             _logger.warning("enlace_auth: the rate limits cannot be listed to sweep")
             return 0
+        unread = [name for name in names if not _named_without_a_secret(name)]
+        if len(unread) > at_most:
+            skipped = set(unread) - set(random.sample(unread, at_most))
+            names = [name for name in names if name not in skipped]
         for name in names:
             try:
-                if self._counts_no_more(name, now):
+                if _named_without_a_secret(name) or self._counts_no_more(name, now):
                     del self._store[name]
                     gone += 1
             except Exception:  # noqa: BLE001 - raced, or not ours to read: skip it
@@ -361,8 +384,6 @@ class RateLimits:
         entry = _ENTRY.fullmatch(str(name))
         if entry is None:
             return False
-        if entry["whose"] is None:
-            return True
         try:
             times = self._store[name]
             return now - max(times) >= float(entry["window"])

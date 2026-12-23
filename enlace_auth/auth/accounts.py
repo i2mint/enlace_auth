@@ -686,7 +686,7 @@ def make_account_deleter(
     handles: Any = None,
     display_names: Any = None,
     forget_conditions: Optional[Callable[[str], int]] = None,
-    forget_limits: Optional[Callable[[str], int]] = None,
+    forget_limits: Optional[Callable[..., int]] = None,
 ) -> Callable[..., dict]:
     """Return ``delete(email, *, keep_data=False, give_up=())``: remove an account and
     what hangs off it (all but its per-user data, with ``keep_data``).
@@ -817,7 +817,7 @@ def make_account_deleter(
         if not exact:
             names.add(email.lower())
             names |= {o for o in account_spellings(email) if o not in user_store}
-        return sum(forget_limits(name) for name in names)
+        return forget_limits(*sorted(names))
 
     def _forget_sign_in(email: str, exact: bool = False) -> int:
         try:

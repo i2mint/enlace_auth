@@ -453,6 +453,7 @@ def delete_user(
         account_to_delete,
         is_listed,
         make_account_deleter,
+        unfinished_deletions,
     )
     from enlace_auth.conditions.service import make_forgetter
     from enlace_auth.handles import DisplayNames
@@ -494,6 +495,13 @@ def delete_user(
     limits = signing_key and RateLimits(
         stores("rate_limits"), secret=signing_key, list_keys=every_key
     )
+    # Held for them by an earlier try: only the key finishes that, or --give-up.
+    held_for_limits = "rate limits" in unfinished_deletions(users).get(key, [])
+
+    def no_key(*_accounts: str) -> int:
+        raise OSError(f"{auth.signing_key_env} is not set: their names need it")
+
+    forget_limits = limits.forget if limits else no_key if held_for_limits else None
 
     user_data = _load_user_data(toml_path)
     delete = make_account_deleter(
@@ -507,7 +515,7 @@ def delete_user(
         handles=handles,
         display_names=DisplayNames(stores("handle_display_names"), registry=handles),
         forget_conditions=make_forgetter(auth.conditions, store_root=auth.stores.path),
-        forget_limits=limits.forget if limits else None,
+        forget_limits=forget_limits,
     )
     try:
         given_up = [what.strip() for what in give_up.split(",") if what.strip()]
@@ -532,7 +540,7 @@ def delete_user(
         print(f"  {what}: {'FAILED (see the log)' if n is None else n}")
     if user_data is not None and "user data" not in removed:
         print("  user data: kept (--keep-data)")
-    if not limits:
+    if forget_limits is None:
         print(
             f"  rate limits: not looked at, {auth.signing_key_env} is not set "
             "(what they counted names nobody, and goes by itself)"

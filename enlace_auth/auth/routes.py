@@ -270,7 +270,8 @@ def make_auth_router(
         """
         _, signed_in = _live_session(request)
         if signed_in:
-            return AccountKey(f"app:{app}:user:{signed_in}", account=signed_in)
+            # No AccountKey: it guards the app, so deleting the account does not end it.
+            return f"app:{app}:user:{signed_in}"
         return f"app:{app}:{client_ip(request)}"
 
     @router.post("/login")
