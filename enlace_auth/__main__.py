@@ -38,6 +38,8 @@ Usage::
 from __future__ import annotations
 
 import json as json_module
+import os
+import re
 import secrets
 import shlex
 import sys
@@ -142,6 +144,20 @@ def _revoke_connector_subject(
         marker_ttl=auth.oauth_server.refresh_family_max_lifetime_seconds,
         code_store=factory("oauth_codes"),
         exact=exact,
+    )
+
+
+def _revoke_connector_family(family: str, toml_path: Path) -> int:
+    """Revoke one connector refresh family (tombstoned); return its token count."""
+    from enlace_auth.auth.revocation import revoke_refresh_family
+
+    if not re.fullmatch(r"[A-Za-z0-9_-]{1,128}", family):
+        return 0  # Not an id the server makes. As a key it could be a folder's name.
+    return revoke_refresh_family(
+        _load_refresh_store(toml_path),
+        family,
+        reason="revoked by the enlace-auth CLI",
+        tombstone_ttl=_connector_tombstone_ttl(toml_path),
     )
 
 
@@ -965,47 +981,55 @@ def list_connector_sessions(*, json: bool = False, toml: str = "platform.toml"):
         print(f"{row['resource']}  {row['email']}  family={row['family']}")
 
 
+def _said_without_the_name(error: OSError) -> str:
+    """What *error* says, and in which folder: a record's name can be a credential (an
+    authorization code is the name of its file).
+
+    >>> _said_without_the_name(PermissionError(13, "Permission denied", "/codes/c0de"))
+    "Permission denied (in the folder 'codes')"
+    """
+    reason = error.strerror or type(error).__name__
+    if not error.filename:
+        return reason
+    path = Path(os.fsdecode(error.filename))
+    folder = path if os.path.isdir(path) else path.parent  # is_dir() can raise
+    return f"{reason} (in the folder {folder.name!r})"
+
+
 def revoke_connector_session(
     family: str = None, *, email: str = None, toml: str = "platform.toml"
 ):
     """Revoke connector sessions by refresh-token *family* or by *email*.
+
+    What is ended stays ended: a connector that renews while this runs, or one that
+    the person of *email* has just approved, gets no new session out of it. They can
+    connect again afterwards. Run it as the user the server runs as: a mark of
+    another user's that the server cannot read keeps that account's connectors out.
 
     The access tokens this server issues are self-contained JWTs with no
     denylist, so revoking here stops *renewal*: the session ends within one
     access-token lifetime rather than instantly. That is the only revocation
     path there is, which is the reason to keep access-token TTLs short.
     """
-    from enlace_auth.stores.backends import every_key
-
     if not family and not email:
         print("Give a family id or --email.")
         return
-    store = _load_refresh_store(Path(toml))
-    removed = 0
     try:
-        keys = every_key(store)
+        if family:
+            n = _revoke_connector_family(family, Path(toml))
+            print(f"Revoked {n} refresh token(s) for {family}.")
+            if not n:
+                print("No session has that id: see list-connector-sessions.")
+        if email:
+            n = _revoke_connector_subject(email, Path(toml))
+            print(f"Revoked {n} connector session(s) for {email}.")
     except OSError as e:
         print(
-            f"Nothing was revoked, the sessions cannot be listed: {e}.", file=sys.stderr
+            "The connector sessions cannot be listed, read or written; some may go on: "
+            f"{_said_without_the_name(e)}. Put that right, then run this again.",
+            file=sys.stderr,
         )
         sys.exit(1)
-    for key in keys:
-        try:
-            record = store[key]
-        except KeyError:
-            continue
-        if not record:
-            continue
-        if (family and record.get("family") == family) or (
-            email and (record.get("email") or "").lower() == email.lower()
-        ):
-            try:
-                del store[key]
-                removed += 1
-            except KeyError:
-                pass
-    target = family or email
-    print(f"Revoked {removed} refresh token(s) for {target}.")
 
 
 def _load_invites(toml_path: Path = Path("platform.toml")):
