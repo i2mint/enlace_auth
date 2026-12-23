@@ -10,6 +10,7 @@ enlace\_auth.signup.texts
    
       code_email
       delete_email
+      outside_refusal
       pick_lang
       refused_email
       server_texts

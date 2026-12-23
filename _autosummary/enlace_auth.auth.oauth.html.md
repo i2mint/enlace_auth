@@ -40,6 +40,7 @@ shows no address is signed in by the account’s primary verified one.
 
 | [`make_oauth_router`](#enlace_auth.auth.oauth.make_oauth_router)(\*, providers, ...[, ...])   | Build an OAuth router or return None if no providers are configured.   |
 |-------------------------------------------------------------------------------------------------|------------------------------------------------------------------------|
+| [`provider_label`](#enlace_auth.auth.oauth.provider_label)(name)                           | The name of a provider as a person knows it.                           |
 
 ### enlace_auth.auth.oauth.make_oauth_router(\*, providers, session_store, user_store, signing_key, cookie_name='enlace_session', session_max_age=86400, secure_cookies=True, cookie_domain=None, can_register=<function <lambda>>, can_register_for_app=None, known_apps=(), on_created=None, terms_version=None, admin_emails=(), identities=None, state_cookie_name='enlace_oauth_state', state_max_age=600)
 
@@ -63,6 +64,10 @@ sign-in (an `open` app can create an account while the default stays
 without one it answers the JSON it always did. The provider-verified-email
 requirement is unchanged.
 
+A refused callback is what the person sees, so a browser gets a page: what
+happened, what to do, in its language, and the way back to the sign-in page (with
+its `next`). Whoever does not ask for HTML gets the JSON it always did.
+
 *terms_version* is stored on each account made, as the terms there were then; or it
 is called to say which they are, when the account is made.
 
@@ -80,3 +85,15 @@ same one to [`enlace_auth.auth.accounts.make_account_deleter()`](enlace_auth.aut
 
 * **Return type:**
   [`Optional`](https://docs.python.org/3/library/typing.html#typing.Optional)[`APIRouter`]
+
+### enlace_auth.auth.oauth.provider_label(name)
+
+The name of a provider as a person knows it.
+
+```pycon
+>>> provider_label("github"), provider_label("google")
+('GitHub', 'Google')
+```
+
+* **Return type:**
+  [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)

@@ -44,7 +44,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../_static/documentation_options.js?v=cccbbc19"></script>
+    <script src="../_static/documentation_options.js?v=fb333673"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -58,7 +58,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.1.125" />
+  <meta name="docsearch:version" content="0.1.126" />
   
     
     <script src="../_static/searchtools.js"></script>
@@ -492,16 +492,19 @@ chooses from the request’s <code class="docutils literal notranslate"><span cl
 <tr class="row-even"><td><p><a class="reference internal" href="#enlace_auth.signup.texts.delete_email" title="enlace_auth.signup.texts.delete_email"><code class="xref py py-obj docutils literal notranslate"><span class="pre">delete_email</span></code></a>(lang, *, code, site, minutes)</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">(subject,</span> <span class="pre">body)</span></code> of the mail confirming an account deletion.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#enlace_auth.signup.texts.pick_lang" title="enlace_auth.signup.texts.pick_lang"><code class="xref py py-obj docutils literal notranslate"><span class="pre">pick_lang</span></code></a>(accept_language, *[, explicit])</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#enlace_auth.signup.texts.outside_refusal" title="enlace_auth.signup.texts.outside_refusal"><code class="xref py py-obj docutils literal notranslate"><span class="pre">outside_refusal</span></code></a>(lang, detail, *, provider)</p></td>
+<td><p>What to tell a person whose sign-in with <em>provider</em> was refused with <em>detail</em>.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#enlace_auth.signup.texts.pick_lang" title="enlace_auth.signup.texts.pick_lang"><code class="xref py py-obj docutils literal notranslate"><span class="pre">pick_lang</span></code></a>(accept_language, *[, explicit])</p></td>
 <td><p>The first supported language in <em>explicit</em>, else in <code class="docutils literal notranslate"><span class="pre">Accept-Language</span></code>.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#enlace_auth.signup.texts.refused_email" title="enlace_auth.signup.texts.refused_email"><code class="xref py py-obj docutils literal notranslate"><span class="pre">refused_email</span></code></a>(lang, *, site)</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#enlace_auth.signup.texts.refused_email" title="enlace_auth.signup.texts.refused_email"><code class="xref py py-obj docutils literal notranslate"><span class="pre">refused_email</span></code></a>(lang, *, site)</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">(subject,</span> <span class="pre">body)</span></code> of the mail to an address the policy does not admit.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#enlace_auth.signup.texts.server_texts" title="enlace_auth.signup.texts.server_texts"><code class="xref py py-obj docutils literal notranslate"><span class="pre">server_texts</span></code></a>(lang, *about)</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#enlace_auth.signup.texts.server_texts" title="enlace_auth.signup.texts.server_texts"><code class="xref py py-obj docutils literal notranslate"><span class="pre">server_texts</span></code></a>(lang, *about)</p></td>
 <td><p>The server's own sentences in <em>lang</em>: one that is not here is shown as it came.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#enlace_auth.signup.texts.t" title="enlace_auth.signup.texts.t"><code class="xref py py-obj docutils literal notranslate"><span class="pre">t</span></code></a>(lang, key, **values)</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#enlace_auth.signup.texts.t" title="enlace_auth.signup.texts.t"><code class="xref py py-obj docutils literal notranslate"><span class="pre">t</span></code></a>(lang, key, **values)</p></td>
 <td><p>The <em>key</em> string in <em>lang</em> (English when missing), formatted with <em>values</em>.</p></td>
 </tr>
 </tbody>
@@ -525,6 +528,23 @@ chooses from the request’s <code class="docutils literal notranslate"><span cl
 <dl class="field-list simple">
 <dt class="field-odd">Return type<span class="colon">:</span></dt>
 <dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#tuple" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">tuple</span></code></a>[<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">str</span></code></a>, <a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">str</span></code></a>]</span></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="enlace_auth.signup.texts.outside_refusal">
+<span class="sig-prename descclassname"><span class="pre">enlace_auth.signup.texts.</span></span><span class="sig-name descname"><span class="pre">outside_refusal</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">lang</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">detail</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">provider</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/enlace_auth/signup/texts.html#outside_refusal"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#enlace_auth.signup.texts.outside_refusal" title="Link to this definition">#</a></dt>
+<dd><p>What to tell a person whose sign-in with <em>provider</em> was refused with <em>detail</em>.</p>
+<div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="n">outside_refusal</span><span class="p">(</span><span class="s2">"en"</span><span class="p">,</span> <span class="s2">"Invalid credentials"</span><span class="p">,</span> <span class="n">provider</span><span class="o">=</span><span class="s2">"GitHub"</span><span class="p">)[:</span><span class="mi">39</span><span class="p">]</span>
+<span class="go">'This sign-in could not be completed. Si'</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">outside_refusal</span><span class="p">(</span><span class="s2">"fr"</span><span class="p">,</span> <span class="s2">"something new"</span><span class="p">,</span> <span class="n">provider</span><span class="o">=</span><span class="s2">"GitHub"</span><span class="p">)[:</span><span class="mi">39</span><span class="p">]</span>
+<span class="go">'La connexion avec GitHub a été refusée.'</span>
+</pre></div>
+</div>
+<dl class="field-list simple">
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">str</span></code></a></span></p>
 </dd>
 </dl>
 </dd></dl>
@@ -632,6 +652,7 @@ chooses from the request’s <code class="docutils literal notranslate"><span cl
     <ul class="pst-show_toc_level nav section-nav flex-column">
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.signup.texts.code_email"><code class="docutils literal notranslate"><span class="pre">code_email()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.signup.texts.delete_email"><code class="docutils literal notranslate"><span class="pre">delete_email()</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.signup.texts.outside_refusal"><code class="docutils literal notranslate"><span class="pre">outside_refusal()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.signup.texts.pick_lang"><code class="docutils literal notranslate"><span class="pre">pick_lang()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.signup.texts.refused_email"><code class="docutils literal notranslate"><span class="pre">refused_email()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.signup.texts.server_texts"><code class="docutils literal notranslate"><span class="pre">server_texts()</span></code></a></li>

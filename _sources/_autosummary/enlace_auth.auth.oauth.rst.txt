@@ -9,4 +9,5 @@ enlace\_auth.auth.oauth
    .. autosummary::
    
       make_oauth_router
+      provider_label
    

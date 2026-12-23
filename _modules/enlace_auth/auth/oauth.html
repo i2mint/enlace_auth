@@ -41,7 +41,7 @@
   <link rel="preload" as="script" href="../../../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../../../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../../../_static/documentation_options.js?v=cccbbc19"></script>
+    <script src="../../../_static/documentation_options.js?v=fb333673"></script>
     <script src="../../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -411,7 +411,7 @@ window.runMermaid = runMermaid;</script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.1.125" />
+  <meta name="docsearch:version" content="0.1.126" />
   
     
     <script src="../../../_static/searchtools.js"></script>
@@ -757,9 +757,10 @@ window.runMermaid = runMermaid;</script>
 <span class="kn">import</span><span class="w"> </span><span class="nn">secrets</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">time</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Any</span><span class="p">,</span> <span class="n">Callable</span><span class="p">,</span> <span class="n">Iterable</span><span class="p">,</span> <span class="n">Optional</span><span class="p">,</span> <span class="n">Union</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">urllib.parse</span><span class="w"> </span><span class="kn">import</span> <span class="n">urlencode</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">fastapi</span><span class="w"> </span><span class="kn">import</span> <span class="n">APIRouter</span><span class="p">,</span> <span class="n">HTTPException</span><span class="p">,</span> <span class="n">Request</span><span class="p">,</span> <span class="n">Response</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">fastapi.responses</span><span class="w"> </span><span class="kn">import</span> <span class="n">JSONResponse</span><span class="p">,</span> <span class="n">RedirectResponse</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">fastapi.responses</span><span class="w"> </span><span class="kn">import</span> <span class="n">HTMLResponse</span><span class="p">,</span> <span class="n">JSONResponse</span><span class="p">,</span> <span class="n">RedirectResponse</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.auth.accounts</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
     <span class="n">ADDRESS_HELD_DETAIL</span><span class="p">,</span>
@@ -774,7 +775,12 @@ window.runMermaid = runMermaid;</script>
 <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.auth.cookie_policy</span><span class="w"> </span><span class="kn">import</span> <span class="n">CookiePolicy</span><span class="p">,</span> <span class="n">SessionCookies</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.auth.cookies</span><span class="w"> </span><span class="kn">import</span> <span class="n">sign_cookie</span><span class="p">,</span> <span class="n">verify_cookie</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.auth.identities</span><span class="w"> </span><span class="kn">import</span> <span class="n">LinkedIdentities</span><span class="p">,</span> <span class="n">is_linked</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.auth.pages</span><span class="w"> </span><span class="kn">import</span> <span class="n">safe_next</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.auth.middleware</span><span class="w"> </span><span class="kn">import</span> <span class="n">_wants_html</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.auth.pages</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
+    <span class="n">PRIVATE_PAGE_HEADERS</span><span class="p">,</span>
+    <span class="n">render_notice_page</span><span class="p">,</span>
+    <span class="n">safe_next</span><span class="p">,</span>
+<span class="p">)</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.auth.sessions</span><span class="w"> </span><span class="kn">import</span> <span class="n">SessionStore</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.config</span><span class="w"> </span><span class="kn">import</span> <span class="n">OAuthProviderConfig</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.emails</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
@@ -784,6 +790,7 @@ window.runMermaid = runMermaid;</script>
     <span class="n">lowercase_misnames</span><span class="p">,</span>
 <span class="p">)</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.signup.policy</span><span class="w"> </span><span class="kn">import</span> <span class="n">app_from_next</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.signup.texts</span><span class="w"> </span><span class="kn">import</span> <span class="n">outside_refusal</span><span class="p">,</span> <span class="n">pick_lang</span><span class="p">,</span> <span class="n">t</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.stores.validation</span><span class="w"> </span><span class="kn">import</span> <span class="n">sanitize_key</span>
 
 <span class="n">_logger</span> <span class="o">=</span> <span class="n">logging</span><span class="o">.</span><span class="n">getLogger</span><span class="p">(</span><span class="s2">"enlace_auth.oauth"</span><span class="p">)</span>
@@ -803,6 +810,55 @@ window.runMermaid = runMermaid;</script>
         <span class="s2">"scopes"</span><span class="p">:</span> <span class="p">[</span><span class="s2">"read:user"</span><span class="p">,</span> <span class="s2">"user:email"</span><span class="p">],</span>
     <span class="p">},</span>
 <span class="p">}</span>
+
+
+<span class="n">_NOT_NOW</span> <span class="o">=</span> <span class="s2">"Sign-in is not possible now. Try again later."</span>
+
+<span class="c1">#: Names that are not their key with a capital.</span>
+<span class="n">_PROVIDER_LABELS</span> <span class="o">=</span> <span class="p">{</span><span class="s2">"github"</span><span class="p">:</span> <span class="s2">"GitHub"</span><span class="p">,</span> <span class="s2">"gitlab"</span><span class="p">:</span> <span class="s2">"GitLab"</span><span class="p">}</span>
+
+
+<div class="viewcode-block" id="provider_label">
+<a class="viewcode-back" href="../../../_autosummary/enlace_auth.auth.oauth.html#enlace_auth.auth.oauth.provider_label">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">provider_label</span><span class="p">(</span><span class="n">name</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""The name of a provider as a person knows it.</span>
+
+<span class="sd">    &gt;&gt;&gt; provider_label("github"), provider_label("google")</span>
+<span class="sd">    ('GitHub', 'Google')</span>
+<span class="sd">    """</span>
+    <span class="k">return</span> <span class="n">_PROVIDER_LABELS</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">name</span><span class="p">,</span> <span class="n">name</span><span class="o">.</span><span class="n">capitalize</span><span class="p">())</span></div>
+
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_refused_page</span><span class="p">(</span>
+    <span class="n">request</span><span class="p">:</span> <span class="n">Request</span><span class="p">,</span> <span class="n">provider</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">refused</span><span class="p">:</span> <span class="n">HTTPException</span><span class="p">,</span> <span class="n">wanted</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">""</span>
+<span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Response</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""*refused* as a page, in the browser's language, with the way back to sign-in. For</span>
+<span class="sd">    whoever did not ask for one, it is raised, and is the JSON it always was."""</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="n">_wants_html</span><span class="p">(</span><span class="n">request</span><span class="o">.</span><span class="n">scope</span><span class="p">):</span>
+        <span class="k">raise</span> <span class="n">refused</span>
+    <span class="n">lang</span> <span class="o">=</span> <span class="n">pick_lang</span><span class="p">(</span><span class="n">request</span><span class="o">.</span><span class="n">headers</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"accept-language"</span><span class="p">))</span>
+    <span class="n">title</span> <span class="o">=</span> <span class="n">t</span><span class="p">(</span><span class="n">lang</span><span class="p">,</span> <span class="s2">"outside_title"</span><span class="p">)</span>
+    <span class="n">sign_in</span> <span class="o">=</span> <span class="s2">"/auth/login"</span> <span class="o">+</span> <span class="p">(</span><span class="sa">f</span><span class="s2">"?</span><span class="si">{</span><span class="n">urlencode</span><span class="p">({</span><span class="s1">'next'</span><span class="p">:</span><span class="w"> </span><span class="n">wanted</span><span class="p">})</span><span class="si">}</span><span class="s2">"</span> <span class="k">if</span> <span class="n">wanted</span> <span class="k">else</span> <span class="s2">""</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">HTMLResponse</span><span class="p">(</span>
+        <span class="n">render_notice_page</span><span class="p">(</span>
+            <span class="n">title</span><span class="o">=</span><span class="n">title</span><span class="p">,</span>
+            <span class="n">heading</span><span class="o">=</span><span class="n">title</span><span class="p">,</span>
+            <span class="n">message</span><span class="o">=</span><span class="n">outside_refusal</span><span class="p">(</span>
+                <span class="n">lang</span><span class="p">,</span>
+                <span class="nb">str</span><span class="p">(</span><span class="n">refused</span><span class="o">.</span><span class="n">detail</span><span class="p">)</span><span class="o">.</span><span class="n">replace</span><span class="p">(</span><span class="sa">f</span><span class="s2">"'</span><span class="si">{</span><span class="n">provider</span><span class="si">}</span><span class="s2">'"</span><span class="p">,</span> <span class="s2">"'</span><span class="si">{}</span><span class="s2">'"</span><span class="p">),</span>
+                <span class="n">provider</span><span class="o">=</span><span class="n">provider_label</span><span class="p">(</span><span class="n">provider</span><span class="p">),</span>
+            <span class="p">),</span>
+            <span class="n">links</span><span class="o">=</span><span class="p">[(</span><span class="n">t</span><span class="p">(</span><span class="n">lang</span><span class="p">,</span> <span class="s2">"outside_again"</span><span class="p">),</span> <span class="n">sign_in</span><span class="p">,</span> <span class="kc">True</span><span class="p">)],</span>
+            <span class="n">lang</span><span class="o">=</span><span class="n">lang</span><span class="p">,</span>
+        <span class="p">),</span>
+        <span class="n">status_code</span><span class="o">=</span><span class="n">refused</span><span class="o">.</span><span class="n">status_code</span><span class="p">,</span>
+        <span class="n">headers</span><span class="o">=</span><span class="p">{</span>
+            <span class="o">**</span><span class="p">(</span><span class="n">refused</span><span class="o">.</span><span class="n">headers</span> <span class="ow">or</span> <span class="p">{}),</span>
+            <span class="o">**</span><span class="n">PRIVATE_PAGE_HEADERS</span><span class="p">,</span>
+            <span class="s2">"Vary"</span><span class="p">:</span> <span class="s2">"Accept, Accept-Language"</span><span class="p">,</span>
+        <span class="p">},</span>
+    <span class="p">)</span>
 
 
 <span class="k">def</span><span class="w"> </span><span class="nf">_import_authlib</span><span class="p">():</span>
@@ -1118,6 +1174,10 @@ window.runMermaid = runMermaid;</script>
 <span class="sd">    without one it answers the JSON it always did. The provider-verified-email</span>
 <span class="sd">    requirement is unchanged.</span>
 
+<span class="sd">    A refused callback is what the person sees, so a browser gets a page: what</span>
+<span class="sd">    happened, what to do, in its language, and the way back to the sign-in page (with</span>
+<span class="sd">    its ``next``). Whoever does not ask for HTML gets the JSON it always did.</span>
+
 <span class="sd">    *terms_version* is stored on each account made, as the terms there were then; or it</span>
 <span class="sd">    is called to say which they are, when the account is made.</span>
 
@@ -1209,18 +1269,28 @@ window.runMermaid = runMermaid;</script>
         <span class="p">]:</span>
             <span class="n">session</span><span class="o">.</span><span class="n">pop</span><span class="p">(</span><span class="n">key</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span>
 
+    <span class="k">def</span><span class="w"> </span><span class="nf">_client</span><span class="p">(</span><span class="n">provider</span><span class="p">:</span> <span class="nb">str</span><span class="p">):</span>
+<span class="w">        </span><span class="sd">"""Its client, or None: not configured, or its keys are not set. (*oauth* has</span>
+<span class="sd">        attributes of its own.)"""</span>
+        <span class="k">return</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">oauth</span><span class="p">,</span> <span class="n">provider</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span> <span class="k">if</span> <span class="n">provider</span> <span class="ow">in</span> <span class="n">providers</span> <span class="k">else</span> <span class="kc">None</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">_unknown</span><span class="p">(</span><span class="n">request</span><span class="p">:</span> <span class="n">Request</span><span class="p">,</span> <span class="n">provider</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">wanted</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">""</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Response</span><span class="p">:</span>
+        <span class="c1"># A browser is sent here: the sign-in page offers all that are configured.</span>
+        <span class="n">refused</span> <span class="o">=</span> <span class="n">HTTPException</span><span class="p">(</span>
+            <span class="n">status_code</span><span class="o">=</span><span class="mi">404</span><span class="p">,</span> <span class="n">detail</span><span class="o">=</span><span class="sa">f</span><span class="s2">"Unknown provider '</span><span class="si">{</span><span class="n">provider</span><span class="si">}</span><span class="s2">'"</span>
+        <span class="p">)</span>
+        <span class="k">return</span> <span class="n">_refused_page</span><span class="p">(</span><span class="n">request</span><span class="p">,</span> <span class="n">provider</span><span class="p">,</span> <span class="n">refused</span><span class="p">,</span> <span class="n">wanted</span><span class="p">)</span>
+
     <span class="nd">@router</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"/login/</span><span class="si">{provider}</span><span class="s2">"</span><span class="p">)</span>
     <span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">login</span><span class="p">(</span><span class="n">provider</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">request</span><span class="p">:</span> <span class="n">Request</span><span class="p">):</span>
-        <span class="n">client</span> <span class="o">=</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">oauth</span><span class="p">,</span> <span class="n">provider</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span>
-        <span class="k">if</span> <span class="n">client</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
-            <span class="k">raise</span> <span class="n">HTTPException</span><span class="p">(</span>
-                <span class="n">status_code</span><span class="o">=</span><span class="mi">404</span><span class="p">,</span> <span class="n">detail</span><span class="o">=</span><span class="sa">f</span><span class="s2">"Unknown provider '</span><span class="si">{</span><span class="n">provider</span><span class="si">}</span><span class="s2">'"</span>
-            <span class="p">)</span>
-        <span class="n">owns_session</span> <span class="o">=</span> <span class="n">_oauth_state_session</span><span class="p">(</span><span class="n">request</span><span class="p">)</span>
-        <span class="n">redirect_uri</span> <span class="o">=</span> <span class="nb">str</span><span class="p">(</span><span class="n">request</span><span class="o">.</span><span class="n">url_for</span><span class="p">(</span><span class="s2">"oauth_callback"</span><span class="p">,</span> <span class="n">provider</span><span class="o">=</span><span class="n">provider</span><span class="p">))</span>
         <span class="n">wanted</span> <span class="o">=</span> <span class="n">safe_next</span><span class="p">(</span>
             <span class="n">request</span><span class="o">.</span><span class="n">query_params</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"next"</span><span class="p">),</span> <span class="n">default</span><span class="o">=</span><span class="s2">""</span><span class="p">,</span> <span class="n">cookie_domain</span><span class="o">=</span><span class="n">cookie_domain</span>
         <span class="p">)</span>
+        <span class="n">client</span> <span class="o">=</span> <span class="n">_client</span><span class="p">(</span><span class="n">provider</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">client</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="k">return</span> <span class="n">_unknown</span><span class="p">(</span><span class="n">request</span><span class="p">,</span> <span class="n">provider</span><span class="p">,</span> <span class="n">wanted</span><span class="p">)</span>
+        <span class="n">owns_session</span> <span class="o">=</span> <span class="n">_oauth_state_session</span><span class="p">(</span><span class="n">request</span><span class="p">)</span>
+        <span class="n">redirect_uri</span> <span class="o">=</span> <span class="nb">str</span><span class="p">(</span><span class="n">request</span><span class="o">.</span><span class="n">url_for</span><span class="p">(</span><span class="s2">"oauth_callback"</span><span class="p">,</span> <span class="n">provider</span><span class="o">=</span><span class="n">provider</span><span class="p">))</span>
         <span class="c1"># One login, one ``next``: keyed by this login's own state, so two</span>
         <span class="c1"># logins in flight (two tabs, two providers) never share or swap it.</span>
         <span class="n">state</span> <span class="o">=</span> <span class="n">secrets</span><span class="o">.</span><span class="n">token_urlsafe</span><span class="p">(</span><span class="mi">32</span><span class="p">)</span>
@@ -1232,18 +1302,21 @@ window.runMermaid = runMermaid;</script>
             <span class="n">request</span><span class="o">.</span><span class="n">session</span><span class="o">.</span><span class="n">pop</span><span class="p">(</span><span class="n">old</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span>
         <span class="k">if</span> <span class="n">wanted</span><span class="p">:</span>
             <span class="n">request</span><span class="o">.</span><span class="n">session</span><span class="p">[</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">_NEXT_KEY</span><span class="si">}</span><span class="s2">_</span><span class="si">{</span><span class="n">provider</span><span class="si">}</span><span class="s2">_</span><span class="si">{</span><span class="n">state</span><span class="si">}</span><span class="s2">"</span><span class="p">]</span> <span class="o">=</span> <span class="n">wanted</span>
-        <span class="n">resp</span> <span class="o">=</span> <span class="k">await</span> <span class="n">client</span><span class="o">.</span><span class="n">authorize_redirect</span><span class="p">(</span><span class="n">request</span><span class="p">,</span> <span class="n">redirect_uri</span><span class="p">,</span> <span class="n">state</span><span class="o">=</span><span class="n">state</span><span class="p">)</span>
+        <span class="k">try</span><span class="p">:</span>
+            <span class="n">resp</span> <span class="o">=</span> <span class="k">await</span> <span class="n">client</span><span class="o">.</span><span class="n">authorize_redirect</span><span class="p">(</span><span class="n">request</span><span class="p">,</span> <span class="n">redirect_uri</span><span class="p">,</span> <span class="n">state</span><span class="o">=</span><span class="n">state</span><span class="p">)</span>
+        <span class="k">except</span> <span class="ne">Exception</span> <span class="k">as</span> <span class="n">e</span><span class="p">:</span>  <span class="c1"># its metadata cannot be fetched, say</span>
+            <span class="n">_logger</span><span class="o">.</span><span class="n">error</span><span class="p">(</span><span class="s2">"OAuth sign-in with </span><span class="si">%s</span><span class="s2"> cannot start: </span><span class="si">%r</span><span class="s2">"</span><span class="p">,</span> <span class="n">provider</span><span class="p">,</span> <span class="n">e</span><span class="p">)</span>
+            <span class="n">refused</span> <span class="o">=</span> <span class="n">HTTPException</span><span class="p">(</span><span class="n">status_code</span><span class="o">=</span><span class="mi">503</span><span class="p">,</span> <span class="n">detail</span><span class="o">=</span><span class="n">_NOT_NOW</span><span class="p">)</span>
+            <span class="k">return</span> <span class="n">_refused_page</span><span class="p">(</span><span class="n">request</span><span class="p">,</span> <span class="n">provider</span><span class="p">,</span> <span class="n">refused</span><span class="p">,</span> <span class="n">wanted</span><span class="p">)</span>
         <span class="k">if</span> <span class="n">owns_session</span><span class="p">:</span>
             <span class="n">_write_state_cookie</span><span class="p">(</span><span class="n">resp</span><span class="p">,</span> <span class="n">request</span><span class="o">.</span><span class="n">session</span><span class="p">)</span>
         <span class="k">return</span> <span class="n">resp</span>
 
     <span class="nd">@router</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"/callback/</span><span class="si">{provider}</span><span class="s2">"</span><span class="p">,</span> <span class="n">name</span><span class="o">=</span><span class="s2">"oauth_callback"</span><span class="p">)</span>
     <span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">callback</span><span class="p">(</span><span class="n">provider</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">request</span><span class="p">:</span> <span class="n">Request</span><span class="p">):</span>
-        <span class="n">client</span> <span class="o">=</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">oauth</span><span class="p">,</span> <span class="n">provider</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span>
+        <span class="n">client</span> <span class="o">=</span> <span class="n">_client</span><span class="p">(</span><span class="n">provider</span><span class="p">)</span>
         <span class="k">if</span> <span class="n">client</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
-            <span class="k">raise</span> <span class="n">HTTPException</span><span class="p">(</span>
-                <span class="n">status_code</span><span class="o">=</span><span class="mi">404</span><span class="p">,</span> <span class="n">detail</span><span class="o">=</span><span class="sa">f</span><span class="s2">"Unknown provider '</span><span class="si">{</span><span class="n">provider</span><span class="si">}</span><span class="s2">'"</span>
-            <span class="p">)</span>
+            <span class="k">return</span> <span class="n">_unknown</span><span class="p">(</span><span class="n">request</span><span class="p">,</span> <span class="n">provider</span><span class="p">)</span>
         <span class="n">owns_session</span> <span class="o">=</span> <span class="n">_oauth_state_session</span><span class="p">(</span><span class="n">request</span><span class="p">)</span>
         <span class="c1"># Popped whoever owns the session (a shared SessionMiddleware keeps none).</span>
         <span class="n">wanted</span> <span class="o">=</span> <span class="n">safe_next</span><span class="p">(</span>
@@ -1262,7 +1335,7 @@ window.runMermaid = runMermaid;</script>
                     <span class="o">**</span><span class="p">(</span><span class="n">e</span><span class="o">.</span><span class="n">headers</span> <span class="ow">or</span> <span class="p">{}),</span>
                     <span class="s2">"set-cookie"</span><span class="p">:</span> <span class="n">_state_cookie_header</span><span class="p">(</span><span class="n">request</span><span class="o">.</span><span class="n">session</span><span class="p">),</span>
                 <span class="p">}</span>
-            <span class="k">raise</span>
+            <span class="k">return</span> <span class="n">_refused_page</span><span class="p">(</span><span class="n">request</span><span class="p">,</span> <span class="n">provider</span><span class="p">,</span> <span class="n">e</span><span class="p">,</span> <span class="n">wanted</span><span class="p">)</span>
         <span class="k">if</span> <span class="n">owns_session</span><span class="p">:</span>
             <span class="n">_drop_provider_states</span><span class="p">(</span><span class="n">request</span><span class="o">.</span><span class="n">session</span><span class="p">,</span> <span class="n">provider</span><span class="p">)</span>
             <span class="n">_write_state_cookie</span><span class="p">(</span><span class="n">resp</span><span class="p">,</span> <span class="n">request</span><span class="o">.</span><span class="n">session</span><span class="p">)</span>
@@ -1299,9 +1372,7 @@ window.runMermaid = runMermaid;</script>
     <span class="k">def</span><span class="w"> </span><span class="nf">_cannot_tell</span><span class="p">(</span><span class="n">provider</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">e</span><span class="p">:</span> <span class="ne">OSError</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">HTTPException</span><span class="p">:</span>
         <span class="c1"># Not "none": the person would be given a second, empty account.</span>
         <span class="n">_logger</span><span class="o">.</span><span class="n">error</span><span class="p">(</span><span class="s2">"OAuth identities of </span><span class="si">%s</span><span class="s2"> cannot be read: </span><span class="si">%s</span><span class="s2">"</span><span class="p">,</span> <span class="n">provider</span><span class="p">,</span> <span class="n">e</span><span class="p">)</span>
-        <span class="k">return</span> <span class="n">HTTPException</span><span class="p">(</span>
-            <span class="n">status_code</span><span class="o">=</span><span class="mi">503</span><span class="p">,</span> <span class="n">detail</span><span class="o">=</span><span class="s2">"Sign-in is not possible now. Try again later."</span>
-        <span class="p">)</span>
+        <span class="k">return</span> <span class="n">HTTPException</span><span class="p">(</span><span class="n">status_code</span><span class="o">=</span><span class="mi">503</span><span class="p">,</span> <span class="n">detail</span><span class="o">=</span><span class="n">_NOT_NOW</span><span class="p">)</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">_account_known</span><span class="p">(</span>
         <span class="n">provider</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">claims</span><span class="p">:</span> <span class="nb">dict</span><span class="p">,</span> <span class="n">subject</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span>
@@ -1349,12 +1420,12 @@ window.runMermaid = runMermaid;</script>
                 <span class="n">other</span><span class="p">,</span>
             <span class="p">)</span>
 
-    <span class="k">def</span><span class="w"> </span><span class="nf">_check_not_disabled</span><span class="p">(</span><span class="n">provider</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">subject</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">_check_not_disabled</span><span class="p">(</span><span class="n">provider</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">subject</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">],</span> <span class="n">email</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
 <span class="w">        </span><span class="sd">"""Refuse another account to the identity of a disabled one, however old.</span>
 
 <span class="sd">        By the provider's name and the subject alone, which is all that an account's</span>
 <span class="sd">        record says: where a name was pointed at another server, or a login name was</span>
-<span class="sd">        given to somebody else, a new person may be refused. The log says for whom.</span>
+<span class="sd">        given to somebody else, a new person may be refused. The log names both.</span>
 <span class="sd">        """</span>
         <span class="k">try</span><span class="p">:</span>
             <span class="n">shut</span> <span class="o">=</span> <span class="p">[</span>
@@ -1366,7 +1437,11 @@ window.runMermaid = runMermaid;</script>
             <span class="k">raise</span> <span class="n">_cannot_tell</span><span class="p">(</span><span class="n">provider</span><span class="p">,</span> <span class="n">e</span><span class="p">)</span> <span class="kn">from</span><span class="w"> </span><span class="nn">e</span>
         <span class="k">if</span> <span class="n">shut</span><span class="p">:</span>
             <span class="n">_logger</span><span class="o">.</span><span class="n">warning</span><span class="p">(</span>
-                <span class="s2">"OAuth sign-up via </span><span class="si">%s</span><span class="s2"> refused: </span><span class="si">%s</span><span class="s2"> is disabled"</span><span class="p">,</span> <span class="n">provider</span><span class="p">,</span> <span class="n">shut</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span>
+                <span class="s2">"OAuth sign-in via </span><span class="si">%s</span><span class="s2"> refused for </span><span class="si">%s</span><span class="s2">: its identity is that of </span><span class="si">%s</span><span class="s2">, "</span>
+                <span class="s2">"which is disabled"</span><span class="p">,</span>
+                <span class="n">provider</span><span class="p">,</span>
+                <span class="n">email</span><span class="p">,</span>
+                <span class="n">shut</span><span class="p">[</span><span class="mi">0</span><span class="p">],</span>
             <span class="p">)</span>
             <span class="k">raise</span> <span class="n">HTTPException</span><span class="p">(</span><span class="n">status_code</span><span class="o">=</span><span class="mi">403</span><span class="p">,</span> <span class="n">detail</span><span class="o">=</span><span class="n">DISABLED_DETAIL</span><span class="p">)</span>
 
@@ -1477,7 +1552,7 @@ window.runMermaid = runMermaid;</script>
                         <span class="s2">"platform. Contact the platform admin."</span>
                     <span class="p">),</span>
                 <span class="p">)</span>
-            <span class="n">_check_not_disabled</span><span class="p">(</span><span class="n">provider</span><span class="p">,</span> <span class="n">subject</span><span class="p">)</span>
+            <span class="n">_check_not_disabled</span><span class="p">(</span><span class="n">provider</span><span class="p">,</span> <span class="n">subject</span><span class="p">,</span> <span class="n">email</span><span class="p">)</span>
             <span class="n">created</span> <span class="o">=</span> <span class="p">{</span>
                 <span class="s2">"password_hash"</span><span class="p">:</span> <span class="kc">None</span><span class="p">,</span>
                 <span class="s2">"created_at"</span><span class="p">:</span> <span class="n">time</span><span class="o">.</span><span class="n">time</span><span class="p">(),</span>
@@ -1543,7 +1618,7 @@ window.runMermaid = runMermaid;</script>
                     <span class="n">links</span> <span class="o">=</span> <span class="p">{</span><span class="o">**</span><span class="p">(</span><span class="n">now</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"oauth_links"</span><span class="p">)</span> <span class="ow">or</span> <span class="p">{}),</span> <span class="n">provider</span><span class="p">:</span> <span class="n">subject</span><span class="p">}</span>
                     <span class="k">return</span> <span class="p">{</span><span class="o">**</span><span class="n">now</span><span class="p">,</span> <span class="s2">"oauth_links"</span><span class="p">:</span> <span class="n">links</span><span class="p">}</span>
 
-                <span class="n">_check_not_disabled</span><span class="p">(</span><span class="n">provider</span><span class="p">,</span> <span class="n">subject</span><span class="p">)</span>
+                <span class="n">_check_not_disabled</span><span class="p">(</span><span class="n">provider</span><span class="p">,</span> <span class="n">subject</span><span class="p">,</span> <span class="n">email</span><span class="p">)</span>
                 <span class="k">try</span><span class="p">:</span>
                     <span class="n">revise_account</span><span class="p">(</span><span class="n">user_store</span><span class="p">,</span> <span class="n">email</span><span class="p">,</span> <span class="n">bind</span><span class="p">)</span>
                 <span class="k">except</span> <span class="ne">KeyError</span><span class="p">:</span>

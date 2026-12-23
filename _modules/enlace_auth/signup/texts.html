@@ -41,7 +41,7 @@
   <link rel="preload" as="script" href="../../../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../../../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../../../_static/documentation_options.js?v=cccbbc19"></script>
+    <script src="../../../_static/documentation_options.js?v=fb333673"></script>
     <script src="../../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -411,7 +411,7 @@ window.runMermaid = runMermaid;</script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.1.125" />
+  <meta name="docsearch:version" content="0.1.126" />
   
     
     <script src="../../../_static/searchtools.js"></script>
@@ -731,6 +731,8 @@ window.runMermaid = runMermaid;</script>
 <span class="n">LANGS</span> <span class="o">=</span> <span class="p">(</span><span class="s2">"en"</span><span class="p">,</span> <span class="s2">"fr"</span><span class="p">)</span>
 
 <span class="n">_EN</span> <span class="o">=</span> <span class="p">{</span>
+    <span class="s2">"outside_title"</span><span class="p">:</span> <span class="s2">"Sign-in not completed"</span><span class="p">,</span>
+    <span class="s2">"outside_again"</span><span class="p">:</span> <span class="s2">"Go to the sign-in page"</span><span class="p">,</span>
     <span class="s2">"continue"</span><span class="p">:</span> <span class="s2">"Continue with email"</span><span class="p">,</span>
     <span class="s2">"email"</span><span class="p">:</span> <span class="s2">"Email"</span><span class="p">,</span>
     <span class="s2">"code"</span><span class="p">:</span> <span class="s2">"6-digit code"</span><span class="p">,</span>
@@ -877,6 +879,8 @@ window.runMermaid = runMermaid;</script>
 <span class="p">}</span>
 
 <span class="n">_FR</span> <span class="o">=</span> <span class="p">{</span>
+    <span class="s2">"outside_title"</span><span class="p">:</span> <span class="s2">"Connexion non aboutie"</span><span class="p">,</span>
+    <span class="s2">"outside_again"</span><span class="p">:</span> <span class="s2">"Aller à la page de connexion"</span><span class="p">,</span>
     <span class="s2">"continue"</span><span class="p">:</span> <span class="s2">"Continuer avec mon e-mail"</span><span class="p">,</span>
     <span class="s2">"email"</span><span class="p">:</span> <span class="s2">"E-mail"</span><span class="p">,</span>
     <span class="s2">"code"</span><span class="p">:</span> <span class="s2">"Code à 6 chiffres"</span><span class="p">,</span>
@@ -1112,6 +1116,150 @@ window.runMermaid = runMermaid;</script>
         <span class="s2">"A moderator will look at this name before it is public; you will see the answer here. Until then you keep your current name."</span><span class="p">:</span> <span class="s2">"Un modérateur regardera ce nom avant qu'il soit public ; vous verrez la réponse ici. D'ici là, vous gardez votre nom actuel."</span><span class="p">,</span>
     <span class="p">},</span>
 <span class="p">}</span>
+
+
+<span class="c1">#: What the page of a refused outside sign-in says for each ``detail`` of</span>
+<span class="c1">#: :mod:`enlace_auth.auth.oauth`: what happened, and what to do about it. ``{provider}``</span>
+<span class="c1">#: is its name.</span>
+<span class="n">_OUTSIDE</span> <span class="o">=</span> <span class="p">{</span>
+    <span class="s2">"Unknown provider '</span><span class="si">{}</span><span class="s2">'"</span><span class="p">:</span> <span class="p">(</span>
+        <span class="s2">"This way to sign in is not available here. Choose another one on the sign-in "</span>
+        <span class="s2">"page."</span><span class="p">,</span>
+        <span class="s2">"Ce moyen de connexion n'est pas disponible ici. Choisissez-en un autre sur la "</span>
+        <span class="s2">"page de connexion."</span><span class="p">,</span>
+    <span class="p">),</span>
+    <span class="s2">"OAuth sign-in failed"</span><span class="p">:</span> <span class="p">(</span>
+        <span class="s2">"The sign-in with </span><span class="si">{provider}</span><span class="s2"> did not complete. It may have been cancelled or "</span>
+        <span class="s2">"have taken too long, or </span><span class="si">{provider}</span><span class="s2"> may not have answered. Try again. If it "</span>
+        <span class="s2">"keeps failing, sign in another way or contact the platform admin."</span><span class="p">,</span>
+        <span class="s2">"La connexion avec </span><span class="si">{provider}</span><span class="s2"> n'a pas abouti. Elle a peut-être été annulée ou a "</span>
+        <span class="s2">"peut-être pris trop de temps, ou </span><span class="si">{provider}</span><span class="s2"> n'a peut-être pas répondu. "</span>
+        <span class="s2">"Réessayez. Si cela continue, connectez-vous autrement ou adressez-vous à "</span>
+        <span class="s2">"l'administrateur."</span><span class="p">,</span>
+    <span class="p">),</span>
+    <span class="s2">"No email from OAuth provider"</span><span class="p">:</span> <span class="p">(</span>
+        <span class="s2">"We could not get a verified email address from </span><span class="si">{provider}</span><span class="s2">. Check in your "</span>
+        <span class="s2">"</span><span class="si">{provider}</span><span class="s2"> settings that your main address is verified, then try again. If it "</span>
+        <span class="s2">"is, contact the platform admin."</span><span class="p">,</span>
+        <span class="s2">"</span><span class="si">{provider}</span><span class="s2"> ne nous a transmis aucune adresse e-mail vérifiée. Assurez-vous, "</span>
+        <span class="s2">"dans les réglages de votre compte </span><span class="si">{provider}</span><span class="s2">, que votre adresse principale est "</span>
+        <span class="s2">"confirmée, puis réessayez. Si elle l'est, adressez-vous à l'administrateur."</span><span class="p">,</span>
+    <span class="p">),</span>
+    <span class="s2">"The OAuth provider has not verified this email address"</span><span class="p">:</span> <span class="p">(</span>
+        <span class="s2">"</span><span class="si">{provider}</span><span class="s2"> did not tell us that your email address is verified. Check it in "</span>
+        <span class="s2">"your </span><span class="si">{provider}</span><span class="s2"> settings. If it is verified there, contact the platform admin."</span><span class="p">,</span>
+        <span class="s2">"</span><span class="si">{provider}</span><span class="s2"> ne nous a pas indiqué que votre adresse e-mail est vérifiée. "</span>
+        <span class="s2">"Assurez-vous, dans les réglages de votre compte </span><span class="si">{provider}</span><span class="s2">, qu'elle est "</span>
+        <span class="s2">"confirmée. Si elle l'est, adressez-vous à l'administrateur."</span><span class="p">,</span>
+    <span class="p">),</span>
+    <span class="s2">"The OAuth provider sent an address with a look-alike letter"</span><span class="p">:</span> <span class="p">(</span>
+        <span class="s2">"Your address at </span><span class="si">{provider}</span><span class="s2"> has a letter that looks like another one, so it "</span>
+        <span class="s2">"cannot be used here. Sign in another way."</span><span class="p">,</span>
+        <span class="s2">"Votre adresse chez </span><span class="si">{provider}</span><span class="s2"> contient une lettre qui ressemble à une autre : "</span>
+        <span class="s2">"elle ne peut pas servir ici. Connectez-vous autrement."</span><span class="p">,</span>
+    <span class="p">),</span>
+    <span class="s2">"This address changes letters when lowercased, so no account can be made for it. "</span>
+    <span class="s2">"Contact the platform admin."</span><span class="p">:</span> <span class="p">(</span>
+        <span class="s2">"No account can be made for your address at </span><span class="si">{provider}</span><span class="s2">: one of its letters "</span>
+        <span class="s2">"becomes a different letter in lower case. Contact the platform admin."</span><span class="p">,</span>
+        <span class="s2">"Aucun compte ne peut être créé pour votre adresse chez </span><span class="si">{provider}</span><span class="s2"> : une de ses "</span>
+        <span class="s2">"lettres devient une autre lettre en minuscules. Adressez-vous à "</span>
+        <span class="s2">"l'administrateur."</span><span class="p">,</span>
+    <span class="p">),</span>
+    <span class="s2">"The sign-in provider sent an address that is not a valid email address, so no "</span>
+    <span class="s2">"account can be made for it."</span><span class="p">:</span> <span class="p">(</span>
+        <span class="s2">"</span><span class="si">{provider}</span><span class="s2"> gave an address that is not a valid email address, so no account "</span>
+        <span class="s2">"can be made for it. Change it there, or sign in another way."</span><span class="p">,</span>
+        <span class="s2">"</span><span class="si">{provider}</span><span class="s2"> a donné une adresse e-mail qui n'est pas valable : aucun compte ne "</span>
+        <span class="s2">"peut être créé pour elle. Modifiez-la chez </span><span class="si">{provider}</span><span class="s2">, ou connectez-vous "</span>
+        <span class="s2">"autrement."</span><span class="p">,</span>
+    <span class="p">),</span>
+    <span class="s2">"This account is not permitted to register on this platform. Contact the platform "</span>
+    <span class="s2">"admin."</span><span class="p">:</span> <span class="p">(</span>
+        <span class="s2">"Sign-up here is not open to this address. If you already have an account, sign "</span>
+        <span class="s2">"in the way you did before. If that is what you just did, or if you have none, "</span>
+        <span class="s2">"contact the platform admin."</span><span class="p">,</span>
+        <span class="s2">"L'inscription n'est pas ouverte ici à cette adresse. Si vous avez déjà un "</span>
+        <span class="s2">"compte, connectez-vous comme avant. Si c'est ce que vous venez de faire, ou si "</span>
+        <span class="s2">"vous n'en avez pas, adressez-vous à l'administrateur."</span><span class="p">,</span>
+    <span class="p">),</span>
+    <span class="s2">"This account cannot be opened with an external sign-in."</span><span class="p">:</span> <span class="p">(</span>
+        <span class="s2">"This account cannot be opened with </span><span class="si">{provider}</span><span class="s2">. Contact the platform admin."</span><span class="p">,</span>
+        <span class="s2">"Ce compte ne peut pas être ouvert avec </span><span class="si">{provider}</span><span class="s2">. Adressez-vous à "</span>
+        <span class="s2">"l'administrateur."</span><span class="p">,</span>
+    <span class="p">),</span>
+    <span class="s2">"This sign-in does not match the identity linked to this account."</span><span class="p">:</span> <span class="p">(</span>
+        <span class="s2">"The account of this address is linked to another </span><span class="si">{provider}</span><span class="s2"> account. Sign in "</span>
+        <span class="s2">"with that one, or contact the platform admin."</span><span class="p">,</span>
+        <span class="s2">"Le compte de cette adresse est lié à un autre compte </span><span class="si">{provider}</span><span class="s2">. Connectez-vous "</span>
+        <span class="s2">"avec celui-là, ou adressez-vous à l'administrateur."</span><span class="p">,</span>
+    <span class="p">),</span>
+    <span class="s2">"This email belongs to a password account. Sign in with your password; an external "</span>
+    <span class="s2">"sign-in is not linked to it."</span><span class="p">:</span> <span class="p">(</span>
+        <span class="s2">"The account of this address has a password, and is not linked to </span><span class="si">{provider}</span><span class="s2">. "</span>
+        <span class="s2">"Sign in with your password."</span><span class="p">,</span>
+        <span class="s2">"Le compte de cette adresse a un mot de passe, et n'est pas lié à </span><span class="si">{provider}</span><span class="s2">. "</span>
+        <span class="s2">"Connectez-vous avec votre mot de passe."</span><span class="p">,</span>
+    <span class="p">),</span>
+    <span class="s2">"This account is linked to a different sign-in method."</span><span class="p">:</span> <span class="p">(</span>
+        <span class="s2">"The account of this address is not linked to </span><span class="si">{provider}</span><span class="s2">. Sign in the way you "</span>
+        <span class="s2">"did before."</span><span class="p">,</span>
+        <span class="s2">"Le compte de cette adresse n'est pas lié à </span><span class="si">{provider}</span><span class="s2">. Connectez-vous comme "</span>
+        <span class="s2">"avant."</span><span class="p">,</span>
+    <span class="p">),</span>
+    <span class="s2">"This sign-in cannot be used for this account. Contact the platform admin."</span><span class="p">:</span> <span class="p">(</span>
+        <span class="s2">"This account cannot be opened with </span><span class="si">{provider}</span><span class="s2">. Contact the platform admin."</span><span class="p">,</span>
+        <span class="s2">"Ce compte ne peut pas être ouvert avec </span><span class="si">{provider}</span><span class="s2">. Adressez-vous à "</span>
+        <span class="s2">"l'administrateur."</span><span class="p">,</span>
+    <span class="p">),</span>
+    <span class="s2">"Sign-in is not possible now. Try again later."</span><span class="p">:</span> <span class="p">(</span>
+        <span class="s2">"Sign-in with </span><span class="si">{provider}</span><span class="s2"> is not possible now. Try again later."</span><span class="p">,</span>
+        <span class="s2">"La connexion avec </span><span class="si">{provider}</span><span class="s2"> n'est pas possible pour le moment. Réessayez plus "</span>
+        <span class="s2">"tard."</span><span class="p">,</span>
+    <span class="p">),</span>
+    <span class="s2">"Invalid credentials"</span><span class="p">:</span> <span class="p">(</span>
+        <span class="s2">"This sign-in could not be completed. Sign in again. If it keeps failing, "</span>
+        <span class="s2">"contact the platform admin."</span><span class="p">,</span>
+        <span class="s2">"Cette connexion n'a pas pu aboutir. Reconnectez-vous. Si cela continue, "</span>
+        <span class="s2">"adressez-vous à l'administrateur."</span><span class="p">,</span>
+    <span class="p">),</span>
+    <span class="s2">"This account is disabled. Contact the platform admin."</span><span class="p">:</span> <span class="p">(</span>
+        <span class="s2">"This account is disabled. Contact the platform admin."</span><span class="p">,</span>
+        <span class="n">_SERVER_FR</span><span class="p">[</span><span class="s2">"This account is disabled. Contact the platform admin."</span><span class="p">],</span>
+    <span class="p">),</span>
+    <span class="s2">"This account signs in with a passkey."</span><span class="p">:</span> <span class="p">(</span>
+        <span class="s2">"This account signs in with a passkey. Use your passkey on the sign-in page."</span><span class="p">,</span>
+        <span class="s2">"Ce compte se connecte avec une clé d'accès. Utilisez votre clé d'accès sur la "</span>
+        <span class="s2">"page de connexion."</span><span class="p">,</span>
+    <span class="p">),</span>
+    <span class="s2">"This address cannot be used yet: the account it belonged to is not completely "</span>
+    <span class="s2">"deleted. Contact the platform admin."</span><span class="p">:</span> <span class="p">(</span>
+        <span class="s2">"This address cannot be used yet: the account it belonged to is not completely "</span>
+        <span class="s2">"deleted. Contact the platform admin."</span><span class="p">,</span>
+        <span class="s2">"Cette adresse ne peut pas encore servir : le compte auquel elle appartenait "</span>
+        <span class="s2">"n'est pas entièrement supprimé. Adressez-vous à l'administrateur."</span><span class="p">,</span>
+    <span class="p">),</span>
+<span class="p">}</span>
+<span class="c1">#: For a refusal that is not in the table.</span>
+<span class="n">_OUTSIDE_OTHER</span> <span class="o">=</span> <span class="p">(</span>
+    <span class="s2">"The sign-in with </span><span class="si">{provider}</span><span class="s2"> was refused. Try again, or sign in another way."</span><span class="p">,</span>
+    <span class="s2">"La connexion avec </span><span class="si">{provider}</span><span class="s2"> a été refusée. Réessayez, ou connectez-vous autrement."</span><span class="p">,</span>
+<span class="p">)</span>
+
+
+<div class="viewcode-block" id="outside_refusal">
+<a class="viewcode-back" href="../../../_autosummary/enlace_auth.signup.texts.html#enlace_auth.signup.texts.outside_refusal">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">outside_refusal</span><span class="p">(</span><span class="n">lang</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">detail</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">provider</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""What to tell a person whose sign-in with *provider* was refused with *detail*.</span>
+
+<span class="sd">    &gt;&gt;&gt; outside_refusal("en", "Invalid credentials", provider="GitHub")[:39]</span>
+<span class="sd">    'This sign-in could not be completed. Si'</span>
+<span class="sd">    &gt;&gt;&gt; outside_refusal("fr", "something new", provider="GitHub")[:39]</span>
+<span class="sd">    'La connexion avec GitHub a été refusée.'</span>
+<span class="sd">    """</span>
+    <span class="n">english</span><span class="p">,</span> <span class="n">french</span> <span class="o">=</span> <span class="n">_OUTSIDE</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">detail</span><span class="p">,</span> <span class="n">_OUTSIDE_OTHER</span><span class="p">)</span>
+    <span class="k">return</span> <span class="p">(</span><span class="n">french</span> <span class="k">if</span> <span class="n">lang</span> <span class="o">==</span> <span class="s2">"fr"</span> <span class="k">else</span> <span class="n">english</span><span class="p">)</span><span class="o">.</span><span class="n">format</span><span class="p">(</span><span class="n">provider</span><span class="o">=</span><span class="n">provider</span><span class="p">)</span></div>
+
 
 
 <div class="viewcode-block" id="server_texts">
