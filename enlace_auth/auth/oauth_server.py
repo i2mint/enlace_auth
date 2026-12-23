@@ -387,9 +387,10 @@ def make_oauth_server_router(
     if unlisted := sorted(_with_conditions - _allowlist.keys()):
         raise ValueError(
             f"conditions are asked for {unlisted}, which resource_allowlist does not "
-            "list: another spelling of the resource would ask for nothing. List it, "
-            'with ["*"] for every account (a may_authorize of your own decides which '
-            "accounts: those in the list are then not read)"
+            "list: another spelling of the resource would ask for nothing. List it, and "
+            "every other resource you serve (a session on one that is not listed ends at "
+            'its next refresh), with ["*"] for every account (a may_authorize of your own '
+            "decides which accounts: those in the list are then not read)"
         )
 
     # One flag, consulted everywhere: a store with a zero TTL is NOT refresh
@@ -1211,6 +1212,7 @@ def make_oauth_server_router(
 
         if data is not None and presented_rightly():
             # Asked once: a second read that failed would cost the code, spent by then.
+            # What is taken back in between counts from the first refresh on.
             refusal = _unaccepted(data["email"], data["resource"])
             if refusal is not None and refusal.kind != "pending":
                 return _cannot_tell()  # the code is kept, for the client to retry

@@ -307,6 +307,27 @@ def test_nor_does_a_check_of_its_own_let_another_spelling_in(tmp_path, spelled):
     assert _refresh(client, tokens["refresh_token"], cid).status_code == 400
 
 
+def test_nor_on_the_retry_of_a_refresh(tmp_path):
+    sessions = {}
+    client, cookie = _build(
+        tmp_path,
+        conditions=_of(),
+        resource_allowlist={RESOURCE: ["*"]},
+        may_authorize=lambda *who: None,
+        refresh_store=sessions,
+    )
+    cid = _register(client)
+    verifier, challenge = _pkce()
+    r = _approve(client, cookie, cid=cid, challenge=challenge)
+    first = _exchange(client, cid, r.headers["location"], verifier).json()
+    assert _refresh(client, first["refresh_token"], cid).status_code == 200
+    assert _refresh(client, first["refresh_token"], cid).status_code == 200
+    for record in sessions.values():
+        if "resource" in record:
+            record["resource"] = f"{RESOURCE}?"
+    assert _refresh(client, first["refresh_token"], cid).status_code == 400
+
+
 def test_an_error_lets_nobody_in():
     asks = _Asks(OSError("the disk went away"))
     conditions = ConnectorConditions(asks, {RESOURCE: ["x.terms"]})
