@@ -78,6 +78,9 @@ _PROVIDER_PRESETS = {
         "authorize_url": "https://github.com/login/oauth/authorize",
         "token_url": "https://github.com/login/oauth/access_token",
         "userinfo_url": "https://api.github.com/user",
+        # Every address of the account, each marked verified or not. Asked when the
+        # profile shows none, as it does unless the person made theirs public.
+        "emails_url": "https://api.github.com/user/emails",
         "scopes": ["read:user", "user:email"],
     },
 }
@@ -122,6 +125,46 @@ def _preset_vouches(provider: str, cfg) -> bool:
         getattr(cfg, field, None) in (None, preset.get(field))
         for field in _ENDPOINT_FIELDS
     )
+
+
+def _primary_verified(addresses: Any) -> Optional[str]:
+    """The account's main address in a GitHub ``/user/emails`` answer, if verified.
+
+    Never another one: which of several addresses is the person's is not ours to pick.
+
+    >>> _primary_verified([
+    ...     {"email": "old@x.io", "primary": False, "verified": True},
+    ...     {"email": "ann@x.io", "primary": True, "verified": True}])
+    'ann@x.io'
+    >>> _primary_verified([{"email": "ann@x.io", "primary": True, "verified": False}])
+    >>> _primary_verified({"message": "Not Found"})
+    """
+    for entry in addresses if isinstance(addresses, list) else ():
+        if (
+            isinstance(entry, dict)
+            and entry.get("primary") is True
+            and entry.get("verified") is True
+            and isinstance(entry.get("email"), str)
+        ):
+            return entry["email"]
+    return None
+
+
+async def _address_not_shown(provider: str, cfg, client, token) -> Optional[str]:
+    """The verified address of an account whose profile shows none, or None.
+
+    Only from a preset that lists them, at the preset's own endpoints: another server
+    under its name has not been shown to mark as verified only what is.
+    """
+    url = _PROVIDER_PRESETS.get(provider, {}).get("emails_url")
+    if not url or not _preset_vouches(provider, cfg):
+        return None
+    try:
+        answer = await client.get(url, token=token)
+        return _primary_verified(answer.json()) if answer.status_code == 200 else None
+    except Exception as e:  # noqa: BLE001 - no address, no sign-in
+        _logger.warning("OAuth addresses of %s could not be read: %s", provider, e)
+        return None
 
 
 def _verified(flag) -> bool:
@@ -477,6 +520,14 @@ def make_oauth_router(
                     email = info.get("email")
             except Exception:
                 pass
+
+        # Only for an identity the provider named: an account is tied to it.
+        if not email and _stable_subject(provider, claims):
+            email = await _address_not_shown(
+                provider, providers.get(provider), client, token
+            )
+            if email:
+                claims = {**claims, "email": email, "email_verified": True}
 
         if not email:
             raise HTTPException(status_code=401, detail="No email from OAuth provider")
