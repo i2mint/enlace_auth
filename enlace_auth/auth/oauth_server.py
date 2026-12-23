@@ -1133,18 +1133,22 @@ def make_oauth_server_router(
                 )
         except RevocationUnknown as unknown:
             # No token for this account until it can be read; the others go on.
-            if (unknown.key, unknown.why) not in _unread_marks:
-                _unread_marks.add((unknown.key, unknown.why))
-                _logger.error(
-                    "oauth: the mark %s of the refresh tokens' store cannot be read "
-                    "(%s), so the sessions it may have ended get no token. Check who "
-                    "owns that file; a damaged one is written anew when the account's "
-                    "password is changed. Said once",
-                    unknown.key,
-                    unknown.why,
-                )
+            _say_unread(unknown)
             return _cannot_tell("Whether this session was ended cannot be read now")
         return JSONResponse({"error": "unsupported_grant_type"}, status_code=400)
+
+    def _say_unread(unknown: RevocationUnknown) -> None:
+        if (unknown.key, unknown.why) in _unread_marks:
+            return
+        _unread_marks.add((unknown.key, unknown.why))
+        _logger.error(
+            "oauth: the mark %s of the refresh tokens' store cannot be read "
+            "(%s), so the sessions it may have ended get no token. Check who "
+            "owns that file; a damaged one is written anew when the account's "
+            "password is changed. Said once",
+            unknown.key,
+            unknown.why,
+        )
 
     def _token_payload(
         *,
@@ -1247,7 +1251,16 @@ def make_oauth_server_router(
             return JSONResponse({"error": "invalid_grant"}, status_code=400)
         # Issued before the account's credentials changed: dead, even if the
         # revocation's scan could not see it (i2mint/enlace_auth#26).
-        revoked_before = subject_revoked_before(refresh_store, data["email"])
+        try:
+            revoked_before = subject_revoked_before(refresh_store, data["email"])
+        except RevocationUnknown as unknown:
+            # Not the 503 of the read above: the code is spent, so a client that
+            # tried again would be refused. This one brings its person back.
+            _say_unread(unknown)
+            why = "Whether this sign-in was ended cannot be read: sign in again"
+            return JSONResponse(
+                {"error": "invalid_grant", "error_description": why}, status_code=400
+            )
         code_iat = data.get("iat", data["exp"] - code_ttl)
         if revoked_before is not None and code_iat <= revoked_before:
             return JSONResponse({"error": "invalid_grant"}, status_code=400)

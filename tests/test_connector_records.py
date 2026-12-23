@@ -241,6 +241,37 @@ def test_a_mark_that_cannot_be_read_gives_no_token_to_its_account(tmp_path, capl
     assert r.status_code == 200, r.text
 
 
+def test_a_mark_that_fails_once_the_code_is_spent_asks_for_a_new_sign_in(
+    tmp_path, caplog
+):
+    """A 503 would have the client send the same code again, which is spent."""
+    store = _Closed()
+    client, cookie = _build(tmp_path, refresh_store=store)
+    mark, reads = subject_marker_key(EMAIL), []
+
+    def get(key, default=None):
+        if key == mark:
+            reads.append(key)
+            if len(reads) == 2:
+                raise PermissionError(errno.EACCES, "Permission denied")
+        return store[key] if key in store else default
+
+    store.get = get
+    cid = _register(client)
+    code, verifier = _give_code(client, cookie, cid=cid)
+    reads.clear()
+    r = _exchange(client, cid=cid, code=code, verifier=verifier)
+    assert len(reads) == 2
+    assert (r.status_code, r.json()["error"]) == (400, "invalid_grant"), r.text
+    assert "sign in again" in r.json()["error_description"]
+    assert not store, "no session was opened"
+    assert caplog.text.count("cannot be read (Permission denied)") == 1
+    # The code stays spent, and a new sign-in goes through.
+    r = _exchange(client, cid=cid, code=code, verifier=verifier)
+    assert (r.status_code, r.json()) == (400, {"error": "invalid_grant"})
+    assert _flow(client, cookie, cid=cid)["refresh_token"]
+
+
 def test_a_tombstone_that_may_not_be_read_is_one(tmp_path):
     store = _Closed()
     client, cookie = _build(tmp_path, refresh_store=store)
