@@ -45,6 +45,7 @@
    oauth_rules
    passkeys
    ratelimit
+   refusals
    resource_policy
    signup
    stores

@@ -41,7 +41,7 @@
   <link rel="preload" as="script" href="../../../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../../../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../../../_static/documentation_options.js?v=fb333673"></script>
+    <script src="../../../_static/documentation_options.js?v=5f4bb26a"></script>
     <script src="../../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -411,7 +411,7 @@ window.runMermaid = runMermaid;</script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.1.126" />
+  <meta name="docsearch:version" content="0.1.127" />
   
     
     <script src="../../../_static/searchtools.js"></script>
@@ -745,6 +745,7 @@ window.runMermaid = runMermaid;</script>
 <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.auth.end_dates</span><span class="w"> </span><span class="kn">import</span> <span class="n">EndDateBody</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.auth.grants</span><span class="w"> </span><span class="kn">import</span> <span class="n">GrantError</span><span class="p">,</span> <span class="n">parse_expires_at</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.auth.shares</span><span class="w"> </span><span class="kn">import</span> <span class="n">ShareError</span><span class="p">,</span> <span class="n">ShareStore</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.refusals</span><span class="w"> </span><span class="kn">import</span> <span class="n">RefusalRoute</span>
 
 
 <span class="k">class</span><span class="w"> </span><span class="nc">_ShareBody</span><span class="p">(</span><span class="n">EndDateBody</span><span class="p">):</span>
@@ -801,7 +802,7 @@ window.runMermaid = runMermaid;</script>
 <span class="sd">    apps and ``user_store = true`` apps); a share in any other app is refused,</span>
 <span class="sd">    since there would be nothing to share. A callable is re-read per request.</span>
 <span class="sd">    """</span>
-    <span class="n">router</span> <span class="o">=</span> <span class="n">APIRouter</span><span class="p">(</span><span class="n">prefix</span><span class="o">=</span><span class="s2">"/auth/shares"</span><span class="p">)</span>
+    <span class="n">router</span> <span class="o">=</span> <span class="n">APIRouter</span><span class="p">(</span><span class="n">prefix</span><span class="o">=</span><span class="s2">"/auth/shares"</span><span class="p">,</span> <span class="n">route_class</span><span class="o">=</span><span class="n">RefusalRoute</span><span class="p">)</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">_apps</span><span class="p">()</span> <span class="o">-&gt;</span> <span class="nb">set</span><span class="p">[</span><span class="nb">str</span><span class="p">]:</span>
         <span class="k">return</span> <span class="nb">set</span><span class="p">(</span><span class="n">store_apps</span><span class="p">()</span> <span class="k">if</span> <span class="nb">callable</span><span class="p">(</span><span class="n">store_apps</span><span class="p">)</span> <span class="k">else</span> <span class="n">store_apps</span><span class="p">)</span>

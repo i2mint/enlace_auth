@@ -41,7 +41,7 @@
   <link rel="preload" as="script" href="../../../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../../../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../../../_static/documentation_options.js?v=fb333673"></script>
+    <script src="../../../_static/documentation_options.js?v=5f4bb26a"></script>
     <script src="../../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -411,7 +411,7 @@ window.runMermaid = runMermaid;</script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.1.126" />
+  <meta name="docsearch:version" content="0.1.127" />
   
     
     <script src="../../../_static/searchtools.js"></script>
@@ -1045,10 +1045,15 @@ window.runMermaid = runMermaid;</script>
 
 <span class="n">_LONG_ENOUGH</span> <span class="o">=</span> <span class="s2">"Le mot de passe doit compter au moins </span><span class="si">{}</span><span class="s2"> caractères."</span>
 <span class="n">_SLOW_DOWN</span> <span class="o">=</span> <span class="s2">"Trop de demandes. Patientez un moment, puis réessayez."</span>
+<span class="c1">#: What :mod:`enlace_auth.refusals` says of a text on any of those pages.</span>
+<span class="n">_HALF_A_CHARACTER</span> <span class="o">=</span> <span class="p">{</span>
+    <span class="s2">"This holds a character that is not whole. Type it again."</span><span class="p">:</span> <span class="s2">"Un caractère de cette saisie est incomplet. Saisissez-le à nouveau."</span>
+<span class="p">}</span>
 <span class="c1">#: The same for what only some pages can be told, by what they are about. ``{}`` stands</span>
 <span class="c1">#: for whatever the server says there (a number, a name), in the order it says it.</span>
 <span class="n">_SERVER_FR_ABOUT</span> <span class="o">=</span> <span class="p">{</span>
     <span class="s2">"passwords"</span><span class="p">:</span> <span class="p">{</span>
+        <span class="o">**</span><span class="n">_HALF_A_CHARACTER</span><span class="p">,</span>
         <span class="s2">"Too many wrong passwords from here. Try again in </span><span class="si">{}</span><span class="s2"> min."</span><span class="p">:</span> <span class="s2">"Trop de mots de passe incorrects envoyés d'ici. Réessayez dans </span><span class="si">{}</span><span class="s2"> min."</span><span class="p">,</span>
         <span class="s2">"Too many requests. Wait a while, then try again."</span><span class="p">:</span> <span class="n">_SLOW_DOWN</span><span class="p">,</span>
         <span class="s2">"This reset link is invalid, expired, or already used."</span><span class="p">:</span> <span class="s2">"Ce lien est invalide, a expiré, ou a déjà servi."</span><span class="p">,</span>
@@ -1059,6 +1064,7 @@ window.runMermaid = runMermaid;</script>
         <span class="s2">"Unknown app '</span><span class="si">{}</span><span class="s2">'"</span><span class="p">:</span> <span class="s2">"Application inconnue : </span><span class="si">{}</span><span class="s2">."</span><span class="p">,</span>
     <span class="p">},</span>
     <span class="s2">"email"</span><span class="p">:</span> <span class="p">{</span>
+        <span class="o">**</span><span class="n">_HALF_A_CHARACTER</span><span class="p">,</span>
         <span class="s2">"Too many requests. Wait a while, then try again."</span><span class="p">:</span> <span class="n">_SLOW_DOWN</span><span class="p">,</span>
         <span class="n">_EN</span><span class="p">[</span><span class="s2">"wrong_code"</span><span class="p">]:</span> <span class="n">_FR</span><span class="p">[</span><span class="s2">"wrong_code"</span><span class="p">],</span>
         <span class="n">_EN</span><span class="p">[</span><span class="s2">"signup_closed"</span><span class="p">]:</span> <span class="n">_FR</span><span class="p">[</span><span class="s2">"signup_closed"</span><span class="p">],</span>
@@ -1070,6 +1076,7 @@ window.runMermaid = runMermaid;</script>
         <span class="s2">"This address cannot be used yet: the account it belonged to is not completely deleted. Contact the platform admin."</span><span class="p">:</span> <span class="s2">"Cette adresse ne peut pas encore servir : le compte auquel elle appartenait n'est pas entièrement supprimé. Adressez-vous à l'administrateur."</span><span class="p">,</span>
     <span class="p">},</span>
     <span class="s2">"passkeys"</span><span class="p">:</span> <span class="p">{</span>
+        <span class="o">**</span><span class="n">_HALF_A_CHARACTER</span><span class="p">,</span>
         <span class="s2">"Request failed (</span><span class="si">{}</span><span class="s2">)."</span><span class="p">:</span> <span class="s2">"La demande a échoué (</span><span class="si">{}</span><span class="s2">)."</span><span class="p">,</span>
         <span class="s2">"Malformed passkey response."</span><span class="p">:</span> <span class="s2">"La réponse de votre appareil est illisible. Réessayez."</span><span class="p">,</span>
         <span class="s2">"This passkey request is not valid. Try again."</span><span class="p">:</span> <span class="s2">"Cette demande n'est pas valable. Réessayez."</span><span class="p">,</span>
@@ -1097,6 +1104,7 @@ window.runMermaid = runMermaid;</script>
         <span class="s2">"Not a step-up </span><span class="si">{}</span><span class="s2">."</span><span class="p">:</span> <span class="s2">"Cette demande de confirmation n'est pas valable."</span><span class="p">,</span>
     <span class="p">},</span>
     <span class="s2">"handles"</span><span class="p">:</span> <span class="p">{</span>
+        <span class="o">**</span><span class="n">_HALF_A_CHARACTER</span><span class="p">,</span>
         <span class="s2">"Too many requests; slow down."</span><span class="p">:</span> <span class="n">_SLOW_DOWN</span><span class="p">,</span>
         <span class="s2">"Use at least </span><span class="si">{}</span><span class="s2"> characters."</span><span class="p">:</span> <span class="s2">"Utilisez au moins </span><span class="si">{}</span><span class="s2"> caractères."</span><span class="p">,</span>
         <span class="s2">"Use at most </span><span class="si">{}</span><span class="s2"> characters."</span><span class="p">:</span> <span class="s2">"Utilisez au plus </span><span class="si">{}</span><span class="s2"> caractères."</span><span class="p">,</span>

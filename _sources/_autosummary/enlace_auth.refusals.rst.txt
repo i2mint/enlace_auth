@@ -1,0 +1,18 @@
+enlace\_auth.refusals
+=====================
+
+.. automodule:: enlace_auth.refusals
+
+   
+   .. rubric:: Functions
+
+   .. autosummary::
+   
+      without_the_value
+   
+   .. rubric:: Classes
+
+   .. autosummary::
+   
+      RefusalRoute
+   

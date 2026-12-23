@@ -41,7 +41,7 @@
   <link rel="preload" as="script" href="../../../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../../../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../../../_static/documentation_options.js?v=fb333673"></script>
+    <script src="../../../_static/documentation_options.js?v=5f4bb26a"></script>
     <script src="../../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -411,7 +411,7 @@ window.runMermaid = runMermaid;</script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.1.126" />
+  <meta name="docsearch:version" content="0.1.127" />
   
     
     <script src="../../../_static/searchtools.js"></script>
@@ -770,6 +770,7 @@ window.runMermaid = runMermaid;</script>
 <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.handles.page</span><span class="w"> </span><span class="kn">import</span> <span class="n">render_choose_page</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.handles.registry</span><span class="w"> </span><span class="kn">import</span> <span class="n">HandleError</span><span class="p">,</span> <span class="n">HandleRegistry</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.ratelimit</span><span class="w"> </span><span class="kn">import</span> <span class="n">AccountKey</span><span class="p">,</span> <span class="n">RateLimiter</span><span class="p">,</span> <span class="n">SlidingWindowLimiter</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.refusals</span><span class="w"> </span><span class="kn">import</span> <span class="n">RefusalRoute</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.signup.texts</span><span class="w"> </span><span class="kn">import</span> <span class="n">pick_lang</span>
 
 <span class="c1">#: HTTP status of each HandleError code</span>
@@ -820,7 +821,7 @@ window.runMermaid = runMermaid;</script>
 <span class="sd">    once the body has come, and again under the registry's lock: by then the account may</span>
 <span class="sd">    be deleted, and its address somebody else's.</span>
 <span class="sd">    """</span>
-    <span class="n">router</span> <span class="o">=</span> <span class="n">APIRouter</span><span class="p">(</span><span class="n">prefix</span><span class="o">=</span><span class="s2">"/auth/handles"</span><span class="p">)</span>
+    <span class="n">router</span> <span class="o">=</span> <span class="n">APIRouter</span><span class="p">(</span><span class="n">prefix</span><span class="o">=</span><span class="s2">"/auth/handles"</span><span class="p">,</span> <span class="n">route_class</span><span class="o">=</span><span class="n">RefusalRoute</span><span class="p">)</span>
     <span class="n">allow</span> <span class="o">=</span> <span class="n">rate_limiter</span> <span class="ow">or</span> <span class="n">SlidingWindowLimiter</span><span class="p">({})</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">_me</span><span class="p">(</span><span class="n">request</span><span class="p">:</span> <span class="n">Request</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>

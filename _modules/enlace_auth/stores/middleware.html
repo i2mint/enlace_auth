@@ -41,7 +41,7 @@
   <link rel="preload" as="script" href="../../../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../../../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../../../_static/documentation_options.js?v=fb333673"></script>
+    <script src="../../../_static/documentation_options.js?v=5f4bb26a"></script>
     <script src="../../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -411,7 +411,7 @@ window.runMermaid = runMermaid;</script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.1.126" />
+  <meta name="docsearch:version" content="0.1.127" />
   
     
     <script src="../../../_static/searchtools.js"></script>
@@ -745,10 +745,10 @@ window.runMermaid = runMermaid;</script>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">fastapi</span><span class="w"> </span><span class="kn">import</span> <span class="n">APIRouter</span><span class="p">,</span> <span class="n">HTTPException</span><span class="p">,</span> <span class="n">Request</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">fastapi.responses</span><span class="w"> </span><span class="kn">import</span> <span class="n">JSONResponse</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">fastapi.routing</span><span class="w"> </span><span class="kn">import</span> <span class="n">APIRoute</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">starlette.concurrency</span><span class="w"> </span><span class="kn">import</span> <span class="n">run_in_threadpool</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">starlette.routing</span><span class="w"> </span><span class="kn">import</span> <span class="n">BaseRoute</span><span class="p">,</span> <span class="n">Match</span><span class="p">,</span> <span class="n">NoMatchFound</span>
 
+<span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.refusals</span><span class="w"> </span><span class="kn">import</span> <span class="n">RefusalRoute</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.stores.prefixed</span><span class="w"> </span><span class="kn">import</span> <span class="n">PrefixedStore</span><span class="p">,</span> <span class="n">json_size</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.stores.saves</span><span class="w"> </span><span class="kn">import</span> <span class="n">SaveLog</span><span class="p">,</span> <span class="n">is_save_id</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.stores.scope</span><span class="w"> </span><span class="kn">import</span> <span class="n">in_scope</span>
@@ -959,7 +959,7 @@ window.runMermaid = runMermaid;</script>
 
 
 
-<span class="k">class</span><span class="w"> </span><span class="nc">_PrivateRoute</span><span class="p">(</span><span class="n">APIRoute</span><span class="p">):</span>
+<span class="k">class</span><span class="w"> </span><span class="nc">_PrivateRoute</span><span class="p">(</span><span class="n">RefusalRoute</span><span class="p">):</span>
 <span class="w">    </span><span class="sd">"""A store route: every response and refusal carries ``PRIVATE_HEADERS``,</span>
 <span class="sd">    ``X-Store-Owner`` once the request's store is known, and ``X-Saves`` once its</span>
 <span class="sd">    value was looked at."""</span>
@@ -1434,7 +1434,7 @@ window.runMermaid = runMermaid;</script>
         <span class="k">try</span><span class="p">:</span>
             <span class="n">raw</span> <span class="o">=</span> <span class="k">await</span> <span class="n">_bounded_body</span><span class="p">(</span><span class="n">request</span><span class="p">)</span>
             <span class="n">body</span> <span class="o">=</span> <span class="n">json</span><span class="o">.</span><span class="n">loads</span><span class="p">(</span><span class="n">raw</span><span class="p">,</span> <span class="n">parse_constant</span><span class="o">=</span><span class="n">_refuse_constant</span><span class="p">)</span>
-        <span class="k">except</span> <span class="ne">ValueError</span> <span class="k">as</span> <span class="n">e</span><span class="p">:</span>
+        <span class="k">except</span> <span class="p">(</span><span class="ne">ValueError</span><span class="p">,</span> <span class="ne">RecursionError</span><span class="p">)</span> <span class="k">as</span> <span class="n">e</span><span class="p">:</span>
             <span class="k">raise</span> <span class="n">HTTPException</span><span class="p">(</span>
                 <span class="n">status_code</span><span class="o">=</span><span class="mi">400</span><span class="p">,</span> <span class="n">detail</span><span class="o">=</span><span class="s2">"Body must be JSON (no NaN or Infinity)"</span>
             <span class="p">)</span> <span class="kn">from</span><span class="w"> </span><span class="nn">e</span>

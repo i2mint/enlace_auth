@@ -41,7 +41,7 @@
   <link rel="preload" as="script" href="../../../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../../../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../../../_static/documentation_options.js?v=fb333673"></script>
+    <script src="../../../_static/documentation_options.js?v=5f4bb26a"></script>
     <script src="../../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -411,7 +411,7 @@ window.runMermaid = runMermaid;</script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.1.126" />
+  <meta name="docsearch:version" content="0.1.127" />
   
     
     <script src="../../../_static/searchtools.js"></script>
@@ -782,6 +782,7 @@ window.runMermaid = runMermaid;</script>
 <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.auth.share_links</span><span class="w"> </span><span class="kn">import</span> <span class="n">hash_token</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.emails</span><span class="w"> </span><span class="kn">import</span> <span class="n">normalize_email</span><span class="p">,</span> <span class="n">resolve_account</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.ratelimit</span><span class="w"> </span><span class="kn">import</span> <span class="n">AccountKey</span><span class="p">,</span> <span class="n">RateLimiter</span><span class="p">,</span> <span class="n">SlidingWindowLimiter</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.refusals</span><span class="w"> </span><span class="kn">import</span> <span class="n">RefusalRoute</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.signup</span><span class="w"> </span><span class="kn">import</span> <span class="n">pages</span> <span class="k">as</span> <span class="n">signup_pages</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.signup.botcheck</span><span class="w"> </span><span class="kn">import</span> <span class="n">BotCheck</span><span class="p">,</span> <span class="n">TimedHoneypot</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.signup.codes</span><span class="w"> </span><span class="kn">import</span> <span class="n">PendingCodes</span>
@@ -951,7 +952,7 @@ window.runMermaid = runMermaid;</script>
 <span class="sd">        terms_version: stored on each account created, as the terms there were; or</span>
 <span class="sd">            what says so when the account is made.</span>
 <span class="sd">    """</span>
-    <span class="n">router</span> <span class="o">=</span> <span class="n">APIRouter</span><span class="p">(</span><span class="n">prefix</span><span class="o">=</span><span class="s2">"/auth"</span><span class="p">)</span>
+    <span class="n">router</span> <span class="o">=</span> <span class="n">APIRouter</span><span class="p">(</span><span class="n">prefix</span><span class="o">=</span><span class="s2">"/auth"</span><span class="p">,</span> <span class="n">route_class</span><span class="o">=</span><span class="n">RefusalRoute</span><span class="p">)</span>
     <span class="n">policy</span> <span class="o">=</span> <span class="n">policy</span> <span class="ow">or</span> <span class="n">SignupPolicy</span><span class="p">(</span><span class="n">default</span><span class="o">=</span><span class="s2">"closed"</span><span class="p">)</span>
     <span class="n">codes</span> <span class="o">=</span> <span class="n">codes</span> <span class="ow">or</span> <span class="n">PendingCodes</span><span class="p">({},</span> <span class="n">signing_key</span><span class="o">=</span><span class="n">signing_key</span><span class="p">)</span>
     <span class="n">_mail_allowed</span><span class="p">,</span> <span class="n">_verify_allowed</span> <span class="o">=</span> <span class="n">make_limit_gates</span><span class="p">(</span>

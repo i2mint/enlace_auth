@@ -60,6 +60,7 @@
 - [enlace_auth.passkeys.routes](_autosummary/enlace_auth.passkeys.routes.html.md): /auth/passkeys/&#42;: add, list and remove passkeys; sign in; step up; redeem.
 - [enlace_auth.passkeys.texts](_autosummary/enlace_auth.passkeys.texts.html.md): The passkey screens’ copy and notification mails, in English and French.
 - [enlace_auth.ratelimit](_autosummary/enlace_auth.ratelimit.html.md): Rate limits over any MutableMapping, in enlace_auth’s per-call shape.
+- [enlace_auth.refusals](_autosummary/enlace_auth.refusals.html.md): What a request is told when its body is not one that a route takes: where, and why.
 - [enlace_auth.resource_policy](_autosummary/enlace_auth.resource_policy.html.md): The OAuth per-connector allowlist: its shape, its parsing and its one rule.
 - [enlace_auth.signup](_autosummary/enlace_auth.signup.html.md): Self-service sign-up and email-code sign-in.
 - [enlace_auth.signup.botcheck](_autosummary/enlace_auth.signup.botcheck.html.md): A cheap check that a sign-up form was sent by a person.
@@ -77,7 +78,7 @@
 - [enlace_auth.stores.scope](_autosummary/enlace_auth.stores.scope.html.md): Which keys of a per-user store a scoped share reaches.
 - [enlace_auth.stores.validation](_autosummary/enlace_auth.stores.validation.html.md): Key sanitization for user-supplied store keys.
 - [For AI agents](ai-agents.html.md): enlace_auth ships artifacts for coding agents alongside its code. This page lists
-- [About this build](about-this-build.html.md): This documentation was built on 2026-12-23 11:30 UTC from commit 3b51db3 on branch main, for enlace&#95;...
+- [About this build](about-this-build.html.md): This documentation was built on 2026-12-23 14:00 UTC from commit ed32f8f on branch main, for enlace&#95;...
 
 ## Optional
 

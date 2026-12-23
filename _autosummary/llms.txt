@@ -58,6 +58,7 @@
 - [enlace_auth.passkeys.routes](enlace_auth.passkeys.routes.html.md): /auth/passkeys/&#42;: add, list and remove passkeys; sign in; step up; redeem.
 - [enlace_auth.passkeys.texts](enlace_auth.passkeys.texts.html.md): The passkey screens’ copy and notification mails, in English and French.
 - [enlace_auth.ratelimit](enlace_auth.ratelimit.html.md): Rate limits over any MutableMapping, in enlace_auth’s per-call shape.
+- [enlace_auth.refusals](enlace_auth.refusals.html.md): What a request is told when its body is not one that a route takes: where, and why.
 - [enlace_auth.resource_policy](enlace_auth.resource_policy.html.md): The OAuth per-connector allowlist: its shape, its parsing and its one rule.
 - [enlace_auth.signup](enlace_auth.signup.html.md): Self-service sign-up and email-code sign-in.
 - [enlace_auth.signup.botcheck](enlace_auth.signup.botcheck.html.md): A cheap check that a sign-up form was sent by a person.
