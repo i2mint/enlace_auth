@@ -98,5 +98,12 @@ True
 
 True iff `BASE64URL(SHA256(verifier)) == challenge` (PKCE S256, RFC 7636).
 
+Either comes from the client: one with a character outside ASCII matches nothing.
+
+```pycon
+>>> verify_pkce_s256("é" * 43, "x"), verify_pkce_s256("a" * 43, "é")
+(False, False)
+```
+
 * **Return type:**
   [`bool`](https://docs.python.org/3/builtins/functions.html#bool)

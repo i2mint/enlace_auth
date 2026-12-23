@@ -30,6 +30,7 @@
 - [enlace_auth.auth.step_up](enlace_auth.auth.step_up.html.md): Step-up proofs and step-up requests, independent of how the person confirmed.
 - [enlace_auth.conditions](enlace_auth.conditions.html.md): Conditions to accept before an app opens: the gate’s third answer.
 - [enlace_auth.conditions.backend](enlace_auth.conditions.backend.html.md): What an app’s own backend asks about conditions: request.state.conditions.
+- [enlace_auth.conditions.connectors](enlace_auth.conditions.connectors.html.md): What must be accepted before a connector gets a token.
 - [enlace_auth.conditions.pages](enlace_auth.conditions.pages.html.md): The two pages of conditions: what is asked before an app opens, and what was.
 - [enlace_auth.conditions.routes](enlace_auth.conditions.routes.html.md): /auth/conditions: read what is asked, accept it, see it again, take it back.
 - [enlace_auth.conditions.service](enlace_auth.conditions.service.html.md): From &#91;auth.conditions&#93; to the check that the gate makes for each request.

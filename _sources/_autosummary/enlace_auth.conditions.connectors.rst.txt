@@ -1,0 +1,12 @@
+enlace\_auth.conditions.connectors
+==================================
+
+.. automodule:: enlace_auth.conditions.connectors
+
+   
+   .. rubric:: Classes
+
+   .. autosummary::
+   
+      ConnectorConditions
+   

@@ -41,7 +41,7 @@
   <link rel="preload" as="script" href="../../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../../_static/documentation_options.js?v=c5e348cc"></script>
+    <script src="../../_static/documentation_options.js?v=619bccd5"></script>
     <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -411,7 +411,7 @@ window.runMermaid = runMermaid;</script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.1.114" />
+  <meta name="docsearch:version" content="0.1.115" />
   
     
     <script src="../../_static/searchtools.js"></script>
@@ -743,6 +743,7 @@ window.runMermaid = runMermaid;</script>
 <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.resource_policy</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
     <span class="n">check_require_consent</span><span class="p">,</span>
     <span class="n">parse_resource_allowlist</span><span class="p">,</span>
+    <span class="n">parse_resource_conditions</span><span class="p">,</span>
     <span class="n">parse_resource_display_names</span><span class="p">,</span>
 <span class="p">)</span>
 
@@ -935,6 +936,15 @@ window.runMermaid = runMermaid;</script>
             <span class="s2">"product — never fall back to a specific connector's name."</span>
         <span class="p">),</span>
     <span class="p">)</span>
+    <span class="n">resource_conditions</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">]]</span> <span class="o">=</span> <span class="n">Field</span><span class="p">(</span>
+        <span class="n">default_factory</span><span class="o">=</span><span class="nb">dict</span><span class="p">,</span>
+        <span class="n">description</span><span class="o">=</span><span class="p">(</span>
+            <span class="s2">"What must be accepted before a connector gets a token: maps a connector "</span>
+            <span class="s2">"resource URL (the same key resource_allowlist uses) to conditions of "</span>
+            <span class="s2">"[auth.conditions]. Asked before the consent screen, and again at every "</span>
+            <span class="s2">"refresh."</span>
+        <span class="p">),</span>
+    <span class="p">)</span>
 
     <span class="nd">@model_validator</span><span class="p">(</span><span class="n">mode</span><span class="o">=</span><span class="s2">"after"</span><span class="p">)</span>
     <span class="k">def</span><span class="w"> </span><span class="nf">_check_resource_policy</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="s2">"OAuthServerConfig"</span><span class="p">:</span>
@@ -943,7 +953,7 @@ window.runMermaid = runMermaid;</script>
 <span class="sd">        A disabled server issues no tokens, so it may go without an allowlist; one</span>
 <span class="sd">        that is written out is still checked, because the dashboard reports it.</span>
 <span class="sd">        """</span>
-        <span class="n">parse_resource_allowlist</span><span class="p">(</span>
+        <span class="n">listed</span> <span class="o">=</span> <span class="n">parse_resource_allowlist</span><span class="p">(</span>
             <span class="bp">self</span><span class="o">.</span><span class="n">resource_allowlist</span><span class="p">,</span>
             <span class="n">allow_unlisted_resources</span><span class="o">=</span><span class="p">(</span>
                 <span class="bp">self</span><span class="o">.</span><span class="n">allow_unlisted_resources</span>
@@ -951,6 +961,7 @@ window.runMermaid = runMermaid;</script>
             <span class="p">),</span>
         <span class="p">)</span>
         <span class="n">parse_resource_display_names</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">resource_display_names</span><span class="p">)</span>
+        <span class="n">parse_resource_conditions</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">resource_conditions</span><span class="p">,</span> <span class="n">listed</span><span class="o">=</span><span class="n">listed</span><span class="p">)</span>
         <span class="n">check_require_consent</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">require_consent</span><span class="p">)</span>
         <span class="k">return</span> <span class="bp">self</span></div>
 
@@ -1421,11 +1432,19 @@ window.runMermaid = runMermaid;</script>
     <span class="p">)</span>
 
     <span class="nd">@model_validator</span><span class="p">(</span><span class="n">mode</span><span class="o">=</span><span class="s2">"after"</span><span class="p">)</span>
-    <span class="k">def</span><span class="w"> </span><span class="nf">_check_terms_condition</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="s2">"AuthConfig"</span><span class="p">:</span>
-        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">signup</span><span class="o">.</span><span class="n">terms_condition</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="ow">not</span> <span class="bp">self</span><span class="o">.</span><span class="n">conditions</span><span class="o">.</span><span class="n">enabled</span><span class="p">:</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">_check_conditions_are_on</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="s2">"AuthConfig"</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Refuse a setting that names a condition while conditions are off."""</span>
+        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">conditions</span><span class="o">.</span><span class="n">enabled</span><span class="p">:</span>
+            <span class="k">return</span> <span class="bp">self</span>
+        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">signup</span><span class="o">.</span><span class="n">terms_condition</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
             <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
                 <span class="s2">"[auth.signup] terms_condition names a condition, and "</span>
                 <span class="s2">"[auth.conditions] is off: turn it on, or use terms_version"</span>
+            <span class="p">)</span>
+        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">oauth_server</span><span class="o">.</span><span class="n">resource_conditions</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
+                <span class="s2">"[auth.oauth_server.resource_conditions] names conditions, and "</span>
+                <span class="s2">"[auth.conditions] is off: turn it on, or remove the table"</span>
             <span class="p">)</span>
         <span class="k">return</span> <span class="bp">self</span>
 

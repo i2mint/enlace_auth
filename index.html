@@ -44,7 +44,7 @@
   <link rel="preload" as="script" href="_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="_static/documentation_options.js?v=c5e348cc"></script>
+    <script src="_static/documentation_options.js?v=619bccd5"></script>
     <script src="_static/doctools.js?v=fd6eb6e6"></script>
     <script src="_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="_static/clipboard.min.js?v=a7894cd8"></script>
@@ -57,7 +57,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.1.114" />
+  <meta name="docsearch:version" content="0.1.115" />
   
     
     <script src="_static/searchtools.js"></script>
@@ -568,7 +568,7 @@ skill<span class="w"> </span>link-skills<span class="w"> </span><span class="s2"
 </div>
 <p>Whoever has not accepted gets the gate’s own answer: a browser is sent to the page that asks for just that, anything else gets the 403 with <code class="docutils literal notranslate"><span class="pre">accept_url</span></code>. An app may name its own conditions (<code class="docutils literal notranslate"><span class="pre">notes.*</span></code>), and any that its rules name; another one, or one of the wrong kind, answers 503 and the log says why. <code class="docutils literal notranslate"><span class="pre">require_purposes</span></code> takes only conditions with <code class="docutils literal notranslate"><span class="pre">kind</span> <span class="pre">=</span> <span class="pre">&quot;purpose&quot;</span></code>: put it where the data is used, so that taking the consent back holds from the next request. A form that a page posts gets the 403 as JSON, like the path rules’ own: ask on the page that holds the form too. If the app has a handler of its own for <code class="docutils literal notranslate"><span class="pre">HTTPException</span></code>, it must pass <code class="docutils literal notranslate"><span class="pre">exc.headers</span></code> on: the gate knows the refusal by them, and without them the person gets a bare refusal and is never asked (the log says so). Without FastAPI: <code class="docutils literal notranslate"><span class="pre">request.state.conditions.require(&quot;notes.ai&quot;)</span></code>, and answer with the <code class="docutils literal notranslate"><span class="pre">status_code</span></code> and the <code class="docutils literal notranslate"><span class="pre">headers</span></code> of the exception it raises; it is <code class="docutils literal notranslate"><span class="pre">None</span></code> when <code class="docutils literal notranslate"><span class="pre">[auth.conditions]</span></code> is off, which is a no. An app that runs in a process of its own (<code class="docutils literal notranslate"><span class="pre">mode</span> <span class="pre">=</span> <span class="pre">&quot;process&quot;</span></code>) has no <code class="docutils literal notranslate"><span class="pre">request.state</span></code> from the platform, so there these answer 503: use path rules.</p>
 </li>
-<li><p><strong>Connectors</strong> (the authorization server below) are not covered: a token is given to an account that accepted nothing, and a connector on a public app that has a rule gets 401, since nobody is signed in to accept it. Write such an app’s rules on the paths its pages use, not on <code class="docutils literal notranslate"><span class="pre">/</span></code>.</p></li>
+<li><p><strong>Connectors</strong> (the authorization server below) carry a token and no session, so the gate cannot ask them. Name what they need for each one, in <code class="docutils literal notranslate"><span class="pre">[auth.oauth_server.resource_conditions]</span></code>: the person accepts it on the way to the consent screen. The rules of an app do not hold for its connector unless they are written there too, and a connector on a public app that has a rule gets 401, since nobody is signed in to accept it: write such an app’s rules on the paths its pages use, not on <code class="docutils literal notranslate"><span class="pre">/</span></code>.</p></li>
 <li><p>A condition asked each time (<code class="docutils literal notranslate"><span class="pre">mode</span> <span class="pre">=</span> <span class="pre">&quot;per_use&quot;</span></code>) cannot be used in a rule yet, nor required by an app’s code (503).</p></li>
 </ul>
 </section>
@@ -608,6 +608,15 @@ connector — the <code class="docutils literal notranslate"><span class="pre">r
 <span class="k">[auth.oauth_server.resource_display_names]</span>
 <span class="s2">"https://apps.example.com/connector-a-mcp"</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"Connector A"</span>
 <span class="s2">"https://apps.example.com/connector-b-mcp"</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"Connector B"</span>
+
+<span class="c1"># What the person must have accepted before the connector gets a token (conditions of</span>
+<span class="c1"># [auth.conditions]), keyed by the SAME resource URL. Asked before the consent screen</span>
+<span class="c1"># and checked at every refresh, so something taken back, or new terms, stops the</span>
+<span class="c1"># connector when its access token ends, and accepting lets it go on.</span>
+<span class="c1"># Every connector here must be in resource_allowlist: without one, a client that spells</span>
+<span class="c1"># the resource in another way would be asked nothing.</span>
+<span class="k">[auth.oauth_server.resource_conditions]</span>
+<span class="s2">"https://apps.example.com/connector-a-mcp"</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[</span><span class="s2">"notes.terms"</span><span class="p">]</span>
 </pre></div>
 </div>
 <section id="keeping-a-connector-alive">
@@ -820,7 +829,7 @@ python<span class="w"> </span>-m<span class="w"> </span>pytest<span class="w"> <
 </section>
 </section>
 
-<p class="epythet-provenance" style="font-size:.8em;opacity:.65;margin-top:2.5em;text-align:right">built 2026-12-23 00:30 UTC from <a href="https://github.com/i2mint/enlace_auth/commit/5896527abda8f362a6ad7be727025e2d3cdc720d">5896527</a> (main) · enlace_auth 0.1.114 · <a href="about-this-build.html">about this build</a></p>
+<p class="epythet-provenance" style="font-size:.8em;opacity:.65;margin-top:2.5em;text-align:right">built 2026-12-23 00:36 UTC from <a href="https://github.com/i2mint/enlace_auth/commit/43dc126f894fa3a3b4a422ca43a4e058dadc412a">43dc126</a> (main) · enlace_auth 0.1.115 · <a href="about-this-build.html">about this build</a></p>
 
                 </article>
               

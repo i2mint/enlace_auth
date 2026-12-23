@@ -18,6 +18,7 @@ enlace\_auth.conditions
    :recursive:
 
    backend
+   connectors
    pages
    routes
    service

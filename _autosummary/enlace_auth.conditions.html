@@ -44,7 +44,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../_static/documentation_options.js?v=c5e348cc"></script>
+    <script src="../_static/documentation_options.js?v=619bccd5"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -58,7 +58,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.1.114" />
+  <meta name="docsearch:version" content="0.1.115" />
   
     
     <script src="../_static/searchtools.js"></script>
@@ -349,6 +349,7 @@
 </details></li>
 <li class="toctree-l2 current active has-children"><a aria-current="page" class="current reference internal" href="#">enlace_auth.conditions</a><details open="open"><summary><span class="toctree-toggle" role="presentation"><i class="fa-solid fa-chevron-down"></i></span></summary><ul>
 <li class="toctree-l3"><a class="reference internal" href="enlace_auth.conditions.backend.html">enlace_auth.conditions.backend</a></li>
+<li class="toctree-l3"><a class="reference internal" href="enlace_auth.conditions.connectors.html">enlace_auth.conditions.connectors</a></li>
 <li class="toctree-l3"><a class="reference internal" href="enlace_auth.conditions.pages.html">enlace_auth.conditions.pages</a></li>
 <li class="toctree-l3"><a class="reference internal" href="enlace_auth.conditions.routes.html">enlace_auth.conditions.routes</a></li>
 <li class="toctree-l3"><a class="reference internal" href="enlace_auth.conditions.service.html">enlace_auth.conditions.service</a></li>
@@ -529,13 +530,16 @@ request. Put it where the data is <em>used</em>, not only where it is collected.
 <tr class="row-odd"><td><p><a class="reference internal" href="enlace_auth.conditions.backend.html#module-enlace_auth.conditions.backend" title="enlace_auth.conditions.backend"><code class="xref py py-obj docutils literal notranslate"><span class="pre">backend</span></code></a></p></td>
 <td><p>What an app's own backend asks about conditions: <code class="docutils literal notranslate"><span class="pre">request.state.conditions</span></code>.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="enlace_auth.conditions.pages.html#module-enlace_auth.conditions.pages" title="enlace_auth.conditions.pages"><code class="xref py py-obj docutils literal notranslate"><span class="pre">pages</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="enlace_auth.conditions.connectors.html#module-enlace_auth.conditions.connectors" title="enlace_auth.conditions.connectors"><code class="xref py py-obj docutils literal notranslate"><span class="pre">connectors</span></code></a></p></td>
+<td><p>What must be accepted before a connector gets a token.</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="enlace_auth.conditions.pages.html#module-enlace_auth.conditions.pages" title="enlace_auth.conditions.pages"><code class="xref py py-obj docutils literal notranslate"><span class="pre">pages</span></code></a></p></td>
 <td><p>The two pages of conditions: what is asked before an app opens, and what was.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="enlace_auth.conditions.routes.html#module-enlace_auth.conditions.routes" title="enlace_auth.conditions.routes"><code class="xref py py-obj docutils literal notranslate"><span class="pre">routes</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="enlace_auth.conditions.routes.html#module-enlace_auth.conditions.routes" title="enlace_auth.conditions.routes"><code class="xref py py-obj docutils literal notranslate"><span class="pre">routes</span></code></a></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">/auth/conditions</span></code>: read what is asked, accept it, see it again, take it back.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="enlace_auth.conditions.service.html#module-enlace_auth.conditions.service" title="enlace_auth.conditions.service"><code class="xref py py-obj docutils literal notranslate"><span class="pre">service</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="enlace_auth.conditions.service.html#module-enlace_auth.conditions.service" title="enlace_auth.conditions.service"><code class="xref py py-obj docutils literal notranslate"><span class="pre">service</span></code></a></p></td>
 <td><p>From <code class="docutils literal notranslate"><span class="pre">[auth.conditions]</span></code> to the check that the gate makes for each request.</p></td>
 </tr>
 </tbody>

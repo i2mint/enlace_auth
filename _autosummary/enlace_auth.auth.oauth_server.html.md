@@ -73,7 +73,7 @@ mode 0600) and reuses it thereafter, so tokens stay verifiable across restarts.
 Signs JWTs (RS256) and publishes the public half as a one-key JWKS for the
 connector’s verifier to fetch.
 
-### enlace_auth.auth.oauth_server.make_oauth_server_router(`*`, session_store, signing_key, cookie_name, session_max_age, client_store, code_store, keys, issuer=None, refresh_store=None, claim_once=None, release_claim=None, consent_claim_once=None, is_active=None, access_token_ttl=3600, refresh_token_ttl=2592000, refresh_reuse_grace=60, refresh_reuse_detection=86400, refresh_family_max_lifetime=7776000, client_ttl=15552000, code_ttl=120, consent_ttl=600, scopes_supported=('mcp:read',), require_consent=True, resource_allowlist=None, allow_unlisted_resources=False, resource_display_names=None, current_identity=None, login_url=None, may_authorize=None)
+### enlace_auth.auth.oauth_server.make_oauth_server_router(`*`, session_store, signing_key, cookie_name, session_max_age, client_store, code_store, keys, issuer=None, refresh_store=None, claim_once=None, release_claim=None, consent_claim_once=None, is_active=None, access_token_ttl=3600, refresh_token_ttl=2592000, refresh_reuse_grace=60, refresh_reuse_detection=86400, refresh_family_max_lifetime=7776000, client_ttl=15552000, code_ttl=120, consent_ttl=600, scopes_supported=('mcp:read',), require_consent=True, resource_allowlist=None, allow_unlisted_resources=False, resource_display_names=None, conditions=None, current_identity=None, login_url=None, may_authorize=None)
 
 Build the OAuth 2.1 authorization-server router (see the module docstring).
 
@@ -138,9 +138,10 @@ would hand any website a code for a signed-in visitor on a cross-site GET
 submitted. Its CSRF token approves exactly one request — this session, this
 client, redirect URI, PKCE challenge, state, scope and resource — and nothing
 after it expires (see `_consent_binding()`). It must be positive. It is
-also **one-shot**: its first submit (approve or deny) spends it, through
-*consent_claim_once*, so a double-click or a replayed POST gets the stale-form
-page instead of a second code (#55). So is the code it leads to, spent through the
+also **one-shot**: the first submit that is answered (approve or deny, not one that
+is sent to accept something first) spends it, through *consent_claim_once*, so a
+double-click or a replayed POST gets the stale-form page instead of a second code
+(#55). So is the code it leads to, spent through the
 same claim when it is exchanged. Like *claim_once* it must be atomic across
 processes. The key is the request’s binding, and a page reload re-mints a token
 for the same binding, so it must remember a claim for as long as the session
@@ -154,6 +155,13 @@ is correct for one connector and wrong — and disclosing — for every other. A
 resource with no entry gets generic copy that names no product at all; never
 default to a specific connector’s name, or the next connector added inherits
 it.
+
+*conditions* says what a person has to accept before a connector acts for them
+([`ConnectorConditions`](enlace_auth.conditions.connectors.html.md#enlace_auth.conditions.connectors.ConnectorConditions)): asked after the
+checks of who may, before the consent page, and again at the code exchange and at
+every refresh. What was not accepted, or was taken back, is `invalid_grant`, and
+the client brings its person to the page that asks. The session is not revoked: it
+goes on once they accept. What cannot be read now is a 503, and ends nothing.
 
 Three seams let a login other than enlace’s sit in front of this server
 (#98), each defaulting to the platform’s own behaviour:

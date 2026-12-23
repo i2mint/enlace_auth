@@ -44,7 +44,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../_static/documentation_options.js?v=c5e348cc"></script>
+    <script src="../_static/documentation_options.js?v=619bccd5"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -58,7 +58,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.1.114" />
+  <meta name="docsearch:version" content="0.1.115" />
   
     
     <script src="../_static/searchtools.js"></script>
@@ -349,6 +349,7 @@
 </details></li>
 <li class="toctree-l2 has-children"><a class="reference internal" href="enlace_auth.conditions.html">enlace_auth.conditions</a><details><summary><span class="toctree-toggle" role="presentation"><i class="fa-solid fa-chevron-down"></i></span></summary><ul>
 <li class="toctree-l3"><a class="reference internal" href="enlace_auth.conditions.backend.html">enlace_auth.conditions.backend</a></li>
+<li class="toctree-l3"><a class="reference internal" href="enlace_auth.conditions.connectors.html">enlace_auth.conditions.connectors</a></li>
 <li class="toctree-l3"><a class="reference internal" href="enlace_auth.conditions.pages.html">enlace_auth.conditions.pages</a></li>
 <li class="toctree-l3"><a class="reference internal" href="enlace_auth.conditions.routes.html">enlace_auth.conditions.routes</a></li>
 <li class="toctree-l3"><a class="reference internal" href="enlace_auth.conditions.service.html">enlace_auth.conditions.service</a></li>
@@ -511,7 +512,10 @@ client registration is open to anyone (i2mint/enlace_auth#46).</p>
 <tr class="row-even"><td><p><a class="reference internal" href="#enlace_auth.resource_policy.parse_resource_allowlist" title="enlace_auth.resource_policy.parse_resource_allowlist"><code class="xref py py-obj docutils literal notranslate"><span class="pre">parse_resource_allowlist</span></code></a>(raw, *[, ...])</p></td>
 <td><p>Validate <em>raw</em> and return <code class="docutils literal notranslate"><span class="pre">{normalized</span> <span class="pre">resource:</span> <span class="pre">lowercased</span> <span class="pre">emails}</span></code>.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#enlace_auth.resource_policy.parse_resource_display_names" title="enlace_auth.resource_policy.parse_resource_display_names"><code class="xref py py-obj docutils literal notranslate"><span class="pre">parse_resource_display_names</span></code></a>(raw)</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#enlace_auth.resource_policy.parse_resource_conditions" title="enlace_auth.resource_policy.parse_resource_conditions"><code class="xref py py-obj docutils literal notranslate"><span class="pre">parse_resource_conditions</span></code></a>(raw, *[, listed])</p></td>
+<td><p>Validate <em>raw</em> and return <code class="docutils literal notranslate"><span class="pre">{normalized</span> <span class="pre">resource:</span> <span class="pre">condition</span> <span class="pre">ids}</span></code>.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#enlace_auth.resource_policy.parse_resource_display_names" title="enlace_auth.resource_policy.parse_resource_display_names"><code class="xref py py-obj docutils literal notranslate"><span class="pre">parse_resource_display_names</span></code></a>(raw)</p></td>
 <td><p>Validate <em>raw</em> and return <code class="docutils literal notranslate"><span class="pre">{normalized</span> <span class="pre">resource:</span> <span class="pre">display</span> <span class="pre">name}</span></code>.</p></td>
 </tr>
 </tbody>
@@ -560,6 +564,25 @@ unlisted resources, so the flag would promise something that does not happen.</p
 <dl class="field-list simple">
 <dt class="field-odd">Return type<span class="colon">:</span></dt>
 <dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">dict</span></code></a>[<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">str</span></code></a>, <a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#frozenset" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">frozenset</span></code></a>[<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">str</span></code></a>]]</span></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="enlace_auth.resource_policy.parse_resource_conditions">
+<span class="sig-prename descclassname"><span class="pre">enlace_auth.resource_policy.</span></span><span class="sig-name descname"><span class="pre">parse_resource_conditions</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">raw</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">listed</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/enlace_auth/resource_policy.html#parse_resource_conditions"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#enlace_auth.resource_policy.parse_resource_conditions" title="Link to this definition">#</a></dt>
+<dd><p>Validate <em>raw</em> and return <code class="docutils literal notranslate"><span class="pre">{normalized</span> <span class="pre">resource:</span> <span class="pre">condition</span> <span class="pre">ids}</span></code>.</p>
+<p>A key that names no connector of <em>listed</em> (the parsed allowlist) is an error: the
+connector it was meant for would ask for nothing. So is any key when nothing is
+listed: a client that spells the resource in another way, or leaves it out, would
+then get a token that nobody was asked for. <code class="docutils literal notranslate"><span class="pre">None</span></code> checks neither.</p>
+<div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="n">parse_resource_conditions</span><span class="p">({</span><span class="s2">"https://a.example/api/x/mcp/"</span><span class="p">:</span> <span class="p">[</span><span class="s2">"x.terms"</span><span class="p">]})</span>
+<span class="go">{'https://a.example/api/x/mcp': ('x.terms',)}</span>
+</pre></div>
+</div>
+<dl class="field-list simple">
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">dict</span></code></a>[<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">str</span></code></a>, <a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#tuple" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">tuple</span></code></a>[<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">str</span></code></a>, <a class="reference external" href="https://docs.python.org/3/builtins/constants.html#Ellipsis" title="(in Python v3.15)"><code class="xref py py-data docutils literal notranslate"><span class="pre">...</span></code></a>]]</span></p>
 </dd>
 </dl>
 </dd></dl>
@@ -629,6 +652,7 @@ a resource is reported rather than silently showing generic consent copy.</p>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.resource_policy.ANY_ACCOUNT"><code class="docutils literal notranslate"><span class="pre">ANY_ACCOUNT</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.resource_policy.normalize_resource"><code class="docutils literal notranslate"><span class="pre">normalize_resource()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.resource_policy.parse_resource_allowlist"><code class="docutils literal notranslate"><span class="pre">parse_resource_allowlist()</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.resource_policy.parse_resource_conditions"><code class="docutils literal notranslate"><span class="pre">parse_resource_conditions()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.resource_policy.parse_resource_display_names"><code class="docutils literal notranslate"><span class="pre">parse_resource_display_names()</span></code></a></li>
 </ul>
   </nav></div>

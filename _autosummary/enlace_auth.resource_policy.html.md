@@ -37,10 +37,11 @@ Pure functions, no web or crypto imports, so the config model can use them.
 
 ### Functions
 
-| [`normalize_resource`](#enlace_auth.resource_policy.normalize_resource)(resource)             | Canonical form of a resource URL: the key both maps use, and the token `aud`.   |
-|-------------------------------------------------------------------------------------------|---------------------------------------------------------------------------------|
-| [`parse_resource_allowlist`](#enlace_auth.resource_policy.parse_resource_allowlist)(raw, \*[, ...]) | Validate *raw* and return `{normalized resource: lowercased emails}`.           |
-| [`parse_resource_display_names`](#enlace_auth.resource_policy.parse_resource_display_names)(raw)        | Validate *raw* and return `{normalized resource: display name}`.                |
+| [`normalize_resource`](#enlace_auth.resource_policy.normalize_resource)(resource)                 | Canonical form of a resource URL: the key both maps use, and the token `aud`.   |
+|-----------------------------------------------------------------------------------------------|---------------------------------------------------------------------------------|
+| [`parse_resource_allowlist`](#enlace_auth.resource_policy.parse_resource_allowlist)(raw, \*[, ...])     | Validate *raw* and return `{normalized resource: lowercased emails}`.           |
+| [`parse_resource_conditions`](#enlace_auth.resource_policy.parse_resource_conditions)(raw, \*[, listed]) | Validate *raw* and return `{normalized resource: condition ids}`.               |
+| [`parse_resource_display_names`](#enlace_auth.resource_policy.parse_resource_display_names)(raw)            | Validate *raw* and return `{normalized resource: display name}`.                |
 
 ### enlace_auth.resource_policy.ANY_ACCOUNT *= '\*'*
 
@@ -81,6 +82,23 @@ unlisted resources, so the flag would promise something that does not happen.
 
 * **Return type:**
   [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`frozenset`](https://docs.python.org/3/builtins/stdtypes.html#frozenset)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str)]]
+
+### enlace_auth.resource_policy.parse_resource_conditions(raw, `*`, listed=None)
+
+Validate *raw* and return `{normalized resource: condition ids}`.
+
+A key that names no connector of *listed* (the parsed allowlist) is an error: the
+connector it was meant for would ask for nothing. So is any key when nothing is
+listed: a client that spells the resource in another way, or leaves it out, would
+then get a token that nobody was asked for. `None` checks neither.
+
+```pycon
+>>> parse_resource_conditions({"https://a.example/api/x/mcp/": ["x.terms"]})
+{'https://a.example/api/x/mcp': ('x.terms',)}
+```
+
+* **Return type:**
+  [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`tuple`](https://docs.python.org/3/builtins/stdtypes.html#tuple)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`...`](https://docs.python.org/3/builtins/constants.html#Ellipsis)]]
 
 ### enlace_auth.resource_policy.parse_resource_display_names(raw)
 

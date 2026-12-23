@@ -118,6 +118,14 @@ owns, and learns nothing of any other condition.
 * **Return type:**
   [`Optional`](https://docs.python.org/3/library/typing.html#typing.Optional)[[`Refusal`](#enlace_auth.conditions.service.Refusal)]
 
+#### missing_of(asking, conditions, `*`, email)
+
+[`missing()`](#enlace_auth.conditions.service.AppConditions.missing), for what the platform itself asks in the name of *asking*:
+any condition there is.
+
+* **Return type:**
+  [`Optional`](https://docs.python.org/3/library/typing.html#typing.Optional)[[`Refusal`](#enlace_auth.conditions.service.Refusal)]
+
 #### named_by(app)
 
 The conditions that *app*’s own rules ask for, or offer beside one they ask
@@ -160,6 +168,13 @@ Whether *ask* was put to *subject*.
 
 * **Return type:**
   [`bool`](https://docs.python.org/3/builtins/functions.html#bool)
+
+#### why_not_asked(condition)
+
+Why nobody could be asked for *condition*; `None` when they can.
+
+* **Return type:**
+  [`Optional`](https://docs.python.org/3/library/typing.html#typing.Optional)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str)]
 
 ### *class* enlace_auth.conditions.service.Ask(who, app, require, offer=(), next=None)
 

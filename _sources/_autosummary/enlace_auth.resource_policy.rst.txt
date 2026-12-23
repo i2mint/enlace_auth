@@ -16,5 +16,6 @@ enlace\_auth.resource\_policy
    
       normalize_resource
       parse_resource_allowlist
+      parse_resource_conditions
       parse_resource_display_names
    

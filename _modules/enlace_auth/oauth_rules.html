@@ -41,7 +41,7 @@
   <link rel="preload" as="script" href="../../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../../_static/documentation_options.js?v=c5e348cc"></script>
+    <script src="../../_static/documentation_options.js?v=619bccd5"></script>
     <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -411,7 +411,7 @@ window.runMermaid = runMermaid;</script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.1.114" />
+  <meta name="docsearch:version" content="0.1.115" />
   
     
     <script src="../../_static/searchtools.js"></script>
@@ -766,7 +766,15 @@ window.runMermaid = runMermaid;</script>
 <div class="viewcode-block" id="verify_pkce_s256">
 <a class="viewcode-back" href="../../_autosummary/enlace_auth.oauth_rules.html#enlace_auth.auth.oauth_server.verify_pkce_s256">[docs]</a>
 <span class="k">def</span><span class="w"> </span><span class="nf">verify_pkce_s256</span><span class="p">(</span><span class="n">verifier</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">challenge</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
-<span class="w">    </span><span class="sd">"""True iff ``BASE64URL(SHA256(verifier)) == challenge`` (PKCE S256, RFC 7636)."""</span>
+<span class="w">    </span><span class="sd">"""True iff ``BASE64URL(SHA256(verifier)) == challenge`` (PKCE S256, RFC 7636).</span>
+
+<span class="sd">    Either comes from the client: one with a character outside ASCII matches nothing.</span>
+
+<span class="sd">    &gt;&gt;&gt; verify_pkce_s256("\u00e9" * 43, "x"), verify_pkce_s256("a" * 43, "\u00e9")</span>
+<span class="sd">    (False, False)</span>
+<span class="sd">    """</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="p">(</span><span class="n">verifier</span><span class="o">.</span><span class="n">isascii</span><span class="p">()</span> <span class="ow">and</span> <span class="n">challenge</span><span class="o">.</span><span class="n">isascii</span><span class="p">()):</span>
+        <span class="k">return</span> <span class="kc">False</span>
     <span class="n">expected</span> <span class="o">=</span> <span class="n">b64url</span><span class="p">(</span><span class="n">hashlib</span><span class="o">.</span><span class="n">sha256</span><span class="p">(</span><span class="n">verifier</span><span class="o">.</span><span class="n">encode</span><span class="p">(</span><span class="s2">"ascii"</span><span class="p">))</span><span class="o">.</span><span class="n">digest</span><span class="p">())</span>
     <span class="k">return</span> <span class="n">secrets</span><span class="o">.</span><span class="n">compare_digest</span><span class="p">(</span><span class="n">expected</span><span class="p">,</span> <span class="n">challenge</span><span class="p">)</span></div>
 

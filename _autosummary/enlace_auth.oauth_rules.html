@@ -44,7 +44,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../_static/documentation_options.js?v=c5e348cc"></script>
+    <script src="../_static/documentation_options.js?v=619bccd5"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -58,7 +58,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.1.114" />
+  <meta name="docsearch:version" content="0.1.115" />
   
     
     <script src="../_static/searchtools.js"></script>
@@ -349,6 +349,7 @@
 </details></li>
 <li class="toctree-l2 has-children"><a class="reference internal" href="enlace_auth.conditions.html">enlace_auth.conditions</a><details><summary><span class="toctree-toggle" role="presentation"><i class="fa-solid fa-chevron-down"></i></span></summary><ul>
 <li class="toctree-l3"><a class="reference internal" href="enlace_auth.conditions.backend.html">enlace_auth.conditions.backend</a></li>
+<li class="toctree-l3"><a class="reference internal" href="enlace_auth.conditions.connectors.html">enlace_auth.conditions.connectors</a></li>
 <li class="toctree-l3"><a class="reference internal" href="enlace_auth.conditions.pages.html">enlace_auth.conditions.pages</a></li>
 <li class="toctree-l3"><a class="reference internal" href="enlace_auth.conditions.routes.html">enlace_auth.conditions.routes</a></li>
 <li class="toctree-l3"><a class="reference internal" href="enlace_auth.conditions.service.html">enlace_auth.conditions.service</a></li>
@@ -585,6 +586,11 @@ loopback <code class="docutils literal notranslate"><span class="pre">http</span
 <dt class="sig sig-object py" id="enlace_auth.oauth_rules.verify_pkce_s256">
 <span class="sig-prename descclassname"><span class="pre">enlace_auth.oauth_rules.</span></span><span class="sig-name descname"><span class="pre">verify_pkce_s256</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">verifier</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">challenge</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/enlace_auth/oauth_rules.html#verify_pkce_s256"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#enlace_auth.oauth_rules.verify_pkce_s256" title="Link to this definition">#</a></dt>
 <dd><p>True iff <code class="docutils literal notranslate"><span class="pre">BASE64URL(SHA256(verifier))</span> <span class="pre">==</span> <span class="pre">challenge</span></code> (PKCE S256, RFC 7636).</p>
+<p>Either comes from the client: one with a character outside ASCII matches nothing.</p>
+<div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="n">verify_pkce_s256</span><span class="p">(</span><span class="s2">"é"</span> <span class="o">*</span> <span class="mi">43</span><span class="p">,</span> <span class="s2">"x"</span><span class="p">),</span> <span class="n">verify_pkce_s256</span><span class="p">(</span><span class="s2">"a"</span> <span class="o">*</span> <span class="mi">43</span><span class="p">,</span> <span class="s2">"é"</span><span class="p">)</span>
+<span class="go">(False, False)</span>
+</pre></div>
+</div>
 <dl class="field-list simple">
 <dt class="field-odd">Return type<span class="colon">:</span></dt>
 <dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">bool</span></code></a></span></p>
