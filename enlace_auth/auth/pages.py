@@ -428,6 +428,7 @@ def render_login_page(
     password_summary: Optional[str] = None,
     lang: str = "en",
     passkey_section: str = "",
+    provider_section: str = "",
     head: str = "",
 ) -> str:
     """Render the sign-in form.
@@ -444,6 +445,8 @@ def render_login_page(
         lang: the page's language (:mod:`enlace_auth.signup.texts`).
         passkey_section: trusted markup shown first (the passkey button and
             autofill from :mod:`enlace_auth.passkeys.pages`).
+        provider_section: trusted markup shown under the password form (the buttons
+            of the outside providers, when no *email_section* holds them).
         head: trusted markup for the ``<head>`` (the link preview of the page
             asked for, from :mod:`enlace_auth.auth.link_previews`).
     """
@@ -478,6 +481,7 @@ def render_login_page(
 {email_section}
 {password_form}
 {_msg_div(error)}
+{provider_section}
 <div class="nav">
   <a href="/auth/forgot-password">{say("forgot")}</a>
   <a href="/">{say("back_to_apps")}</a>
