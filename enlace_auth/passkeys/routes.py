@@ -59,8 +59,7 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 from pydantic import BaseModel
 
 from enlace_auth.auth.accounts import DISABLED_DETAIL, is_disabled, open_session
-from enlace_auth.auth.cookie_policy import CookiePolicy, request_host
-from enlace_auth.auth.cookies import sign_cookie, verify_cookie
+from enlace_auth.auth.cookie_policy import CookiePolicy, SessionCookies
 from enlace_auth.auth.pages import PRIVATE_PAGE_HEADERS, safe_next
 from enlace_auth.auth.step_up import StepUpError, same_account
 from enlace_auth.passkeys.core import (
@@ -166,14 +165,15 @@ def make_passkey_router(
     """
     router = APIRouter(prefix="/auth/passkeys")
     policy = policy or PasskeyPolicy(frozenset(), count=service.count)
+    session_cookies = SessionCookies(
+        cookie_name,
+        signing_key=signing_key,
+        max_age=session_max_age,
+        policy=CookiePolicy(secure=secure_cookies, domain=cookie_domain),
+    )
 
     def _session(request: Request) -> tuple[Optional[str], Optional[dict]]:
-        token = request.cookies.get(cookie_name)
-        sid = (
-            verify_cookie(token, signing_key, max_age=session_max_age, salt="session")
-            if token
-            else None
-        )
+        sid = session_cookies.session_id(request.headers)
         return sid, (session_store.get(sid) if sid else None)
 
     def _signed_in(request: Request) -> str:
@@ -200,7 +200,11 @@ def make_passkey_router(
         """
         email = _signed_in(request)
         sid, record = _session(request)
-        record = record if isinstance(record, dict) else {}
+        if not isinstance(record, dict) or not same_account(record.get("email"), email):
+            # Not the session that signed this request in. Two spellings of an address
+            # count as one: the platform's gate names the session's own, and another
+            # gate may write it otherwise. (Where both are accounts, only one signs in.)
+            record = {}
         created = record.get("created_at")
         if not isinstance(created, (int, float)) or (
             time.time() - created > fresh_seconds
@@ -243,19 +247,6 @@ def make_passkey_router(
             to=email,
             subject=t(lang, f"mail_{which}_subject"),
             body=t(lang, f"mail_{which}_body", name=name, email=email, site=site),
-        )
-
-    cookies = CookiePolicy(secure=secure_cookies, domain=cookie_domain)
-
-    def _set_session_cookie(
-        request: Request, response: Response, session_id: str
-    ) -> None:
-        cookies.set_cookie(
-            response,
-            cookie_name,
-            sign_cookie(session_id, signing_key, salt="session"),
-            max_age=session_max_age,
-            host=request_host(request.headers),
         )
 
     # ----- the browser helper ----------------------------------------------
@@ -428,7 +419,7 @@ def make_passkey_router(
         session_id = open_session(
             session_store, user_store, email, method="passkey", still=still_theirs
         )
-        _set_session_cookie(request, response, session_id)
+        session_cookies.set(request, response, session_id)
         next_url = safe_next(body.next, cookie_domain=cookie_domain)
         return {"ok": True, "email": email, "next": next_url}
 

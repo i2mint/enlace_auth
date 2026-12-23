@@ -61,12 +61,12 @@ _logger = logging.getLogger("enlace_auth")
 def _make_signed_in(session_store, *, cookie_name, signing_key, max_age):
     """Return ``signed_in(request)``: whether the session that the gate let this request
     in with is there now. A store that cannot be read raises: it is no yes."""
-    from enlace_auth.auth.cookie_policy import first_cookie
-    from enlace_auth.auth.cookies import verify_cookie
+    from enlace_auth.auth.cookie_policy import SessionCookies
+
+    cookies = SessionCookies(cookie_name, signing_key=signing_key, max_age=max_age)
 
     def signed_in(request) -> bool:
-        cookie = first_cookie(request.headers, cookie_name) or ""  # as the gate does
-        session_id = verify_cookie(cookie, signing_key, max_age=max_age, salt="session")
+        session_id = cookies.session_id(request.headers)
         session = session_store.get(session_id) if session_id else None
         email = getattr(request.state, "user_email", None)
         return bool(email) and (session or {}).get("email") == email
