@@ -27,6 +27,7 @@ enlace\_auth.config
       OAuthProviderConfig
       OAuthServerConfig
       PasskeysConfig
+      SigninLimitsConfig
       SignupConfig
       SignupLimitsConfig
       StoreBackendConfig

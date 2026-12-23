@@ -44,7 +44,7 @@
   <link rel="preload" as="script" href="_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="_static/documentation_options.js?v=94c222a7"></script>
+    <script src="_static/documentation_options.js?v=30baa6be"></script>
     <script src="_static/doctools.js?v=fd6eb6e6"></script>
     <script src="_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="_static/clipboard.min.js?v=a7894cd8"></script>
@@ -57,7 +57,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.1.120" />
+  <meta name="docsearch:version" content="0.1.121" />
   
     
     <script src="_static/searchtools.js"></script>
@@ -515,6 +515,17 @@ skill<span class="w"> </span>link-skills<span class="w"> </span><span class="s2"
 <li><p><code class="docutils literal notranslate"><span class="pre">registration_open</span> <span class="pre">=</span> <span class="pre">true</span></code> still works and means <code class="docutils literal notranslate"><span class="pre">default</span> <span class="pre">=</span> <span class="pre">&quot;open&quot;</span></code>. <code class="docutils literal notranslate"><span class="pre">/auth/register</span></code> (email plus a password of at least 15 characters) now mails a code too, and creates the account at verify.</p></li>
 </ul>
 </section>
+<section id="wrong-passwords">
+<h3>Wrong passwords<a class="headerlink" href="#wrong-passwords" title="Link to this heading">#</a></h3>
+<p>One client may send 10 wrong passwords for one account, and 100 for one <code class="docutils literal notranslate"><span class="pre">protected:shared</span></code> app, in five minutes; then the answer is 429 with a <code class="docutils literal notranslate"><span class="pre">Retry-After</span></code>, whatever the password. Failures are counted per client address and account together, so a stranger elsewhere shuts nobody out; right passwords are not counted. A browser already signed in to the account has a count of its own for its password. People behind one address share theirs for an app’s password, but for those who are signed in, who each have their own: raise that number for a large room, and where sign-up is open, choose an app’s password that would hold without a limit.</p>
+<p>Behind a proxy, <code class="docutils literal notranslate"><span class="pre">[platform]</span> <span class="pre">trusted_proxies</span></code> must name it (or <code class="docutils literal notranslate"><span class="pre">trust_unix_socket</span></code>, for a socket), unless uvicorn already resolves the client (<code class="docutils literal notranslate"><span class="pre">--forwarded-allow-ips</span></code>; a proxy on the same machine by default). With neither, every client counts as the proxy, and a stranger’s wrong passwords do shut the owner of the account out. The log warns of a proxy that nothing names when it connects from the same machine, network or socket. It cannot tell one with a public address, or a second one behind the first, from a client: name every hop.</p>
+<div class="highlight-toml notranslate"><div class="highlight"><pre><span></span><span class="k">[auth.signin_limits]</span>
+<span class="n">window_seconds</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">300</span>
+<span class="n">failures_per_account</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">10</span>
+<span class="n">failures_per_shared_app</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">100</span>
+</pre></div>
+</div>
+</section>
 <section id="passkeys-and-step-up">
 <h3>Passkeys and step-up<a class="headerlink" href="#passkeys-and-step-up" title="Link to this heading">#</a></h3>
 <p>Off by default; py_webauthn comes with enlace_auth. Turn them on:</p>
@@ -829,7 +840,7 @@ python<span class="w"> </span>-m<span class="w"> </span>pytest<span class="w"> <
 </section>
 </section>
 
-<p class="epythet-provenance" style="font-size:.8em;opacity:.65;margin-top:2.5em;text-align:right">built 2026-12-23 07:56 UTC from <a href="https://github.com/i2mint/enlace_auth/commit/468737ab98587644a2b1b4fb3dddf54f346dcee1">468737a</a> (main) · enlace_auth 0.1.120 · <a href="about-this-build.html">about this build</a></p>
+<p class="epythet-provenance" style="font-size:.8em;opacity:.65;margin-top:2.5em;text-align:right">built 2026-12-23 08:09 UTC from <a href="https://github.com/i2mint/enlace_auth/commit/27c254988028ba50530c43d28ffdc4252e3433b4">27c2549</a> (main) · enlace_auth 0.1.121 · <a href="about-this-build.html">about this build</a></p>
 
                 </article>
               
@@ -874,6 +885,7 @@ python<span class="w"> </span>-m<span class="w"> </span>pytest<span class="w"> <
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#configuration">Configuration</a><ul class="nav section-nav flex-column">
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#one-sign-in-across-sibling-subdomains">One sign-in across sibling subdomains</a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#self-service-sign-up">Self-service sign-up</a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#wrong-passwords">Wrong passwords</a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#passkeys-and-step-up">Passkeys and step-up</a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#conditions-to-accept-first">Conditions to accept first</a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#oauth-2-1-authorization-server-mcp-connectors">OAuth 2.1 authorization server (MCP connectors)</a><ul class="nav section-nav flex-column">

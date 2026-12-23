@@ -41,7 +41,7 @@
   <link rel="preload" as="script" href="../../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../../_static/documentation_options.js?v=94c222a7"></script>
+    <script src="../../_static/documentation_options.js?v=30baa6be"></script>
     <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -411,7 +411,7 @@ window.runMermaid = runMermaid;</script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.1.120" />
+  <meta name="docsearch:version" content="0.1.121" />
   
     
     <script src="../../_static/searchtools.js"></script>
@@ -728,6 +728,8 @@ window.runMermaid = runMermaid;</script>
 <span class="sd">see the same count: the limit is approximate by a few hits, which is what a rate</span>
 <span class="sd">limit needs, and why a hard cap (an attempt counter) must not be built from this.</span>
 
+<span class="sd">:class:`FailureLimit` counts only what failed, for passwords.</span>
+
 <span class="sd">&gt;&gt;&gt; now = [0.0]</span>
 <span class="sd">&gt;&gt;&gt; allow = SlidingWindowLimiter({}, clock=lambda: now[0])</span>
 <span class="sd">&gt;&gt;&gt; [allow("ip:1", limit=2, window=60) for _ in range(3)]</span>
@@ -849,6 +851,76 @@ window.runMermaid = runMermaid;</script>
             <span class="k">except</span> <span class="ne">Exception</span><span class="p">:</span>  <span class="c1"># noqa: BLE001 - raced or damaged: skip it</span>
                 <span class="k">pass</span>
         <span class="k">return</span> <span class="kc">True</span></div>
+
+
+
+<div class="viewcode-block" id="FailureLimit">
+<a class="viewcode-back" href="../../_autosummary/enlace_auth.ratelimit.html#enlace_auth.ratelimit.FailureLimit">[docs]</a>
+<span class="k">class</span><span class="w"> </span><span class="nc">FailureLimit</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""At most *limit* failures per *window* seconds for each key, over *store*.</span>
+
+<span class="sd">    Unlike :class:`SlidingWindowLimiter` it counts only what is reported as failed, so</span>
+<span class="sd">    that people who get it right are not slowed, however many of them share an address.</span>
+<span class="sd">    Ask :meth:`wait` before trying; call :meth:`failed` after a failure. A key that is</span>
+<span class="sd">    over gets free again as its failures age, whatever is asked in between. What this</span>
+<span class="sd">    process counted holds also while *store* cannot be read or written.</span>
+
+<span class="sd">    &gt;&gt;&gt; now = [0.0]</span>
+<span class="sd">    &gt;&gt;&gt; tries = FailureLimit(limit=2, window=60, clock=lambda: now[0])</span>
+<span class="sd">    &gt;&gt;&gt; tries.failed("ann"); tries.wait("ann")</span>
+<span class="sd">    0.0</span>
+<span class="sd">    &gt;&gt;&gt; now[0] = 10.0</span>
+<span class="sd">    &gt;&gt;&gt; tries.failed("ann"); tries.wait("ann"), tries.wait("bea")</span>
+<span class="sd">    (50.0, 0.0)</span>
+<span class="sd">    &gt;&gt;&gt; now[0] = 60.0</span>
+<span class="sd">    &gt;&gt;&gt; tries.wait("ann")</span>
+<span class="sd">    0.0</span>
+<span class="sd">    """</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span>
+        <span class="bp">self</span><span class="p">,</span>
+        <span class="n">store</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">MutableMapping</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+        <span class="o">*</span><span class="p">,</span>
+        <span class="n">limit</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="mi">10</span><span class="p">,</span>
+        <span class="n">window</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="mi">300</span><span class="p">,</span>
+        <span class="n">clock</span><span class="p">:</span> <span class="n">Callable</span><span class="p">[[],</span> <span class="nb">float</span><span class="p">]</span> <span class="o">=</span> <span class="n">time</span><span class="o">.</span><span class="n">time</span><span class="p">,</span>
+    <span class="p">):</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_clock</span> <span class="o">=</span> <span class="n">clock</span>
+        <span class="c1"># Its namespace keeps the entries apart from the other limits in one store.</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_counts</span> <span class="o">=</span> <span class="p">[</span>
+            <span class="n">MappingSlidingWindowLimiter</span><span class="p">(</span>
+                <span class="n">Rate</span><span class="p">(</span><span class="n">limit</span><span class="p">,</span> <span class="n">window</span><span class="p">),</span> <span class="n">each</span><span class="p">,</span> <span class="n">namespace</span><span class="o">=</span><span class="s2">"failures"</span><span class="p">,</span> <span class="n">clock</span><span class="o">=</span><span class="n">clock</span>
+            <span class="p">)</span>
+            <span class="k">for</span> <span class="n">each</span> <span class="ow">in</span> <span class="p">([</span><span class="kc">None</span><span class="p">]</span> <span class="k">if</span> <span class="n">store</span> <span class="ow">is</span> <span class="kc">None</span> <span class="k">else</span> <span class="p">[</span><span class="kc">None</span><span class="p">,</span> <span class="n">store</span><span class="p">])</span>
+        <span class="p">]</span>
+
+<div class="viewcode-block" id="FailureLimit.wait">
+<a class="viewcode-back" href="../../_autosummary/enlace_auth.ratelimit.html#enlace_auth.ratelimit.FailureLimit.wait">[docs]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">wait</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">key</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">float</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Seconds until *key* may try again; ``0.0`` when it may now."""</span>
+        <span class="k">return</span> <span class="nb">max</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_wait</span><span class="p">(</span><span class="n">count</span><span class="p">,</span> <span class="n">key</span><span class="p">)</span> <span class="k">for</span> <span class="n">count</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">_counts</span><span class="p">)</span></div>
+
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">_wait</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">count</span><span class="p">:</span> <span class="n">MappingSlidingWindowLimiter</span><span class="p">,</span> <span class="n">key</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">float</span><span class="p">:</span>
+        <span class="n">rate</span><span class="p">,</span> <span class="n">now</span> <span class="o">=</span> <span class="n">count</span><span class="o">.</span><span class="n">rate</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">_clock</span><span class="p">()</span>
+        <span class="k">try</span><span class="p">:</span>
+            <span class="n">times</span> <span class="o">=</span> <span class="n">count</span><span class="o">.</span><span class="n">store</span><span class="p">[</span><span class="n">count</span><span class="o">.</span><span class="n">store_key</span><span class="p">(</span><span class="n">key</span><span class="p">)]</span>
+            <span class="n">recent</span> <span class="o">=</span> <span class="nb">sorted</span><span class="p">(</span><span class="n">t</span> <span class="k">for</span> <span class="n">t</span> <span class="ow">in</span> <span class="n">times</span> <span class="k">if</span> <span class="mi">0</span> <span class="o">&lt;=</span> <span class="n">now</span> <span class="o">-</span> <span class="n">t</span> <span class="o">&lt;</span> <span class="n">rate</span><span class="o">.</span><span class="n">window</span><span class="p">)</span>
+        <span class="k">except</span> <span class="ne">Exception</span><span class="p">:</span>  <span class="c1"># noqa: BLE001 - none yet, or damaged: as if there were none</span>
+            <span class="k">return</span> <span class="mf">0.0</span>
+        <span class="k">return</span> <span class="p">(</span>
+            <span class="n">recent</span><span class="p">[</span><span class="o">-</span><span class="n">rate</span><span class="o">.</span><span class="n">limit</span><span class="p">]</span> <span class="o">+</span> <span class="n">rate</span><span class="o">.</span><span class="n">window</span> <span class="o">-</span> <span class="n">now</span>
+            <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">recent</span><span class="p">)</span> <span class="o">&gt;=</span> <span class="n">rate</span><span class="o">.</span><span class="n">limit</span>
+            <span class="k">else</span> <span class="mf">0.0</span>
+        <span class="p">)</span>
+
+<div class="viewcode-block" id="FailureLimit.failed">
+<a class="viewcode-back" href="../../_autosummary/enlace_auth.ratelimit.html#enlace_auth.ratelimit.FailureLimit.failed">[docs]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">failed</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">key</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Count a failure of *key*."""</span>
+        <span class="k">for</span> <span class="n">count</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">_counts</span><span class="p">:</span>
+            <span class="n">count</span><span class="o">.</span><span class="n">acquire</span><span class="p">(</span><span class="n">key</span><span class="p">)</span></div>
+</div>
 
 </pre></div>
 

@@ -41,7 +41,7 @@
   <link rel="preload" as="script" href="../../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../../_static/documentation_options.js?v=94c222a7"></script>
+    <script src="../../_static/documentation_options.js?v=30baa6be"></script>
     <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -411,7 +411,7 @@ window.runMermaid = runMermaid;</script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.1.120" />
+  <meta name="docsearch:version" content="0.1.121" />
   
     
     <script src="../../_static/searchtools.js"></script>
@@ -1625,6 +1625,36 @@ window.runMermaid = runMermaid;</script>
     <span class="p">)</span>
 
 
+<span class="k">def</span><span class="w"> </span><span class="nf">_is_unnamed_proxy</span><span class="p">(</span><span class="n">peer</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">],</span> <span class="n">forwarded</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">],</span> <span class="n">trusted</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Whether *peer* (None: a unix socket) passed on requests of others, unnamed.</span>
+
+<span class="sd">    Only one on this machine or network is told from a client that sends the header</span>
+<span class="sd">    itself. A peer that is among the *forwarded* addresses is a client: the server</span>
+<span class="sd">    (uvicorn's ``--forwarded-allow-ips``) read the header and put it there.</span>
+
+<span class="sd">    &gt;&gt;&gt; from ipaddress import ip_network</span>
+<span class="sd">    &gt;&gt;&gt; peers = "127.0.0.1", "100.64.0.1", None, "9.9.9.9"</span>
+<span class="sd">    &gt;&gt;&gt; [_is_unnamed_proxy(peer, "8.8.8.8", []) for peer in peers]</span>
+<span class="sd">    [True, True, True, False]</span>
+<span class="sd">    &gt;&gt;&gt; _is_unnamed_proxy("::ffff:127.0.0.1", "8.8.8.8", [ip_network("127.0.0.0/8")])</span>
+<span class="sd">    False</span>
+<span class="sd">    &gt;&gt;&gt; [_is_unnamed_proxy("10.0.0.7", hops, []) for hops in ("10.0.0.7", None)]</span>
+<span class="sd">    [False, False]</span>
+<span class="sd">    """</span>
+    <span class="kn">from</span><span class="w"> </span><span class="nn">enlace.ratelimit</span><span class="w"> </span><span class="kn">import</span> <span class="n">parse_address</span>
+
+    <span class="k">if</span> <span class="ow">not</span> <span class="n">forwarded</span><span class="p">:</span>
+        <span class="k">return</span> <span class="kc">False</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="n">peer</span><span class="p">:</span>
+        <span class="k">return</span> <span class="kc">True</span>
+    <span class="n">address</span> <span class="o">=</span> <span class="n">parse_address</span><span class="p">(</span><span class="n">peer</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">address</span> <span class="ow">is</span> <span class="kc">None</span> <span class="ow">or</span> <span class="n">address</span><span class="o">.</span><span class="n">is_global</span><span class="p">:</span>
+        <span class="k">return</span> <span class="kc">False</span>
+    <span class="k">if</span> <span class="nb">any</span><span class="p">(</span><span class="n">address</span> <span class="ow">in</span> <span class="n">network</span> <span class="k">for</span> <span class="n">network</span> <span class="ow">in</span> <span class="n">trusted</span><span class="p">):</span>
+        <span class="k">return</span> <span class="kc">False</span>
+    <span class="k">return</span> <span class="n">address</span> <span class="ow">not</span> <span class="ow">in</span> <span class="nb">map</span><span class="p">(</span><span class="n">parse_address</span><span class="p">,</span> <span class="n">forwarded</span><span class="o">.</span><span class="n">split</span><span class="p">(</span><span class="s2">","</span><span class="p">))</span>
+
+
 <span class="k">def</span><span class="w"> </span><span class="nf">_make_client_ip</span><span class="p">(</span><span class="n">config</span><span class="p">):</span>
 <span class="w">    </span><span class="sd">"""``client_ip(request)``: the client a rate limit counts.</span>
 
@@ -1636,15 +1666,29 @@ window.runMermaid = runMermaid;</script>
 
     <span class="n">trusted</span> <span class="o">=</span> <span class="n">parse_networks</span><span class="p">(</span><span class="nb">getattr</span><span class="p">(</span><span class="n">config</span><span class="p">,</span> <span class="s2">"trusted_proxies"</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span> <span class="ow">or</span> <span class="p">[])</span>
     <span class="n">unix</span> <span class="o">=</span> <span class="nb">bool</span><span class="p">(</span><span class="nb">getattr</span><span class="p">(</span><span class="n">config</span><span class="p">,</span> <span class="s2">"trust_unix_socket"</span><span class="p">,</span> <span class="kc">False</span><span class="p">))</span>
+    <span class="n">warned</span> <span class="o">=</span> <span class="kc">False</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">client_ip</span><span class="p">(</span><span class="n">request</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+        <span class="k">nonlocal</span> <span class="n">warned</span>
         <span class="n">peer</span> <span class="o">=</span> <span class="n">request</span><span class="o">.</span><span class="n">client</span><span class="o">.</span><span class="n">host</span> <span class="k">if</span> <span class="n">request</span><span class="o">.</span><span class="n">client</span> <span class="k">else</span> <span class="kc">None</span>
+        <span class="c1"># Every line of it: a proxy may add its own below one that the client sent.</span>
+        <span class="n">forwarded</span> <span class="o">=</span> <span class="s2">", "</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">request</span><span class="o">.</span><span class="n">headers</span><span class="o">.</span><span class="n">getlist</span><span class="p">(</span><span class="s2">"x-forwarded-for"</span><span class="p">))</span> <span class="ow">or</span> <span class="kc">None</span>
         <span class="n">address</span> <span class="o">=</span> <span class="n">client_address</span><span class="p">(</span>
-            <span class="n">peer</span><span class="p">,</span>
-            <span class="n">request</span><span class="o">.</span><span class="n">headers</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"x-forwarded-for"</span><span class="p">),</span>
-            <span class="n">trusted</span><span class="o">=</span><span class="n">trusted</span><span class="p">,</span>
-            <span class="n">trust_unix_socket</span><span class="o">=</span><span class="n">unix</span><span class="p">,</span>
+            <span class="n">peer</span><span class="p">,</span> <span class="n">forwarded</span><span class="p">,</span> <span class="n">trusted</span><span class="o">=</span><span class="n">trusted</span><span class="p">,</span> <span class="n">trust_unix_socket</span><span class="o">=</span><span class="n">unix</span>
         <span class="p">)</span>
+        <span class="n">by_named_socket</span> <span class="o">=</span> <span class="ow">not</span> <span class="n">peer</span> <span class="ow">and</span> <span class="n">unix</span>
+        <span class="k">if</span> <span class="p">(</span>
+            <span class="ow">not</span> <span class="n">warned</span>
+            <span class="ow">and</span> <span class="ow">not</span> <span class="n">by_named_socket</span>
+            <span class="ow">and</span> <span class="n">_is_unnamed_proxy</span><span class="p">(</span><span class="n">peer</span><span class="p">,</span> <span class="n">forwarded</span><span class="p">,</span> <span class="n">trusted</span><span class="p">)</span>
+        <span class="p">):</span>
+            <span class="n">warned</span> <span class="o">=</span> <span class="kc">True</span>
+            <span class="n">_logger</span><span class="o">.</span><span class="n">warning</span><span class="p">(</span>
+                <span class="s2">"enlace_auth: requests forwarded by a proxy (</span><span class="si">%s</span><span class="s2">) all count as one "</span>
+                <span class="s2">"client, so anybody's wrong passwords keep the others out: name it in "</span>
+                <span class="s2">"[platform] trusted_proxies, or trust_unix_socket for a socket"</span><span class="p">,</span>
+                <span class="n">peer</span> <span class="ow">or</span> <span class="s2">"a unix socket"</span><span class="p">,</span>
+            <span class="p">)</span>
         <span class="k">return</span> <span class="n">bucket_key</span><span class="p">(</span><span class="n">address</span><span class="p">)</span>
 
     <span class="k">return</span> <span class="n">client_ip</span>
@@ -1662,6 +1706,7 @@ window.runMermaid = runMermaid;</script>
     <span class="n">policy</span><span class="p">,</span>
     <span class="n">admin_emails</span><span class="p">:</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="o">...</span><span class="p">],</span>
     <span class="n">delete_account</span><span class="p">,</span>
+    <span class="n">client_ip</span><span class="p">:</span> <span class="n">Callable</span><span class="p">[</span><span class="o">...</span><span class="p">,</span> <span class="nb">str</span><span class="p">],</span>
     <span class="n">single_use</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">Callable</span><span class="p">[[</span><span class="nb">str</span><span class="p">],</span> <span class="nb">bool</span><span class="p">]]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="n">terms_version</span><span class="p">:</span> <span class="n">Union</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Callable</span><span class="p">[[],</span> <span class="nb">str</span><span class="p">],</span> <span class="kc">None</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">:</span>
@@ -1688,7 +1733,6 @@ window.runMermaid = runMermaid;</script>
     <span class="c1"># drop_legacy: the store holds only rate-limit entries; old-format ones go.</span>
     <span class="n">limiter</span> <span class="o">=</span> <span class="n">SlidingWindowLimiter</span><span class="p">(</span><span class="n">platform_factory</span><span class="p">(</span><span class="s2">"rate_limits"</span><span class="p">),</span> <span class="n">drop_legacy</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
     <span class="n">mail_allowed</span><span class="p">,</span> <span class="n">_</span> <span class="o">=</span> <span class="n">make_limit_gates</span><span class="p">(</span><span class="n">limiter</span><span class="p">,</span> <span class="n">limits</span><span class="p">)</span>
-    <span class="n">client_ip</span> <span class="o">=</span> <span class="n">_make_client_ip</span><span class="p">(</span><span class="n">config</span><span class="p">)</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">reset_allowed</span><span class="p">(</span><span class="n">email</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">request</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
         <span class="k">return</span> <span class="n">mail_allowed</span><span class="p">(</span><span class="n">email</span><span class="p">,</span> <span class="n">client_ip</span><span class="p">(</span><span class="n">request</span><span class="p">),</span> <span class="n">kind</span><span class="o">=</span><span class="s2">"reset"</span><span class="p">)</span>
@@ -2368,6 +2412,7 @@ window.runMermaid = runMermaid;</script>
     <span class="k">if</span> <span class="p">(</span><span class="n">terms</span> <span class="o">:=</span> <span class="n">auth_cfg</span><span class="o">.</span><span class="n">signup</span><span class="o">.</span><span class="n">terms_condition</span><span class="p">)</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
         <span class="n">terms_version</span> <span class="o">=</span> <span class="n">partial</span><span class="p">(</span><span class="n">conditions</span><span class="o">.</span><span class="n">in_force</span><span class="p">,</span> <span class="n">terms</span><span class="p">)</span>
         <span class="n">conditions</span><span class="o">.</span><span class="n">check_terms</span><span class="p">(</span><span class="n">terms</span><span class="p">,</span> <span class="n">url</span><span class="o">=</span><span class="n">auth_cfg</span><span class="o">.</span><span class="n">signup</span><span class="o">.</span><span class="n">terms_url</span><span class="p">)</span>
+    <span class="n">client_ip</span> <span class="o">=</span> <span class="n">_make_client_ip</span><span class="p">(</span><span class="n">config</span><span class="p">)</span>
     <span class="n">signup</span> <span class="o">=</span> <span class="n">_wire_signup</span><span class="p">(</span>
         <span class="n">config</span><span class="p">,</span>
         <span class="n">auth_cfg</span><span class="p">,</span>
@@ -2379,6 +2424,7 @@ window.runMermaid = runMermaid;</script>
         <span class="n">policy</span><span class="o">=</span><span class="n">signup_policy</span><span class="p">,</span>
         <span class="n">admin_emails</span><span class="o">=</span><span class="n">admin_emails</span><span class="p">,</span>
         <span class="n">delete_account</span><span class="o">=</span><span class="n">delete_account</span><span class="p">,</span>
+        <span class="n">client_ip</span><span class="o">=</span><span class="n">client_ip</span><span class="p">,</span>
         <span class="n">single_use</span><span class="o">=</span><span class="n">single_use</span><span class="p">,</span>
         <span class="n">terms_version</span><span class="o">=</span><span class="n">terms_version</span><span class="p">,</span>
     <span class="p">)</span>
@@ -2390,6 +2436,15 @@ window.runMermaid = runMermaid;</script>
 
     <span class="n">link_previews</span> <span class="o">=</span> <span class="n">load_link_previews</span><span class="p">(</span>
         <span class="nb">getattr</span><span class="p">(</span><span class="n">config</span><span class="p">,</span> <span class="s2">"apps"</span><span class="p">,</span> <span class="p">[]),</span> <span class="n">owns</span><span class="o">=</span><span class="n">page_owner_check</span><span class="p">(</span><span class="n">access_rules</span><span class="p">)</span>
+    <span class="p">)</span>
+    <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.ratelimit</span><span class="w"> </span><span class="kn">import</span> <span class="n">FailureLimit</span>
+
+    <span class="n">signin_limits</span> <span class="o">=</span> <span class="n">auth_cfg</span><span class="o">.</span><span class="n">signin_limits</span>
+    <span class="c1"># On the platform's disk, so every worker process counts the same failures.</span>
+    <span class="n">failure_limit</span> <span class="o">=</span> <span class="n">partial</span><span class="p">(</span>
+        <span class="n">FailureLimit</span><span class="p">,</span>
+        <span class="n">platform_factory</span><span class="p">(</span><span class="s2">"rate_limits"</span><span class="p">),</span>
+        <span class="n">window</span><span class="o">=</span><span class="n">signin_limits</span><span class="o">.</span><span class="n">window_seconds</span><span class="p">,</span>
     <span class="p">)</span>
     <span class="n">auth_router</span> <span class="o">=</span> <span class="n">make_auth_router</span><span class="p">(</span>
         <span class="n">session_store</span><span class="o">=</span><span class="n">session_store</span><span class="p">,</span>
@@ -2405,6 +2460,9 @@ window.runMermaid = runMermaid;</script>
         <span class="n">on_credentials_changed</span><span class="o">=</span><span class="n">on_credentials_changed</span><span class="p">,</span>
         <span class="n">count_passkeys</span><span class="o">=</span><span class="n">count_passkeys</span><span class="p">,</span>
         <span class="n">reset_allowed</span><span class="o">=</span><span class="n">signup</span><span class="p">[</span><span class="s2">"reset_allowed"</span><span class="p">],</span>
+        <span class="n">account_failures</span><span class="o">=</span><span class="n">failure_limit</span><span class="p">(</span><span class="n">limit</span><span class="o">=</span><span class="n">signin_limits</span><span class="o">.</span><span class="n">failures_per_account</span><span class="p">),</span>
+        <span class="n">shared_failures</span><span class="o">=</span><span class="n">failure_limit</span><span class="p">(</span><span class="n">limit</span><span class="o">=</span><span class="n">signin_limits</span><span class="o">.</span><span class="n">failures_per_shared_app</span><span class="p">),</span>
+        <span class="n">client_ip</span><span class="o">=</span><span class="n">client_ip</span><span class="p">,</span>
         <span class="n">login_page_extras</span><span class="o">=</span><span class="n">passkey_pages</span><span class="p">[</span><span class="s2">"login_page_extras"</span><span class="p">],</span>
         <span class="n">link_previews</span><span class="o">=</span><span class="n">link_previews</span><span class="p">,</span>
         <span class="n">account_page_extras</span><span class="o">=</span><span class="n">_with_username_link</span><span class="p">(</span>

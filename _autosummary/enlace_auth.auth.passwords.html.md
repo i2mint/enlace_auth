@@ -19,6 +19,7 @@ from parameter tuning.
 |-----------------------------------------------------------------------------------------------------|------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
 | [`hash_password`](#enlace_auth.auth.passwords.hash_password)(password)                            | Return an argon2id hash string for `password`.                                                                                                                                     |
 | [`hibp_breach_check`](#enlace_auth.auth.passwords.hibp_breach_check)(\*[, fetch, timeout])            | A [`BreachCheck`](#enlace_auth.auth.passwords.BreachCheck) over the HIBP k-anonymity range API.                                                                                |
+| [`in_password_thread`](#enlace_auth.auth.passwords.in_password_thread)(check, \*args)                  | Run a slow password *check* off the event loop, which every app answers from.                                                                                                      |
 | [`password_length_problem`](#enlace_auth.auth.passwords.password_length_problem)(password, \*[, ...])       | Only the length rule: cheap, no network.                                                                                                                                           |
 | [`password_problem`](#enlace_auth.auth.passwords.password_problem)(password, \*[, min_length, ...])  | Why *password* may not be set, or `None` if it may.                                                                                                                                |
 | [`password_problem_async`](#enlace_auth.auth.passwords.password_problem_async)(password, \*[, min_length]) | [`password_problem()`](#enlace_auth.auth.passwords.password_problem) for async routes: the breach query (a blocking network call) runs in a worker thread, never on the event loop. |
@@ -85,6 +86,13 @@ False
 
 * **Return type:**
   [`Callable`](https://docs.python.org/3/library/typing.html#typing.Callable)[[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str)], [`bool`](https://docs.python.org/3/builtins/functions.html#bool)]
+
+### *async* enlace_auth.auth.passwords.in_password_thread(check, \*args)
+
+Run a slow password *check* off the event loop, which every app answers from.
+
+* **Return type:**
+  [`Any`](https://docs.python.org/3/library/typing.html#typing.Any)
 
 ### enlace_auth.auth.passwords.password_length_problem(password, `*`, min_length=15)
 
