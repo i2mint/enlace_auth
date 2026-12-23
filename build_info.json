@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "built_at": "2026-12-23T17:58:25Z",
+  "built_at": "2026-12-23T18:06:59Z",
   "package": {
     "name": "enlace_auth",
     "version": "0.1.132",
@@ -9,26 +9,24 @@
   },
   "git": {
     "available": true,
-    "commit": "7f468917366d5cca87cb81e99e56d53560bff094",
-    "short_commit": "7f46891",
+    "commit": "d96cbce1134f8bded61ead9a365f42b37969f95f",
+    "short_commit": "d96cbce",
     "branch": "main",
-    "tags": [
-      "0.1.132"
-    ],
+    "tags": [],
     "dirty": false,
     "remote_url": "https://github.com/i2mint/enlace_auth",
-    "commit_url": "https://github.com/i2mint/enlace_auth/commit/7f468917366d5cca87cb81e99e56d53560bff094",
+    "commit_url": "https://github.com/i2mint/enlace_auth/commit/d96cbce1134f8bded61ead9a365f42b37969f95f",
     "error": null
   },
   "ci": {
     "provider": "github",
     "repository": "i2mint/enlace_auth",
-    "sha": "b2277da8677b689ff1f47832b4526dd5fc12780d",
+    "sha": "d96cbce1134f8bded61ead9a365f42b37969f95f",
     "sha_in_history": true,
     "ref": "refs/heads/main",
     "ref_name": "main",
-    "run_id": "51398628328",
-    "run_url": "https://github.com/i2mint/enlace_auth/actions/runs/51398628328",
+    "run_id": "51401157248",
+    "run_url": "https://github.com/i2mint/enlace_auth/actions/runs/51401157248",
     "server_url": "https://github.com"
   },
   "tools": {
@@ -62,14 +60,16 @@
   },
   "pypi": {
     "checked": true,
-    "latest": "0.1.132",
-    "relation": "same",
+    "latest": "0.1.133",
+    "relation": "behind",
     "error": null
   },
-  "reproduce": "git clone https://github.com/i2mint/enlace_auth && cd enlace_auth\ngit checkout 7f468917366d5cca87cb81e99e56d53560bff094\npip install \"epythet==0.2.32\"\nepythet quickstart . --ignore tests/ scrap/ examples/",
+  "reproduce": "git clone https://github.com/i2mint/enlace_auth && cd enlace_auth\ngit checkout d96cbce1134f8bded61ead9a365f42b37969f95f\npip install \"epythet==0.2.32\"\nepythet quickstart . --ignore tests/ scrap/ examples/",
   "warnings": [],
   "alignment": {
-    "aligned": true,
-    "notes": []
+    "aligned": false,
+    "notes": [
+      "The documented version (0.1.132) is behind the latest release on PyPI (0.1.133): `pip install enlace_auth` gives newer code than these docs describe."
+    ]
   }
 }

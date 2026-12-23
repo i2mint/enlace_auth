@@ -1852,18 +1852,22 @@ window.runMermaid = runMermaid;</script>
                 <span class="p">)</span>
         <span class="k">except</span> <span class="n">RevocationUnknown</span> <span class="k">as</span> <span class="n">unknown</span><span class="p">:</span>
             <span class="c1"># No token for this account until it can be read; the others go on.</span>
-            <span class="k">if</span> <span class="p">(</span><span class="n">unknown</span><span class="o">.</span><span class="n">key</span><span class="p">,</span> <span class="n">unknown</span><span class="o">.</span><span class="n">why</span><span class="p">)</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">_unread_marks</span><span class="p">:</span>
-                <span class="n">_unread_marks</span><span class="o">.</span><span class="n">add</span><span class="p">((</span><span class="n">unknown</span><span class="o">.</span><span class="n">key</span><span class="p">,</span> <span class="n">unknown</span><span class="o">.</span><span class="n">why</span><span class="p">))</span>
-                <span class="n">_logger</span><span class="o">.</span><span class="n">error</span><span class="p">(</span>
-                    <span class="s2">"oauth: the mark </span><span class="si">%s</span><span class="s2"> of the refresh tokens' store cannot be read "</span>
-                    <span class="s2">"(</span><span class="si">%s</span><span class="s2">), so the sessions it may have ended get no token. Check who "</span>
-                    <span class="s2">"owns that file; a damaged one is written anew when the account's "</span>
-                    <span class="s2">"password is changed. Said once"</span><span class="p">,</span>
-                    <span class="n">unknown</span><span class="o">.</span><span class="n">key</span><span class="p">,</span>
-                    <span class="n">unknown</span><span class="o">.</span><span class="n">why</span><span class="p">,</span>
-                <span class="p">)</span>
+            <span class="n">_say_unread</span><span class="p">(</span><span class="n">unknown</span><span class="p">)</span>
             <span class="k">return</span> <span class="n">_cannot_tell</span><span class="p">(</span><span class="s2">"Whether this session was ended cannot be read now"</span><span class="p">)</span>
         <span class="k">return</span> <span class="n">JSONResponse</span><span class="p">({</span><span class="s2">"error"</span><span class="p">:</span> <span class="s2">"unsupported_grant_type"</span><span class="p">},</span> <span class="n">status_code</span><span class="o">=</span><span class="mi">400</span><span class="p">)</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">_say_unread</span><span class="p">(</span><span class="n">unknown</span><span class="p">:</span> <span class="n">RevocationUnknown</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="k">if</span> <span class="p">(</span><span class="n">unknown</span><span class="o">.</span><span class="n">key</span><span class="p">,</span> <span class="n">unknown</span><span class="o">.</span><span class="n">why</span><span class="p">)</span> <span class="ow">in</span> <span class="n">_unread_marks</span><span class="p">:</span>
+            <span class="k">return</span>
+        <span class="n">_unread_marks</span><span class="o">.</span><span class="n">add</span><span class="p">((</span><span class="n">unknown</span><span class="o">.</span><span class="n">key</span><span class="p">,</span> <span class="n">unknown</span><span class="o">.</span><span class="n">why</span><span class="p">))</span>
+        <span class="n">_logger</span><span class="o">.</span><span class="n">error</span><span class="p">(</span>
+            <span class="s2">"oauth: the mark </span><span class="si">%s</span><span class="s2"> of the refresh tokens' store cannot be read "</span>
+            <span class="s2">"(</span><span class="si">%s</span><span class="s2">), so the sessions it may have ended get no token. Check who "</span>
+            <span class="s2">"owns that file; a damaged one is written anew when the account's "</span>
+            <span class="s2">"password is changed. Said once"</span><span class="p">,</span>
+            <span class="n">unknown</span><span class="o">.</span><span class="n">key</span><span class="p">,</span>
+            <span class="n">unknown</span><span class="o">.</span><span class="n">why</span><span class="p">,</span>
+        <span class="p">)</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">_token_payload</span><span class="p">(</span>
         <span class="o">*</span><span class="p">,</span>
@@ -1966,7 +1970,16 @@ window.runMermaid = runMermaid;</script>
             <span class="k">return</span> <span class="n">JSONResponse</span><span class="p">({</span><span class="s2">"error"</span><span class="p">:</span> <span class="s2">"invalid_grant"</span><span class="p">},</span> <span class="n">status_code</span><span class="o">=</span><span class="mi">400</span><span class="p">)</span>
         <span class="c1"># Issued before the account's credentials changed: dead, even if the</span>
         <span class="c1"># revocation's scan could not see it (i2mint/enlace_auth#26).</span>
-        <span class="n">revoked_before</span> <span class="o">=</span> <span class="n">subject_revoked_before</span><span class="p">(</span><span class="n">refresh_store</span><span class="p">,</span> <span class="n">data</span><span class="p">[</span><span class="s2">"email"</span><span class="p">])</span>
+        <span class="k">try</span><span class="p">:</span>
+            <span class="n">revoked_before</span> <span class="o">=</span> <span class="n">subject_revoked_before</span><span class="p">(</span><span class="n">refresh_store</span><span class="p">,</span> <span class="n">data</span><span class="p">[</span><span class="s2">"email"</span><span class="p">])</span>
+        <span class="k">except</span> <span class="n">RevocationUnknown</span> <span class="k">as</span> <span class="n">unknown</span><span class="p">:</span>
+            <span class="c1"># Not the 503 of the read above: the code is spent, so a client that</span>
+            <span class="c1"># tried again would be refused. This one brings its person back.</span>
+            <span class="n">_say_unread</span><span class="p">(</span><span class="n">unknown</span><span class="p">)</span>
+            <span class="n">why</span> <span class="o">=</span> <span class="s2">"Whether this sign-in was ended cannot be read: sign in again"</span>
+            <span class="k">return</span> <span class="n">JSONResponse</span><span class="p">(</span>
+                <span class="p">{</span><span class="s2">"error"</span><span class="p">:</span> <span class="s2">"invalid_grant"</span><span class="p">,</span> <span class="s2">"error_description"</span><span class="p">:</span> <span class="n">why</span><span class="p">},</span> <span class="n">status_code</span><span class="o">=</span><span class="mi">400</span>
+            <span class="p">)</span>
         <span class="n">code_iat</span> <span class="o">=</span> <span class="n">data</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"iat"</span><span class="p">,</span> <span class="n">data</span><span class="p">[</span><span class="s2">"exp"</span><span class="p">]</span> <span class="o">-</span> <span class="n">code_ttl</span><span class="p">)</span>
         <span class="k">if</span> <span class="n">revoked_before</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">code_iat</span> <span class="o">&lt;=</span> <span class="n">revoked_before</span><span class="p">:</span>
             <span class="k">return</span> <span class="n">JSONResponse</span><span class="p">({</span><span class="s2">"error"</span><span class="p">:</span> <span class="s2">"invalid_grant"</span><span class="p">},</span> <span class="n">status_code</span><span class="o">=</span><span class="mi">400</span><span class="p">)</span>
