@@ -47,8 +47,10 @@ import logging
 import secrets
 import threading
 import time
+import traceback
 from dataclasses import dataclass
 from itertools import islice
+from pathlib import PurePath
 from typing import Any, Callable, Mapping, MutableMapping, Optional
 from urllib.parse import urlencode
 
@@ -121,6 +123,12 @@ def _record(store: MutableMapping[str, Any], key: str) -> Optional[dict]:
     """The record under *key*; ``None`` when there is none, or something else there."""
     found = store.get(key)
     return found if isinstance(found, dict) else None
+
+
+def _where(error: Exception) -> str:
+    """The file and line that raised *error*, for a log that leaves out its text."""
+    (*_, last) = traceback.extract_tb(error.__traceback__)
+    return f"{PurePath(last.filename).name}:{last.lineno}"
 
 
 def _sweep_expired(
@@ -1137,6 +1145,26 @@ def make_oauth_server_router(
             return _cannot_tell("Whether this session was ended cannot be read now")
         return JSONResponse({"error": "unsupported_grant_type"}, status_code=400)
 
+    def _ask_again(why: str) -> JSONResponse:
+        """The answer once a code is spent: only a new sign-in helps."""
+        why = f"{why}: sign in again"
+        return JSONResponse(
+            {"error": "invalid_grant", "error_description": why}, status_code=400
+        )
+
+    def _sign_in_again(error: Exception) -> JSONResponse:
+        """*error* came once a code was spent: no token, whatever it is.
+
+        Said without its text, which can hold the code or the address (a file's name).
+        """
+        _logger.error(
+            "oauth: no token, as a step failed once a code was spent (%s%s at %s)",
+            type(error).__name__,
+            f": {error.strerror}" if getattr(error, "strerror", None) else "",
+            _where(error),
+        )
+        return _ask_again("This sign-in could not be finished")
+
     def _say_unread(unknown: RevocationUnknown) -> None:
         if (unknown.key, unknown.why) in _unread_marks:
             return
@@ -1239,14 +1267,15 @@ def make_oauth_server_router(
         # two requests at once may both read the code before either has removed it.
         # Whoever holds the claim removes it; not there any more, it was used under an
         # older claim.
+        if data is not None and not _spend("code", code):
+            data = None
         if data is not None:
             try:
-                if _spend("code", code):
-                    del code_store[code]
-                else:
-                    data = None
+                del code_store[code]
             except KeyError:
                 data = None
+            except Exception as error:  # noqa: BLE001 - said in the log
+                return _sign_in_again(error)
         if data is None or not presented_rightly():
             return JSONResponse({"error": "invalid_grant"}, status_code=400)
         # Issued before the account's credentials changed: dead, even if the
@@ -1257,39 +1286,44 @@ def make_oauth_server_router(
             # Not the 503 of the read above: the code is spent, so a client that
             # tried again would be refused. This one brings its person back.
             _say_unread(unknown)
-            why = "Whether this sign-in was ended cannot be read: sign in again"
-            return JSONResponse(
-                {"error": "invalid_grant", "error_description": why}, status_code=400
-            )
+            return _ask_again("Whether this sign-in was ended cannot be read")
         code_iat = data.get("iat", data["exp"] - code_ttl)
         if revoked_before is not None and code_iat <= revoked_before:
             return JSONResponse({"error": "invalid_grant"}, status_code=400)
         # The consent step checked this too; re-checking at issuance means no
         # code minted under another configuration becomes a token under this one.
         # Deleted or disabled since the code was minted: no token, no family.
-        if _refusal(data["email"], data["resource"], data.get("binding")):
+        try:
+            refused = _refusal(data["email"], data["resource"], data.get("binding"))
+        except Exception as error:  # noqa: BLE001 - said in the log
+            return _sign_in_again(error)
+        if refused:
             return JSONResponse({"error": "invalid_grant"}, status_code=400)
         if answer := _no_token_yet(data["resource"], refusal):
             return answer
 
-        body, _ = _token_payload(
-            iss=_issuer(request),
-            email=data["email"],
-            resource=data["resource"],
-            scope=data["scope"],
-            client_id=client_id,
-            # A fresh authorization starts a new family; every token that descends
-            # from it is revoked together if one of them is ever replayed.
-            family=secrets.token_urlsafe(16),
-            family_exp=now + refresh_family_max_lifetime,
-            now=now,
-            # Not now: the credentials may have changed since the code was issued,
-            # and the mark of that be written while this answer is being made.
-            # Nor later than now, should the clock have been set back: a change of
-            # credentials from before that then ends the session: rather that than not.
-            auth_at=min(code_iat, now),
-            binding=data.get("binding"),
-        )
+        try:
+            body, _ = _token_payload(
+                iss=_issuer(request),
+                email=data["email"],
+                resource=data["resource"],
+                scope=data["scope"],
+                client_id=client_id,
+                # A fresh authorization starts a new family; every token that descends
+                # from it is revoked together if one of them is ever replayed.
+                family=secrets.token_urlsafe(16),
+                family_exp=now + refresh_family_max_lifetime,
+                now=now,
+                # Not now: the credentials may have changed since the code was issued,
+                # and the mark of that be written while this answer is being made.
+                # Nor later than now, should the clock have been set back: a change of
+                # credentials from before that then ends the session: rather that than
+                # not.
+                auth_at=min(code_iat, now),
+                binding=data.get("binding"),
+            )
+        except Exception as error:  # noqa: BLE001 - said in the log
+            return _sign_in_again(error)
         _housekeeping(client_id, now)
         return JSONResponse(body)
 

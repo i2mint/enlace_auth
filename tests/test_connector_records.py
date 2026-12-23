@@ -272,6 +272,64 @@ def test_a_mark_that_fails_once_the_code_is_spent_asks_for_a_new_sign_in(
     assert _flow(client, cookie, cid=cid)["refresh_token"]
 
 
+@pytest.mark.parametrize("fails", ["remove", "is_active", "may_authorize", "write"])
+@pytest.mark.parametrize(
+    "error", [PermissionError(errno.EACCES, "No", "/a/b"), KeyError("/a/b")]
+)
+def test_what_fails_once_the_code_is_spent_asks_for_a_new_sign_in(
+    tmp_path, caplog, fails, error
+):
+    """Each step after it gives the answer of the first, and no token."""
+    broken = set()
+
+    class _Fails(dict):
+        def __init__(self, step):
+            self.step = step
+
+        def __setitem__(self, key, value):
+            if self.step == "write" in broken:
+                raise error
+            super().__setitem__(key, value)
+
+        def __delitem__(self, key):
+            if self.step == "remove" in broken:
+                raise error
+            super().__delitem__(key)
+
+    def allows(step):
+        def allowed(*_):
+            if step in broken:
+                raise error
+            return True if step == "is_active" else None
+
+        return allowed
+
+    refresh, codes = _Fails("write"), _Fails("remove")
+    client, cookie = _build(
+        tmp_path,
+        refresh_store=refresh,
+        code_store=codes,
+        is_active=allows("is_active"),
+        # A gateway's check takes the place of the platform's.
+        may_authorize=allows(fails) if fails == "may_authorize" else None,
+    )
+    cid = _register(client)
+    code, verifier = _give_code(client, cookie, cid=cid)
+    broken.add(fails)
+    r = _exchange(client, cid=cid, code=code, verifier=verifier)
+    assert (r.status_code, r.json()["error"]) == (400, "invalid_grant"), r.text
+    if (fails, type(error)) != ("remove", KeyError):  # there, it was used already
+        assert "sign in again" in r.json()["error_description"]
+        (said,) = [x for x in caplog.records if "once a code was spent" in x.message]
+        assert type(error).__name__ in said.message and "/a/b" not in caplog.text
+    assert not refresh, "no session was opened"
+    # The code stays spent, and a new sign-in goes through.
+    broken.clear()
+    r = _exchange(client, cid=cid, code=code, verifier=verifier)
+    assert (r.status_code, r.json()) == (400, {"error": "invalid_grant"})
+    assert _flow(client, cookie, cid=cid)["refresh_token"]
+
+
 def test_a_tombstone_that_may_not_be_read_is_one(tmp_path):
     store = _Closed()
     client, cookie = _build(tmp_path, refresh_store=store)
