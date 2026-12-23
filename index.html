@@ -44,7 +44,7 @@
   <link rel="preload" as="script" href="_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="_static/documentation_options.js?v=1a016164"></script>
+    <script src="_static/documentation_options.js?v=be79e57d"></script>
     <script src="_static/doctools.js?v=fd6eb6e6"></script>
     <script src="_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="_static/clipboard.min.js?v=a7894cd8"></script>
@@ -57,7 +57,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.1.118" />
+  <meta name="docsearch:version" content="0.1.119" />
   
     
     <script src="_static/searchtools.js"></script>
@@ -685,7 +685,7 @@ sender for password-reset emails. Unset means <strong>no email is sent</strong>;
 </section>
 <section id="csrf">
 <h2>CSRF<a class="headerlink" href="#csrf" title="Link to this heading">#</a></h2>
-<p>Every <code class="docutils literal notranslate"><span class="pre">POST</span></code>, <code class="docutils literal notranslate"><span class="pre">PUT</span></code>, <code class="docutils literal notranslate"><span class="pre">PATCH</span></code> and <code class="docutils literal notranslate"><span class="pre">DELETE</span></code> must carry an <code class="docutils literal notranslate"><span class="pre">X-CSRF-Token</span></code> header that matches the signed <code class="docutils literal notranslate"><span class="pre">enlace_csrf</span></code> cookie. That covers <code class="docutils literal notranslate"><span class="pre">/auth</span></code>, <code class="docutils literal notranslate"><span class="pre">/_admin</span></code>, <code class="docutils literal notranslate"><span class="pre">/_apps/{name}/meta</span></code> and the per-user store <code class="docutils literal notranslate"><span class="pre">/api/{app}/store</span></code>. Exempt: <code class="docutils literal notranslate"><span class="pre">/auth/callback</span></code>, <code class="docutils literal notranslate"><span class="pre">/auth/login/&lt;provider&gt;</span></code>, <code class="docutils literal notranslate"><span class="pre">/auth/oauth/</span></code>, other sub-app APIs under <code class="docutils literal notranslate"><span class="pre">/api/</span></code>, and proxied <code class="docutils literal notranslate"><span class="pre">process</span></code> and <code class="docutils literal notranslate"><span class="pre">external</span></code> apps. A client gets the token from <code class="docutils literal notranslate"><span class="pre">GET</span> <span class="pre">/auth/csrf</span></code>, which also sets the cookie.</p>
+<p>Every <code class="docutils literal notranslate"><span class="pre">POST</span></code>, <code class="docutils literal notranslate"><span class="pre">PUT</span></code>, <code class="docutils literal notranslate"><span class="pre">PATCH</span></code> and <code class="docutils literal notranslate"><span class="pre">DELETE</span></code> must carry an <code class="docutils literal notranslate"><span class="pre">X-CSRF-Token</span></code> header that matches the signed <code class="docutils literal notranslate"><span class="pre">enlace_csrf</span></code> cookie. That covers <code class="docutils literal notranslate"><span class="pre">/auth</span></code>, <code class="docutils literal notranslate"><span class="pre">/_admin</span></code>, <code class="docutils literal notranslate"><span class="pre">/_apps/{name}/meta</span></code> and the per-user store <code class="docutils literal notranslate"><span class="pre">/api/{app}/store</span></code>. Exempt: <code class="docutils literal notranslate"><span class="pre">/auth/callback</span></code>, <code class="docutils literal notranslate"><span class="pre">/auth/login/&lt;provider&gt;</span></code>, <code class="docutils literal notranslate"><span class="pre">/auth/oauth/</span></code>, other sub-app APIs under <code class="docutils literal notranslate"><span class="pre">/api/</span></code>, and proxied <code class="docutils literal notranslate"><span class="pre">process</span></code> and <code class="docutils literal notranslate"><span class="pre">external</span></code> apps on the paths below their route (never the platform’s, nor another app’s in there, by its route or its <code class="docutils literal notranslate"><span class="pre">/{name}</span></code>: for an app at the site root, that is all of them). A client gets the token from <code class="docutils literal notranslate"><span class="pre">GET</span> <span class="pre">/auth/csrf</span></code>, which also sets the cookie.</p>
 <p>An app can put its own write paths under the check with one <code class="docutils literal notranslate"><span class="pre">app.toml</span></code> key (enlace &gt;= 0.1.69):</p>
 <div class="highlight-toml notranslate"><div class="highlight"><pre><span></span><span class="n">csrf</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[</span><span class="s2">"edit"</span><span class="p">]</span><span class="w">   </span><span class="c1"># POST/PUT/PATCH/DELETE under /api/{app}/edit and /{app}/edit</span>
 <span class="c1"># csrf = true     # every state-changing request to the app</span>
@@ -829,7 +829,7 @@ python<span class="w"> </span>-m<span class="w"> </span>pytest<span class="w"> <
 </section>
 </section>
 
-<p class="epythet-provenance" style="font-size:.8em;opacity:.65;margin-top:2.5em;text-align:right">built 2026-12-23 06:48 UTC from <a href="https://github.com/i2mint/enlace_auth/commit/d5d923ab68173899987bad35978e4467428ce82c">d5d923a</a> (main) · enlace_auth 0.1.118 · <a href="about-this-build.html">about this build</a></p>
+<p class="epythet-provenance" style="font-size:.8em;opacity:.65;margin-top:2.5em;text-align:right">built 2026-12-23 07:15 UTC from <a href="https://github.com/i2mint/enlace_auth/commit/5530f67122c88f13a2c02b0f35fe032d015a4050">5530f67</a> (main) · enlace_auth 0.1.119 · <a href="about-this-build.html">about this build</a></p>
 
                 </article>
               

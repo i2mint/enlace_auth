@@ -41,7 +41,7 @@
   <link rel="preload" as="script" href="../../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../../_static/documentation_options.js?v=1a016164"></script>
+    <script src="../../_static/documentation_options.js?v=be79e57d"></script>
     <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -411,7 +411,7 @@ window.runMermaid = runMermaid;</script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.1.118" />
+  <meta name="docsearch:version" content="0.1.119" />
   
     
     <script src="../../_static/searchtools.js"></script>
@@ -1430,8 +1430,10 @@ window.runMermaid = runMermaid;</script>
     <span class="p">]</span>
 
 
-<span class="c1"># Platform-owned path prefixes, besides the CSRF-exempt ones, that no app's</span>
-<span class="c1"># ``csrf`` may cover (an app named ``api`` or ``auth`` would otherwise do so).</span>
+<span class="c1"># Platform-owned path prefixes, besides the CSRF-exempt ones. No app's ``csrf`` may</span>
+<span class="c1"># cover one (an app named ``api`` or ``auth`` would otherwise do so), and no proxied</span>
+<span class="c1"># app's exemption reaches into one (``proxied_mounts``; ``/api`` aside, where only the</span>
+<span class="c1"># stores are the platform's): a new one is added here.</span>
 <span class="n">PLATFORM_PREFIXES</span> <span class="o">=</span> <span class="p">(</span><span class="s2">"/api"</span><span class="p">,</span> <span class="s2">"/auth"</span><span class="p">,</span> <span class="s2">"/_admin"</span><span class="p">,</span> <span class="s2">"/_apps"</span><span class="p">,</span> <span class="s2">"/_meta"</span><span class="p">)</span>
 
 
@@ -1478,6 +1480,44 @@ window.runMermaid = runMermaid;</script>
                     <span class="s2">"list sub-paths"</span>
                 <span class="p">)</span>
         <span class="n">out</span> <span class="o">+=</span> <span class="n">prefixes</span>
+    <span class="k">return</span> <span class="n">out</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">proxied_mounts</span><span class="p">(</span><span class="n">apps</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">]]:</span>
+<span class="w">    </span><span class="sd">"""Where each proxied app is served, with what in there is not its own.</span>
+
+<span class="sd">    A ``process`` or ``external`` app is a black box that cannot take part in the CSRF</span>
+<span class="sd">    check, so its paths are exempt from it: its own, never the platform's, nor another</span>
+<span class="sd">    app's that lie inside its mount (as all of them do for one at the site root). An</span>
+<span class="sd">    app has ``/{name}`` whether it serves a page there or not, as for the gate.</span>
+
+<span class="sd">    &gt;&gt;&gt; from types import SimpleNamespace as App</span>
+<span class="sd">    &gt;&gt;&gt; site = App(name="site", route_prefix="/", mode="external")</span>
+<span class="sd">    &gt;&gt;&gt; ed = App(name="ed", route_prefix="/api/ed", mode="asgi")</span>
+<span class="sd">    &gt;&gt;&gt; proxied_mounts([site, ed])</span>
+<span class="sd">    {'': ['/auth', '/_admin', '/_apps', '/_meta', '/ed', '/api/ed']}</span>
+<span class="sd">    &gt;&gt;&gt; proxied_mounts([App(name="raw", route_prefix="/api/raw", mode="process"), ed])</span>
+<span class="sd">    {'/api/raw': ['/auth', '/_admin', '/_apps', '/_meta']}</span>
+<span class="sd">    &gt;&gt;&gt; shop = App(name="shop", route_prefix="/Shop", mode="external")</span>
+<span class="sd">    &gt;&gt;&gt; adm = App(name="adm", route_prefix="/shop/adm", mode="asgi")</span>
+<span class="sd">    &gt;&gt;&gt; proxied_mounts([shop, adm])["/Shop"][-1]  # whatever the case it is written in</span>
+<span class="sd">    '/shop/adm'</span>
+<span class="sd">    """</span>
+    <span class="kn">from</span><span class="w"> </span><span class="nn">enlace.response_headers</span><span class="w"> </span><span class="kn">import</span> <span class="n">app_mounts</span>
+
+    <span class="c1"># Not "/api": the platform has nothing of its own there but the stores, which are</span>
+    <span class="c1"># checked whatever is exempt.</span>
+    <span class="n">platform</span> <span class="o">=</span> <span class="p">[</span><span class="n">p</span> <span class="k">for</span> <span class="n">p</span> <span class="ow">in</span> <span class="n">PLATFORM_PREFIXES</span> <span class="k">if</span> <span class="n">p</span> <span class="o">!=</span> <span class="s2">"/api"</span><span class="p">]</span>
+    <span class="n">apps</span> <span class="o">=</span> <span class="nb">list</span><span class="p">(</span><span class="n">apps</span><span class="p">)</span>
+    <span class="n">out</span> <span class="o">=</span> <span class="p">{}</span>
+    <span class="k">for</span> <span class="n">app</span> <span class="ow">in</span> <span class="n">apps</span><span class="p">:</span>
+        <span class="k">if</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">app</span><span class="p">,</span> <span class="s2">"mode"</span><span class="p">,</span> <span class="s2">"asgi"</span><span class="p">)</span> <span class="ow">not</span> <span class="ow">in</span> <span class="p">(</span><span class="s2">"process"</span><span class="p">,</span> <span class="s2">"external"</span><span class="p">):</span>
+            <span class="k">continue</span>
+        <span class="n">mount</span> <span class="o">=</span> <span class="n">app</span><span class="o">.</span><span class="n">route_prefix</span><span class="o">.</span><span class="n">rstrip</span><span class="p">(</span><span class="s2">"/"</span><span class="p">)</span>
+        <span class="n">others</span> <span class="o">=</span> <span class="p">[</span><span class="n">m</span> <span class="k">for</span> <span class="n">a</span> <span class="ow">in</span> <span class="n">apps</span> <span class="k">if</span> <span class="n">a</span> <span class="ow">is</span> <span class="ow">not</span> <span class="n">app</span> <span class="k">for</span> <span class="n">m</span> <span class="ow">in</span> <span class="n">app_mounts</span><span class="p">(</span><span class="n">a</span><span class="p">)]</span>
+        <span class="n">out</span><span class="p">[</span><span class="n">mount</span><span class="p">]</span> <span class="o">=</span> <span class="n">platform</span> <span class="o">+</span> <span class="p">[</span>
+            <span class="n">m</span> <span class="k">for</span> <span class="n">m</span> <span class="ow">in</span> <span class="n">others</span> <span class="k">if</span> <span class="n">m</span><span class="o">.</span><span class="n">lower</span><span class="p">()</span><span class="o">.</span><span class="n">startswith</span><span class="p">(</span><span class="n">mount</span><span class="o">.</span><span class="n">lower</span><span class="p">()</span> <span class="o">+</span> <span class="s2">"/"</span><span class="p">)</span>
+        <span class="p">]</span>
     <span class="k">return</span> <span class="n">out</span>
 
 
@@ -2602,9 +2642,8 @@ window.runMermaid = runMermaid;</script>
         <span class="n">parent</span><span class="o">.</span><span class="n">include_router</span><span class="p">(</span><span class="n">make_admin_ui_router</span><span class="p">())</span>
 
     <span class="c1"># CSRF exempt prefixes: the default exempts /api/ (asgi-mode sub-app APIs</span>
-    <span class="c1"># mounted at the conventional prefix). Non-asgi modes (process/external)</span>
-    <span class="c1"># proxy to a black-box upstream that can't participate in enlace's</span>
-    <span class="c1"># double-submit flow, so their entire mount prefix must also be exempt.</span>
+    <span class="c1"># mounted at the conventional prefix). What a process or external app is served</span>
+    <span class="c1"># at is exempt too, but for what is not its own there (``proxied_mounts``).</span>
     <span class="n">csrf_exempt</span> <span class="o">=</span> <span class="p">[</span><span class="s2">"/auth/callback"</span><span class="p">,</span> <span class="s2">"/auth/login/"</span><span class="p">,</span> <span class="s2">"/api/"</span><span class="p">]</span>
     <span class="k">if</span> <span class="n">passkeys</span><span class="p">:</span>
         <span class="c1"># A backend redeems a step-up proof with no cookie at all: the proof in</span>
@@ -2622,13 +2661,6 @@ window.runMermaid = runMermaid;</script>
         <span class="n">csrf_exempt</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="s2">"/auth/oauth/"</span><span class="p">)</span>
     <span class="c1"># What the platform itself owns; no app's ``csrf`` may cover it (#110).</span>
     <span class="n">platform_prefixes</span> <span class="o">=</span> <span class="p">[</span><span class="o">*</span><span class="n">PLATFORM_PREFIXES</span><span class="p">,</span> <span class="o">*</span><span class="n">csrf_exempt</span><span class="p">]</span>
-    <span class="k">for</span> <span class="n">app</span> <span class="ow">in</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">config</span><span class="p">,</span> <span class="s2">"apps"</span><span class="p">,</span> <span class="p">[]):</span>
-        <span class="k">if</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">app</span><span class="p">,</span> <span class="s2">"mode"</span><span class="p">,</span> <span class="s2">"asgi"</span><span class="p">)</span> <span class="ow">in</span> <span class="p">(</span><span class="s2">"process"</span><span class="p">,</span> <span class="s2">"external"</span><span class="p">):</span>
-            <span class="n">prefix</span> <span class="o">=</span> <span class="n">app</span><span class="o">.</span><span class="n">route_prefix</span>
-            <span class="k">if</span> <span class="ow">not</span> <span class="n">prefix</span><span class="o">.</span><span class="n">endswith</span><span class="p">(</span><span class="s2">"/"</span><span class="p">):</span>
-                <span class="n">prefix</span> <span class="o">=</span> <span class="n">prefix</span> <span class="o">+</span> <span class="s2">"/"</span>
-            <span class="k">if</span> <span class="n">prefix</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">csrf_exempt</span><span class="p">:</span>
-                <span class="n">csrf_exempt</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">prefix</span><span class="p">)</span>
 
     <span class="c1"># The CSRF cookie is minted only where a state-changing request can follow:</span>
     <span class="c1"># the auth routes (``/auth/csrf`` is where every client fetches its token),</span>
@@ -2655,6 +2687,7 @@ window.runMermaid = runMermaid;</script>
         <span class="n">CSRFMiddleware</span><span class="p">,</span>
         <span class="n">signing_key</span><span class="o">=</span><span class="n">signing_key</span><span class="p">,</span>
         <span class="n">exempt_prefixes</span><span class="o">=</span><span class="n">csrf_exempt</span><span class="p">,</span>
+        <span class="n">exempt_mounts</span><span class="o">=</span><span class="n">proxied_mounts</span><span class="p">(</span><span class="nb">getattr</span><span class="p">(</span><span class="n">config</span><span class="p">,</span> <span class="s2">"apps"</span><span class="p">,</span> <span class="p">[])),</span>
         <span class="c1"># The store routes always, and every path an app opted in with app.toml</span>
         <span class="c1"># ``csrf`` (#110), even under the exempt /api/ and proxied prefixes.</span>
         <span class="n">enforce_prefixes</span><span class="o">=</span><span class="p">[</span><span class="sa">f</span><span class="s2">"/api/</span><span class="si">{</span><span class="n">name</span><span class="si">}</span><span class="s2">/store"</span> <span class="k">for</span> <span class="n">name</span> <span class="ow">in</span> <span class="nb">sorted</span><span class="p">(</span><span class="n">store_apps</span><span class="p">)]</span>
