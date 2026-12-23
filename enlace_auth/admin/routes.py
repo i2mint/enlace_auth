@@ -72,6 +72,7 @@ from enlace_auth.auth.accounts import (
     unfinished_deletions,
     with_new_password,
 )
+from enlace_auth.auth.end_dates import EndDateBody
 from enlace_auth.auth.grants import GrantError, parse_expires_at
 from enlace_auth.auth.passwords import hash_password, password_problem_async
 from enlace_auth.auth.reset_tokens import (
@@ -126,21 +127,17 @@ class _ResetPasswordBody(BaseModel):
     password: str
 
 
-class _CreateShareBody(BaseModel):
+class _CreateShareBody(EndDateBody):
     app_id: str
     owner: _NamedAddress
     grantee: _NamedAddress
     access: str = "rw"
     label: Optional[str] = None
-    expires_at: Optional[str] = None
 
 
-class _CreateGrantBody(BaseModel):
+class _CreateGrantBody(EndDateBody):
     app_id: str
     email: _NamedAddress
-    # A date ("YYYY-MM-DD", end of day UTC) or full ISO-8601 timestamp; null /
-    # omitted means the grant never expires.
-    expires_at: Optional[str] = None
     note: Optional[str] = None
 
 
