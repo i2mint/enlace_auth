@@ -21,10 +21,13 @@ from enlace_auth import plugin as auth_plugin
 from enlace_auth.auth import hash_password
 from enlace_auth.auth import routes as auth_routes
 from enlace_auth.auth.cookies import sign_cookie
+from enlace_auth.auth.passwords import verify_password
+from enlace_auth.stores import make_file_store_factory
 from tests.test_admin import _seed_account
 
 KEY = "password-attempts-key-32bytes-min!"
 ANN, BEA = "ann@example.com", "bea@example.com"
+NO_PASSWORD = "cleo@example.com"  # an account made by signing in with Google, say
 PW, SHARED = "correct horse battery staple", "open-sesame-long-enough"
 HERE, ELSEWHERE = "192.0.2.10", "198.51.100.7"
 CSRF = {
@@ -56,6 +59,8 @@ def platform(tmp_path, monkeypatch):
         )
     for email in (ANN, BEA):
         _seed_account(root, email, PW)
+    users = make_file_store_factory(str(root))("users")
+    users[NO_PASSWORD] = {k: v for k, v in users[ANN].items() if k != "password_hash"}
 
     def make(**limits):
         config = PlatformConfig(
@@ -153,10 +158,15 @@ def test_an_address_without_an_account_is_answered_the_same(platform):
     answers = [_login(_browser(app), "wrong", email="no@example.com") for _ in range(4)]
     assert _codes(answers) == [401, 401, 401, 429]
     assert answers[0].json() == _login(_browser(app), "wrong").json()
-    # Nor is there a password that opens what is not there.
-    dummy = "no account has this password"
-    app = platform(failures_per_account=30)
-    assert _login(_browser(app), dummy, email="non@example.com").status_code == 401
+
+
+def test_no_password_opens_an_account_that_has_none(platform):
+    """Not even the one that stands in for it, so that the answer takes as long."""
+    app = platform(failures_per_account=2)
+    stand_in = "no account has this password"
+    assert verify_password(auth_routes._dummy_hash(), stand_in)
+    tries = (_login(_browser(app), stand_in, email=NO_PASSWORD) for _ in range(3))
+    assert _codes(tries) == [401, 401, 429]
 
 
 def test_right_passwords_are_not_counted(platform):
