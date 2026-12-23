@@ -24,7 +24,9 @@ it creates the account.
 from __future__ import annotations
 
 import functools
+import logging
 import math
+import time
 from typing import Any, Callable, Optional
 from urllib.parse import quote
 
@@ -75,6 +77,14 @@ from enlace_auth.auth.sessions import SessionStore
 from enlace_auth.features import Principal
 from enlace_auth.ratelimit import AccountKey, FailureLimit
 from enlace_auth.signup.texts import pick_lang, t
+
+_logger = logging.getLogger("enlace_auth")
+
+#: What a failed password adds to: each limit, and the key it is counted under there.
+Counts = list[tuple[FailureLimit, str]]
+
+#: Seconds between two lines of the log about addresses that are refused.
+_SAY_AGAIN_AFTER = 300
 
 #: A page is in the browser's language: a cache keeps one of each.
 _BY_LANGUAGE = {"Vary": "Accept-Language"}
@@ -132,7 +142,9 @@ def make_auth_router(
     reset_allowed: Callable[[str, Request], bool] = lambda _email, _request: True,
     account_failures: Optional[FailureLimit] = None,
     shared_failures: Optional[FailureLimit] = None,
+    address_failures: Optional[FailureLimit] = None,
     client_ip: Callable[[Request], str] = _peer_host,
+    is_everybody: Callable[[Request], bool] = lambda _request: False,
     login_page_extras: Optional[Callable[[Request, str], dict]] = None,
     link_previews: Optional[LinkPreviews] = None,
     account_page_extras: Optional[Callable[[Request, str], dict]] = None,
@@ -177,8 +189,14 @@ def make_auth_router(
             send for one account, and for one ``protected:shared`` app; over it the
             answer is 429, whatever the password (default: 10, and 100, in 5 minutes,
             counted in memory).
+        address_failures: how many wrong passwords one client may send for all accounts
+            together, but for those that its browsers are signed in to. None: no limit.
+            Pass *is_everybody* with it.
         client_ip: ``(request) -> str``, the client those count (the plugin reads
             ``X-Forwarded-For`` only from a trusted proxy).
+        is_everybody: ``(request) -> bool``, whether that address may be every client's
+            (a proxy's). *address_failures* does not apply then: anybody could shut
+            everybody out.
         login_page_extras / account_page_extras: ``(request, next_url or
             email) -> kwargs`` added to the sign-in and account pages (the
             sign-up router's "continue with email" step and deletion card).
@@ -214,6 +232,7 @@ def make_auth_router(
 
     account_failures = account_failures or FailureLimit()
     shared_failures = shared_failures or FailureLimit(limit=100)
+    address_limit_said = -math.inf  # when the log last told that it was reached
 
     def _live_session(request: Request) -> tuple[Optional[str], Optional[str]]:
         """``(id, email)`` of the live session this browser holds, if any."""
@@ -222,10 +241,8 @@ def make_auth_router(
         email = (session or {}).get("email")
         return (session_id, email) if email else (None, None)
 
-    async def _matches(
-        password: str, hashed: Optional[str], *, tries: FailureLimit, who: str
-    ) -> bool:
-        """Whether *password* is the one of *hashed*; 429 when *who* failed too often.
+    async def _matches(password: str, hashed: Optional[str], *, counts: Counts) -> bool:
+        """Whether *password* is the one of *hashed*; 429 when one of *counts* is over.
 
         Without a hash there is nothing to match, which takes as long to say, and
         counts as much, as a wrong password: neither tells whether there is one.
@@ -234,15 +251,17 @@ def make_auth_router(
         def check() -> tuple[float, bool]:
             # Asked here and not before the wait for a thread: of many tries sent at
             # once, those that come after the last one allowed are refused too.
-            if wait := tries.wait(who):
+            if wait := max(tries.wait(who) for tries, who in counts):
                 return wait, False
             right = verify_password(hashed or _dummy_hash(), password) and bool(hashed)
             if not right:
-                tries.failed(who)
+                for tries, who in counts:
+                    tries.failed(who)
             return 0.0, right
 
         wait, right = await in_password_thread(check)
         if wait:
+            _say_address_limit(counts)
             mins = math.ceil(wait / 60)
             raise HTTPException(
                 status_code=429,
@@ -251,28 +270,51 @@ def make_auth_router(
             )
         return right
 
-    def _account_try(request: Request, email: str) -> str:
-        """Whose failures a try at *email* adds to: this client's at this account.
+    def _account_try(request: Request, email: str) -> Counts:
+        """What a failed try at *email* adds to: this client's count at this account,
+        and at all of them, for who tries one password on many.
 
         A browser signed in to the account has its own count, so that nobody who shares
         its address can keep its person from signing in again.
         """
         session_id, signed_in = _live_session(request)
         if session_id and signed_in == email:
-            return AccountKey(f"session:{session_id}", account=email)
-        return AccountKey(f"account:{email}:{client_ip(request)}", account=email)
+            own = AccountKey(f"session:{session_id}", account=email)
+            return [(account_failures, own)]
+        address = client_ip(request)
+        here = AccountKey(f"account:{email}:{address}", account=email)
+        if address_failures is None or is_everybody(request):
+            return [(account_failures, here)]
+        return [(account_failures, here), (address_failures, f"accounts:{address}")]
 
-    def _shared_try(request: Request, app: str) -> str:
-        """Whose failures a try at the password of *app* adds to.
+    def _say_address_limit(counts: Counts) -> None:
+        """Tell the operator, once in a while, that a whole address is refused."""
+        nonlocal address_limit_said
+        if not any(t is address_failures and t.wait(who) for t, who in counts):
+            return
+        now = time.monotonic()
+        if now - address_limit_said >= _SAY_AGAIN_AFTER:
+            address_limit_said = now
+            _logger.warning(
+                "enlace_auth: a client sent too many wrong passwords for all accounts "
+                "together, so nobody at its address can sign in with one for now. If "
+                "many people share that address, raise failures_per_address in "
+                "[auth.signin_limits]; if it is a proxy's, name it in [platform] "
+                "trusted_proxies"
+            )
+
+    def _shared_try(request: Request, app: str) -> Counts:
+        """What a failed try at the password of *app* adds to.
 
         The account's, for a browser signed in to any (not the session's: one account
         may open many), else this client's, which a room behind one address shares.
         """
         _, signed_in = _live_session(request)
+        who = f"app:{app}:{client_ip(request)}"
         if signed_in:
             # No AccountKey: it guards the app, so deleting the account does not end it.
-            return f"app:{app}:user:{signed_in}"
-        return f"app:{app}:{client_ip(request)}"
+            who = f"app:{app}:user:{signed_in}"
+        return [(shared_failures, who)]
 
     @router.post("/login")
     async def login(
@@ -284,8 +326,8 @@ def make_auth_router(
         except KeyError:
             record = None
         stored = record.get("password_hash") if isinstance(record, dict) else None
-        who = _account_try(request, email)
-        if not await _matches(body.password, stored, tries=account_failures, who=who):
+        counts = _account_try(request, email)
+        if not await _matches(body.password, stored, counts=counts):
             raise HTTPException(status_code=401, detail="Invalid credentials")
         # Only after the password checks out, so "disabled" reveals nothing
         # to someone who does not already hold the credentials.
@@ -361,10 +403,8 @@ def make_auth_router(
         stored_hash = shared_password_for(body.app)
         if not stored_hash:
             raise HTTPException(status_code=404, detail=f"Unknown app '{body.app}'")
-        who = _shared_try(request, body.app)
-        if not await _matches(
-            body.password, stored_hash, tries=shared_failures, who=who
-        ):
+        counts = _shared_try(request, body.app)
+        if not await _matches(body.password, stored_hash, counts=counts):
             raise HTTPException(status_code=401, detail="Invalid password")
         # The cookie carries a fingerprint of the CURRENT password hash, so
         # rotating the shared password ends every cookie minted under the old.
@@ -419,8 +459,7 @@ def make_auth_router(
         if not await _matches(
             body.old_password,
             record["password_hash"],
-            tries=account_failures,
-            who=_account_try(request, email),
+            counts=_account_try(request, email),
         ):
             raise HTTPException(status_code=401, detail="Invalid current password")
         change = with_new_password(
