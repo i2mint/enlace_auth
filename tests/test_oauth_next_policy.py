@@ -144,3 +144,20 @@ def test_a_first_sign_in_uses_up_the_invitation_and_records_where_from():
     assert used == ["newbie@example.com"]
     rec = users["newbie@example.com"]
     assert rec["signup_app"] == "game" and rec["terms_version"] == "2026-12"
+
+
+def test_a_first_sign_in_from_no_app_keeps_the_terms_there_are_then():
+    from enlace_auth.auth import oauth as oauth_mod
+
+    real = oauth_mod.make_oauth_router
+
+    def make(**kw):
+        return real(**kw, known_apps=["game"], terms_version=lambda: "terms@3")
+
+    users: dict = {}
+    with patch.object(oauth_mod, "make_oauth_router", make):
+        client, _ = base._make_app(users, claims=CLAIMS, can_register=lambda _e: True)
+    assert _callback(client, _login(client, "/")).status_code == 303
+    rec = users["newbie@example.com"]
+    assert rec["terms_version"] == "terms@3" and rec["terms_accepted_at"]
+    assert "signup_app" not in rec

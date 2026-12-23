@@ -42,7 +42,7 @@ import secrets
 import time
 from collections.abc import Callable, Iterable, MutableMapping
 from contextlib import contextmanager
-from typing import Any, Optional
+from typing import Any, Optional, Union
 
 from fastapi import APIRouter, BackgroundTasks, HTTPException, Request, Response
 from fastapi.responses import HTMLResponse, JSONResponse
@@ -203,7 +203,7 @@ def make_signup_router(
     secure_cookies: bool = True,
     cookie_domain: Optional[str] = None,
     public_base_url: Optional[str] = None,
-    terms_version: Optional[str] = None,
+    terms_version: Union[str, Callable[[], str], None] = None,
 ) -> APIRouter:
     """Build the sign-up router. See the module docstring for the endpoints.
 
@@ -228,7 +228,8 @@ def make_signup_router(
             URL under it (see :mod:`enlace_auth.auth.cookie_policy`).
         public_base_url: the origin put in mailed links. Without it the link is
             built from the request's ``Host``, which the requester controls.
-        terms_version: stored on each account created, as the terms accepted.
+        terms_version: stored on each account created, as the terms there were; or
+            what says so when the account is made.
     """
     router = APIRouter(prefix="/auth")
     policy = policy or SignupPolicy(default="closed")
@@ -442,7 +443,9 @@ def make_signup_router(
             if data.get("app"):
                 record["signup_app"] = data["app"]
             if terms_version:
-                record["terms_version"] = terms_version
+                record["terms_version"] = (
+                    terms_version() if callable(terms_version) else terms_version
+                )
                 record["terms_accepted_at"] = now
             # Of two sign-ups of the address at once, one makes the account and the
             # other signs in to it: both proved the mailbox.

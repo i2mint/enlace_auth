@@ -123,6 +123,48 @@ class AppConditions:
         """
         return self._subject_of(email)
 
+    def in_force(self, condition: str) -> str:
+        """*condition* with its version in force now, as an account keeps the terms it
+        was made under: ``platform.terms@3``.
+
+        Without a version that can be told, the name alone, and the log says why. The
+        account's date still tells which one it was, once the condition can be read.
+        """
+        declared = None if self.registry is None else self.registry.get(condition)
+        version = None if declared is None else declared.current(self.answers.now())
+        if version is not None:
+            return f"{condition}@{version.version}"
+        if self.registry is None:
+            why = f"[auth.conditions] {self.problem}"
+        elif declared is None:
+            why = "no condition is declared by that name"
+        else:
+            why = "none of its versions is in force yet"
+        _logger.error(
+            "enlace_auth: the version of %r, the terms of sign-up, is not known: %s",
+            condition,
+            why,
+        )
+        return condition
+
+    def check_terms(self, condition: str, *, url: Optional[str]) -> None:
+        """Say at the start what is wrong with *condition* as the terms of sign-up,
+        which are read at *url*. Sign-up goes on: what an account keeps is a note."""
+        self.in_force(condition)
+        declared = None if self.registry is None else self.registry.get(condition)
+        wrong = []
+        if declared is not None and (declared.kind, declared.mode) != (
+            "agreement",
+            "once",
+        ):
+            wrong.append(f"it is a {declared.kind}, asked {declared.mode}, not terms")
+        if not url:
+            wrong.append("without terms_url, the sign-in page names no terms")
+        for problem in wrong:
+            _logger.error(
+                "enlace_auth: [auth.signup] terms_condition %r: %s", condition, problem
+            )
+
     # --- the gate
 
     def check(

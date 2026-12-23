@@ -304,7 +304,15 @@ class SignupConfig(_StrictModel):
     terms_url: Optional[str] = None
     terms_version: Optional[str] = Field(
         default=None,
-        description="Stored on each account created, as the terms it accepted.",
+        description="Stored on each account created, as the terms there were then.",
+    )
+    terms_condition: Optional[str] = Field(
+        default=None,
+        description=(
+            "In place of terms_version, a condition of [auth.conditions] that holds "
+            "the terms ('platform.terms'): each account created keeps its name and "
+            "the version in force then ('platform.terms@3')."
+        ),
     )
     limits: SignupLimitsConfig = Field(default_factory=SignupLimitsConfig)
 
@@ -319,6 +327,17 @@ class SignupConfig(_StrictModel):
                     "address (write one address per list entry)"
                 )
         return emails
+
+    @model_validator(mode="after")
+    def _check_terms(self) -> "SignupConfig":
+        if self.terms_condition is not None:
+            if self.terms_version is not None:
+                raise ValueError(
+                    "[auth.signup] takes terms_version or terms_condition, not both"
+                )
+            if not self.terms_condition.strip():
+                raise ValueError("[auth.signup] terms_condition names no condition")
+        return self
 
     @field_validator("privacy_url", "terms_url")
     @classmethod
@@ -654,6 +673,15 @@ class AuthConfig(_StrictModel):
             "innermost ring. What is not ready for everyone ships to this ring."
         ),
     )
+
+    @model_validator(mode="after")
+    def _check_terms_condition(self) -> "AuthConfig":
+        if self.signup.terms_condition is not None and not self.conditions.enabled:
+            raise ValueError(
+                "[auth.signup] terms_condition names a condition, and "
+                "[auth.conditions] is off: turn it on, or use terms_version"
+            )
+        return self
 
     @model_validator(mode="before")
     @classmethod
