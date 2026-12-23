@@ -44,7 +44,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../_static/documentation_options.js?v=638dfc90"></script>
+    <script src="../_static/documentation_options.js?v=c7f57889"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -58,7 +58,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.1.132" />
+  <meta name="docsearch:version" content="0.1.133" />
   
     
     <script src="../_static/searchtools.js"></script>
@@ -518,6 +518,9 @@ shows no address is signed in by the account’s primary verified one.</p>
 <tr class="row-odd"><td><p><a class="reference internal" href="#enlace_auth.auth.oauth.ready_providers" title="enlace_auth.auth.oauth.ready_providers"><code class="xref py py-obj docutils literal notranslate"><span class="pre">ready_providers</span></code></a>(providers)</p></td>
 <td><p>Those of <em>providers</em> whose client id and secret are in the environment: the ones the routes know, and the sign-in page offers.</p></td>
 </tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#enlace_auth.auth.oauth.unset_keys" title="enlace_auth.auth.oauth.unset_keys"><code class="xref py py-obj docutils literal notranslate"><span class="pre">unset_keys</span></code></a>(cfg)</p></td>
+<td><p>The settings of <em>cfg</em> that name a variable which is not set.</p></td>
+</tr>
 </tbody>
 </table>
 </div>
@@ -594,6 +597,17 @@ the routes know, and the sign-in page offers. None without Authlib.</p>
 </dl>
 </dd></dl>
 
+<dl class="py function">
+<dt class="sig sig-object py" id="enlace_auth.auth.oauth.unset_keys">
+<span class="sig-prename descclassname"><span class="pre">enlace_auth.auth.oauth.</span></span><span class="sig-name descname"><span class="pre">unset_keys</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">cfg</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/enlace_auth/auth/oauth.html#unset_keys"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#enlace_auth.auth.oauth.unset_keys" title="Link to this definition">#</a></dt>
+<dd><p>The settings of <em>cfg</em> that name a variable which is not set.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">list</span></code></a>[<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">str</span></code></a>]</span></p>
+</dd>
+</dl>
+</dd></dl>
+
 </section>
 
 
@@ -646,6 +660,7 @@ the routes know, and the sign-in page offers. None without Authlib.</p>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.auth.oauth.make_oauth_router"><code class="docutils literal notranslate"><span class="pre">make_oauth_router()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.auth.oauth.provider_label"><code class="docutils literal notranslate"><span class="pre">provider_label()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.auth.oauth.ready_providers"><code class="docutils literal notranslate"><span class="pre">ready_providers()</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.auth.oauth.unset_keys"><code class="docutils literal notranslate"><span class="pre">unset_keys()</span></code></a></li>
 </ul>
   </nav></div>
 

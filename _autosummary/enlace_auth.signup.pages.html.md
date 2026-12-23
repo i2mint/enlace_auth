@@ -16,6 +16,7 @@ handed to [`render_login_page()`](enlace_auth.auth.pages.html.md#enlace_auth.aut
 |-----------------------------------------------------------------------------------------------------|---------------------------------------------------------------------------|
 | [`render_email_section`](#enlace_auth.signup.pages.render_email_section)(\*, lang, next_url, app, ...) | The "continue with email" step: address, then the 6-digit code.           |
 | [`render_link_page`](#enlace_auth.signup.pages.render_link_page)(\*, lang)                         | The page an emailed link opens: one button that spends the token by POST. |
+| [`render_provider_section`](#enlace_auth.signup.pages.render_provider_section)(\*, lang, next_url, ...)   | The buttons of the outside providers, for a page without the email step.  |
 
 ### enlace_auth.signup.pages.render_delete_section(`*`, lang, email)
 
@@ -42,6 +43,16 @@ The page an emailed link opens: one button that spends the token by POST.
 
 The token is in the URL fragment, which the browser never sends, so a GET of
 this page (a mail scanner’s preview) spends nothing.
+
+* **Return type:**
+  [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)
+
+### enlace_auth.signup.pages.render_provider_section(`*`, lang, next_url, mode, providers, terms_url=None, privacy_url=None)
+
+The buttons of the outside providers, for a page without the email step.
+
+*mode* and *providers* are as in [`render_email_section()`](#enlace_auth.signup.pages.render_email_section), and the note under
+the buttons says the same of who may sign up. Empty when there is no provider.
 
 * **Return type:**
   [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)

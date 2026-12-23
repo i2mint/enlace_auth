@@ -140,7 +140,7 @@ Render the “request a password-reset link” form.
 * **Return type:**
   [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)
 
-### enlace_auth.auth.pages.render_login_page(`*`, next_url='/', error=None, show_register_hint=True, email_section='', password_summary=None, lang='en', passkey_section='', head='')
+### enlace_auth.auth.pages.render_login_page(`*`, next_url='/', error=None, show_register_hint=True, email_section='', password_summary=None, lang='en', passkey_section='', provider_section='', head='')
 
 Render the sign-in form.
 
@@ -156,6 +156,9 @@ Render the sign-in form.
   * **lang** ([`str`](https://docs.python.org/3/builtins/stdtypes.html#str)) – the page’s language ([`enlace_auth.signup.texts`](enlace_auth.signup.texts.html.md#module-enlace_auth.signup.texts)).
   * **passkey_section** ([`str`](https://docs.python.org/3/builtins/stdtypes.html#str)) – trusted markup shown first (the passkey button and
     autofill from [`enlace_auth.passkeys.pages`](enlace_auth.passkeys.pages.html.md#module-enlace_auth.passkeys.pages)).
+  * **provider_section** ([`str`](https://docs.python.org/3/builtins/stdtypes.html#str)) – trusted markup shown under the password form (the buttons
+    of the outside providers, when no *email_section* holds them). It
+    carries its own sign-up note too.
   * **head** ([`str`](https://docs.python.org/3/builtins/stdtypes.html#str)) – trusted markup for the `<head>` (the link preview of the page
     asked for, from [`enlace_auth.auth.link_previews`](enlace_auth.auth.link_previews.html.md#module-enlace_auth.auth.link_previews)).
 * **Return type:**

@@ -11,4 +11,5 @@ enlace\_auth.signup.pages
       render_delete_section
       render_email_section
       render_link_page
+      render_provider_section
    

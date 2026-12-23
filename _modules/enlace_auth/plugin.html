@@ -41,7 +41,7 @@
   <link rel="preload" as="script" href="../../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../../_static/documentation_options.js?v=638dfc90"></script>
+    <script src="../../_static/documentation_options.js?v=c7f57889"></script>
     <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -411,7 +411,7 @@ window.runMermaid = runMermaid;</script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.1.132" />
+  <meta name="docsearch:version" content="0.1.133" />
   
     
     <script src="../../_static/searchtools.js"></script>
@@ -1736,13 +1736,18 @@ window.runMermaid = runMermaid;</script>
 <span class="sd">    "account_page_extras"}``. ``[auth.signup] email_code = false`` mounts no</span>
 <span class="sd">    router (and so no ``/auth/register``); unset, the endpoints are mounted and</span>
 <span class="sd">    the sign-in page offers "continue with email" only when an SMTP sender is</span>
-<span class="sd">    configured, so it never promises a mail that only reaches the log.</span>
+<span class="sd">    configured, so it never promises a mail that only reaches the log. The buttons</span>
+<span class="sd">    of the outside providers are there either way.</span>
 <span class="sd">    """</span>
     <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.auth.email</span><span class="w"> </span><span class="kn">import</span> <span class="n">make_console_sender</span>
     <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.auth.oauth</span><span class="w"> </span><span class="kn">import</span> <span class="n">provider_label</span><span class="p">,</span> <span class="n">ready_providers</span>
     <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.signup.botcheck</span><span class="w"> </span><span class="kn">import</span> <span class="n">TimedHoneypot</span>
     <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.signup.codes</span><span class="w"> </span><span class="kn">import</span> <span class="n">PendingCodes</span>
-    <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.signup.pages</span><span class="w"> </span><span class="kn">import</span> <span class="n">render_delete_section</span><span class="p">,</span> <span class="n">render_email_section</span>
+    <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.signup.pages</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
+        <span class="n">render_delete_section</span><span class="p">,</span>
+        <span class="n">render_email_section</span><span class="p">,</span>
+        <span class="n">render_provider_section</span><span class="p">,</span>
+    <span class="p">)</span>
     <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.signup.policy</span><span class="w"> </span><span class="kn">import</span> <span class="n">app_from_next</span>
     <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.signup.routes</span><span class="w"> </span><span class="kn">import</span> <span class="n">make_limit_gates</span><span class="p">,</span> <span class="n">make_signup_router</span>
     <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.signup.texts</span><span class="w"> </span><span class="kn">import</span> <span class="n">pick_lang</span>
@@ -1772,10 +1777,31 @@ window.runMermaid = runMermaid;</script>
                 <span class="s1">'an allowed_users list (["@admins"] at least).'</span><span class="p">,</span>
                 <span class="n">exposed</span><span class="p">,</span>
             <span class="p">)</span>
+    <span class="n">providers</span> <span class="o">=</span> <span class="p">[</span>
+        <span class="p">(</span><span class="n">provider_label</span><span class="p">(</span><span class="n">name</span><span class="p">),</span> <span class="sa">f</span><span class="s2">"/auth/login/</span><span class="si">{</span><span class="n">name</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+        <span class="k">for</span> <span class="n">name</span> <span class="ow">in</span> <span class="nb">sorted</span><span class="p">(</span><span class="n">ready_providers</span><span class="p">(</span><span class="n">auth_cfg</span><span class="o">.</span><span class="n">oauth</span><span class="p">))</span>
+    <span class="p">]</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">page_context</span><span class="p">(</span><span class="n">request</span><span class="p">,</span> <span class="n">next_url</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""What the email step and the provider buttons are both rendered with."""</span>
+        <span class="n">app</span> <span class="o">=</span> <span class="n">app_from_next</span><span class="p">(</span><span class="n">next_url</span><span class="p">,</span> <span class="n">known_apps</span><span class="p">)</span>
+        <span class="k">return</span> <span class="p">{</span>
+            <span class="s2">"lang"</span><span class="p">:</span> <span class="n">pick_lang</span><span class="p">(</span><span class="n">request</span><span class="o">.</span><span class="n">headers</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"accept-language"</span><span class="p">)),</span>
+            <span class="s2">"next_url"</span><span class="p">:</span> <span class="n">next_url</span><span class="p">,</span>
+            <span class="s2">"mode"</span><span class="p">:</span> <span class="n">policy</span><span class="o">.</span><span class="n">mode</span><span class="p">(</span><span class="n">app</span><span class="p">),</span>
+            <span class="s2">"terms_url"</span><span class="p">:</span> <span class="n">cfg</span><span class="o">.</span><span class="n">terms_url</span><span class="p">,</span>
+            <span class="s2">"privacy_url"</span><span class="p">:</span> <span class="n">cfg</span><span class="o">.</span><span class="n">privacy_url</span><span class="p">,</span>
+            <span class="s2">"providers"</span><span class="p">:</span> <span class="n">providers</span><span class="p">,</span>
+        <span class="p">}</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">provider_extras</span><span class="p">(</span><span class="n">request</span><span class="p">,</span> <span class="n">next_url</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">:</span>
+        <span class="n">section</span> <span class="o">=</span> <span class="n">render_provider_section</span><span class="p">(</span><span class="o">**</span><span class="n">page_context</span><span class="p">(</span><span class="n">request</span><span class="p">,</span> <span class="n">next_url</span><span class="p">))</span>
+        <span class="k">return</span> <span class="p">{</span><span class="s2">"provider_section"</span><span class="p">:</span> <span class="n">section</span><span class="p">}</span>
+
     <span class="n">hooks</span> <span class="o">=</span> <span class="p">{</span>
         <span class="s2">"router"</span><span class="p">:</span> <span class="kc">None</span><span class="p">,</span>
         <span class="s2">"reset_allowed"</span><span class="p">:</span> <span class="n">reset_allowed</span><span class="p">,</span>
-        <span class="s2">"login_page_extras"</span><span class="p">:</span> <span class="kc">None</span><span class="p">,</span>
+        <span class="s2">"login_page_extras"</span><span class="p">:</span> <span class="n">provider_extras</span><span class="p">,</span>
         <span class="s2">"account_page_extras"</span><span class="p">:</span> <span class="kc">None</span><span class="p">,</span>
     <span class="p">}</span>
     <span class="k">if</span> <span class="n">cfg</span><span class="o">.</span><span class="n">email_code</span> <span class="ow">is</span> <span class="kc">False</span><span class="p">:</span>
@@ -1812,29 +1838,19 @@ window.runMermaid = runMermaid;</script>
         <span class="n">terms_version</span><span class="o">=</span><span class="n">terms_version</span><span class="p">,</span>
     <span class="p">)</span>
     <span class="n">offered</span> <span class="o">=</span> <span class="n">cfg</span><span class="o">.</span><span class="n">email_code</span> <span class="ow">is</span> <span class="kc">True</span> <span class="ow">or</span> <span class="n">email_sender</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span>
-    <span class="n">providers</span> <span class="o">=</span> <span class="p">[</span>
-        <span class="p">(</span><span class="n">provider_label</span><span class="p">(</span><span class="n">name</span><span class="p">),</span> <span class="sa">f</span><span class="s2">"/auth/login/</span><span class="si">{</span><span class="n">name</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
-        <span class="k">for</span> <span class="n">name</span> <span class="ow">in</span> <span class="nb">sorted</span><span class="p">(</span><span class="n">ready_providers</span><span class="p">(</span><span class="n">auth_cfg</span><span class="o">.</span><span class="n">oauth</span><span class="p">))</span>
-    <span class="p">]</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">login_page_extras</span><span class="p">(</span><span class="n">request</span><span class="p">,</span> <span class="n">next_url</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">:</span>
         <span class="k">if</span> <span class="ow">not</span> <span class="n">offered</span><span class="p">:</span>
-            <span class="k">return</span> <span class="p">{}</span>
-        <span class="n">lang</span> <span class="o">=</span> <span class="n">pick_lang</span><span class="p">(</span><span class="n">request</span><span class="o">.</span><span class="n">headers</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"accept-language"</span><span class="p">))</span>
-        <span class="n">app</span> <span class="o">=</span> <span class="n">app_from_next</span><span class="p">(</span><span class="n">next_url</span><span class="p">,</span> <span class="n">known_apps</span><span class="p">)</span>
+            <span class="k">return</span> <span class="n">provider_extras</span><span class="p">(</span><span class="n">request</span><span class="p">,</span> <span class="n">next_url</span><span class="p">)</span>
+        <span class="n">context</span> <span class="o">=</span> <span class="n">page_context</span><span class="p">(</span><span class="n">request</span><span class="p">,</span> <span class="n">next_url</span><span class="p">)</span>
         <span class="k">return</span> <span class="p">{</span>
-            <span class="s2">"lang"</span><span class="p">:</span> <span class="n">lang</span><span class="p">,</span>
+            <span class="s2">"lang"</span><span class="p">:</span> <span class="n">context</span><span class="p">[</span><span class="s2">"lang"</span><span class="p">],</span>
             <span class="s2">"email_section"</span><span class="p">:</span> <span class="n">render_email_section</span><span class="p">(</span>
-                <span class="n">lang</span><span class="o">=</span><span class="n">lang</span><span class="p">,</span>
-                <span class="n">next_url</span><span class="o">=</span><span class="n">next_url</span><span class="p">,</span>
-                <span class="n">app</span><span class="o">=</span><span class="n">app</span><span class="p">,</span>
+                <span class="o">**</span><span class="n">context</span><span class="p">,</span>
+                <span class="n">app</span><span class="o">=</span><span class="n">app_from_next</span><span class="p">(</span><span class="n">next_url</span><span class="p">,</span> <span class="n">known_apps</span><span class="p">),</span>
                 <span class="n">challenge</span><span class="o">=</span><span class="n">bot_check</span><span class="o">.</span><span class="n">challenge</span><span class="p">(),</span>
                 <span class="n">min_seconds</span><span class="o">=</span><span class="n">cfg</span><span class="o">.</span><span class="n">bot_min_seconds</span><span class="p">,</span>
-                <span class="n">mode</span><span class="o">=</span><span class="n">policy</span><span class="o">.</span><span class="n">mode</span><span class="p">(</span><span class="n">app</span><span class="p">),</span>
                 <span class="n">code_minutes</span><span class="o">=</span><span class="nb">max</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="n">cfg</span><span class="o">.</span><span class="n">code_ttl_seconds</span> <span class="o">//</span> <span class="mi">60</span><span class="p">),</span>
-                <span class="n">terms_url</span><span class="o">=</span><span class="n">cfg</span><span class="o">.</span><span class="n">terms_url</span><span class="p">,</span>
-                <span class="n">privacy_url</span><span class="o">=</span><span class="n">cfg</span><span class="o">.</span><span class="n">privacy_url</span><span class="p">,</span>
-                <span class="n">providers</span><span class="o">=</span><span class="n">providers</span><span class="p">,</span>
             <span class="p">),</span>
         <span class="p">}</span>
 

@@ -41,7 +41,7 @@
   <link rel="preload" as="script" href="../../../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../../../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../../../_static/documentation_options.js?v=638dfc90"></script>
+    <script src="../../../_static/documentation_options.js?v=c7f57889"></script>
     <script src="../../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -411,7 +411,7 @@ window.runMermaid = runMermaid;</script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.1.132" />
+  <meta name="docsearch:version" content="0.1.133" />
   
     
     <script src="../../../_static/searchtools.js"></script>
@@ -1156,6 +1156,7 @@ window.runMermaid = runMermaid;</script>
     <span class="n">password_summary</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="n">lang</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">"en"</span><span class="p">,</span>
     <span class="n">passkey_section</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">""</span><span class="p">,</span>
+    <span class="n">provider_section</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">""</span><span class="p">,</span>
     <span class="n">head</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">""</span><span class="p">,</span>
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Render the sign-in form.</span>
@@ -1172,6 +1173,9 @@ window.runMermaid = runMermaid;</script>
 <span class="sd">        lang: the page's language (:mod:`enlace_auth.signup.texts`).</span>
 <span class="sd">        passkey_section: trusted markup shown first (the passkey button and</span>
 <span class="sd">            autofill from :mod:`enlace_auth.passkeys.pages`).</span>
+<span class="sd">        provider_section: trusted markup shown under the password form (the buttons</span>
+<span class="sd">            of the outside providers, when no *email_section* holds them). It</span>
+<span class="sd">            carries its own sign-up note too.</span>
 <span class="sd">        head: trusted markup for the ``&lt;head&gt;`` (the link preview of the page</span>
 <span class="sd">            asked for, from :mod:`enlace_auth.auth.link_previews`).</span>
 <span class="sd">    """</span>
@@ -1182,7 +1186,7 @@ window.runMermaid = runMermaid;</script>
 
     <span class="n">hint</span> <span class="o">=</span> <span class="p">(</span>
         <span class="sa">f</span><span class="s1">'&lt;p class="muted"&gt;</span><span class="si">{</span><span class="n">say</span><span class="p">(</span><span class="s2">"note_closed"</span><span class="p">)</span><span class="si">}</span><span class="s1">&lt;/p&gt;'</span>
-        <span class="k">if</span> <span class="n">show_register_hint</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">email_section</span>
+        <span class="k">if</span> <span class="n">show_register_hint</span> <span class="ow">and</span> <span class="ow">not</span> <span class="p">(</span><span class="n">email_section</span> <span class="ow">or</span> <span class="n">provider_section</span><span class="p">)</span>
         <span class="k">else</span> <span class="s2">""</span>
     <span class="p">)</span>
     <span class="n">password_form</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"""&lt;form id="f" autocomplete="on"&gt;</span>
@@ -1206,6 +1210,7 @@ window.runMermaid = runMermaid;</script>
 <span class="si">{</span><span class="n">email_section</span><span class="si">}</span>
 <span class="si">{</span><span class="n">password_form</span><span class="si">}</span>
 <span class="si">{</span><span class="n">_msg_div</span><span class="p">(</span><span class="n">error</span><span class="p">)</span><span class="si">}</span>
+<span class="si">{</span><span class="n">provider_section</span><span class="si">}</span>
 <span class="s2">&lt;div class="nav"&gt;</span>
 <span class="s2">  &lt;a href="/auth/forgot-password"&gt;</span><span class="si">{</span><span class="n">say</span><span class="p">(</span><span class="s2">"forgot"</span><span class="p">)</span><span class="si">}</span><span class="s2">&lt;/a&gt;</span>
 <span class="s2">  &lt;a href="/"&gt;</span><span class="si">{</span><span class="n">say</span><span class="p">(</span><span class="s2">"back_to_apps"</span><span class="p">)</span><span class="si">}</span><span class="s2">&lt;/a&gt;</span>

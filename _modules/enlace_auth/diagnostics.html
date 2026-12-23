@@ -41,7 +41,7 @@
   <link rel="preload" as="script" href="../../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../../_static/documentation_options.js?v=638dfc90"></script>
+    <script src="../../_static/documentation_options.js?v=c7f57889"></script>
     <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -411,7 +411,7 @@ window.runMermaid = runMermaid;</script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.1.132" />
+  <meta name="docsearch:version" content="0.1.133" />
   
     
     <script src="../../_static/searchtools.js"></script>
@@ -851,6 +851,8 @@ window.runMermaid = runMermaid;</script>
     <span class="n">auth</span> <span class="o">=</span> <span class="n">coerce_auth_config</span><span class="p">(</span><span class="nb">getattr</span><span class="p">(</span><span class="n">config</span><span class="p">,</span> <span class="s2">"auth"</span><span class="p">,</span> <span class="kc">None</span><span class="p">))</span>
     <span class="k">if</span> <span class="ow">not</span> <span class="n">auth</span><span class="o">.</span><span class="n">enabled</span> <span class="ow">or</span> <span class="ow">not</span> <span class="n">auth</span><span class="o">.</span><span class="n">oauth</span><span class="p">:</span>
         <span class="k">return</span> <span class="p">[]</span>
+    <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.auth.oauth</span><span class="w"> </span><span class="kn">import</span> <span class="n">unset_keys</span>
+
     <span class="n">providers</span> <span class="o">=</span> <span class="s2">", "</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="nb">sorted</span><span class="p">(</span><span class="n">auth</span><span class="o">.</span><span class="n">oauth</span><span class="p">))</span>
     <span class="k">try</span><span class="p">:</span>
         <span class="kn">import</span><span class="w"> </span><span class="nn">authlib</span>  <span class="c1"># noqa: F401</span>
@@ -861,6 +863,20 @@ window.runMermaid = runMermaid;</script>
                 <span class="n">FAIL</span><span class="p">,</span>
                 <span class="sa">f</span><span class="s2">"oauth providers (</span><span class="si">{</span><span class="n">providers</span><span class="si">}</span><span class="s2">) configured but authlib not "</span>
                 <span class="s2">"installed. Install with `pip install enlace_auth[oauth]`."</span><span class="p">,</span>
+            <span class="p">)</span>
+        <span class="p">]</span>
+    <span class="n">lacking</span> <span class="o">=</span> <span class="p">{</span><span class="n">name</span><span class="p">:</span> <span class="n">unset_keys</span><span class="p">(</span><span class="n">cfg</span><span class="p">)</span> <span class="k">for</span> <span class="n">name</span><span class="p">,</span> <span class="n">cfg</span> <span class="ow">in</span> <span class="nb">sorted</span><span class="p">(</span><span class="n">auth</span><span class="o">.</span><span class="n">oauth</span><span class="o">.</span><span class="n">items</span><span class="p">())}</span>
+    <span class="k">if</span> <span class="n">said</span> <span class="o">:=</span> <span class="p">[</span>
+        <span class="sa">f</span><span class="s2">"[auth.oauth.</span><span class="si">{</span><span class="n">name</span><span class="si">}</span><span class="s2">] lacks the variable of its </span><span class="si">{</span><span class="s1">' and '</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">keys</span><span class="p">)</span><span class="si">}</span><span class="s2">"</span>
+        <span class="k">for</span> <span class="n">name</span><span class="p">,</span> <span class="n">keys</span> <span class="ow">in</span> <span class="n">lacking</span><span class="o">.</span><span class="n">items</span><span class="p">()</span>
+        <span class="k">if</span> <span class="n">keys</span>
+    <span class="p">]:</span>
+        <span class="k">return</span> <span class="p">[</span>
+            <span class="n">Check</span><span class="p">(</span>
+                <span class="s2">"oauth_import"</span><span class="p">,</span>
+                <span class="n">WARN</span><span class="p">,</span>
+                <span class="sa">f</span><span class="s2">"authlib importable, but in this environment </span><span class="si">{</span><span class="s1">'; '</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">said</span><span class="p">)</span><span class="si">}</span><span class="s2">. "</span>
+                <span class="s2">"A provider is offered only with both."</span><span class="p">,</span>
             <span class="p">)</span>
         <span class="p">]</span>
     <span class="k">return</span> <span class="p">[</span><span class="n">Check</span><span class="p">(</span><span class="s2">"oauth_import"</span><span class="p">,</span> <span class="n">PASS</span><span class="p">,</span> <span class="sa">f</span><span class="s2">"authlib importable; providers: </span><span class="si">{</span><span class="n">providers</span><span class="si">}</span><span class="s2">"</span><span class="p">)]</span>

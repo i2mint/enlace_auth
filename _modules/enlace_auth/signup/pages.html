@@ -41,7 +41,7 @@
   <link rel="preload" as="script" href="../../../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../../../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../../../_static/documentation_options.js?v=638dfc90"></script>
+    <script src="../../../_static/documentation_options.js?v=c7f57889"></script>
     <script src="../../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -411,7 +411,7 @@ window.runMermaid = runMermaid;</script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.1.132" />
+  <meta name="docsearch:version" content="0.1.133" />
   
     
     <script src="../../../_static/searchtools.js"></script>
@@ -766,6 +766,83 @@ window.runMermaid = runMermaid;</script>
     <span class="k">return</span> <span class="sa">f</span><span class="s1">'&lt;p class="muted"&gt;</span><span class="si">{</span><span class="n">html</span><span class="si">}</span><span class="s1">&lt;/p&gt;'</span>
 
 
+<div class="viewcode-block" id="render_provider_section">
+<a class="viewcode-back" href="../../../_autosummary/enlace_auth.signup.pages.html#enlace_auth.signup.pages.render_provider_section">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">render_provider_section</span><span class="p">(</span>
+    <span class="o">*</span><span class="p">,</span>
+    <span class="n">lang</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
+    <span class="n">next_url</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
+    <span class="n">mode</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
+    <span class="n">providers</span><span class="p">:</span> <span class="n">Sequence</span><span class="p">[</span><span class="nb">tuple</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">str</span><span class="p">]],</span>
+    <span class="n">terms_url</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="n">privacy_url</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+<span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""The buttons of the outside providers, for a page without the email step.</span>
+
+<span class="sd">    *mode* and *providers* are as in :func:`render_email_section`, and the note under</span>
+<span class="sd">    the buttons says the same of who may sign up. Empty when there is no provider.</span>
+<span class="sd">    """</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="n">providers</span><span class="p">:</span>
+        <span class="k">return</span> <span class="s2">""</span>
+    <span class="n">legal</span> <span class="o">=</span> <span class="n">_legal_note</span><span class="p">(</span><span class="n">lang</span><span class="p">,</span> <span class="n">mode</span><span class="o">=</span><span class="n">mode</span><span class="p">,</span> <span class="n">terms_url</span><span class="o">=</span><span class="n">terms_url</span><span class="p">,</span> <span class="n">privacy_url</span><span class="o">=</span><span class="n">privacy_url</span><span class="p">)</span>
+    <span class="n">script</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"""&lt;script&gt;</span>
+<span class="s2">(function()</span><span class="se">{{</span>
+<span class="si">{</span><span class="n">_NEXT_JS</span><span class="si">}</span>
+<span class="s2">const NEXT = </span><span class="si">{</span><span class="n">_js_string</span><span class="p">(</span><span class="n">next_url</span><span class="p">)</span><span class="si">}</span><span class="s2">;</span>
+<span class="si">{</span><span class="n">_INVITE_JS</span><span class="si">}</span>
+<span class="si">{</span><span class="n">_PROVIDER_JS</span><span class="si">}</span>
+<span class="se">}}</span><span class="s2">)();</span>
+<span class="s2">&lt;/script&gt;"""</span>
+    <span class="n">note</span> <span class="o">=</span> <span class="n">_note</span><span class="p">(</span><span class="n">lang</span><span class="p">,</span> <span class="n">mode</span><span class="p">,</span> <span class="n">open_key</span><span class="o">=</span><span class="s2">"note_open_provider"</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">legal</span> <span class="o">+</span> <span class="n">_provider_links</span><span class="p">(</span><span class="n">lang</span><span class="p">,</span> <span class="n">providers</span><span class="p">)</span> <span class="o">+</span> <span class="n">note</span> <span class="o">+</span> <span class="n">script</span></div>
+
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_note</span><span class="p">(</span><span class="n">lang</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">mode</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">open_key</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">"note_open"</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Who may sign up, under the policy *mode*."""</span>
+    <span class="n">key</span> <span class="o">=</span> <span class="p">{</span><span class="s2">"open"</span><span class="p">:</span> <span class="n">open_key</span><span class="p">,</span> <span class="s2">"closed"</span><span class="p">:</span> <span class="s2">"note_closed"</span><span class="p">}</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">mode</span><span class="p">,</span> <span class="s2">"note_invite"</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">fill_template</span><span class="p">(</span><span class="s1">'&lt;p class="muted"&gt;</span><span class="si">{note}</span><span class="s1">&lt;/p&gt;'</span><span class="p">,</span> <span class="n">note</span><span class="o">=</span><span class="n">t</span><span class="p">(</span><span class="n">lang</span><span class="p">,</span> <span class="n">key</span><span class="p">))</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_legal_note</span><span class="p">(</span><span class="n">lang</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">mode</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">terms_url</span><span class="p">,</span> <span class="n">privacy_url</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">""":func:`_legal_line`, unless nobody can sign up (*mode* is "closed")."""</span>
+    <span class="k">if</span> <span class="n">mode</span> <span class="o">==</span> <span class="s2">"closed"</span><span class="p">:</span>
+        <span class="k">return</span> <span class="s2">""</span>
+    <span class="k">return</span> <span class="n">_legal_line</span><span class="p">(</span><span class="n">lang</span><span class="p">,</span> <span class="n">terms_url</span><span class="o">=</span><span class="n">terms_url</span><span class="p">,</span> <span class="n">privacy_url</span><span class="o">=</span><span class="n">privacy_url</span><span class="p">)</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_provider_links</span><span class="p">(</span><span class="n">lang</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">providers</span><span class="p">:</span> <span class="n">Sequence</span><span class="p">[</span><span class="nb">tuple</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">str</span><span class="p">]])</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+    <span class="k">return</span> <span class="s2">""</span><span class="o">.</span><span class="n">join</span><span class="p">(</span>
+        <span class="n">fill_template</span><span class="p">(</span>
+            <span class="s1">'&lt;a class="alt" data-oauth="</span><span class="si">{href}</span><span class="s1">" href="</span><span class="si">{href}</span><span class="s1">"&gt;</span><span class="si">{label}</span><span class="s1">&lt;/a&gt;'</span><span class="p">,</span>
+            <span class="n">href</span><span class="o">=</span><span class="n">href</span><span class="p">,</span>
+            <span class="n">label</span><span class="o">=</span><span class="n">t</span><span class="p">(</span><span class="n">lang</span><span class="p">,</span> <span class="s2">"provider"</span><span class="p">,</span> <span class="n">name</span><span class="o">=</span><span class="n">label</span><span class="p">),</span>
+        <span class="p">)</span>
+        <span class="k">for</span> <span class="n">label</span><span class="p">,</span> <span class="n">href</span> <span class="ow">in</span> <span class="n">providers</span>
+    <span class="p">)</span>
+
+
+<span class="n">_INVITE_JS</span> <span class="o">=</span> <span class="sa">r</span><span class="s2">"""// An invitation link carries its token in the fragment (#invite=...), which no</span>
+<span class="s2">// server sees. Read it once and drop it, so it is not copied into the next URL.</span>
+<span class="s2">let INVITE = '';</span>
+<span class="s2">(function(){</span>
+<span class="s2">  const m = /(?:^#|&amp;)invite=([^&amp;]+)/.exec(location.hash);</span>
+<span class="s2">  if (m) {</span>
+<span class="s2">    try { INVITE = decodeURIComponent(m[1]); } catch (e) { INVITE = ''; }</span>
+<span class="s2">    const rest = location.hash.replace(/(^#|&amp;)invite=[^&amp;]+&amp;?/, '$1').replace(/[#&amp;]$/, '');</span>
+<span class="s2">    history.replaceState(null, '', location.pathname + location.search + rest);</span>
+<span class="s2">  }</span>
+<span class="s2">})();"""</span>
+
+
+<span class="c1"># The provider links carry where the person is going (and its fragment), so the</span>
+<span class="c1"># callback applies that app's sign-up policy and lands there (#85, #93, #100). After</span>
+<span class="c1"># _INVITE_JS, or an invitation's token would go to the server with the fragment.</span>
+<span class="n">_PROVIDER_JS</span> <span class="o">=</span> <span class="s2">"""document.querySelectorAll('a[data-oauth]').forEach(function(a){</span>
+<span class="s2">  a.href = a.dataset.oauth + '?next=' + encodeURIComponent(nextUrl(NEXT));</span>
+<span class="s2">});"""</span>
+
+
 <div class="viewcode-block" id="render_email_section">
 <a class="viewcode-back" href="../../../_autosummary/enlace_auth.signup.pages.html#enlace_auth.signup.pages.render_email_section">[docs]</a>
 <span class="k">def</span><span class="w"> </span><span class="nf">render_email_section</span><span class="p">(</span>
@@ -788,20 +865,7 @@ window.runMermaid = runMermaid;</script>
 <span class="sd">    says sign-up is by invitation, a closed one says accounts come from the</span>
 <span class="sd">    admin. *providers* are ``(label, href)`` pairs for external sign-in.</span>
 <span class="sd">    """</span>
-    <span class="n">note_key</span> <span class="o">=</span> <span class="p">{</span><span class="s2">"open"</span><span class="p">:</span> <span class="s2">"note_open"</span><span class="p">,</span> <span class="s2">"closed"</span><span class="p">:</span> <span class="s2">"note_closed"</span><span class="p">}</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">mode</span><span class="p">,</span> <span class="s2">"note_invite"</span><span class="p">)</span>
-    <span class="n">legal</span> <span class="o">=</span> <span class="p">(</span>
-        <span class="n">_legal_line</span><span class="p">(</span><span class="n">lang</span><span class="p">,</span> <span class="n">terms_url</span><span class="o">=</span><span class="n">terms_url</span><span class="p">,</span> <span class="n">privacy_url</span><span class="o">=</span><span class="n">privacy_url</span><span class="p">)</span>
-        <span class="k">if</span> <span class="n">mode</span> <span class="o">!=</span> <span class="s2">"closed"</span>
-        <span class="k">else</span> <span class="s2">""</span>
-    <span class="p">)</span>
-    <span class="n">provider_links</span> <span class="o">=</span> <span class="s2">""</span><span class="o">.</span><span class="n">join</span><span class="p">(</span>
-        <span class="n">fill_template</span><span class="p">(</span>
-            <span class="s1">'&lt;a class="alt" data-oauth="</span><span class="si">{href}</span><span class="s1">" href="</span><span class="si">{href}</span><span class="s1">"&gt;</span><span class="si">{label}</span><span class="s1">&lt;/a&gt;'</span><span class="p">,</span>
-            <span class="n">href</span><span class="o">=</span><span class="n">href</span><span class="p">,</span>
-            <span class="n">label</span><span class="o">=</span><span class="n">t</span><span class="p">(</span><span class="n">lang</span><span class="p">,</span> <span class="s2">"provider"</span><span class="p">,</span> <span class="n">name</span><span class="o">=</span><span class="n">label</span><span class="p">),</span>
-        <span class="p">)</span>
-        <span class="k">for</span> <span class="n">label</span><span class="p">,</span> <span class="n">href</span> <span class="ow">in</span> <span class="n">providers</span>
-    <span class="p">)</span>
+    <span class="n">legal</span> <span class="o">=</span> <span class="n">_legal_note</span><span class="p">(</span><span class="n">lang</span><span class="p">,</span> <span class="n">mode</span><span class="o">=</span><span class="n">mode</span><span class="p">,</span> <span class="n">terms_url</span><span class="o">=</span><span class="n">terms_url</span><span class="p">,</span> <span class="n">privacy_url</span><span class="o">=</span><span class="n">privacy_url</span><span class="p">)</span>
     <span class="n">form</span> <span class="o">=</span> <span class="n">fill_template</span><span class="p">(</span>
 <span class="w">        </span><span class="sd">"""&lt;form id="ef" autocomplete="on"&gt;</span>
 <span class="sd">  &lt;label for="e-email"&gt;{email_label}&lt;/label&gt;</span>
@@ -820,15 +884,14 @@ window.runMermaid = runMermaid;</script>
 <span class="sd">  &lt;p class="muted"&gt;&lt;a href="#" id="e-restart"&gt;{other_label}&lt;/a&gt;&lt;/p&gt;</span>
 <span class="sd">&lt;/form&gt;</span>
 <span class="sd">&lt;div id="emsg" class="msg"&gt;&lt;/div&gt;</span>
-<span class="sd">&lt;p class="muted"&gt;{note}&lt;/p&gt;"""</span><span class="p">,</span>
+<span class="sd">"""</span><span class="p">,</span>
         <span class="n">email_label</span><span class="o">=</span><span class="n">t</span><span class="p">(</span><span class="n">lang</span><span class="p">,</span> <span class="s2">"email"</span><span class="p">),</span>
         <span class="n">hp</span><span class="o">=</span><span class="n">HONEYPOT_FIELD</span><span class="p">,</span>
         <span class="n">continue_label</span><span class="o">=</span><span class="n">t</span><span class="p">(</span><span class="n">lang</span><span class="p">,</span> <span class="s2">"continue"</span><span class="p">),</span>
         <span class="n">code_label</span><span class="o">=</span><span class="n">t</span><span class="p">(</span><span class="n">lang</span><span class="p">,</span> <span class="s2">"code"</span><span class="p">),</span>
         <span class="n">verify_label</span><span class="o">=</span><span class="n">t</span><span class="p">(</span><span class="n">lang</span><span class="p">,</span> <span class="s2">"verify"</span><span class="p">),</span>
         <span class="n">other_label</span><span class="o">=</span><span class="n">t</span><span class="p">(</span><span class="n">lang</span><span class="p">,</span> <span class="s2">"other_address"</span><span class="p">),</span>
-        <span class="n">note</span><span class="o">=</span><span class="n">t</span><span class="p">(</span><span class="n">lang</span><span class="p">,</span> <span class="n">note_key</span><span class="p">),</span>
-    <span class="p">)</span>
+    <span class="p">)</span> <span class="o">+</span> <span class="n">_note</span><span class="p">(</span><span class="n">lang</span><span class="p">,</span> <span class="n">mode</span><span class="p">)</span>
     <span class="n">strings</span> <span class="o">=</span> <span class="p">{</span>
         <span class="n">k</span><span class="p">:</span> <span class="n">t</span><span class="p">(</span><span class="n">lang</span><span class="p">,</span> <span class="n">k</span><span class="p">,</span> <span class="n">minutes</span><span class="o">=</span><span class="n">code_minutes</span><span class="p">)</span>
         <span class="k">for</span> <span class="n">k</span> <span class="ow">in</span> <span class="p">(</span><span class="s2">"code_sent"</span><span class="p">,</span> <span class="s2">"sending"</span><span class="p">,</span> <span class="s2">"checking"</span><span class="p">,</span> <span class="s2">"continue"</span><span class="p">,</span> <span class="s2">"verify"</span><span class="p">)</span>
@@ -843,22 +906,8 @@ window.runMermaid = runMermaid;</script>
 <span class="s2">const NEXT = </span><span class="si">{</span><span class="n">_js_string</span><span class="p">(</span><span class="n">next_url</span><span class="p">)</span><span class="si">}</span><span class="s2">;</span>
 <span class="s2">const APP = </span><span class="si">{</span><span class="n">_js_string</span><span class="p">(</span><span class="n">app</span><span class="w"> </span><span class="ow">or</span><span class="w"> </span><span class="s2">""</span><span class="p">)</span><span class="si">}</span><span class="s2">;</span>
 <span class="s2">const LANG = </span><span class="si">{</span><span class="n">_js_string</span><span class="p">(</span><span class="n">lang</span><span class="p">)</span><span class="si">}</span><span class="s2">;</span>
-<span class="s2">// An invitation link carries its token in the fragment (#invite=...), which no</span>
-<span class="s2">// server sees. Read it once and drop it, so it is not copied into the next URL.</span>
-<span class="s2">let INVITE = '';</span>
-<span class="s2">(function()</span><span class="se">{{</span>
-<span class="s2">  const m = /(?:^#|&amp;)invite=([^&amp;]+)/.exec(location.hash);</span>
-<span class="s2">  if (m) </span><span class="se">{{</span>
-<span class="s2">    try </span><span class="se">{{</span><span class="s2"> INVITE = decodeURIComponent(m[1]); </span><span class="se">}}</span><span class="s2"> catch (e) </span><span class="se">{{</span><span class="s2"> INVITE = ''; </span><span class="se">}}</span>
-<span class="s2">    const rest = location.hash.replace(/(^#|&amp;)invite=[^&amp;]+&amp;?/, '$1').replace(/[#&amp;]$/, '');</span>
-<span class="s2">    history.replaceState(null, '', location.pathname + location.search + rest);</span>
-<span class="s2">  </span><span class="se">}}</span>
-<span class="se">}}</span><span class="s2">)();</span>
-<span class="s2">// The provider links carry where the person is going (and its fragment), so the</span>
-<span class="s2">// callback applies that app's sign-up policy and lands there (#85, #93, #100).</span>
-<span class="s2">document.querySelectorAll('a[data-oauth]').forEach(function(a)</span><span class="se">{{</span>
-<span class="s2">  a.href = a.dataset.oauth + '?next=' + encodeURIComponent(nextUrl(NEXT));</span>
-<span class="se">}}</span><span class="s2">);</span>
+<span class="si">{</span><span class="n">_INVITE_JS</span><span class="si">}</span>
+<span class="si">{</span><span class="n">_PROVIDER_JS</span><span class="si">}</span>
 <span class="s2">let CH = </span><span class="si">{</span><span class="n">_js_string</span><span class="p">(</span><span class="n">challenge</span><span class="p">)</span><span class="si">}</span><span class="s2">;</span>
 <span class="s2">let ISSUED = Date.now();</span>
 <span class="s2">const MIN_MS = </span><span class="si">{</span><span class="nb">int</span><span class="p">(</span><span class="n">min_seconds</span><span class="w"> </span><span class="o">*</span><span class="w"> </span><span class="mi">1000</span><span class="p">)</span><span class="si">}</span><span class="s2">;</span>
@@ -911,7 +960,7 @@ window.runMermaid = runMermaid;</script>
 <span class="se">}}</span><span class="s2">);</span>
 <span class="se">}}</span><span class="s2">)();</span>
 <span class="s2">&lt;/script&gt;"""</span>
-    <span class="k">return</span> <span class="n">form</span> <span class="o">+</span> <span class="n">legal</span> <span class="o">+</span> <span class="n">provider_links</span> <span class="o">+</span> <span class="n">script</span></div>
+    <span class="k">return</span> <span class="n">form</span> <span class="o">+</span> <span class="n">legal</span> <span class="o">+</span> <span class="n">_provider_links</span><span class="p">(</span><span class="n">lang</span><span class="p">,</span> <span class="n">providers</span><span class="p">)</span> <span class="o">+</span> <span class="n">script</span></div>
 
 
 
