@@ -145,6 +145,18 @@ def _revoke_connector_subject(
     )
 
 
+def _revoke_connector_family(family: str, toml_path: Path) -> int:
+    """Revoke one connector refresh family (tombstoned); return its token count."""
+    from enlace_auth.auth.revocation import revoke_refresh_family
+
+    return revoke_refresh_family(
+        _load_refresh_store(toml_path),
+        family,
+        reason="revoked by the enlace-auth CLI",
+        tombstone_ttl=_connector_tombstone_ttl(toml_path),
+    )
+
+
 def _load_user_store(toml_path: Path = Path("platform.toml")):
     """Open the platform's user store (email -> {password_hash, ...})."""
     from enlace_auth.auth.accounts import (
@@ -889,42 +901,32 @@ def revoke_connector_session(
 ):
     """Revoke connector sessions by refresh-token *family* or by *email*.
 
+    What is ended stays ended: a connector that renews while this runs, or a sign-in to
+    one that is under way (with *email*), gets no new session out of it. The person can
+    connect again afterwards.
+
     The access tokens this server issues are self-contained JWTs with no
     denylist, so revoking here stops *renewal*: the session ends within one
     access-token lifetime rather than instantly. That is the only revocation
     path there is, which is the reason to keep access-token TTLs short.
     """
-    from enlace_auth.stores.backends import every_key
-
     if not family and not email:
         print("Give a family id or --email.")
         return
-    store = _load_refresh_store(Path(toml))
-    removed = 0
     try:
-        keys = every_key(store)
+        if family:
+            n = _revoke_connector_family(family, Path(toml))
+            print(f"Revoked {n} refresh token(s) for {family}.")
+        if email:
+            n = _revoke_connector_subject(email, Path(toml))
+            print(f"Revoked {n} connector session(s) for {email}.")
     except OSError as e:
         print(
-            f"Nothing was revoked, the sessions cannot be listed: {e}.", file=sys.stderr
+            f"The connector sessions cannot be listed, so some may go on: {e}. "
+            "Put that right, then run this again.",
+            file=sys.stderr,
         )
         sys.exit(1)
-    for key in keys:
-        try:
-            record = store[key]
-        except KeyError:
-            continue
-        if not record:
-            continue
-        if (family and record.get("family") == family) or (
-            email and (record.get("email") or "").lower() == email.lower()
-        ):
-            try:
-                del store[key]
-                removed += 1
-            except KeyError:
-                pass
-    target = family or email
-    print(f"Revoked {removed} refresh token(s) for {target}.")
 
 
 def _load_invites(toml_path: Path = Path("platform.toml")):

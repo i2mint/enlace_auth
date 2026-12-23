@@ -226,7 +226,8 @@ def test_revoke_by_family(tmp_path, capsys):
 
     revoke_connector_session("f1", toml=str(toml))
     assert "Revoked 1" in capsys.readouterr().out
-    remaining = {store[k]["family"] for k in store}
+    # What says that f1 has ended stays in the store, and belongs to no family.
+    remaining = {store[k].get("family") for k in store} - {None}
     assert remaining == {"f2"}
 
 
@@ -239,7 +240,7 @@ def test_revoke_by_email_is_case_insensitive(tmp_path, capsys):
 
     revoke_connector_session(email="ALICE@example.com", toml=str(toml))
     assert "Revoked 2" in capsys.readouterr().out
-    assert {store[k]["family"] for k in store} == {"f2"}
+    assert {store[k].get("family") for k in store} - {None} == {"f2"}
 
 
 def test_revoke_requires_a_target(tmp_path, capsys):
