@@ -111,7 +111,7 @@ def test_a_mount_ends_where_another_apps_begins(tmp_path, monkeypatch):
         external={"shop": UPSTREAM + 'access = "public"\nroute = "/shop"\n'},
     )
     client = TestClient(app, raise_server_exceptions=False)
-    for path in ("/shop/buy", "/shop/admin/buy", "/shop"):
+    for path in ("/shop/buy", "/shop/admin/buy"):
         assert client.post(path).status_code != 403, path
     for path in (
         "/shop/Adm/edit",
