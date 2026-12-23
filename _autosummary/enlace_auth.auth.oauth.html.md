@@ -31,7 +31,8 @@ link, CLI) unlinks every external sign-in. The cookie path assumes the router
 is mounted at `/auth` with no root path.
 
 Built-in provider presets for Google and GitHub auto-fill the well-known
-endpoints; other providers need explicit URLs in the config.
+endpoints; other providers need explicit URLs in the config. A GitHub profile that
+shows no address is signed in by the account’s primary verified one.
 
 ### Functions
 
