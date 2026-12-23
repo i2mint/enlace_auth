@@ -172,6 +172,25 @@ def test_a_signed_in_visit_to_the_sign_in_page_moves_a_host_only_session(platfor
     assert moved.startswith(f"enlace_session={old.cookies.get('enlace_session')};")
 
 
+def test_a_visit_with_a_host_only_shared_pass_moves_it(platform):
+    """The same for a shared password: the app's own host gets the pass too."""
+    old = platform(cookie_domain=None)
+    r = old.post(
+        "/auth/shared-login",
+        json={"app": "shr", "password": "open-sesame-long-enough"},
+        headers=_csrf(old),
+    )
+    held = _set_cookie(r, "shared_auth_shr").partition(";")[0]
+    r = platform().get(
+        f"/auth/shared-login?app=shr&next={APP_HOST}/shr/page", headers={"cookie": held}
+    )
+    assert (r.status_code, r.headers["location"]) == (303, f"{APP_HOST}/shr/page")
+    moved = _set_cookie(r, "shared_auth_shr")
+    assert moved.startswith(f"{held};") and f"Domain={DOMAIN}" in moved
+    there = platform(base_url=APP_HOST).get("/shr/page", headers={"cookie": held})
+    assert there.status_code == 200
+
+
 def test_a_signed_out_visit_to_the_sign_in_page_sets_nothing(platform):
     r = platform().get("/auth/login?next=/priv/")
     assert r.status_code == 200

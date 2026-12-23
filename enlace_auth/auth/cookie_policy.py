@@ -94,8 +94,15 @@ def cookies_named(headers, name: str) -> list[str]:
 
     >>> cookies_named({"cookie": "s=a; t=x; s=b"}, "s")
     ['a', 'b']
+    >>> cookies_named([(b"Cookie", b"s=a; t=x; s=b")], "s")
+    ['a', 'b']
     """
-    raw = headers.get("cookie", "") if not isinstance(headers, (list, tuple)) else ""
+    if isinstance(headers, (list, tuple)):
+        raw = next(
+            (v.decode("latin-1") for k, v in headers if k.lower() == b"cookie"), ""
+        )
+    else:
+        raw = headers.get("cookie", "")
     pairs = (part.strip().partition("=") for part in (raw or "").split(";"))
     return [value.strip() for key, sep, value in pairs if sep and key.strip() == name]
 

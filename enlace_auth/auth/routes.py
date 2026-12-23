@@ -261,14 +261,23 @@ def make_auth_router(
         # see a pass where the gate sees none, they would send the browser back and
         # forth for ever.
         pass_name = shared_cookie_name(app)
+        shared_pass = first_cookie(request.headers, pass_name) or ""
         if holds_shared_pass(
-            {pass_name: first_cookie(request.headers, pass_name) or ""},
+            {pass_name: shared_pass},
             app_id=app,
             password_hash=shared_password_for(app),
             signing_key=signing_key,
             max_age=session_max_age,
         ):
-            return RedirectResponse(next_url, status_code=303)
+            response = RedirectResponse(next_url, status_code=303)
+            # As the sign-in page does: a pass from before ``cookie_domain`` was set is
+            # this host's alone, and the app's own host has to get it too.
+            host = request_host(request.headers)
+            if cookies.domain_for(host):
+                cookies.set_cookie(
+                    response, pass_name, shared_pass, max_age=session_max_age, host=host
+                )
+            return response
         return HTMLResponse(
             pages.render_shared_login_page(app=app, next_url=next_url, lang=lang),
             headers=_BY_LANGUAGE,
