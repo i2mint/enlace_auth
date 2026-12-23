@@ -7,9 +7,9 @@ client runs here; only the wire is ours.
 
 from __future__ import annotations
 
+import importlib
 from urllib.parse import parse_qs, urlsplit
 
-import httpx
 import pytest
 
 pytest.importorskip("authlib")
@@ -30,6 +30,12 @@ ADDRESSES = [
 ]
 
 
+def _http_library(client):
+    """The library Authlib's *client* speaks HTTP with: httpx, or httpx2 where it is."""
+    speaks = next(c for c in client.client_cls.__mro__ if c.__name__ == "AsyncClient")
+    return importlib.import_module(speaks.__module__.partition(".")[0])
+
+
 @pytest.fixture
 def github(monkeypatch):
     """``sign_in(user=, emails=, users=, **config) -> (response, users, asked)``."""
@@ -39,24 +45,27 @@ def github(monkeypatch):
     def sign_in(*, user=SHOWN_NONE, emails=ADDRESSES, users=None, admins=(), **config):
         users, asked = {} if users is None else users, []
 
-        def answer(request: httpx.Request) -> httpx.Response:
+        def answer(request, http):
             asked.append(request.url.path)
             if request.url.path.endswith("/access_token"):
-                return httpx.Response(
+                return http.Response(
                     200, json={"access_token": "t", "token_type": "bearer"}
                 )
             assert request.headers["authorization"] == "Bearer t"
             body = emails if request.url.path.endswith("/emails") else user
             if isinstance(body, int):
-                return httpx.Response(body, json={"message": "no"})
-            return httpx.Response(200, json=body)
+                return http.Response(body, json={"message": "no"})
+            return http.Response(200, json=body)
 
         build = oauth._build_oauth_registry
 
         def over_our_wire(providers):
             registry = build(providers)
             client = registry.github
-            client.client_kwargs["transport"] = httpx.MockTransport(answer)
+            http = _http_library(client)
+            client.client_kwargs["transport"] = http.MockTransport(
+                lambda request: answer(request, http)
+            )
             return registry
 
         monkeypatch.setattr(oauth, "_build_oauth_registry", over_our_wire)
