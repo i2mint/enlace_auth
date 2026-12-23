@@ -16,8 +16,10 @@ Two rules keep an OAuth login from being weaker than the account it opens:
 - **An identity is bound to the provider's stable subject** (``sub``, or
   ``tid``/``oid`` for Microsoft, GitHub's numeric ``id``), recorded as
   ``oauth_links[provider]`` on the account. A later login must present the same
-  subject. An existing *password* account, or one linked to another provider, is
-  never taken over by an email match alone.
+  subject, and opens that account whatever address the provider shows by then
+  (:mod:`enlace_auth.auth.identities`); only an identity that no account is known to
+  have is looked up by its address. An existing *password* account, or one linked to
+  another provider, is never taken over by an email match alone.
 
 Residual limits, by design: the state cookie is signed but not bound to the
 browser, so a script that can set cookies on the platform origin (any
@@ -50,12 +52,14 @@ from enlace_auth.auth.accounts import (
     DISABLED_DETAIL,
     AddressHeld,
     add_account,
+    disabled_accounts,
     is_disabled,
     open_session,
     revise_account,
 )
 from enlace_auth.auth.cookie_policy import CookiePolicy, SessionCookies
 from enlace_auth.auth.cookies import sign_cookie, verify_cookie
+from enlace_auth.auth.identities import LinkedIdentities, is_linked
 from enlace_auth.auth.pages import safe_next
 from enlace_auth.auth.sessions import SessionStore
 from enlace_auth.config import OAuthProviderConfig
@@ -257,6 +261,22 @@ def _stable_subject(provider: str, claims: dict) -> Optional[str]:
     return None
 
 
+def _names_for_good(provider: str, cfg, claims: dict) -> bool:
+    """Whether the subject of *claims* can never become somebody else's.
+
+    OpenID Connect promises that of ``sub``. Of a bare ``id`` it is known of GitHub's
+    only: elsewhere it may be a login name, which one person gives up and another takes.
+
+    >>> from enlace_auth.config import OAuthProviderConfig as C
+    >>> cfg = C(client_id_env="I", client_secret_env="S")
+    >>> _names_for_good("custom", cfg, {"sub": "1"})
+    True
+    >>> _names_for_good("github", cfg, {"id": 1}), _names_for_good("x", cfg, {"id": 1})
+    (True, False)
+    """
+    return claims.get("sub") not in (None, "") or _preset_vouches(provider, cfg)
+
+
 def _login_refusal(record: Any, provider: str, subject: Optional[str]) -> Optional[str]:
     """Why *record* must not be opened by this OAuth identity, or None if it may.
 
@@ -288,6 +308,22 @@ def _login_refusal(record: Any, provider: str, subject: Optional[str]) -> Option
     if record.get("oauth_provider") == provider:
         return None  # created by this provider before links were recorded
     return "This account is linked to a different sign-in method."
+
+
+def _place(provider: str, cfg) -> str:
+    """Where *provider* is asked who signs in: its subjects are people of that place.
+
+    >>> from enlace_auth.config import OAuthProviderConfig as C
+    >>> _place("github", C(client_id_env="I", client_secret_env="S"))
+    'https://api.github.com/user'
+    >>> _place("github", C(client_id_env="I", client_secret_env="S",
+    ...     userinfo_url="https://ghe.example.com/api/v3/user"))
+    'https://ghe.example.com/api/v3/user'
+    """
+    preset = _PROVIDER_PRESETS.get(provider, {})
+    fields = ("server_metadata_url", "userinfo_url", "token_url")
+    places = (getattr(cfg, field, None) or preset.get(field) for field in fields)
+    return next(filter(None, places), "")
 
 
 def _build_oauth_registry(providers: dict[str, OAuthProviderConfig]):
@@ -342,6 +378,7 @@ def make_oauth_router(
     on_created: Optional[Callable[[str], None]] = None,
     terms_version: Union[str, Callable[[], str], None] = None,
     admin_emails: Iterable[str] = (),
+    identities: Optional[LinkedIdentities] = None,
     state_cookie_name: str = "enlace_oauth_state",
     state_max_age: int = 600,
 ) -> Optional[APIRouter]:
@@ -373,12 +410,19 @@ def make_oauth_router(
     (:func:`_email_verified_by_provider`). That is the one self-service way to
     set up an admin who never uses a password: ``/auth/register`` cannot prove
     ownership and refuses admin addresses (i2mint/enlace_auth#38).
+
+    *identities* finds the account of a person whose address at the provider changed.
+    It learns an identity when it signs in with the account's own address, verified by
+    the provider: until then its account is found by its address. The default is kept
+    in memory, by this process alone: pass one over a store that lasts, and give the
+    same one to :func:`enlace_auth.auth.accounts.make_account_deleter`.
     """
     if not providers:
         return None
     admins = frozenset(e.strip().lower() for e in admin_emails)
     apps = frozenset(known_apps)
 
+    identities = identities or LinkedIdentities({}, user_store)
     oauth = _build_oauth_registry(providers)
     router = APIRouter(prefix="/auth")
 
@@ -508,37 +552,8 @@ def make_oauth_router(
             _write_state_cookie(resp, request.session)
         return resp
 
-    async def _complete_login(
-        provider: str, client, request: Request, wanted: str = ""
-    ) -> Response:
-        try:
-            token = await client.authorize_access_token(request)
-        except Exception as e:
-            # The error text can echo attacker-supplied callback parameters.
-            _logger.warning("OAuth callback failed for %s: %s", provider, e)
-            raise HTTPException(status_code=401, detail="OAuth sign-in failed") from e
-
-        email = None
-        claims: dict = {}
-        userinfo = token.get("userinfo") if isinstance(token, dict) else None
-        if userinfo and isinstance(userinfo, dict):
-            claims = userinfo
-            email = userinfo.get("email")
-
-        if not email and hasattr(client, "userinfo"):
-            try:
-                info = await client.userinfo(token=token)
-                if isinstance(info, dict):
-                    claims = info
-                    email = info.get("email")
-            except Exception:
-                pass
-
-        if not email:
-            email = await _address_not_shown(
-                provider, providers.get(provider), client, token, claims=claims
-            )
-
+    def _vouched_address(provider: str, claims: dict, email: Any) -> str:
+        """*email* as the provider wrote it, when it may say whose account to open."""
         if not email:
             raise HTTPException(status_code=401, detail="No email from OAuth provider")
         # Accounts are keyed by email, so an address the provider has not
@@ -563,15 +578,140 @@ def make_oauth_router(
                 status_code=401,
                 detail="The OAuth provider sent an address with a look-alike letter",
             )
-        raw_email, email = email, email.lower()
+        return email
+
+    def _cannot_tell(provider: str, e: OSError) -> HTTPException:
+        # Not "none": the person would be given a second, empty account.
+        _logger.error("OAuth identities of %s cannot be read: %s", provider, e)
+        return HTTPException(
+            status_code=503, detail="Sign-in is not possible now. Try again later."
+        )
+
+    def _account_known(
+        provider: str, claims: dict, subject: Optional[str]
+    ) -> Optional[str]:
+        """The account that this identity opened before, whatever its address.
+
+        Never an admin's: who may act as one is said by address (``admin_emails``), so
+        the provider must show it at each sign-in.
+        """
+        cfg = providers.get(provider)
+        if not _names_for_good(provider, cfg, claims):
+            return None
+        try:
+            known = identities.account_of(provider, _place(provider, cfg), subject)
+        except OSError as e:
+            raise _cannot_tell(provider, e) from e
+        return None if known is None or known.strip().lower() in admins else known
+
+    def _remember(
+        provider: str, claims: dict, subject: Optional[str], account: str
+    ) -> None:
+        """Note whose account this is, as shown by its own address.
+
+        Only when the provider verified that address: on the operator's word alone
+        (``trust_unverified_email``), taking the word back must end the access.
+        """
+        cfg = providers.get(provider)
+        if not (
+            _names_for_good(provider, cfg, claims)
+            and _email_verified_by_provider(provider, cfg, claims)
+        ):
+            return
+        place = _place(provider, cfg)
+        try:
+            other = identities.remember(provider, place, subject, account=account)
+        except OSError as e:  # found by its address, as it was now
+            _logger.warning("OAuth identity of %s not noted: %s", provider, e)
+            return
+        if other is not None:
+            _logger.warning(
+                "OAuth sign-in via %s: %s and %s are linked to one identity; its "
+                "address opens the first",
+                provider,
+                account,
+                other,
+            )
+
+    def _check_not_disabled(provider: str, subject: Optional[str]) -> None:
+        """Refuse another account to the identity of a disabled one, however old.
+
+        By the provider's name and the subject alone, which is all that an account's
+        record says: where a name was pointed at another server, or a login name was
+        given to somebody else, a new person may be refused. The log says for whom.
+        """
+        try:
+            shut = [
+                email
+                for email, record in disabled_accounts(user_store)
+                if is_linked(record, provider, subject)
+            ]
+        except OSError as e:
+            raise _cannot_tell(provider, e) from e
+        if shut:
+            _logger.warning(
+                "OAuth sign-up via %s refused: %s is disabled", provider, shut[0]
+            )
+            raise HTTPException(status_code=403, detail=DISABLED_DETAIL)
+
+    async def _complete_login(
+        provider: str, client, request: Request, wanted: str = ""
+    ) -> Response:
+        try:
+            token = await client.authorize_access_token(request)
+        except Exception as e:
+            # The error text can echo attacker-supplied callback parameters.
+            _logger.warning("OAuth callback failed for %s: %s", provider, e)
+            raise HTTPException(status_code=401, detail="OAuth sign-in failed") from e
+
+        email = None
+        claims: dict = {}
+        userinfo = token.get("userinfo") if isinstance(token, dict) else None
+        if userinfo and isinstance(userinfo, dict):
+            claims = userinfo
+            email = userinfo.get("email")
+
+        if not email and hasattr(client, "userinfo"):
+            try:
+                info = await client.userinfo(token=token)
+                if isinstance(info, dict):
+                    email = info.get("email")
+                    # Without an address it adds nothing to an ID token that says who
+                    # this is, and may say it in other words (Entra's does).
+                    if email or not _stable_subject(provider, claims):
+                        claims = info
+            except Exception:
+                pass
+
+        if not email:
+            email = await _address_not_shown(
+                provider, providers.get(provider), client, token, claims=claims
+            )
+
         subject = _stable_subject(provider, claims)
+        try:
+            raw_email, not_vouched = _vouched_address(provider, claims, email), None
+        except HTTPException as e:
+            raw_email, not_vouched = None, e
+        email = raw_email.lower() if raw_email else None
+        # First by the address: an account that says itself that it is linked needs no
+        # index, so one that cannot be read stops only who has another address by now.
+        record = user_store.get(email) if email is not None else None
+        linked = is_linked(record, provider, subject)
+        known = None if linked else _account_known(provider, claims, subject)
+        if known is not None:
+            raw_email = email = known
+            record = user_store.get(known)
+            if record is None:  # deleted since it was looked up
+                raise HTTPException(status_code=401, detail="Invalid credentials")
+        elif not_vouched is not None:
+            raise not_vouched
         verified_by_provider = _email_verified_by_provider(
             provider, providers.get(provider), claims
         )
-        try:
-            record = user_store[email]
-        except KeyError:
-            record = None
+        if linked:
+            # Also when it is refused below: a disabled account must be known by then.
+            _remember(provider, claims, subject, email)
         if record is None:
             # A new key must name the mailbox the provider verified: lowercasing
             # İ or ẞ changes the letter, not its case, and a password reset is
@@ -621,6 +761,7 @@ def make_oauth_router(
                         "platform. Contact the platform admin."
                     ),
                 )
+            _check_not_disabled(provider, subject)
             created = {
                 "password_hash": None,
                 "created_at": time.time(),
@@ -686,12 +827,15 @@ def make_oauth_router(
                     links = {**(now.get("oauth_links") or {}), provider: subject}
                     return {**now, "oauth_links": links}
 
+                _check_not_disabled(provider, subject)
                 try:
                     revise_account(user_store, email, bind)
                 except KeyError:
                     raise HTTPException(
                         status_code=401, detail="Invalid credentials"
                     ) from None
+        if known is None and not linked:  # it is by now
+            _remember(provider, claims, subject, email)
         session_id = open_session(
             session_store,
             user_store,

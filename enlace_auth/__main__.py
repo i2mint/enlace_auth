@@ -455,6 +455,7 @@ def delete_user(
         make_account_deleter,
         unfinished_deletions,
     )
+    from enlace_auth.auth.identities import LinkedIdentities
     from enlace_auth.conditions.service import make_forgetter
     from enlace_auth.handles import DisplayNames
     from enlace_auth.plugin import _MIN_SIGNING_KEY_LEN
@@ -519,6 +520,9 @@ def delete_user(
         user_data=user_data,
         sign_ins=stores("sign_ins"),
         passkeys=_load_passkeys(toml_path),
+        identities=LinkedIdentities(
+            stores("linked_identities"), users, list_keys=every_key
+        ),
         handles=handles,
         display_names=DisplayNames(stores("handle_display_names"), registry=handles),
         forget_conditions=make_forgetter(auth.conditions, store_root=auth.stores.path),
