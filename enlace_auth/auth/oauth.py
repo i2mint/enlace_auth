@@ -383,23 +383,26 @@ def _place(provider: str, cfg) -> str:
 def ready_providers(
     providers: Mapping[str, OAuthProviderConfig],
 ) -> dict[str, OAuthProviderConfig]:
-    """Those of *providers* that can be used here: Authlib is installed, and the client
-    id and the secret are in the environment. What the sign-in page offers.
+    """Those of *providers* whose client id and secret are in the environment: the ones
+    the routes know, and the sign-in page offers. None without Authlib.
 
     >>> ready_providers({"google": OAuthProviderConfig(
     ...     client_id_env="NOT_SET_ID", client_secret_env="NOT_SET_SECRET")})
     {}
     """
-    try:
-        _import_authlib()
-    except ImportError:
-        return {}
-    return {name: cfg for name, cfg in providers.items() if not _unset_keys(cfg)}
+    ready = {name: cfg for name, cfg in providers.items() if not _unset_keys(cfg)}
+    if ready:  # a platform that has none of them never imports Authlib
+        try:
+            _import_authlib()
+        except ImportError:
+            return {}
+    return ready
 
 
 def _unset_keys(cfg: OAuthProviderConfig) -> list[str]:
-    """The names of a provider's keys that the environment does not hold."""
-    return [n for n in (cfg.client_id_env, cfg.client_secret_env) if not os.getenv(n)]
+    """The settings of *cfg* that name a variable which is not set."""
+    named = ("client_id_env", "client_secret_env")
+    return [setting for setting in named if not os.getenv(getattr(cfg, setting))]
 
 
 def _build_oauth_registry(providers: dict[str, OAuthProviderConfig]):
@@ -408,7 +411,8 @@ def _build_oauth_registry(providers: dict[str, OAuthProviderConfig]):
     ready = ready_providers(providers)
     for name in sorted(providers.keys() - ready.keys()):
         _logger.warning(
-            "enlace_auth: [auth.oauth.%s] is not offered: %s not set",
+            "enlace_auth: [auth.oauth.%s] is not offered: the environment lacks the "
+            "variable of its %s",
             name,
             " and ".join(_unset_keys(providers[name])),
         )
@@ -581,7 +585,7 @@ def make_oauth_router(
         return getattr(oauth, provider, None) if provider in providers else None
 
     def _unknown(request: Request, provider: str, wanted: str = "") -> Response:
-        # A browser is sent here: the sign-in page offers all that are configured.
+        # A browser comes here by an old link, or an address typed by hand.
         refused = HTTPException(
             status_code=404, detail=f"Unknown provider '{provider}'"
         )

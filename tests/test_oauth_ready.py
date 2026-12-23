@@ -1,4 +1,4 @@
-"""The sign-in page offers the outside providers that can be used, and no other."""
+"""The sign-in page offers the outside providers whose keys are set, and no other."""
 
 from __future__ import annotations
 
@@ -66,8 +66,8 @@ def test_one_that_lacks_a_key_is_not_and_the_log_says_which(sign_in, caplog, sec
     )
     assert _offered(client) == {"google"}
     (said,) = [r.getMessage() for r in caplog.records if "auth.oauth." in r.msg]
-    assert "github" in said and "GITHUB_KEYS_SECRET" in said
-    assert "GITHUB_KEYS_ID" not in said and "the-id" not in said
+    assert "github" in said and "client_secret_env" in said
+    assert "client_id_env" not in said and "the-id" not in said
 
 
 def test_its_address_still_says_that_it_is_not_available(sign_in):
@@ -83,3 +83,14 @@ def test_none_is_offered_without_authlib(sign_in, monkeypatch):
     client = sign_in(GOOGLE_KEYS_ID="x", GOOGLE_KEYS_SECRET="x")
     assert _offered(client) == set()
     assert client.get("/auth/login/google").status_code == 404
+
+
+def test_a_platform_with_no_keys_does_not_need_authlib(sign_in, monkeypatch):
+    def broken():
+        raise AttributeError("an Authlib that does not import")
+
+    monkeypatch.setattr(oauth, "_import_authlib", broken)
+    assert oauth.ready_providers({}) == {}
+    keys = {"client_id_env": "GITHUB_KEYS_ID", "client_secret_env": "GITHUB_KEYS_ID"}
+    config = oauth.OAuthProviderConfig(**keys)
+    assert oauth.ready_providers({"github": config}) == {}
