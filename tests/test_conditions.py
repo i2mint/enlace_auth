@@ -520,6 +520,7 @@ def test_a_ledger_the_process_may_not_read_or_write(
 
     with monkeypatch.context() as other_user:
         other_user.setattr(Ledger, "standing", refused)
+        other_user.setattr(Ledger, "facts", refused)  # what a withdrawal reads
         for page in ("/api/notes/x", url, "/auth/conditions", "/auth/conditions/mine"):
             assert client.get(page).status_code == 503, page
         assert _accept(client, ask, box).status_code == 503

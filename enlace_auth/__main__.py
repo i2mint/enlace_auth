@@ -39,6 +39,7 @@ from __future__ import annotations
 
 import json as json_module
 import secrets
+import shlex
 import sys
 from getpass import getpass
 from pathlib import Path
@@ -124,7 +125,9 @@ def _connector_tombstone_ttl(toml_path: Path = Path("platform.toml")) -> int:
     )
 
 
-def _revoke_connector_subject(email: str, toml_path: Path) -> int:
+def _revoke_connector_subject(
+    email: str, toml_path: Path, *, exact: bool = False
+) -> int:
     """Revoke *email*'s connector refresh families (tombstoned); return count."""
     from enlace_auth.auth.revocation import revoke_refresh_subject
     from enlace_auth.stores import make_file_store_factory
@@ -138,6 +141,7 @@ def _revoke_connector_subject(email: str, toml_path: Path) -> int:
         tombstone_ttl=_connector_tombstone_ttl(toml_path),
         marker_ttl=auth.oauth_server.refresh_family_max_lifetime_seconds,
         code_store=factory("oauth_codes"),
+        exact=exact,
     )
 
 
@@ -242,7 +246,7 @@ def list_users(*, json: bool = False, toml: str = "platform.toml"):
     for email, left in unfinished_deletions(store).items():
         print(
             f"{email} is deleted, but not all of it ({', '.join(left) or 'stopped'}): "
-            f"run `enlace-auth delete-user {email}` again.",
+            f"run `enlace-auth delete-user {shlex.quote(email)}` again.",
             file=sys.stderr,
         )
     if json:
@@ -329,10 +333,10 @@ def add_user(email: str, *, toml: str = "platform.toml"):
         if not store.add(key, record):
             print(f"User {key!r} was created meanwhile.", file=sys.stderr)
             sys.exit(1)
-    except AddressHeld:
+    except AddressHeld as e:
         print(
             f"The last account of {key} is not completely deleted: finish that first, "
-            f"with `enlace-auth delete-user {key}`.",
+            f"with `enlace-auth delete-user {shlex.quote(e.held)}`.",
             file=sys.stderr,
         )
         sys.exit(1)
@@ -462,17 +466,19 @@ def delete_user(
         # Never by itself: this may be a retry of a deletion that somebody finished.
         print(
             f"No user {typed!r} in store, but there is {key!r}: to delete that one, "
-            f"run `enlace-auth delete-user {key}`.",
+            f"run `enlace-auth delete-user {shlex.quote(key)}`.",
             file=sys.stderr,
         )
         sys.exit(1)
     auth = coerce_auth_config(PlatformConfig.from_toml(toml_path).auth)
     sessions = _load_session_store(toml_path)
 
-    def credentials_changed(account: str, **_) -> dict:
-        ended = {"sessions": sessions.revoke_user(account)}
+    def credentials_changed(account: str, *, exact: bool = False, **_) -> dict:
+        ended = {"sessions": sessions.revoke_user(account, exact=exact)}
         try:
-            ended["connector sessions"] = _revoke_connector_subject(account, toml_path)
+            ended["connector sessions"] = _revoke_connector_subject(
+                account, toml_path, exact=exact
+            )
         except Exception as e:  # noqa: BLE001 - go on removing; report it below
             print(f"Could not revoke connector sessions: {e}", file=sys.stderr)
             ended["connector sessions"] = None

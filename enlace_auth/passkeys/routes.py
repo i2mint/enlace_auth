@@ -156,7 +156,7 @@ def make_passkey_router(
         policy: who must sign in by passkey (default: nobody).
         send_email: ``send(to=, subject=, body=)`` for add/remove notices
             (``None``: no notice).
-        on_credentials_changed: ``hook(email, *, keep=None)`` run after a
+        on_credentials_changed: ``hook(email, *, keep=None, ...)`` run after a
             removal (default: none; the plugin passes the platform's).
         cookie_domain: ``[auth] cookie_domain`` (#94), for the session cookie a
             passkey sign-in sets and the ``next`` it may return to.

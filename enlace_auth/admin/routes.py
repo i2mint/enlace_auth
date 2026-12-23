@@ -195,7 +195,8 @@ def make_admin_router(
     resource that is NOT listed: refused to everyone while an allowlist is set,
     open to every account when the server runs without one.
 
-    ``on_credentials_changed`` (``hook(email, *, keep=None)``) runs after a
+    ``on_credentials_changed`` (``hook(email, *, keep=None, exact=False)``, see
+    :class:`~enlace_auth.auth.revocation.CredentialsChanged`) runs after a
     user is deleted or has their password set. The default revokes the
     account's browser sessions; the plugin injects one that also revokes its
     OAuth connector refresh families (``enlace_auth.auth.revocation``).

@@ -493,16 +493,19 @@ class ShareStore:
         """
         return [rec for key, rec in self._scan() if _is_genuine(key, rec)]
 
-    def remove_account(self, email: str) -> int:
+    def remove_account(self, email: str, *, exact: bool = False) -> int:
         """Delete every share ``email`` is part of, either side. Returns how many.
 
         Anything stored under a key ``{app_id}/{owner}/{grantee}`` that names
         ``email`` goes, whatever the record holds (a damaged or null record
         included), and so does a complete record whose fields name ``email``.
         Account deletion never raises on a damaged record.
+
+        Shares are kept under the address in lower case. *exact* takes *email* as it is,
+        for an account whose key reads as another account's: those are the other's.
         """
         try:
-            email = _email(email)
+            email = email if exact else _email(email)
         except ShareError:
             return 0
         gone = self.links.remove_account(email) if self.links is not None else 0

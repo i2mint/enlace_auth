@@ -45,6 +45,7 @@ from typing import Any, ContextManager, Optional
 
 from enlace_auth.emails import account_spellings, resolve_account
 from enlace_auth.locks import file_lock, thread_lock
+from enlace_auth.stores.backends import every_key
 
 DISABLED_KEY = "disabled_at"
 #: What a disabled account is told when it tries to sign in.
@@ -66,7 +67,14 @@ class PasswordChanged(Exception):
 
 class AddressHeld(Exception):
     """The last account of this address is not completely deleted: a new one would get
-    what is left of it."""
+    what is left of it.
+
+    ``held`` is the key under deletion: an old one may be written another way.
+    """
+
+    def __init__(self, email: str, held: Optional[str] = None):
+        super().__init__(email)
+        self.held = held or email
 
 
 def is_disabled(record: Any) -> bool:
@@ -203,6 +211,10 @@ class AccountRecords(MutableMapping):
 
     def __iter__(self) -> Iterator[str]:
         return iter(self.users)
+
+    def every_key(self) -> list:
+        """The accounts, or an error when some cannot be listed."""
+        return every_key(self.users)
 
     def __len__(self) -> int:
         return len(self.users)
@@ -437,10 +449,45 @@ def is_being_deleted(user_store: MutableMapping, email: str) -> bool:
 def check_address_is_free(user_store: MutableMapping, email: str) -> None:
     """Raise :exc:`AddressHeld` when no account can be made for *email* yet.
 
-    In either spelling of it: what is left of one can admit the other.
+    In either spelling of it: what is left of one can admit the other. Nor while an old
+    key that reads as this address (capitals, a space) is being deleted: most of what it
+    leaves is stored under the address.
+
+    >>> users = AccountRecords({"Ann@x.io": {}}, {})
+    >>> _ = users.start_deletion("Ann@x.io")
+    >>> check_address_is_free(users, "ann@x.io")
+    Traceback (most recent call last):
+    ...
+    enlace_auth.auth.accounts.AddressHeld: ann@x.io
     """
-    if any(is_being_deleted(user_store, key) for key in account_spellings(email)):
-        raise AddressHeld(email)
+    spellings = account_spellings(email)
+    for key in spellings:
+        if is_being_deleted(user_store, key):
+            raise AddressHeld(email, key)
+    for key in every_key(getattr(user_store, "deletions", ())):
+        if _as_read(key) in spellings:
+            raise AddressHeld(email, key)
+
+
+def _as_read(key: str) -> str:
+    """The address that an old *key* reads as."""
+    return key.strip().lower()
+
+
+def reads_as_another(user_store: MutableMapping, key: str) -> bool:
+    """Whether *key* is an old one (capitals, a space) beside the account it reads as.
+
+    What is stored under the address in lower case is then that other account's, and
+    much is stored so (shares, usernames, the values an app keeps for its user): whoever
+    was signed in with the old key would act as the other. So it opens no session, and
+    can only be deleted.
+
+    >>> users = {"Ann@x.io": {}, "ann@x.io": {}, "Bob@x.io": {}}
+    >>> [reads_as_another(users, key) for key in users]
+    [True, False, False]
+    """
+    read = _as_read(key)
+    return read != key and is_listed(user_store, read)
 
 
 def is_listed(user_store: MutableMapping, key: str) -> bool:
@@ -453,7 +500,7 @@ def is_listed(user_store: MutableMapping, key: str) -> bool:
     False
     """
     held = getattr(user_store, "deletions", ())
-    return any(key == stored for store in (user_store, held) for stored in store)
+    return any(key in every_key(store) for store in (user_store, held))
 
 
 def account_to_delete(user_store: MutableMapping, email: str) -> str:
@@ -553,9 +600,19 @@ def open_session(
     session is deleted here and the sign-in refused: whoever changed the account wrote
     it before ending its sessions, so one of the two sees the other. Raises
     ``fastapi.HTTPException``: 403, or 401 when what was proved holds no more.
+
+    An old key beside the account it reads as is refused (:func:`reads_as_another`).
     """
     from fastapi import HTTPException
 
+    if reads_as_another(user_store, email):
+        _logger.warning(
+            "enlace_auth: sign-in of %r by %s: refused, there is an account %r",
+            email,
+            method,
+            _as_read(email),
+        )
+        raise HTTPException(status_code=403, detail=DISABLED_DETAIL)
     admit = getattr(session_store, "admit", None)
     refusal = admit(email, method) if callable(admit) else None
     if refusal:
@@ -579,6 +636,10 @@ def open_session(
         session_store.delete(session_id)
         raise HTTPException(status_code=403, detail=refusal or DISABLED_DETAIL)
     session_store.note_sign_in(email)
+    if email not in user_store:  # deleted meanwhile: leave no trace
+        session_store.delete(session_id)
+        session_store.forget_sign_in(email)
+        raise HTTPException(status_code=401, detail="Invalid credentials")
     return session_id
 
 
@@ -656,6 +717,11 @@ def make_account_deleter(
     an operator can tell a partial erasure from a complete one. ``credentials_changed``
     may return such counts too.
 
+    An old store can have ``Ann@x.io`` beside ``ann@x.io``. What is kept under the
+    address in lower case is the second one's: to delete the first, the steps that would
+    read its key as the other's take it letter for letter (``exact=True``, given only
+    then).
+
     Holding the address needs the platform's :class:`AccountRecords`: with a plain
     mapping only a retry through this same function works.
 
@@ -675,22 +741,54 @@ def make_account_deleter(
         else AccountRecords(user_store, {})
     )
 
-    def _end_sessions(email: str) -> dict:
-        ended = credentials_changed(email)
+    def _exact(email: str) -> dict:
+        """What to tell the steps when *email* is an old key beside another account that
+        reads as the same address, old or not: the last one takes what they share.
+
+        Decided once, before the first: an account made since is no reason to spare what
+        this one leaves. A key that is not listed itself is that other account, on a
+        disk that ignores case.
+        """
+        address = _as_read(email)
+        if email == address:
+            return {}
+        listed = {*every_key(records), *every_key(records.deletions)}
+        twin = any(_as_read(key) == address for key in listed - {email})
+        return {"exact": True} if twin and email in listed else {}
+
+    def _end_sessions(email: str, exact: dict) -> dict:
+        ended = credentials_changed(email, **exact)
         return {"sessions": 0, **(ended if isinstance(ended, Mapping) else {})}
 
-    def _remove_grants(email: str) -> int:
+    def _remove_grants(email: str, exact: bool = False) -> int:
         # A grant admits the account in either spelling of an internationalized
         # domain, so one written in the other spelling goes too, unless that
         # spelling is another account's key.
-        names = {email} | {
-            other for other in account_spellings(email) if other not in user_store
-        }
+        names = {email}
+        if not exact:
+            names |= {o for o in account_spellings(email) if o not in user_store}
         gone = 0
         for rec in grant_store.list_all():
             if rec.get("email") in names and rec.get("app_id"):
                 gone += bool(grant_store.remove_exact(rec["app_id"], rec["email"]))
         return gone
+
+    def _of_both(remove: Callable[[str], int]) -> Callable[..., int]:
+        """*remove* what is under the key, and, but for ``exact``, under it in lower
+        case: apps' values and usernames are kept there."""
+
+        def of_both(email: str, exact: bool = False) -> int:
+            gone, failed = 0, []
+            for key in [email] if exact else dict.fromkeys((email, email.lower())):
+                try:
+                    gone += int(remove(key) or 0)
+                except Exception as error:  # noqa: BLE001 - do the other, then say so
+                    failed.append(error)
+            if failed:
+                raise failed[0]
+            return gone
+
+        return of_both
 
     def _remove_user_data(email: str) -> int:
         from enlace_auth.stores.validation import sanitize_key
@@ -709,9 +807,9 @@ def make_account_deleter(
                     gone += 1
         return gone
 
-    def _forget_sign_in(email: str) -> int:
+    def _forget_sign_in(email: str, exact: bool = False) -> int:
         try:
-            del sign_ins[email.lower()]
+            del sign_ins[email if exact else email.lower()]
         except KeyError:
             return 0
         return 1
@@ -722,13 +820,22 @@ def make_account_deleter(
         given_up = frozenset(give_up)
         _check_given_up(given_up)
         with records.deleting():
-            removed = {}
+            removed, exact = {}, _exact(email)
             if email in records:
-                removed = _end_sessions(email)
+                removed = _end_sessions(email, exact)
             elif not records.is_being_deleted(email):
                 raise KeyError(email)
             kept = records.start_deletion(email, keep_data=keep_data)
-            removed = _remove_all(email, removed, data=not kept)
+            removed = _remove_all(email, removed, exact, data=not kept)
+            if exact and share_store is not None:
+                _logger.warning(
+                    "enlace_auth: deleting %r: shares and share links are kept under "
+                    "the address %r, for the other account that reads as it. Whoever "
+                    "was signed in with the old key could make some: have them looked "
+                    "at.",
+                    email,
+                    _as_read(email),
+                )
             failed = {what for what, count in removed.items() if count is None}
             if failed <= given_up:
                 records.finish_deletion(email)
@@ -736,26 +843,41 @@ def make_account_deleter(
                 records.left_behind(email, failed)
         return removed
 
-    def _remove_all(email: str, before: dict, *, data: bool) -> dict:
+    def _remove_all(email: str, before: dict, exact: dict, *, data: bool) -> dict:
         """Run every step; what it removed, with the sessions ended *before*."""
         try:
-            removed = _end_sessions(email)
+            removed = _end_sessions(email, exact)
         except Exception:  # noqa: BLE001 - as for the steps below
             removed = {"sessions": None}
             _logger.exception("enlace_auth: deleting %r: its sessions remain", email)
         for what, count in removed.items():
             if count is not None:
                 removed[what] = count + (before.get(what) or 0)
+
+        def by_address(remove: Callable[..., int]) -> Callable[[str], int]:
+            return lambda email: remove(email, **exact)
+
         steps = [
-            ("shares", share_store is not None and share_store.remove_account),
-            ("grants", grant_store is not None and _remove_grants),
-            ("user data", data and user_data is not None and _remove_user_data),
-            ("last sign-in", sign_ins is not None and _forget_sign_in),
+            (
+                "shares",
+                share_store is not None and by_address(share_store.remove_account),
+            ),
+            ("grants", grant_store is not None and by_address(_remove_grants)),
+            (
+                "user data",
+                data
+                and user_data is not None
+                and by_address(_of_both(_remove_user_data)),
+            ),
+            ("last sign-in", sign_ins is not None and by_address(_forget_sign_in)),
             ("passkeys", passkeys is not None and passkeys.remove_account),
-            ("handle", handles is not None and handles.release_account),
+            (
+                "handle",
+                handles is not None and by_address(_of_both(handles.release_account)),
+            ),
             (
                 "display name",
-                display_names is not None and display_names.release_account,
+                display_names is not None and by_address(display_names.release_account),
             ),
             ("conditions", forget_conditions),
         ]
