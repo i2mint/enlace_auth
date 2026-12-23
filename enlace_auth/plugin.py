@@ -940,14 +940,22 @@ def _is_unnamed_proxy(peer: Optional[str], forwarded: Optional[str], trusted) ->
 
 def _make_client_readers(config):
     """``client_ip(request)``: the client a rate limit counts; and
-    ``is_everybody(request)``: whether that is a proxy which nothing names, so that all
-    clients have its address.
+    ``is_everybody(request)``: whether that may be the address of all clients.
+
+    It may, unless it is one of the internet: a proxy that tells nobody whose request it
+    passes on, or that nothing names, is on this machine or network, or on a socket. One
+    with an address of the internet cannot be told from a client, unless it is named.
 
     enlace's own rule (:func:`enlace.ratelimit.client_address`): ``X-Forwarded-For``
     is read only from a peer in ``[platform] trusted_proxies`` (or over a unix
     socket with ``trust_unix_socket``), right to left; IPv6 clients share a /64.
     """
-    from enlace.ratelimit import bucket_key, client_address, parse_networks
+    from enlace.ratelimit import (
+        bucket_key,
+        client_address,
+        parse_address,
+        parse_networks,
+    )
 
     trusted = parse_networks(getattr(config, "trusted_proxies", None) or [])
     unix = bool(getattr(config, "trust_unix_socket", False))
@@ -958,18 +966,25 @@ def _make_client_readers(config):
         forwarded = ", ".join(request.headers.getlist("x-forwarded-for")) or None
         return (request.client.host if request.client else None), forwarded
 
+    def _address(peer: Optional[str], forwarded: Optional[str]) -> str:
+        return client_address(peer, forwarded, trusted=trusted, trust_unix_socket=unix)
+
     def is_everybody(request) -> bool:
-        peer, forwarded = _addresses(request)
-        by_named_socket = not peer and unix
-        return not by_named_socket and _is_unnamed_proxy(peer, forwarded, trusted)
+        address = parse_address(_address(*_addresses(request)))
+        if address is None or not address.is_global:
+            return True
+        return any(address in network for network in trusted)
 
     def client_ip(request) -> str:
         nonlocal warned
         peer, forwarded = _addresses(request)
-        address = client_address(
-            peer, forwarded, trusted=trusted, trust_unix_socket=unix
-        )
-        if not warned and is_everybody(request):
+        address = _address(peer, forwarded)
+        by_named_socket = not peer and unix
+        if (
+            not warned
+            and not by_named_socket
+            and _is_unnamed_proxy(peer, forwarded, trusted)
+        ):
             warned = True
             _logger.warning(
                 "enlace_auth: requests forwarded by a proxy (%s) all count as one "
@@ -1743,7 +1758,7 @@ def wire(parent: "FastAPI", config) -> None:
         reset_allowed=signup["reset_allowed"],
         account_failures=failure_limit(limit=signin_limits.failures_per_account),
         shared_failures=failure_limit(limit=signin_limits.failures_per_shared_app),
-        address_failures=failure_limit(limit=signin_limits.failures_per_address),
+        address_failures=failure_limit(limit=signin_limits.address_limit),
         client_ip=client_ip,
         is_everybody=is_everybody,
         login_page_extras=passkey_pages["login_page_extras"],

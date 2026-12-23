@@ -24,7 +24,9 @@ it creates the account.
 from __future__ import annotations
 
 import functools
+import logging
 import math
+import time
 from typing import Any, Callable, Optional
 from urllib.parse import quote
 
@@ -76,8 +78,13 @@ from enlace_auth.features import Principal
 from enlace_auth.ratelimit import AccountKey, FailureLimit
 from enlace_auth.signup.texts import pick_lang, t
 
+_logger = logging.getLogger("enlace_auth")
+
 #: What a failed password adds to: each limit, and the key it is counted under there.
 Counts = list[tuple[FailureLimit, str]]
+
+#: Seconds between two lines of the log about addresses that are refused.
+_SAY_AGAIN_AFTER = 300
 
 #: A page is in the browser's language: a cache keeps one of each.
 _BY_LANGUAGE = {"Vary": "Accept-Language"}
@@ -183,12 +190,13 @@ def make_auth_router(
             answer is 429, whatever the password (default: 10, and 100, in 5 minutes,
             counted in memory).
         address_failures: how many wrong passwords one client may send for all accounts
-            together, but for those that its browsers are signed in to (default: 300).
+            together, but for those that its browsers are signed in to. None: no limit.
+            Pass *is_everybody* with it.
         client_ip: ``(request) -> str``, the client those count (the plugin reads
             ``X-Forwarded-For`` only from a trusted proxy).
-        is_everybody: ``(request) -> bool``, whether that address is every client's (a
-            proxy that nothing names). The limit for all accounts together does not
-            apply then: anybody could shut everybody out.
+        is_everybody: ``(request) -> bool``, whether that address may be every client's
+            (a proxy's). *address_failures* does not apply then: anybody could shut
+            everybody out.
         login_page_extras / account_page_extras: ``(request, next_url or
             email) -> kwargs`` added to the sign-in and account pages (the
             sign-up router's "continue with email" step and deletion card).
@@ -224,7 +232,7 @@ def make_auth_router(
 
     account_failures = account_failures or FailureLimit()
     shared_failures = shared_failures or FailureLimit(limit=100)
-    address_failures = address_failures or FailureLimit(limit=300)
+    address_limit_said = -math.inf  # when the log last told that it was reached
 
     def _live_session(request: Request) -> tuple[Optional[str], Optional[str]]:
         """``(id, email)`` of the live session this browser holds, if any."""
@@ -253,6 +261,7 @@ def make_auth_router(
 
         wait, right = await in_password_thread(check)
         if wait:
+            _say_address_limit(counts)
             mins = math.ceil(wait / 60)
             raise HTTPException(
                 status_code=429,
@@ -274,9 +283,24 @@ def make_auth_router(
             return [(account_failures, own)]
         address = client_ip(request)
         here = AccountKey(f"account:{email}:{address}", account=email)
-        if is_everybody(request):
+        if address_failures is None or is_everybody(request):
             return [(account_failures, here)]
         return [(account_failures, here), (address_failures, f"accounts:{address}")]
+
+    def _say_address_limit(counts: Counts) -> None:
+        """Tell the operator, once in a while, that a whole address is refused."""
+        nonlocal address_limit_said
+        if not any(t is address_failures and t.wait(who) for t, who in counts):
+            return
+        now = time.monotonic()
+        if now - address_limit_said >= _SAY_AGAIN_AFTER:
+            address_limit_said = now
+            _logger.warning(
+                "enlace_auth: a client sent too many wrong passwords for all accounts "
+                "together, so nobody at its address can sign in with one for now. If "
+                "many people share that address, raise failures_per_address in "
+                "[auth.signin_limits]"
+            )
 
     def _shared_try(request: Request, app: str) -> Counts:
         """What a failed try at the password of *app* adds to.

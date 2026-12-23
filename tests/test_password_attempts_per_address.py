@@ -3,16 +3,21 @@ must not disturb (``failures_per_address`` of ``[auth.signin_limits]``)."""
 
 from __future__ import annotations
 
+import inspect
+import logging
+from types import SimpleNamespace
+
 import pytest
+from starlette.requests import Request
 from starlette.testclient import TestClient
 
+from enlace_auth.auth.routes import make_auth_router
 from enlace_auth.config import PEOPLE_BEHIND_ONE_ADDRESS, SigninLimitsConfig
+from enlace_auth.plugin import _make_client_readers
 from tests.test_password_attempts import (  # noqa: F401
     ANN,
     BEA,
     CSRF,
-    ELSEWHERE,
-    HERE,
     _browser,
     _codes,
     _login,
@@ -21,6 +26,8 @@ from tests.test_password_attempts import (  # noqa: F401
 )
 
 ROOM = PEOPLE_BEHIND_ONE_ADDRESS
+#: Of the internet: the limit is for no other address.
+HERE, ELSEWHERE = "8.8.8.8", "1.1.1.1"
 
 
 @pytest.fixture(autouse=True)
@@ -39,9 +46,9 @@ def _try_many(browser, tries, *, password="wrong"):
 
 
 def test_one_password_tried_on_many_accounts_is_limited(platform):  # noqa: F811
-    app = platform(failures_per_account=2)
-    here = _browser(app)
-    assert _try_many(here, 2 * ROOM) == [401] * 2 * ROOM
+    app = platform(failures_per_address=20)
+    here = _browser(app, HERE)
+    assert _try_many(here, 20) == [401] * 20
     r = _login(here)
     assert r.status_code == 429 and 0 < int(r.headers["retry-after"]) <= 300
     # The right password of another account no more than a wrong one.
@@ -51,55 +58,132 @@ def test_one_password_tried_on_many_accounts_is_limited(platform):  # noqa: F811
 
 def test_a_room_that_uses_up_its_tries_does_not_shut_itself_out(platform):  # noqa: F811
     """Everybody but one mistypes the password of their own account until refused."""
-    app = platform(failures_per_account=3)
-    room = _browser(app)
+    app = platform(failures_per_account=11)
+    room = _browser(app, HERE)
     for n in range(ROOM - 1):
         email = f"person{n}@example.com"
-        codes = _codes(_login(room, "wrong", email=email) for _ in range(5))
-        assert codes == [401, 401, 401, 429, 429]
+        codes = _codes(_login(room, "wrong", email=email) for _ in range(12))
+        assert codes == [401] * 11 + [429]
     assert _login(room).status_code == 200
 
 
-def test_the_number_follows_the_one_per_account():
-    assert SigninLimitsConfig().failures_per_address == 300
-    assert SigninLimitsConfig(failures_per_account=4).failures_per_address == 4 * ROOM
+def test_a_strict_limit_per_account_does_not_shut_a_room_out(platform):  # noqa: F811
+    room = _browser(platform(failures_per_account=1), HERE)
+    assert _try_many(room, 2 * ROOM) == [401] * 2 * ROOM
+    assert _login(room).status_code == 200
+
+
+def test_the_number_can_be_set_and_is_in_a_dump_when_it_is():
+    limits = SigninLimitsConfig(failures_per_address=1000)
+    assert SigninLimitsConfig(**limits.model_dump()) == limits
+    assert limits.address_limit == 1000
 
 
 def test_who_is_signed_in_is_not_concerned(platform):  # noqa: F811
-    app = platform(failures_per_account=1)
-    known = _browser(app)
+    app = platform(failures_per_account=3, failures_per_address=5)
+    known = _browser(app, HERE)
     assert _login(known).status_code == 200
-    _try_many(_browser(app), ROOM)
+    # Confirming one's own password adds nothing to it.
+    assert _codes(_login(known, "wrong") for _ in range(3)) == [401] * 3
+    assert _try_many(_browser(app, HERE), 5) == [401] * 5
+    assert _login(known, email=BEA).status_code == 429
+
+
+def test_who_is_signed_in_can_still_confirm_their_password(platform):  # noqa: F811
+    app = platform(failures_per_address=5)
+    known = _browser(app, HERE)
+    assert _login(known).status_code == 200
+    _try_many(_browser(app, HERE), 5)
     assert _login(known, email=BEA).status_code == 429
     assert _login(known).status_code == 200
-    # Nor does confirming one's own password add to it.
-    assert _codes(_login(known, "wrong") for _ in range(2)) == [401, 429]
 
 
 def test_the_password_of_an_app_is_counted_apart(platform):  # noqa: F811
-    app = platform(failures_per_account=1)
-    here = _browser(app)
-    _try_many(here, ROOM)
+    here = _browser(platform(failures_per_address=5), HERE)
+    _try_many(here, 5)
     assert _login(here).status_code == 429
     assert _shared(here).status_code == 200
 
 
-def test_it_is_off_while_a_proxy_makes_all_clients_one(platform):  # noqa: F811
+@pytest.mark.parametrize(
+    "peer, forwarded",
+    [
+        ("10.0.0.1", HERE),
+        ("10.0.0.1", None),
+        ("127.0.0.1", None),
+        ("::1", None),
+        ("a socket", None),
+    ],
+)
+def test_it_is_off_where_a_proxy_may_make_all_clients_one(
+    platform,  # noqa: F811
+    peer,
+    forwarded,
+):
     """Else anybody could keep everybody from signing in."""
-    app = platform(failures_per_account=1)
-    proxied = TestClient(app, client=("10.0.0.1", 1), headers={"x-forwarded-for": HERE})
-    assert _try_many(proxied, ROOM + 1) == [401] * (ROOM + 1)
+    headers = {"x-forwarded-for": forwarded} if forwarded else {}
+    app = platform(failures_per_address=5)
+    proxied = TestClient(app, client=(peer, 1), headers=headers)
+    assert _try_many(proxied, 6) == [401] * 6
     assert _login(proxied).status_code == 200
 
 
+def _request(peer, *forwarded):
+    lines = [(b"x-forwarded-for", line.encode()) for line in forwarded]
+    client = (peer, 1) if peer else None
+    return Request({"type": "http", "client": client, "headers": lines})
+
+
+@pytest.mark.parametrize(
+    "trusted, unix, request_, everybody",
+    [
+        ([], False, _request(HERE), False),
+        ([], False, _request("::ffff:" + HERE), False),
+        ([], False, _request(None), True),
+        ([], True, _request(None), True),
+        ([], True, _request(None, HERE), False),
+        (["127.0.0.1"], False, _request("127.0.0.1", HERE), False),
+        (["127.0.0.1"], False, _request("127.0.0.1", f"{HERE}, unknown"), True),
+        (["127.0.0.1"], False, _request("127.0.0.1", f"{HERE}, 10.0.0.5"), True),
+        (["10.0.0.0/8"], False, _request("10.0.0.1", "10.0.0.9"), True),
+        (["1.1.1.0/24"], False, _request("1.1.1.7"), True),
+        (["1.1.1.0/24"], False, _request("1.1.1.7", HERE), False),
+    ],
+)
+def test_whose_address_may_be_everybody_s(trusted, unix, request_, everybody):
+    config = SimpleNamespace(trusted_proxies=trusted, trust_unix_socket=unix)
+    _client_ip, is_everybody = _make_client_readers(config)
+    assert is_everybody(request_) is everybody
+
+
 def test_an_address_that_a_client_only_claims_does_not_turn_it_off(platform):  # noqa: F811
-    app = platform(failures_per_account=1)
-    direct = TestClient(app, client=("8.8.8.8", 1), headers={"x-forwarded-for": HERE})
-    _try_many(direct, ROOM)
+    """A client of the internet, that is: one on a private network is not limited."""
+    app = platform(failures_per_address=5)
+    claims = {"x-forwarded-for": "10.0.0.1"}
+    direct = TestClient(app, client=(HERE, 1), headers=claims)
+    _try_many(direct, 5)
     assert _login(direct).status_code == 429
 
 
 def test_the_workers_of_one_platform_share_it(platform):  # noqa: F811
-    first, second = (_browser(platform(failures_per_account=1)) for _ in range(2))
-    _try_many(first, ROOM)
+    first, second = (_browser(platform(failures_per_address=5), HERE) for _ in range(2))
+    _try_many(first, 5)
     assert _login(second).status_code == 429
+
+
+def test_the_log_says_once_that_an_address_is_refused(platform, caplog):  # noqa: F811
+    here = _browser(platform(failures_per_account=2, failures_per_address=5), HERE)
+
+    def said():
+        return [r for r in caplog.records if "failures_per_address" in r.getMessage()]
+
+    with caplog.at_level(logging.WARNING, logger="enlace_auth"):
+        assert _codes(_login(here, "wrong") for _ in range(3)) == [401, 401, 429]
+        assert not said()  # one account's own limit, that was
+        _try_many(here, 5)
+    assert len(said()) == 1 and HERE not in said()[0].getMessage()
+
+
+def test_a_router_built_by_hand_has_it_only_when_asked():
+    asked = inspect.signature(make_auth_router).parameters["address_failures"]
+    assert asked.default is None
