@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import errno
 import os
+import sys
 
 import pytest
 
@@ -348,6 +349,18 @@ def test_the_tokens_are_given_whatever_fails_after_them(tmp_path, caplog):
     assert r.status_code == 200 and r.json()["refresh_token"], r.text
     assert _refresh(client, r.json()["refresh_token"], cid).status_code == 200
     assert "not swept" in caplog.text and EMAIL not in caplog.text
+
+
+@pytest.mark.parametrize("number", [errno.EACCES, 0, -2, 2**40, None, "x", True])
+def test_what_is_said_of_an_error_is_never_one_itself(monkeypatch, number):
+    error = OSError(number, "the account of ann@example.com")
+    assert "ann@" not in oauth_server._kind(error)  # one that was never raised
+    monkeypatch.setattr(sys, "tracebacklimit", 0, raising=False)
+    try:
+        raise error
+    except OSError:
+        said = oauth_server._kind(error)
+    assert "ann@" not in said and "at test_connector_records.py:" in said
 
 
 def test_a_tombstone_that_may_not_be_read_is_one(tmp_path):

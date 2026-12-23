@@ -48,8 +48,8 @@ import os
 import secrets
 import threading
 import time
-import traceback
 from dataclasses import dataclass
+from functools import partial
 from itertools import islice
 from pathlib import PurePath
 from typing import Any, Callable, Mapping, MutableMapping, Optional
@@ -129,11 +129,17 @@ def _record(store: MutableMapping[str, Any], key: str) -> Optional[dict]:
 def _kind(error: Exception) -> str:
     """What *error* is and where it was raised, for a log that leaves out its text: that
     can hold a code or an address (a file's name)."""
-    errno = getattr(error, "errno", None)
-    reason = f": {os.strerror(errno)}" if isinstance(errno, int) else ""
-    (*_, last) = traceback.extract_tb(error.__traceback__)
-    place = f"{PurePath(last.filename).name}:{last.lineno}"
-    return f"{type(error).__name__}{reason} at {place}"
+    said = type(error).__name__
+    try:
+        said += f": {os.strerror(error.errno)}"
+    except (AttributeError, TypeError, ValueError, OverflowError):
+        pass  # no number that the system knows
+    at = error.__traceback__
+    while at is not None and at.tb_next is not None:
+        at = at.tb_next
+    if at is not None:
+        said += f" at {PurePath(at.tb_frame.f_code.co_filename).name}:{at.tb_lineno}"
+    return said
 
 
 def _sweep_expired(
@@ -575,16 +581,21 @@ def make_oauth_server_router(
         could buy on the shared event loop. The tokens are made by now, and are given
         whatever fails here.
         """
-        try:
-            _touch_client(client_id, now)
-            _sweep_expired(client_store, now=now, cursor=_client_sweep_cursor)
-            _sweep_expired(code_store, now=now, cursor=_code_sweep_cursor)
-            if _refresh_enabled:
-                _sweep_expired(refresh_store, now=now, cursor=_refresh_sweep_cursor)
-        except Exception as error:  # noqa: BLE001 - said in the log
-            _logger.warning(
-                "oauth: the stores were not swept after a token (%s)", _kind(error)
-            )
+        sweeps = [
+            (client_store, _client_sweep_cursor),
+            (code_store, _code_sweep_cursor),
+        ]
+        if _refresh_enabled:
+            sweeps.append((refresh_store, _refresh_sweep_cursor))
+        steps = [partial(_touch_client, client_id, now)]
+        steps += [partial(_sweep_expired, s, now=now, cursor=c) for s, c in sweeps]
+        for step in steps:
+            try:
+                step()
+            except Exception as error:  # noqa: BLE001 - said in the log
+                _logger.warning(
+                    "oauth: a store was not swept after a token (%s)", _kind(error)
+                )
 
     def _revoked_key(family: str) -> str:
         """Store key for the tombstone that marks a whole family revoked."""
