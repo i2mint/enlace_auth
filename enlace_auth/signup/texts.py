@@ -408,21 +408,34 @@ _SERVER_FR_ABOUT = {
 #: :mod:`enlace_auth.auth.oauth`: what happened, and what to do about it. ``{provider}``
 #: is its name.
 _OUTSIDE = {
+    "Unknown provider '{}'": (
+        "This way to sign in is not available here. Choose another one on the sign-in "
+        "page.",
+        "Ce moyen de connexion n'est pas disponible ici. Choisissez-en un autre sur la "
+        "page de connexion.",
+    ),
     "OAuth sign-in failed": (
-        "The sign-in with {provider} was cancelled, or took too long. Start it again.",
-        "La connexion avec {provider} a été annulée, ou a pris trop de temps. Recommencez.",
+        "The sign-in with {provider} did not complete: it was cancelled, took too long, "
+        "or {provider} did not answer. Try again. If it keeps failing, sign in another "
+        "way or contact the platform admin.",
+        "La connexion avec {provider} n'a pas abouti : elle a été annulée, a pris trop "
+        "de temps, ou {provider} n'a pas répondu. Réessayez. Si cela continue, "
+        "connectez-vous autrement ou adressez-vous à l'administrateur.",
     ),
     "No email from OAuth provider": (
-        "{provider} gave no verified email address for you. Verify your main address "
-        "in your {provider} settings, then sign in again.",
-        "{provider} n'a donné aucune adresse e-mail vérifiée pour vous. Vérifiez votre "
-        "adresse principale dans vos réglages {provider}, puis reconnectez-vous.",
+        "We could not get a verified email address from {provider}. Check in your "
+        "{provider} settings that your main address is verified, then try again. If it "
+        "is, contact the platform admin.",
+        "{provider} ne nous a transmis aucune adresse e-mail vérifiée. Assurez-vous, "
+        "dans les réglages de votre compte {provider}, que votre adresse principale est "
+        "confirmée, puis réessayez. Si elle l'est, adressez-vous à l'administrateur.",
     ),
     "The OAuth provider has not verified this email address": (
-        "{provider} has not verified your email address. Verify it in your {provider} "
-        "settings, then sign in again.",
-        "{provider} n'a pas vérifié votre adresse e-mail. Vérifiez-la dans vos réglages "
-        "{provider}, puis reconnectez-vous.",
+        "{provider} did not tell us that your email address is verified. Check it in "
+        "your {provider} settings. If it is verified there, contact the platform admin.",
+        "{provider} ne nous a pas indiqué que votre adresse e-mail est vérifiée. "
+        "Assurez-vous, dans les réglages de votre compte {provider}, qu'elle est "
+        "confirmée. Si elle l'est, adressez-vous à l'administrateur.",
     ),
     "The OAuth provider sent an address with a look-alike letter": (
         "Your address at {provider} has a letter that looks like another one, so it "
@@ -433,25 +446,25 @@ _OUTSIDE = {
     "This address changes letters when lowercased, so no account can be made for it. "
     "Contact the platform admin.": (
         "No account can be made for your address at {provider}: one of its letters "
-        "changes in lower case. Contact the platform admin.",
+        "becomes a different letter in lower case. Contact the platform admin.",
         "Aucun compte ne peut être créé pour votre adresse chez {provider} : une de ses "
-        "lettres change en minuscules. Adressez-vous à l'administrateur.",
+        "lettres devient une autre lettre en minuscules. Adressez-vous à "
+        "l'administrateur.",
     ),
     "The sign-in provider sent an address that is not a valid email address, so no "
     "account can be made for it.": (
         "{provider} gave an address that is not a valid email address, so no account "
         "can be made for it. Change it there, or sign in another way.",
         "{provider} a donné une adresse e-mail qui n'est pas valable : aucun compte ne "
-        "peut être créé pour elle. Changez-la là-bas, ou connectez-vous autrement.",
+        "peut être créé pour elle. Modifiez-la chez {provider}, ou connectez-vous "
+        "autrement.",
     ),
     "This account is not permitted to register on this platform. Contact the platform "
     "admin.": (
-        "There is no account here for this address, and sign-up is not open to it. If "
-        "you have an account, sign in the way you did before. Otherwise ask the "
-        "platform admin.",
-        "Il n'y a pas de compte ici pour cette adresse, et l'inscription ne lui est pas "
-        "ouverte. Si vous avez un compte, connectez-vous comme avant. Sinon, "
-        "adressez-vous à l'administrateur.",
+        "Sign-up here is not open to this address. If you already have an account, sign "
+        "in the way you did before. Otherwise ask the platform admin.",
+        "L'inscription n'est pas ouverte ici à cette adresse. Si vous avez déjà un "
+        "compte, connectez-vous comme avant. Sinon, adressez-vous à l'administrateur.",
     ),
     "This account cannot be opened with an external sign-in.": (
         "This account cannot be opened with {provider}. Contact the platform admin.",
@@ -488,8 +501,10 @@ _OUTSIDE = {
         "tard.",
     ),
     "Invalid credentials": (
-        "This account changed while you were signing in. Sign in again.",
-        "Ce compte a changé pendant votre connexion. Reconnectez-vous.",
+        "This sign-in could not be completed. Sign in again. If it keeps failing, "
+        "contact the platform admin.",
+        "Cette connexion n'a pas pu aboutir. Reconnectez-vous. Si cela continue, "
+        "adressez-vous à l'administrateur.",
     ),
     "This account is disabled. Contact the platform admin.": (
         "This account is disabled. Contact the platform admin.",
@@ -518,8 +533,8 @@ _OUTSIDE_OTHER = (
 def outside_refusal(lang: str, detail: str, *, provider: str) -> str:
     """What to tell a person whose sign-in with *provider* was refused with *detail*.
 
-    >>> outside_refusal("en", "OAuth sign-in failed", provider="GitHub")
-    'The sign-in with GitHub was cancelled, or took too long. Start it again.'
+    >>> outside_refusal("en", "Invalid credentials", provider="GitHub")[:39]
+    'This sign-in could not be completed. Si'
     >>> outside_refusal("fr", "something new", provider="GitHub")[:39]
     'La connexion avec GitHub a été refusée.'
     """
