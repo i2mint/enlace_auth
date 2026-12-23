@@ -41,7 +41,7 @@
   <link rel="preload" as="script" href="../../../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../../../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../../../_static/documentation_options.js?v=0e6ad801"></script>
+    <script src="../../../_static/documentation_options.js?v=c5e348cc"></script>
     <script src="../../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -411,7 +411,7 @@ window.runMermaid = runMermaid;</script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.1.113" />
+  <meta name="docsearch:version" content="0.1.114" />
   
     
     <script src="../../../_static/searchtools.js"></script>
@@ -849,6 +849,54 @@ window.runMermaid = runMermaid;</script>
 <span class="sd">        addresses that read the same (:mod:`enlace_auth.emails`).</span>
 <span class="sd">        """</span>
         <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_subject_of</span><span class="p">(</span><span class="n">email</span><span class="p">)</span></div>
+
+
+<div class="viewcode-block" id="AppConditions.in_force">
+<a class="viewcode-back" href="../../../_autosummary/enlace_auth.conditions.service.html#enlace_auth.conditions.service.AppConditions.in_force">[docs]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">in_force</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">condition</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""*condition* with its version in force now, as an account keeps the terms it</span>
+<span class="sd">        was made under: ``platform.terms@3``.</span>
+
+<span class="sd">        Without a version that can be told, the name alone, and the log says why. The</span>
+<span class="sd">        account's date still tells which one it was, once the condition can be read.</span>
+<span class="sd">        """</span>
+        <span class="n">declared</span> <span class="o">=</span> <span class="kc">None</span> <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">registry</span> <span class="ow">is</span> <span class="kc">None</span> <span class="k">else</span> <span class="bp">self</span><span class="o">.</span><span class="n">registry</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">condition</span><span class="p">)</span>
+        <span class="n">version</span> <span class="o">=</span> <span class="kc">None</span> <span class="k">if</span> <span class="n">declared</span> <span class="ow">is</span> <span class="kc">None</span> <span class="k">else</span> <span class="n">declared</span><span class="o">.</span><span class="n">current</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">answers</span><span class="o">.</span><span class="n">now</span><span class="p">())</span>
+        <span class="k">if</span> <span class="n">version</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="k">return</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">condition</span><span class="si">}</span><span class="s2">@</span><span class="si">{</span><span class="n">version</span><span class="o">.</span><span class="n">version</span><span class="si">}</span><span class="s2">"</span>
+        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">registry</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="n">why</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"[auth.conditions] </span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">problem</span><span class="si">}</span><span class="s2">"</span>
+        <span class="k">elif</span> <span class="n">declared</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="n">why</span> <span class="o">=</span> <span class="s2">"no condition is declared by that name"</span>
+        <span class="k">else</span><span class="p">:</span>
+            <span class="n">why</span> <span class="o">=</span> <span class="s2">"none of its versions is in force yet"</span>
+        <span class="n">_logger</span><span class="o">.</span><span class="n">error</span><span class="p">(</span>
+            <span class="s2">"enlace_auth: the version of </span><span class="si">%r</span><span class="s2">, the terms of sign-up, is not known: </span><span class="si">%s</span><span class="s2">"</span><span class="p">,</span>
+            <span class="n">condition</span><span class="p">,</span>
+            <span class="n">why</span><span class="p">,</span>
+        <span class="p">)</span>
+        <span class="k">return</span> <span class="n">condition</span></div>
+
+
+<div class="viewcode-block" id="AppConditions.check_terms">
+<a class="viewcode-back" href="../../../_autosummary/enlace_auth.conditions.service.html#enlace_auth.conditions.service.AppConditions.check_terms">[docs]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">check_terms</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">condition</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">url</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Say at the start what is wrong with *condition* as the terms of sign-up,</span>
+<span class="sd">        which are read at *url*. Sign-up goes on: what an account keeps is a note."""</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">in_force</span><span class="p">(</span><span class="n">condition</span><span class="p">)</span>
+        <span class="n">declared</span> <span class="o">=</span> <span class="kc">None</span> <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">registry</span> <span class="ow">is</span> <span class="kc">None</span> <span class="k">else</span> <span class="bp">self</span><span class="o">.</span><span class="n">registry</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">condition</span><span class="p">)</span>
+        <span class="n">wrong</span> <span class="o">=</span> <span class="p">[]</span>
+        <span class="k">if</span> <span class="n">declared</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="p">(</span><span class="n">declared</span><span class="o">.</span><span class="n">kind</span><span class="p">,</span> <span class="n">declared</span><span class="o">.</span><span class="n">mode</span><span class="p">)</span> <span class="o">!=</span> <span class="p">(</span>
+            <span class="s2">"agreement"</span><span class="p">,</span>
+            <span class="s2">"once"</span><span class="p">,</span>
+        <span class="p">):</span>
+            <span class="n">wrong</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="sa">f</span><span class="s2">"it is a </span><span class="si">{</span><span class="n">declared</span><span class="o">.</span><span class="n">kind</span><span class="si">}</span><span class="s2">, asked </span><span class="si">{</span><span class="n">declared</span><span class="o">.</span><span class="n">mode</span><span class="si">}</span><span class="s2">, not terms"</span><span class="p">)</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="n">url</span><span class="p">:</span>
+            <span class="n">wrong</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="s2">"without terms_url, the sign-in page names no terms"</span><span class="p">)</span>
+        <span class="k">for</span> <span class="n">problem</span> <span class="ow">in</span> <span class="n">wrong</span><span class="p">:</span>
+            <span class="n">_logger</span><span class="o">.</span><span class="n">error</span><span class="p">(</span>
+                <span class="s2">"enlace_auth: [auth.signup] terms_condition </span><span class="si">%r</span><span class="s2">: </span><span class="si">%s</span><span class="s2">"</span><span class="p">,</span> <span class="n">condition</span><span class="p">,</span> <span class="n">problem</span>
+            <span class="p">)</span></div>
 
 
     <span class="c1"># --- the gate</span>

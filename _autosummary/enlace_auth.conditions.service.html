@@ -44,7 +44,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../_static/documentation_options.js?v=0e6ad801"></script>
+    <script src="../_static/documentation_options.js?v=c5e348cc"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -58,7 +58,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.1.113" />
+  <meta name="docsearch:version" content="0.1.114" />
   
     
     <script src="../_static/searchtools.js"></script>
@@ -591,6 +591,32 @@ not known here, so a rule holds when the path is under it from any of them.</p>
 </dl>
 </dd></dl>
 
+<dl class="py method">
+<dt class="sig sig-object py" id="enlace_auth.conditions.service.AppConditions.check_terms">
+<span class="sig-name descname"><span class="pre">check_terms</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">condition</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">url</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/enlace_auth/conditions/service.html#AppConditions.check_terms"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#enlace_auth.conditions.service.AppConditions.check_terms" title="Link to this definition">#</a></dt>
+<dd><p>Say at the start what is wrong with <em>condition</em> as the terms of sign-up,
+which are read at <em>url</em>. Sign-up goes on: what an account keeps is a note.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><span class="highlight sphinx_autodoc_typehints-value"><a class="reference external" href="https://docs.python.org/3/builtins/constants.html#None" title="(in Python v3.15)"><code class="xref py py-obj docutils literal notranslate"><span class="kc"><span class="pre">None</span></span></code></a></span></span></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="enlace_auth.conditions.service.AppConditions.in_force">
+<span class="sig-name descname"><span class="pre">in_force</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">condition</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/enlace_auth/conditions/service.html#AppConditions.in_force"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#enlace_auth.conditions.service.AppConditions.in_force" title="Link to this definition">#</a></dt>
+<dd><p><em>condition</em> with its version in force now, as an account keeps the terms it
+was made under: <code class="docutils literal notranslate"><span class="pre">platform.terms&#64;3</span></code>.</p>
+<p>Without a version that can be told, the name alone, and the log says why. The
+account’s date still tells which one it was, once the condition can be read.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">str</span></code></a></span></p>
+</dd>
+</dl>
+</dd></dl>
+
 <dl class="py attribute">
 <dt class="sig sig-object py" id="enlace_auth.conditions.service.AppConditions.lock">
 <span class="sig-name descname"><span class="pre">lock</span></span><a class="headerlink" href="#enlace_auth.conditions.service.AppConditions.lock" title="Link to this definition">#</a></dt>
@@ -815,6 +841,8 @@ if there is one.</p>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.conditions.service.AppConditions.answers"><code class="docutils literal notranslate"><span class="pre">AppConditions.answers</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.conditions.service.AppConditions.apps"><code class="docutils literal notranslate"><span class="pre">AppConditions.apps</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.conditions.service.AppConditions.check"><code class="docutils literal notranslate"><span class="pre">AppConditions.check()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.conditions.service.AppConditions.check_terms"><code class="docutils literal notranslate"><span class="pre">AppConditions.check_terms()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.conditions.service.AppConditions.in_force"><code class="docutils literal notranslate"><span class="pre">AppConditions.in_force()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.conditions.service.AppConditions.lock"><code class="docutils literal notranslate"><span class="pre">AppConditions.lock</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.conditions.service.AppConditions.missing"><code class="docutils literal notranslate"><span class="pre">AppConditions.missing()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.conditions.service.AppConditions.named_by"><code class="docutils literal notranslate"><span class="pre">AppConditions.named_by()</span></code></a></li>

@@ -85,6 +85,25 @@ not known here, so a rule holds when the path is under it from any of them.
 * **Return type:**
   [`Optional`](https://docs.python.org/3/library/typing.html#typing.Optional)[[`Refusal`](#enlace_auth.conditions.service.Refusal)]
 
+#### check_terms(condition, `*`, url)
+
+Say at the start what is wrong with *condition* as the terms of sign-up,
+which are read at *url*. Sign-up goes on: what an account keeps is a note.
+
+* **Return type:**
+  [`None`](https://docs.python.org/3/builtins/constants.html#None)
+
+#### in_force(condition)
+
+*condition* with its version in force now, as an account keeps the terms it
+was made under: `platform.terms@3`.
+
+Without a version that can be told, the name alone, and the log says why. The
+account’s date still tells which one it was, once the condition can be read.
+
+* **Return type:**
+  [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)
+
 #### lock
 
 Held from reading what somebody answered to writing what follows.

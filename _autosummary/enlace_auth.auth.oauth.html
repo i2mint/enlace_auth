@@ -44,7 +44,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../_static/documentation_options.js?v=0e6ad801"></script>
+    <script src="../_static/documentation_options.js?v=c5e348cc"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -58,7 +58,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.1.113" />
+  <meta name="docsearch:version" content="0.1.114" />
   
     
     <script src="../_static/searchtools.js"></script>
@@ -527,6 +527,8 @@ sign-in (an <code class="docutils literal notranslate"><span class="pre">open</s
 <code class="docutils literal notranslate"><span class="pre">next</span></code> answers a 303 to it (passed through <code class="xref py py-func docutils literal notranslate"><span class="pre">safe_next()</span></code> again);
 without one it answers the JSON it always did. The provider-verified-email
 requirement is unchanged.</p>
+<p><em>terms_version</em> is stored on each account made, as the terms there were then; or it
+is called to say which they are, when the account is made.</p>
 <p><em>admin_emails</em> may create their account by a first sign-in, whatever
 <em>can_register</em> says, but only when the provider itself verified the address
 (<code class="xref py py-func docutils literal notranslate"><span class="pre">_email_verified_by_provider()</span></code>). That is the one self-service way to

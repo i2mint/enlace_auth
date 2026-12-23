@@ -60,6 +60,9 @@ sign-in (an `open` app can create an account while the default stays
 without one it answers the JSON it always did. The provider-verified-email
 requirement is unchanged.
 
+*terms_version* is stored on each account made, as the terms there were then; or it
+is called to say which they are, when the account is made.
+
 *admin_emails* may create their account by a first sign-in, whatever
 *can_register* says, but only when the provider itself verified the address
 (`_email_verified_by_provider()`). That is the one self-service way to

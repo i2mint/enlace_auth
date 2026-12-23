@@ -44,7 +44,7 @@
   <link rel="preload" as="script" href="_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="_static/documentation_options.js?v=0e6ad801"></script>
+    <script src="_static/documentation_options.js?v=c5e348cc"></script>
     <script src="_static/doctools.js?v=fd6eb6e6"></script>
     <script src="_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="_static/clipboard.min.js?v=a7894cd8"></script>
@@ -57,7 +57,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.1.113" />
+  <meta name="docsearch:version" content="0.1.114" />
   
     
     <script src="_static/searchtools.js"></script>
@@ -496,10 +496,11 @@ skill<span class="w"> </span>link-skills<span class="w"> </span><span class="s2"
 <span class="n">allowlist</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[</span><span class="s2">"friend@example.com"</span><span class="p">]</span>
 <span class="n">privacy_url</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"https://example.com/privacy"</span>
 <span class="n">terms_url</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"https://example.com/terms"</span>
-<span class="n">terms_version</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"2026-11"</span>
+<span class="n">terms_version</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"2026-11"</span><span class="w">        </span><span class="c1"># stored on each account made; or terms_condition, below</span>
 </pre></div>
 </div>
 <ul class="simple">
+<li><p>With <code class="docutils literal notranslate"><span class="pre">[auth.conditions]</span></code> on, <code class="docutils literal notranslate"><span class="pre">terms_condition</span> <span class="pre">=</span> <span class="pre">&quot;platform.terms&quot;</span></code> in place of <code class="docutils literal notranslate"><span class="pre">terms_version</span></code> keeps the name and the version of that condition in force when the account is made (<code class="docutils literal notranslate"><span class="pre">platform.terms&#64;3</span></code>), so nobody has to remember to change a date here when the terms change. Set <code class="docutils literal notranslate"><span class="pre">terms_url</span></code> too: without it the sign-in page names no terms, and the log says so. It is noted on the account, and nothing is written in the ledger: an app whose rules ask for the condition still asks.</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">open</span></code> admits anyone, and the page says sign-up is for people aged 15 and over. <code class="docutils literal notranslate"><span class="pre">invite</span></code> admits invited addresses (<code class="docutils literal notranslate"><span class="pre">enlace-auth</span> <span class="pre">invite</span> <span class="pre">friend&#64;example.com</span> <span class="pre">--apps</span> <span class="pre">studio</span></code>) and allowlisted ones. <code class="docutils literal notranslate"><span class="pre">allowlist</span></code> admits only the allowlist. An admin address is never created this way.</p></li>
 </ul>
 <p><strong>Invitation links.</strong> <code class="docutils literal notranslate"><span class="pre">enlace-auth</span> <span class="pre">invite-link</span> <span class="pre">--apps</span> <span class="pre">studio</span> <span class="pre">--days</span> <span class="pre">7</span> <span class="pre">--next</span> <span class="pre">/studio/</span></code> prints a single-use link that names no address: whoever opens it may create one account from the <code class="docutils literal notranslate"><span class="pre">invite</span></code>-mode apps it names, once, before it expires (at most 30 days). Only the token’s SHA-256 is stored, and the token travels in the URL fragment (<code class="docutils literal notranslate"><span class="pre">#invite=...</span></code>), so no server or log sees it. The sign-in page sends it with the sign-up request; the account’s creation spends it, and of two people holding the link only the first to verify an emailed code gets in. A link does not open a <code class="docutils literal notranslate"><span class="pre">closed</span></code> or <code class="docutils literal notranslate"><span class="pre">allowlist</span></code> app, never creates an admin account, and leaves the address-list invitations (<code class="docutils literal notranslate"><span class="pre">enlace-auth</span> <span class="pre">invite</span></code>) as they are.</p>
@@ -819,7 +820,7 @@ python<span class="w"> </span>-m<span class="w"> </span>pytest<span class="w"> <
 </section>
 </section>
 
-<p class="epythet-provenance" style="font-size:.8em;opacity:.65;margin-top:2.5em;text-align:right">built 2026-12-23 00:11 UTC from <a href="https://github.com/i2mint/enlace_auth/commit/9bbdfb609a2eea829f677070dada40a3dfbb6c39">9bbdfb6</a> (main) · enlace_auth 0.1.113 · <a href="about-this-build.html">about this build</a></p>
+<p class="epythet-provenance" style="font-size:.8em;opacity:.65;margin-top:2.5em;text-align:right">built 2026-12-23 00:30 UTC from <a href="https://github.com/i2mint/enlace_auth/commit/5896527abda8f362a6ad7be727025e2d3cdc720d">5896527</a> (main) · enlace_auth 0.1.114 · <a href="about-this-build.html">about this build</a></p>
 
                 </article>
               

@@ -116,6 +116,7 @@ Build the sign-up router. See the module docstring for the endpoints.
     URL under it (see [`enlace_auth.auth.cookie_policy`](enlace_auth.auth.cookie_policy.html.md#module-enlace_auth.auth.cookie_policy)).
   * **public_base_url** ([`Optional`](https://docs.python.org/3/library/typing.html#typing.Optional)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str)]) – the origin put in mailed links. Without it the link is
     built from the request’s `Host`, which the requester controls.
-  * **terms_version** ([`Optional`](https://docs.python.org/3/library/typing.html#typing.Optional)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str)]) – stored on each account created, as the terms accepted.
+  * **terms_version** ([`Union`](https://docs.python.org/3/library/typing.html#typing.Union)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`Callable`](https://docs.python.org/3/library/collections.abc.html#collections.abc.Callable)[[], [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)], [`None`](https://docs.python.org/3/builtins/constants.html#None)]) – stored on each account created, as the terms there were; or
+    what says so when the account is made.
 * **Return type:**
   `APIRouter`
