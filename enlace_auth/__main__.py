@@ -848,20 +848,32 @@ def list_connector_sessions(*, json: bool = False, toml: str = "platform.toml"):
     Answers the question that went unanswered for a day during the outage this
     was written after: *does this connector currently have a working session,
     and whose is it?* A connector's process being healthy says nothing about it.
+    A session that was ended is left out, also when a record of it is still there.
     """
     import json as json_module
 
+    from enlace_auth.auth.revocation import (
+        authorized_before_revocation,
+        revoked_family_key,
+    )
+
     store = _load_refresh_store(Path(toml))
+    server = coerce_auth_config(PlatformConfig.from_toml(Path(toml)).auth).oauth_server
+    lifetime = server.refresh_family_max_lifetime_seconds
     families: dict[str, dict] = {}
     for key in store:
         try:
             record = store[key]
         except KeyError:
             continue
-        if not record or record.get("consumed_at") is not None:
+        if not isinstance(record, dict) or record.get("consumed_at") is not None:
             continue  # spent tokens are tombstones, not sessions
         if not record.get("family") or not record.get("email"):
             continue  # revocation markers, not sessions
+        if store.get(revoked_family_key(record["family"])) is not None:
+            continue
+        if authorized_before_revocation(store, record, family_max_lifetime=lifetime):
+            continue  # the server refuses it, and ends it when it is next used
         families[record.get("family", key)] = {
             "family": record.get("family"),
             "email": record.get("email"),

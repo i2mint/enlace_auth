@@ -29,6 +29,7 @@ _logger = logging.getLogger("enlace_auth")
 
 __all__ = [
     "CredentialsChanged",
+    "authorized_before_revocation",
     "make_on_credentials_changed",
     "refresh_tombstone_ttl",
     "revoke_refresh_family",
@@ -95,6 +96,25 @@ def subject_revoked_before(
         if isinstance(value, (int, float)):
             times.append(value)
     return max(times, default=None)
+
+
+def authorized_before_revocation(
+    refresh_store: Optional[MutableMapping[str, Any]],
+    record: dict,
+    *,
+    family_max_lifetime: int,
+) -> bool:
+    """Whether the family of a refresh *record* was authorized before its account's
+    credentials changed (:func:`subject_revoked_before`): such a family has ended."""
+    revoked_before = subject_revoked_before(refresh_store, record.get("email"))
+    if revoked_before is None:
+        return False
+    auth_at = record.get("auth_at")
+    if not isinstance(auth_at, (int, float)):
+        # Records minted before ``auth_at`` existed: derive it from the
+        # absolute ceiling, which is fixed at authorization.
+        auth_at = (record.get("family_exp") or 0) - family_max_lifetime
+    return auth_at <= revoked_before
 
 
 def refresh_tombstone_ttl(

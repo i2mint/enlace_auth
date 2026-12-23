@@ -59,6 +59,7 @@ from enlace_auth.auth import pages
 from enlace_auth.auth.cookie_policy import SessionCookies
 from enlace_auth.auth.cookies import sign_cookie, verify_cookie
 from enlace_auth.auth.revocation import (
+    authorized_before_revocation,
     refresh_tombstone_ttl,
     revoke_refresh_family,
     revoked_family_key,
@@ -113,6 +114,12 @@ def _now() -> int:
     return int(time.time())
 
 
+def _record(store: MutableMapping[str, Any], key: str) -> Optional[dict]:
+    """The record under *key*; ``None`` when there is none, or something else there."""
+    found = store.get(key)
+    return found if isinstance(found, dict) else None
+
+
 def _sweep_expired(
     store: MutableMapping[str, Any],
     *,
@@ -135,9 +142,12 @@ def _sweep_expired(
     prefix forever while expired records behind it were never reached.
 
     This is opportunistic housekeeping, not a correctness mechanism — expiry is
-    enforced when a record is USED, never by whether it has been swept yet.
+    enforced when a record is USED, never by whether it has been swept yet. So a
+    record that may not be read or removed is skipped, and said in the log: once per
+    *cursor*, without its name, which can be a credential.
     """
     removed = 0
+    refused: Optional[OSError] = None
     # islice over the ITERATOR, never list(store): materialising every key
     # first pays the full O(n) directory walk on a request path regardless of
     # the limit, which is a denial-of-service handle on an unauthenticated
@@ -150,13 +160,27 @@ def _sweep_expired(
             record = store[key]
         except KeyError:  # concurrent delete — nothing to do
             continue
-        exp = (record or {}).get("exp")
+        except OSError as error:
+            refused = error
+            continue
+        exp = record.get("exp") if isinstance(record, dict) else None
         if isinstance(exp, int) and exp <= now:
             try:
                 del store[key]
                 removed += 1
             except KeyError:
                 pass
+            except OSError as error:
+                refused = error
+    if refused is not None and not (cursor or {}).get("said"):
+        _logger.warning(
+            "oauth: some records of the %s cannot be read or removed (%s), so they "
+            "stay when they expire: check who owns the files of that store",
+            (cursor or {}).get("of", "authorization server"),
+            refused.strerror or type(refused).__name__,
+        )
+        if cursor is not None:
+            cursor["said"] = True
     if cursor is not None:
         # Short read means we reached the end; start over next time.
         cursor["pos"] = 0 if walked < limit else start + walked
@@ -351,9 +375,9 @@ def make_oauth_server_router(
     )
     _local_claims: set[str] = set()
     _local_claim_lock = threading.Lock()
-    _client_sweep_cursor: dict = {"pos": 0}
-    _code_sweep_cursor: dict = {"pos": 0}
-    _refresh_sweep_cursor: dict = {"pos": 0}
+    _client_sweep_cursor: dict = {"pos": 0, "of": "registered clients"}
+    _code_sweep_cursor: dict = {"pos": 0, "of": "authorization codes"}
+    _refresh_sweep_cursor: dict = {"pos": 0, "of": "refresh tokens"}
 
     if not _allowlist:
         _logger.warning(
@@ -425,7 +449,7 @@ def make_oauth_server_router(
         at WARNING — the original outage was invisible precisely because the only
         trace of a dead session was an INFO line on a different process.
         """
-        if refresh_store is None:
+        if refresh_store is None or not family:
             return 0
         return revoke_refresh_family(
             refresh_store, family, reason=reason, tombstone_ttl=_tombstone_ttl
@@ -440,6 +464,7 @@ def make_oauth_server_router(
         email: str,
         family_exp: int,
         now: int,
+        auth_at: int,
         binding: Optional[str] = None,
     ) -> str:
         """Mint one refresh token and record its hash. Returns the plaintext.
@@ -447,7 +472,8 @@ def make_oauth_server_router(
         ``exp`` is an *idle* deadline that each successor resets; ``family_exp``
         is the absolute ceiling set once at authorization and carried unchanged
         through every rotation, so an actively-refreshing session still has to
-        face a human eventually.
+        face a human eventually. *auth_at* is when its person authorized the family:
+        a change of credentials since then ends it.
         """
         token = secrets.token_urlsafe(32)
         refresh_store[_hash_refresh(token)] = {
@@ -458,7 +484,7 @@ def make_oauth_server_router(
             "email": email,
             "iat": now,
             # When the family was authorized; carried through every rotation.
-            "auth_at": now,
+            "auth_at": auth_at,
             "exp": now + refresh_token_ttl,
             "family_exp": family_exp,
             "consumed_at": None,
@@ -468,10 +494,33 @@ def make_oauth_server_router(
         return token
 
     def _touch_client(client_id: str, now: int) -> None:
-        """Extend a client registration's expiry because it is still in use."""
-        record = client_store.get(client_id)
-        if record:
-            client_store[client_id] = {**record, "exp": now + client_ttl}
+        """Extend a client registration's expiry because it is still in use.
+
+        The tokens are made by now: a registration that cannot be read or written is
+        no reason to withhold them.
+        """
+        try:
+            record = client_store.get(client_id)
+            if record:
+                client_store[client_id] = {**record, "exp": now + client_ttl}
+        except OSError as error:
+            _logger.warning(
+                "oauth: the registration of client %s could not be extended (%s)",
+                client_id,
+                error.strerror or type(error).__name__,
+            )
+
+    def _housekeeping(client_id: str, now: int) -> None:
+        """What a grant does on the side, on a path that required a real credential.
+
+        Sweeping before dispatch made housekeeping something an anonymous caller
+        could buy on the shared event loop.
+        """
+        _touch_client(client_id, now)
+        _sweep_expired(client_store, now=now, cursor=_client_sweep_cursor)
+        _sweep_expired(code_store, now=now, cursor=_code_sweep_cursor)
+        if _refresh_enabled:
+            _sweep_expired(refresh_store, now=now, cursor=_refresh_sweep_cursor)
 
     def _revoked_key(family: str) -> str:
         """Store key for the tombstone that marks a whole family revoked."""
@@ -482,15 +531,9 @@ def make_oauth_server_router(
 
     def _authorized_before_revocation(record: dict) -> bool:
         """True if the subject's credentials changed after this family began."""
-        revoked_before = subject_revoked_before(refresh_store, record.get("email"))
-        if revoked_before is None:
-            return False
-        auth_at = record.get("auth_at")
-        if not isinstance(auth_at, (int, float)):
-            # Records minted before ``auth_at`` existed: derive it from the
-            # absolute ceiling, which is fixed at authorization.
-            auth_at = (record.get("family_exp") or 0) - refresh_family_max_lifetime
-        return auth_at <= revoked_before
+        return authorized_before_revocation(
+            refresh_store, record, family_max_lifetime=refresh_family_max_lifetime
+        )
 
     def _grace_key(key: str) -> str:
         """Store key for the short-lived retry copy of a successor plaintext."""
@@ -1020,6 +1063,7 @@ def make_oauth_server_router(
         family: Optional[str],
         family_exp: int,
         now: int,
+        auth_at: int,
         binding: Optional[str] = None,
     ) -> tuple[dict, Optional[str]]:
         """Build the token payload for both grants — one shape, one place.
@@ -1052,6 +1096,7 @@ def make_oauth_server_router(
             email=email,
             family_exp=family_exp,
             now=now,
+            auth_at=auth_at,
             binding=binding,
         )
         body["refresh_token"] = plaintext
@@ -1076,7 +1121,7 @@ def make_oauth_server_router(
             code = sanitize_key(code)
         except ValueError:
             return JSONResponse({"error": "invalid_grant"}, status_code=400)
-        data = code_store.get(code)
+        data = _record(code_store, code)
 
         def presented_rightly() -> bool:
             return (
@@ -1129,15 +1174,12 @@ def make_oauth_server_router(
             family=secrets.token_urlsafe(16),
             family_exp=now + refresh_family_max_lifetime,
             now=now,
+            # Not now: the credentials may have changed since the code was issued,
+            # and the mark of that be written while this answer is being made.
+            auth_at=code_iat,
             binding=data.get("binding"),
         )
-        # Housekeeping on a path that required a valid authorization code, not on
-        # one an anonymous caller can reach.
-        _touch_client(client_id, now)
-        _sweep_expired(client_store, now=now, cursor=_client_sweep_cursor)
-        _sweep_expired(code_store, now=now, cursor=_code_sweep_cursor)
-        if _refresh_enabled:
-            _sweep_expired(refresh_store, now=now, cursor=_refresh_sweep_cursor)
+        _housekeeping(client_id, now)
         return JSONResponse(body)
 
     def _grant_refresh_token(
@@ -1150,8 +1192,8 @@ def make_oauth_server_router(
         if not refresh_token:
             return JSONResponse({"error": "invalid_request"}, status_code=400)
         key = _hash_refresh(refresh_token)  # already hex, safe as a store key
-        record = refresh_store.get(key)
-        if record is None:
+        record = _record(refresh_store, key)
+        if record is None or not record.get("family"):
             return JSONResponse({"error": "invalid_grant"}, status_code=400)
 
         # A revoked family stays revoked even if this record outlived the sweep
@@ -1208,7 +1250,7 @@ def make_oauth_server_router(
             # Another worker is mid-rotation on this exact token. That is NOT a
             # replay: its tombstone may not be written yet, and revoking here
             # would delete the successor the winner is about to hand back.
-            current = refresh_store.get(key)
+            current = _record(refresh_store, key)
             if current is None or current.get("consumed_at") is None:
                 return JSONResponse({"error": "invalid_grant"}, status_code=400)
             return _replayed(
@@ -1301,13 +1343,7 @@ def make_oauth_server_router(
             "successor": None,
             "binding": record.get("binding"),
         }
-        # Opportunistic garbage collection, on a path that required a real
-        # credential to reach. Sweeping before dispatch made housekeeping
-        # something an anonymous caller could buy on the shared event loop.
-        _touch_client(client_id, now)
-        _sweep_expired(client_store, now=now, cursor=_client_sweep_cursor)
-        _sweep_expired(code_store, now=now, cursor=_code_sweep_cursor)
-        _sweep_expired(refresh_store, now=now, cursor=_refresh_sweep_cursor)
+        _housekeeping(client_id, now)
         _logger.info(
             "oauth: refreshed session for %s on %s (family %s)", email, resource, family
         )
@@ -1393,8 +1429,8 @@ def make_oauth_server_router(
             return answer
 
         successor_key = record.get("successor")
-        successor = refresh_store.get(successor_key) if successor_key else None
-        parked = refresh_store.get(_grace_key(key))
+        successor = _record(refresh_store, successor_key) if successor_key else None
+        parked = _record(refresh_store, _grace_key(key))
 
         if (
             successor is None
