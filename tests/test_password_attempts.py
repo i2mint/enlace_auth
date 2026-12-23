@@ -263,15 +263,33 @@ def test_every_line_of_the_forwarded_addresses_is_read(platform):
     assert _codes(answers) == [401, 401, 401, 429]
 
 
-@pytest.mark.parametrize("peer, said", [("10.0.0.1", 1), ("127.0.0.1", 0)])
+@pytest.mark.parametrize(
+    "peer, said",
+    [("10.0.0.1", 1), (None, 1), ("127.0.0.1", 0), ("::ffff:127.0.0.1", 0)],
+)
 def test_a_proxy_that_the_platform_does_not_name_is_said_once(
     platform, caplog, peer, said
 ):
-    browser = TestClient(
-        platform(), client=(peer, 1), headers={"x-forwarded-for": HERE}
-    )
+    app = platform()
+
+    async def at_peer(scope, receive, send):
+        if scope["type"] == "http":
+            scope["client"] = peer and (peer, 1)
+        await app(scope, receive, send)
+
+    browser = TestClient(at_peer, headers={"x-forwarded-for": HERE})
     _login(browser), _login(browser)
+    browser.post("/auth/password-reset/request", json={"email": ANN}, headers=CSRF)
     assert sum("trusted_proxies" in r.getMessage() for r in caplog.records) == said
+
+
+def test_a_client_that_the_server_told_apart_is_no_proxy(platform, caplog):
+    """uvicorn may read the header itself: the peer is then the client already."""
+    middleware = pytest.importorskip("uvicorn.middleware.proxy_headers")
+    app = middleware.ProxyHeadersMiddleware(platform(), trusted_hosts="127.0.0.1")
+    visitor = {"x-forwarded-for": "192.168.1.20"}
+    _login(TestClient(app, client=("127.0.0.1", 1), headers=visitor))
+    assert "trusted_proxies" not in caplog.text
 
 
 def test_a_store_that_fails_does_not_end_the_limit():

@@ -179,9 +179,9 @@ terms_version = "2026-11"        # stored on each account made; or terms_conditi
 
 ### Wrong passwords
 
-One client may send 10 wrong passwords for one account, and 100 for one `protected:shared` app, in five minutes; then the answer is 429 with a `Retry-After`, whatever the password. Failures are counted per client address and account together, so a stranger elsewhere shuts nobody out; right passwords are not counted. A browser already signed in has a count of its own. People behind one address share theirs for an app's password: raise that number for a large room.
+One client may send 10 wrong passwords for one account, and 100 for one `protected:shared` app, in five minutes; then the answer is 429 with a `Retry-After`, whatever the password. Failures are counted per client address and account together, so a stranger elsewhere shuts nobody out; right passwords are not counted. A browser already signed in to the account has a count of its own for its password. People behind one address share theirs for an app's password, but for those who are signed in, who each have their own: raise that number for a large room, and where sign-up is open, choose an app's password that would hold without a limit.
 
-Behind a proxy, `[platform] trusted_proxies` must name it (or `trust_unix_socket`, for a socket), unless uvicorn already resolves the client (`--forwarded-allow-ips`; a proxy on the same machine by default). With neither, every client counts as the proxy, and a stranger's wrong passwords do shut the owner of the account out; a warning in the log says so.
+Behind a proxy, `[platform] trusted_proxies` must name it (or `trust_unix_socket`, for a socket), unless uvicorn already resolves the client (`--forwarded-allow-ips`; a proxy on the same machine by default). With neither, every client counts as the proxy, and a stranger's wrong passwords do shut the owner of the account out. The log warns of a proxy on the same machine, network or socket that nothing names; one with a public address looks like any client, so name every hop.
 
 ```toml
 [auth.signin_limits]

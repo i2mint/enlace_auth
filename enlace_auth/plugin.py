@@ -908,20 +908,29 @@ def _build_email_sender():
     )
 
 
-def _is_unnamed_proxy(peer: Optional[str], trusted) -> bool:
-    """Whether *peer* is on this machine or network, and not one of *trusted*.
+def _is_unnamed_proxy(peer: Optional[str], forwarded: Optional[str], trusted) -> bool:
+    """Whether *peer* (None: a unix socket) passed on requests of others, unnamed.
+
+    Only one on this machine or network is told from a client that sends the header
+    itself. A peer that is among the *forwarded* addresses is a client: the server
+    (uvicorn's ``--forwarded-allow-ips``) read the header and put it there.
 
     >>> from ipaddress import ip_network
-    >>> _is_unnamed_proxy("127.0.0.1", []), _is_unnamed_proxy("8.8.8.8", [])
-    (True, False)
-    >>> _is_unnamed_proxy("127.0.0.1", [ip_network("127.0.0.0/8")])
+    >>> [_is_unnamed_proxy(peer, "8.8.8.8", []) for peer in ("127.0.0.1", None)]
+    [True, True]
+    >>> _is_unnamed_proxy("::ffff:127.0.0.1", "8.8.8.8", [ip_network("127.0.0.0/8")])
     False
+    >>> [_is_unnamed_proxy("10.0.0.7", hops, []) for hops in ("10.0.0.7", None)]
+    [False, False]
     """
-    import ipaddress
+    from enlace.ratelimit import parse_address
 
-    try:
-        address = ipaddress.ip_address(peer or "")
-    except ValueError:
+    if not forwarded:
+        return False
+    if not peer:
+        return True
+    address = parse_address(peer)
+    if address is None or address in map(parse_address, forwarded.split(",")):
         return False
     return address.is_private and not any(address in network for network in trusted)
 
@@ -947,13 +956,18 @@ def _make_client_ip(config):
         address = client_address(
             peer, forwarded, trusted=trusted, trust_unix_socket=unix
         )
-        if forwarded and not warned and _is_unnamed_proxy(peer, trusted):
+        by_named_socket = not peer and unix
+        if (
+            not warned
+            and not by_named_socket
+            and _is_unnamed_proxy(peer, forwarded, trusted)
+        ):
             warned = True
             _logger.warning(
-                "enlace_auth: requests forwarded by %s all count as one client, since "
-                "[platform] trusted_proxies does not name it: anybody's wrong "
-                "passwords then keep the others out",
-                peer,
+                "enlace_auth: requests forwarded by a proxy (%s) all count as one "
+                "client, so anybody's wrong passwords keep the others out: name it in "
+                "[platform] trusted_proxies, or trust_unix_socket for a socket",
+                peer or "a unix socket",
             )
         return bucket_key(address)
 
@@ -972,6 +986,7 @@ def _wire_signup(
     policy,
     admin_emails: tuple[str, ...],
     delete_account,
+    client_ip: Callable[..., str],
     single_use: Optional[Callable[[str], bool]] = None,
     terms_version: Union[str, Callable[[], str], None] = None,
 ) -> dict:
@@ -998,7 +1013,6 @@ def _wire_signup(
     # drop_legacy: the store holds only rate-limit entries; old-format ones go.
     limiter = SlidingWindowLimiter(platform_factory("rate_limits"), drop_legacy=True)
     mail_allowed, _ = make_limit_gates(limiter, limits)
-    client_ip = _make_client_ip(config)
 
     def reset_allowed(email: str, request) -> bool:
         return mail_allowed(email, client_ip(request), kind="reset")
@@ -1676,6 +1690,7 @@ def wire(parent: "FastAPI", config) -> None:
     if (terms := auth_cfg.signup.terms_condition) is not None:
         terms_version = partial(conditions.in_force, terms)
         conditions.check_terms(terms, url=auth_cfg.signup.terms_url)
+    client_ip = _make_client_ip(config)
     signup = _wire_signup(
         config,
         auth_cfg,
@@ -1687,6 +1702,7 @@ def wire(parent: "FastAPI", config) -> None:
         policy=signup_policy,
         admin_emails=admin_emails,
         delete_account=delete_account,
+        client_ip=client_ip,
         single_use=single_use,
         terms_version=terms_version,
     )
@@ -1724,7 +1740,7 @@ def wire(parent: "FastAPI", config) -> None:
         reset_allowed=signup["reset_allowed"],
         account_failures=failure_limit(limit=signin_limits.failures_per_account),
         shared_failures=failure_limit(limit=signin_limits.failures_per_shared_app),
-        client_ip=_make_client_ip(config),
+        client_ip=client_ip,
         login_page_extras=passkey_pages["login_page_extras"],
         link_previews=link_previews,
         account_page_extras=_with_username_link(
