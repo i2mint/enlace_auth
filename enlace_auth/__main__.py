@@ -38,6 +38,7 @@ Usage::
 from __future__ import annotations
 
 import json as json_module
+import os
 import re
 import secrets
 import shlex
@@ -980,6 +981,21 @@ def list_connector_sessions(*, json: bool = False, toml: str = "platform.toml"):
         print(f"{row['resource']}  {row['email']}  family={row['family']}")
 
 
+def _said_without_the_name(error: OSError) -> str:
+    """What *error* says, and in which folder: a record's name can be a credential (an
+    authorization code is the name of its file).
+
+    >>> _said_without_the_name(PermissionError(13, "Permission denied", "/codes/c0de"))
+    "Permission denied (in the folder 'codes')"
+    """
+    reason = error.strerror or type(error).__name__
+    if not error.filename:
+        return reason
+    path = Path(os.fsdecode(error.filename))
+    folder = path if path.is_dir() else path.parent
+    return f"{reason} (in the folder {folder.name!r})"
+
+
 def revoke_connector_session(
     family: str = None, *, email: str = None, toml: str = "platform.toml"
 ):
@@ -987,7 +1003,8 @@ def revoke_connector_session(
 
     What is ended stays ended: a connector that renews while this runs, or one that
     the person of *email* has just approved, gets no new session out of it. They can
-    connect again afterwards.
+    connect again afterwards. Run it as the user the server runs as: a mark of
+    another user's that the server cannot read keeps that account's connectors out.
 
     The access tokens this server issues are self-contained JWTs with no
     denylist, so revoking here stops *renewal*: the session ends within one
@@ -1009,7 +1026,7 @@ def revoke_connector_session(
     except OSError as e:
         print(
             "The connector sessions cannot be listed, read or written; some may go on: "
-            f"{e}. Put that right, then run this again.",
+            f"{_said_without_the_name(e)}. Put that right, then run this again.",
             file=sys.stderr,
         )
         sys.exit(1)

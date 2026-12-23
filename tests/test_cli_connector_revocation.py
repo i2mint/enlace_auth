@@ -159,3 +159,29 @@ def test_another_family_and_another_account_go_on(platform):
     r = _refresh(client, token, cid)
     assert r.status_code == 200, r.text
     assert RESOURCE in {refresh[k].get("resource") for k in refresh}
+
+
+def test_a_code_that_cannot_be_read_is_not_named(platform, capsys, monkeypatch):
+    """Its file is named after it, and it still opens a session."""
+    client, cookie, _, codes, toml = platform
+    _, challenge = _pkce()
+    _approve(client, cookie, cid=_register(client), challenge=challenge)
+    (code,) = codes
+
+    def unreadable(path, *args, **kwargs):
+        raise PermissionError(13, "Permission denied", str(path))
+
+    for name in ("open", "read_text", "read_bytes"):
+        real = getattr(Path, name)
+        monkeypatch.setattr(
+            Path,
+            name,
+            lambda path, *a, _real=real, **kw: (
+                unreadable if code in path.name else _real
+            )(path, *a, **kw),
+        )
+    with pytest.raises(SystemExit) as stopped:
+        revoke_connector_session(email="other@example.com", toml=toml)
+    said = capsys.readouterr()
+    assert stopped.value.code == 1 and code not in said.err + said.out
+    assert "Permission denied" in said.err and "'oauth_codes'" in said.err
