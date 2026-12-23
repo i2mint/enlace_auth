@@ -43,9 +43,10 @@ import os
 import secrets
 import time
 from typing import Any, Callable, Iterable, Optional, Union
+from urllib.parse import urlencode
 
 from fastapi import APIRouter, HTTPException, Request, Response
-from fastapi.responses import JSONResponse, RedirectResponse
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 
 from enlace_auth.auth.accounts import (
     ADDRESS_HELD_DETAIL,
@@ -60,7 +61,12 @@ from enlace_auth.auth.accounts import (
 from enlace_auth.auth.cookie_policy import CookiePolicy, SessionCookies
 from enlace_auth.auth.cookies import sign_cookie, verify_cookie
 from enlace_auth.auth.identities import LinkedIdentities, is_linked
-from enlace_auth.auth.pages import safe_next
+from enlace_auth.auth.middleware import _wants_html
+from enlace_auth.auth.pages import (
+    PRIVATE_PAGE_HEADERS,
+    render_notice_page,
+    safe_next,
+)
 from enlace_auth.auth.sessions import SessionStore
 from enlace_auth.config import OAuthProviderConfig
 from enlace_auth.emails import (
@@ -70,6 +76,7 @@ from enlace_auth.emails import (
     lowercase_misnames,
 )
 from enlace_auth.signup.policy import app_from_next
+from enlace_auth.signup.texts import outside_refusal, pick_lang, t
 from enlace_auth.stores.validation import sanitize_key
 
 _logger = logging.getLogger("enlace_auth.oauth")
@@ -89,6 +96,52 @@ _PROVIDER_PRESETS = {
         "scopes": ["read:user", "user:email"],
     },
 }
+
+
+_NOT_NOW = "Sign-in is not possible now. Try again later."
+
+#: Names that are not their key with a capital.
+_PROVIDER_LABELS = {"github": "GitHub", "gitlab": "GitLab"}
+
+
+def provider_label(name: str) -> str:
+    """The name of a provider as a person knows it.
+
+    >>> provider_label("github"), provider_label("google")
+    ('GitHub', 'Google')
+    """
+    return _PROVIDER_LABELS.get(name, name.capitalize())
+
+
+def _refused_page(
+    request: Request, provider: str, refused: HTTPException, wanted: str = ""
+) -> Response:
+    """*refused* as a page, in the browser's language, with the way back to sign-in. For
+    whoever did not ask for one, it is raised, and is the JSON it always was."""
+    if not _wants_html(request.scope):
+        raise refused
+    lang = pick_lang(request.headers.get("accept-language"))
+    title = t(lang, "outside_title")
+    sign_in = "/auth/login" + (f"?{urlencode({'next': wanted})}" if wanted else "")
+    return HTMLResponse(
+        render_notice_page(
+            title=title,
+            heading=title,
+            message=outside_refusal(
+                lang,
+                str(refused.detail).replace(f"'{provider}'", "'{}'"),
+                provider=provider_label(provider),
+            ),
+            links=[(t(lang, "outside_again"), sign_in, True)],
+            lang=lang,
+        ),
+        status_code=refused.status_code,
+        headers={
+            **(refused.headers or {}),
+            **PRIVATE_PAGE_HEADERS,
+            "Vary": "Accept, Accept-Language",
+        },
+    )
 
 
 def _import_authlib():
@@ -402,6 +455,10 @@ def make_oauth_router(
     without one it answers the JSON it always did. The provider-verified-email
     requirement is unchanged.
 
+    A refused callback is what the person sees, so a browser gets a page: what
+    happened, what to do, in its language, and the way back to the sign-in page (with
+    its ``next``). Whoever does not ask for HTML gets the JSON it always did.
+
     *terms_version* is stored on each account made, as the terms there were then; or it
     is called to say which they are, when the account is made.
 
@@ -493,18 +550,28 @@ def make_oauth_router(
         ]:
             session.pop(key, None)
 
+    def _client(provider: str):
+        """Its client, or None: not configured, or its keys are not set. (*oauth* has
+        attributes of its own.)"""
+        return getattr(oauth, provider, None) if provider in providers else None
+
+    def _unknown(request: Request, provider: str, wanted: str = "") -> Response:
+        # A browser is sent here: the sign-in page offers all that are configured.
+        refused = HTTPException(
+            status_code=404, detail=f"Unknown provider '{provider}'"
+        )
+        return _refused_page(request, provider, refused, wanted)
+
     @router.get("/login/{provider}")
     async def login(provider: str, request: Request):
-        client = getattr(oauth, provider, None)
-        if client is None:
-            raise HTTPException(
-                status_code=404, detail=f"Unknown provider '{provider}'"
-            )
-        owns_session = _oauth_state_session(request)
-        redirect_uri = str(request.url_for("oauth_callback", provider=provider))
         wanted = safe_next(
             request.query_params.get("next"), default="", cookie_domain=cookie_domain
         )
+        client = _client(provider)
+        if client is None:
+            return _unknown(request, provider, wanted)
+        owns_session = _oauth_state_session(request)
+        redirect_uri = str(request.url_for("oauth_callback", provider=provider))
         # One login, one ``next``: keyed by this login's own state, so two
         # logins in flight (two tabs, two providers) never share or swap it.
         state = secrets.token_urlsafe(32)
@@ -516,18 +583,21 @@ def make_oauth_router(
             request.session.pop(old, None)
         if wanted:
             request.session[f"{_NEXT_KEY}_{provider}_{state}"] = wanted
-        resp = await client.authorize_redirect(request, redirect_uri, state=state)
+        try:
+            resp = await client.authorize_redirect(request, redirect_uri, state=state)
+        except Exception as e:  # its metadata cannot be fetched, say
+            _logger.error("OAuth sign-in with %s cannot start: %r", provider, e)
+            refused = HTTPException(status_code=503, detail=_NOT_NOW)
+            return _refused_page(request, provider, refused, wanted)
         if owns_session:
             _write_state_cookie(resp, request.session)
         return resp
 
     @router.get("/callback/{provider}", name="oauth_callback")
     async def callback(provider: str, request: Request):
-        client = getattr(oauth, provider, None)
+        client = _client(provider)
         if client is None:
-            raise HTTPException(
-                status_code=404, detail=f"Unknown provider '{provider}'"
-            )
+            return _unknown(request, provider)
         owns_session = _oauth_state_session(request)
         # Popped whoever owns the session (a shared SessionMiddleware keeps none).
         wanted = safe_next(
@@ -546,7 +616,7 @@ def make_oauth_router(
                     **(e.headers or {}),
                     "set-cookie": _state_cookie_header(request.session),
                 }
-            raise
+            return _refused_page(request, provider, e, wanted)
         if owns_session:
             _drop_provider_states(request.session, provider)
             _write_state_cookie(resp, request.session)
@@ -583,9 +653,7 @@ def make_oauth_router(
     def _cannot_tell(provider: str, e: OSError) -> HTTPException:
         # Not "none": the person would be given a second, empty account.
         _logger.error("OAuth identities of %s cannot be read: %s", provider, e)
-        return HTTPException(
-            status_code=503, detail="Sign-in is not possible now. Try again later."
-        )
+        return HTTPException(status_code=503, detail=_NOT_NOW)
 
     def _account_known(
         provider: str, claims: dict, subject: Optional[str]
@@ -633,12 +701,12 @@ def make_oauth_router(
                 other,
             )
 
-    def _check_not_disabled(provider: str, subject: Optional[str]) -> None:
+    def _check_not_disabled(provider: str, subject: Optional[str], email: str) -> None:
         """Refuse another account to the identity of a disabled one, however old.
 
         By the provider's name and the subject alone, which is all that an account's
         record says: where a name was pointed at another server, or a login name was
-        given to somebody else, a new person may be refused. The log says for whom.
+        given to somebody else, a new person may be refused. The log names both.
         """
         try:
             shut = [
@@ -650,7 +718,11 @@ def make_oauth_router(
             raise _cannot_tell(provider, e) from e
         if shut:
             _logger.warning(
-                "OAuth sign-up via %s refused: %s is disabled", provider, shut[0]
+                "OAuth sign-in via %s refused for %s: its identity is that of %s, "
+                "which is disabled",
+                provider,
+                email,
+                shut[0],
             )
             raise HTTPException(status_code=403, detail=DISABLED_DETAIL)
 
@@ -761,7 +833,7 @@ def make_oauth_router(
                         "platform. Contact the platform admin."
                     ),
                 )
-            _check_not_disabled(provider, subject)
+            _check_not_disabled(provider, subject, email)
             created = {
                 "password_hash": None,
                 "created_at": time.time(),
@@ -827,7 +899,7 @@ def make_oauth_router(
                     links = {**(now.get("oauth_links") or {}), provider: subject}
                     return {**now, "oauth_links": links}
 
-                _check_not_disabled(provider, subject)
+                _check_not_disabled(provider, subject, email)
                 try:
                     revise_account(user_store, email, bind)
                 except KeyError:
