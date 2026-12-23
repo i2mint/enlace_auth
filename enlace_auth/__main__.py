@@ -1032,12 +1032,12 @@ def revoke_connector_session(
     access-token lifetime rather than instantly. That is the only revocation
     path there is, which is the reason to keep access-token TTLs short.
     """
-    if not family and not (email and email.strip()):
-        print("Give a family id or --email.")
-        return
     if email and not email.strip():
         print("The address is blank: nothing was revoked.", file=sys.stderr)
         sys.exit(1)
+    if not family and not email:
+        print("Give a family id or --email.")
+        return
     try:
         if family:
             n = _revoke_connector_family(family, Path(toml))

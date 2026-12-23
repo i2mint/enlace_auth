@@ -230,13 +230,10 @@ def test_a_blank_address_revokes_nothing(tmp_path, capsys, family):
     toml = _make_platform_toml(tmp_path)
     store = _load_refresh_store(toml)
     store["hash"] = {"family": "f1", "email": "ann@example.com"}
-    if family:
-        with pytest.raises(SystemExit) as stopped:
-            revoke_connector_session(family, email=" ", toml=str(toml))
-        assert stopped.value.code == 1
-    else:
-        revoke_connector_session(email="\t", toml=str(toml))
+    with pytest.raises(SystemExit) as stopped:
+        revoke_connector_session(family, email=" \t", toml=str(toml))
     said = capsys.readouterr()
+    assert stopped.value.code == 1 and "blank" in said.err
     assert "Revoked" not in said.out and "hash" in store
 
 
