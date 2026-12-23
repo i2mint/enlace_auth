@@ -325,17 +325,21 @@ _SERVER_FR = {
     "This password appears in a known data breach. Choose another.": "Ce mot de passe figure dans une fuite de données connue. Choisissez-en un autre.",
     _EN["no_answer"]: _FR["no_answer"],
     "Could not get a security token. Reload and retry.": "Impossible d'obtenir un jeton de sécurité. Rechargez la page et réessayez.",
-    "This holds a character that is not whole. Type it again.": "Un caractère de cette saisie est incomplet. Saisissez-le à nouveau.",
     "CSRF check failed": "La vérification de sécurité a échoué. Rechargez la page et réessayez.",
 }
 
 
 _LONG_ENOUGH = "Le mot de passe doit compter au moins {} caractères."
 _SLOW_DOWN = "Trop de demandes. Patientez un moment, puis réessayez."
+#: What :mod:`enlace_auth.refusals` says of a text on any of those pages.
+_HALF_A_CHARACTER = {
+    "This holds a character that is not whole. Type it again.": "Un caractère de cette saisie est incomplet. Saisissez-le à nouveau."
+}
 #: The same for what only some pages can be told, by what they are about. ``{}`` stands
 #: for whatever the server says there (a number, a name), in the order it says it.
 _SERVER_FR_ABOUT = {
     "passwords": {
+        **_HALF_A_CHARACTER,
         "Too many wrong passwords from here. Try again in {} min.": "Trop de mots de passe incorrects envoyés d'ici. Réessayez dans {} min.",
         "Too many requests. Wait a while, then try again.": _SLOW_DOWN,
         "This reset link is invalid, expired, or already used.": "Ce lien est invalide, a expiré, ou a déjà servi.",
@@ -346,6 +350,7 @@ _SERVER_FR_ABOUT = {
         "Unknown app '{}'": "Application inconnue : {}.",
     },
     "email": {
+        **_HALF_A_CHARACTER,
         "Too many requests. Wait a while, then try again.": _SLOW_DOWN,
         _EN["wrong_code"]: _FR["wrong_code"],
         _EN["signup_closed"]: _FR["signup_closed"],
@@ -357,6 +362,7 @@ _SERVER_FR_ABOUT = {
         "This address cannot be used yet: the account it belonged to is not completely deleted. Contact the platform admin.": "Cette adresse ne peut pas encore servir : le compte auquel elle appartenait n'est pas entièrement supprimé. Adressez-vous à l'administrateur.",
     },
     "passkeys": {
+        **_HALF_A_CHARACTER,
         "Request failed ({}).": "La demande a échoué ({}).",
         "Malformed passkey response.": "La réponse de votre appareil est illisible. Réessayez.",
         "This passkey request is not valid. Try again.": "Cette demande n'est pas valable. Réessayez.",
@@ -384,6 +390,7 @@ _SERVER_FR_ABOUT = {
         "Not a step-up {}.": "Cette demande de confirmation n'est pas valable.",
     },
     "handles": {
+        **_HALF_A_CHARACTER,
         "Too many requests; slow down.": _SLOW_DOWN,
         "Use at least {} characters.": "Utilisez au moins {} caractères.",
         "Use at most {} characters.": "Utilisez au plus {} caractères.",
