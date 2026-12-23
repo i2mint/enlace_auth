@@ -274,7 +274,7 @@ def test_a_mark_that_fails_once_the_code_is_spent_asks_for_a_new_sign_in(
 
 @pytest.mark.parametrize("fails", ["remove", "is_active", "may_authorize", "write"])
 @pytest.mark.parametrize(
-    "error", [PermissionError(errno.EACCES, "No", "/a/b"), KeyError("/a/b")]
+    "error", [PermissionError(errno.EACCES, "No /a/b", "/a/b"), KeyError("/a/b")]
 )
 def test_what_fails_once_the_code_is_spent_asks_for_a_new_sign_in(
     tmp_path, caplog, fails, error
@@ -328,6 +328,26 @@ def test_what_fails_once_the_code_is_spent_asks_for_a_new_sign_in(
     r = _exchange(client, cid=cid, code=code, verifier=verifier)
     assert (r.status_code, r.json()) == (400, {"error": "invalid_grant"})
     assert _flow(client, cookie, cid=cid)["refresh_token"]
+
+
+def test_the_tokens_are_given_whatever_fails_after_them(tmp_path, caplog):
+    class _Fails(dict):
+        broken = False
+
+        def __iter__(self):
+            if self.broken:
+                raise RuntimeError(f"the database of {EMAIL} is down")
+            return super().__iter__()
+
+    codes = _Fails()
+    client, cookie = _build(tmp_path, refresh_store={}, code_store=codes)
+    cid = _register(client)
+    code, verifier = _give_code(client, cookie, cid=cid)
+    codes.broken = True
+    r = _exchange(client, cid=cid, code=code, verifier=verifier)
+    assert r.status_code == 200 and r.json()["refresh_token"], r.text
+    assert _refresh(client, r.json()["refresh_token"], cid).status_code == 200
+    assert "not swept" in caplog.text and EMAIL not in caplog.text
 
 
 def test_a_tombstone_that_may_not_be_read_is_one(tmp_path):

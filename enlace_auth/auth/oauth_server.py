@@ -44,6 +44,7 @@ import hashlib
 import hmac
 import json
 import logging
+import os
 import secrets
 import threading
 import time
@@ -125,10 +126,14 @@ def _record(store: MutableMapping[str, Any], key: str) -> Optional[dict]:
     return found if isinstance(found, dict) else None
 
 
-def _where(error: Exception) -> str:
-    """The file and line that raised *error*, for a log that leaves out its text."""
+def _kind(error: Exception) -> str:
+    """What *error* is and where it was raised, for a log that leaves out its text: that
+    can hold a code or an address (a file's name)."""
+    errno = getattr(error, "errno", None)
+    reason = f": {os.strerror(errno)}" if isinstance(errno, int) else ""
     (*_, last) = traceback.extract_tb(error.__traceback__)
-    return f"{PurePath(last.filename).name}:{last.lineno}"
+    place = f"{PurePath(last.filename).name}:{last.lineno}"
+    return f"{type(error).__name__}{reason} at {place}"
 
 
 def _sweep_expired(
@@ -567,13 +572,19 @@ def make_oauth_server_router(
         """What a grant does on the side, on a path that required a real credential.
 
         Sweeping before dispatch made housekeeping something an anonymous caller
-        could buy on the shared event loop.
+        could buy on the shared event loop. The tokens are made by now, and are given
+        whatever fails here.
         """
-        _touch_client(client_id, now)
-        _sweep_expired(client_store, now=now, cursor=_client_sweep_cursor)
-        _sweep_expired(code_store, now=now, cursor=_code_sweep_cursor)
-        if _refresh_enabled:
-            _sweep_expired(refresh_store, now=now, cursor=_refresh_sweep_cursor)
+        try:
+            _touch_client(client_id, now)
+            _sweep_expired(client_store, now=now, cursor=_client_sweep_cursor)
+            _sweep_expired(code_store, now=now, cursor=_code_sweep_cursor)
+            if _refresh_enabled:
+                _sweep_expired(refresh_store, now=now, cursor=_refresh_sweep_cursor)
+        except Exception as error:  # noqa: BLE001 - said in the log
+            _logger.warning(
+                "oauth: the stores were not swept after a token (%s)", _kind(error)
+            )
 
     def _revoked_key(family: str) -> str:
         """Store key for the tombstone that marks a whole family revoked."""
@@ -1153,15 +1164,9 @@ def make_oauth_server_router(
         )
 
     def _sign_in_again(error: Exception) -> JSONResponse:
-        """*error* came once a code was spent: no token, whatever it is.
-
-        Said without its text, which can hold the code or the address (a file's name).
-        """
+        """*error* came once a code was spent: no token, whatever it is."""
         _logger.error(
-            "oauth: no token, as a step failed once a code was spent (%s%s at %s)",
-            type(error).__name__,
-            f": {error.strerror}" if getattr(error, "strerror", None) else "",
-            _where(error),
+            "oauth: no token, as a step failed once a code was spent (%s)", _kind(error)
         )
         return _ask_again("This sign-in could not be finished")
 
