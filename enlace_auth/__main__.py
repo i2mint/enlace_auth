@@ -502,8 +502,10 @@ def delete_user(
     left = unfinished_deletions(users).get(key)
     held_for_limits = left is not None and (not left or "rate limits" in left)
 
+    no_key_said = f"{auth.signing_key_env} is not set, or too short to be the server's"
+
     def no_key(*_accounts: str) -> int:
-        raise OSError(f"{auth.signing_key_env} is not set: their names need it")
+        raise OSError(f"{no_key_said}: their names need the server's")
 
     forget_limits = limits.forget if limits else no_key if held_for_limits else None
 
@@ -546,7 +548,7 @@ def delete_user(
         print("  user data: kept (--keep-data)")
     if forget_limits is None:
         print(
-            f"  rate limits: not looked at, {auth.signing_key_env} is not set "
+            f"  rate limits: not looked at, {no_key_said} "
             "(what they counted names nobody, and goes by itself)"
         )
     if set(failed) - set(given_up):
