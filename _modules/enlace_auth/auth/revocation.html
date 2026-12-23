@@ -41,7 +41,7 @@
   <link rel="preload" as="script" href="../../../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../../../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../../../_static/documentation_options.js?v=30baa6be"></script>
+    <script src="../../../_static/documentation_options.js?v=07422cd4"></script>
     <script src="../../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -411,7 +411,7 @@ window.runMermaid = runMermaid;</script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.1.121" />
+  <meta name="docsearch:version" content="0.1.122" />
   
     
     <script src="../../../_static/searchtools.js"></script>
@@ -743,8 +743,11 @@ window.runMermaid = runMermaid;</script>
 
 <span class="n">__all__</span> <span class="o">=</span> <span class="p">[</span>
     <span class="s2">"CredentialsChanged"</span><span class="p">,</span>
+    <span class="s2">"RevocationUnknown"</span><span class="p">,</span>
+    <span class="s2">"authorized_before_revocation"</span><span class="p">,</span>
     <span class="s2">"make_on_credentials_changed"</span><span class="p">,</span>
     <span class="s2">"refresh_tombstone_ttl"</span><span class="p">,</span>
+    <span class="s2">"read_mark"</span><span class="p">,</span>
     <span class="s2">"revoke_refresh_family"</span><span class="p">,</span>
     <span class="s2">"revoke_refresh_subject"</span><span class="p">,</span>
     <span class="s2">"revoked_family_key"</span><span class="p">,</span>
@@ -793,6 +796,38 @@ window.runMermaid = runMermaid;</script>
     <span class="k">return</span> <span class="sa">f</span><span class="s2">"subject:</span><span class="si">{</span><span class="n">hashlib</span><span class="o">.</span><span class="n">sha256</span><span class="p">(</span><span class="n">subject</span><span class="o">.</span><span class="n">encode</span><span class="p">())</span><span class="o">.</span><span class="n">hexdigest</span><span class="p">()</span><span class="si">}</span><span class="s2">"</span>
 
 
+<div class="viewcode-block" id="RevocationUnknown">
+<a class="viewcode-back" href="../../../_autosummary/enlace_auth.auth.revocation.html#enlace_auth.auth.revocation.RevocationUnknown">[docs]</a>
+<span class="k">class</span><span class="w"> </span><span class="nc">RevocationUnknown</span><span class="p">(</span><span class="ne">Exception</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""There is a mark that may end this session, but it cannot be read now.</span>
+
+<span class="sd">    ``key`` is its key in the store (a hash, or a family's name: no credential).</span>
+<span class="sd">    """</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">key</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">why</span><span class="p">:</span> <span class="nb">str</span><span class="p">):</span>
+        <span class="nb">super</span><span class="p">()</span><span class="o">.</span><span class="fm">__init__</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">key</span><span class="si">}</span><span class="s2">: </span><span class="si">{</span><span class="n">why</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">key</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">why</span> <span class="o">=</span> <span class="n">key</span><span class="p">,</span> <span class="n">why</span></div>
+
+
+
+<div class="viewcode-block" id="read_mark">
+<a class="viewcode-back" href="../../../_autosummary/enlace_auth.auth.revocation.html#enlace_auth.auth.revocation.read_mark">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">read_mark</span><span class="p">(</span><span class="n">refresh_store</span><span class="p">:</span> <span class="n">MutableMapping</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">],</span> <span class="n">key</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Any</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""What is stored under *key*, or None when nothing is. :exc:`RevocationUnknown`</span>
+<span class="sd">    when something is that cannot be read, or that is damaged."""</span>
+    <span class="k">try</span><span class="p">:</span>
+        <span class="n">mark</span> <span class="o">=</span> <span class="n">refresh_store</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">key</span><span class="p">)</span>
+        <span class="n">stored</span> <span class="o">=</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">refresh_store</span><span class="p">,</span> <span class="s2">"stored"</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span>
+        <span class="n">damaged</span> <span class="o">=</span> <span class="n">mark</span> <span class="ow">is</span> <span class="kc">None</span> <span class="ow">and</span> <span class="nb">callable</span><span class="p">(</span><span class="n">stored</span><span class="p">)</span> <span class="ow">and</span> <span class="n">stored</span><span class="p">(</span><span class="n">key</span><span class="p">)</span>
+    <span class="k">except</span> <span class="ne">Exception</span> <span class="k">as</span> <span class="n">error</span><span class="p">:</span>  <span class="c1"># noqa: BLE001 - whatever the store raises</span>
+        <span class="n">why</span> <span class="o">=</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">error</span><span class="p">,</span> <span class="s2">"strerror"</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span> <span class="ow">or</span> <span class="nb">type</span><span class="p">(</span><span class="n">error</span><span class="p">)</span><span class="o">.</span><span class="vm">__name__</span>
+        <span class="k">raise</span> <span class="n">RevocationUnknown</span><span class="p">(</span><span class="n">key</span><span class="p">,</span> <span class="n">why</span><span class="p">)</span> <span class="kn">from</span><span class="w"> </span><span class="nn">error</span>
+    <span class="k">if</span> <span class="n">damaged</span><span class="p">:</span>
+        <span class="k">raise</span> <span class="n">RevocationUnknown</span><span class="p">(</span><span class="n">key</span><span class="p">,</span> <span class="s2">"it is damaged"</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">mark</span></div>
+
+
+
 <div class="viewcode-block" id="subject_revoked_before">
 <a class="viewcode-back" href="../../../_autosummary/enlace_auth.auth.revocation.html#enlace_auth.auth.revocation.subject_revoked_before">[docs]</a>
 <span class="k">def</span><span class="w"> </span><span class="nf">subject_revoked_before</span><span class="p">(</span>
@@ -806,20 +841,42 @@ window.runMermaid = runMermaid;</script>
 <span class="sd">    the change. The marker closes both: the code grant refuses codes issued at</span>
 <span class="sd">    or before it, and the refresh grant refuses families authorized at or</span>
 <span class="sd">    before it.</span>
+
+<span class="sd">    Raises :exc:`RevocationUnknown` for a marker that cannot be read (a command run as</span>
+<span class="sd">    another user wrote it, say): that is not "none", and nothing else may say so.</span>
 <span class="sd">    """</span>
     <span class="k">if</span> <span class="n">refresh_store</span> <span class="ow">is</span> <span class="kc">None</span> <span class="ow">or</span> <span class="ow">not</span> <span class="n">email</span><span class="p">:</span>
         <span class="k">return</span> <span class="kc">None</span>
     <span class="n">times</span> <span class="o">=</span> <span class="p">[]</span>
     <span class="c1"># Its own, too, for an old key with capitals or spaces (``exact`` below).</span>
     <span class="k">for</span> <span class="n">key</span> <span class="ow">in</span> <span class="nb">dict</span><span class="o">.</span><span class="n">fromkeys</span><span class="p">((</span><span class="n">subject_marker_key</span><span class="p">(</span><span class="n">email</span><span class="p">),</span> <span class="n">_marker_key</span><span class="p">(</span><span class="n">email</span><span class="p">))):</span>
-        <span class="k">try</span><span class="p">:</span>
-            <span class="n">record</span> <span class="o">=</span> <span class="n">refresh_store</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">key</span><span class="p">)</span>
-        <span class="k">except</span> <span class="ne">Exception</span><span class="p">:</span>  <span class="c1"># noqa: BLE001 - an unreadable marker is no marker</span>
-            <span class="k">continue</span>
+        <span class="n">record</span> <span class="o">=</span> <span class="n">read_mark</span><span class="p">(</span><span class="n">refresh_store</span><span class="p">,</span> <span class="n">key</span><span class="p">)</span>
         <span class="n">value</span> <span class="o">=</span> <span class="n">record</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"revoked_before"</span><span class="p">)</span> <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">record</span><span class="p">,</span> <span class="nb">dict</span><span class="p">)</span> <span class="k">else</span> <span class="kc">None</span>
         <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">value</span><span class="p">,</span> <span class="p">(</span><span class="nb">int</span><span class="p">,</span> <span class="nb">float</span><span class="p">)):</span>
             <span class="n">times</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">value</span><span class="p">)</span>
     <span class="k">return</span> <span class="nb">max</span><span class="p">(</span><span class="n">times</span><span class="p">,</span> <span class="n">default</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span></div>
+
+
+
+<div class="viewcode-block" id="authorized_before_revocation">
+<a class="viewcode-back" href="../../../_autosummary/enlace_auth.auth.revocation.html#enlace_auth.auth.revocation.authorized_before_revocation">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">authorized_before_revocation</span><span class="p">(</span>
+    <span class="n">refresh_store</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">MutableMapping</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]],</span>
+    <span class="n">record</span><span class="p">:</span> <span class="nb">dict</span><span class="p">,</span>
+    <span class="o">*</span><span class="p">,</span>
+    <span class="n">family_max_lifetime</span><span class="p">:</span> <span class="nb">int</span><span class="p">,</span>
+<span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Whether the family of a refresh *record* was authorized before its account's</span>
+<span class="sd">    credentials changed (:func:`subject_revoked_before`): such a family has ended."""</span>
+    <span class="n">revoked_before</span> <span class="o">=</span> <span class="n">subject_revoked_before</span><span class="p">(</span><span class="n">refresh_store</span><span class="p">,</span> <span class="n">record</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"email"</span><span class="p">))</span>
+    <span class="k">if</span> <span class="n">revoked_before</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="k">return</span> <span class="kc">False</span>
+    <span class="n">auth_at</span> <span class="o">=</span> <span class="n">record</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"auth_at"</span><span class="p">)</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">auth_at</span><span class="p">,</span> <span class="p">(</span><span class="nb">int</span><span class="p">,</span> <span class="nb">float</span><span class="p">)):</span>
+        <span class="c1"># Records minted before ``auth_at`` existed: derive it from the</span>
+        <span class="c1"># absolute ceiling, which is fixed at authorization.</span>
+        <span class="n">auth_at</span> <span class="o">=</span> <span class="p">(</span><span class="n">record</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"family_exp"</span><span class="p">)</span> <span class="ow">or</span> <span class="mi">0</span><span class="p">)</span> <span class="o">-</span> <span class="n">family_max_lifetime</span>
+    <span class="k">return</span> <span class="n">auth_at</span> <span class="o">&lt;=</span> <span class="n">revoked_before</span></div>
 
 
 
@@ -904,6 +961,9 @@ window.runMermaid = runMermaid;</script>
 
 <span class="sd">    *exact* matches the subject letter for letter, and the marker is for that spelling</span>
 <span class="sd">    only: the address in lower case is then another account's.</span>
+
+<span class="sd">    A record that cannot be read or removed does not keep the others: the ``OSError``</span>
+<span class="sd">    is raised when all the rest is done.</span>
 <span class="sd">    """</span>
     <span class="k">if</span> <span class="ow">not</span> <span class="n">email</span><span class="p">:</span>
         <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s2">"revoke_refresh_subject needs a non-empty email"</span><span class="p">)</span>
@@ -920,29 +980,40 @@ window.runMermaid = runMermaid;</script>
         <span class="n">subject</span> <span class="o">=</span> <span class="p">(</span><span class="n">record</span> <span class="ow">or</span> <span class="p">{})</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"email"</span><span class="p">)</span> <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">record</span><span class="p">,</span> <span class="nb">dict</span><span class="p">)</span> <span class="k">else</span> <span class="kc">None</span>
         <span class="k">return</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">subject</span><span class="p">,</span> <span class="nb">str</span><span class="p">)</span> <span class="ow">and</span> <span class="n">read</span><span class="p">(</span><span class="n">subject</span><span class="p">)</span> <span class="o">==</span> <span class="n">target</span>
 
+    <span class="n">failed</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="ne">OSError</span><span class="p">]</span> <span class="o">=</span> <span class="p">[]</span>
     <span class="n">families</span><span class="p">:</span> <span class="nb">set</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="nb">set</span><span class="p">()</span>
     <span class="k">for</span> <span class="n">key</span> <span class="ow">in</span> <span class="n">every_key</span><span class="p">(</span><span class="n">refresh_store</span><span class="p">):</span>
         <span class="k">try</span><span class="p">:</span>
             <span class="n">record</span> <span class="o">=</span> <span class="n">refresh_store</span><span class="p">[</span><span class="n">key</span><span class="p">]</span>
         <span class="k">except</span> <span class="ne">KeyError</span><span class="p">:</span>
             <span class="k">continue</span>
+        <span class="k">except</span> <span class="ne">OSError</span> <span class="k">as</span> <span class="n">error</span><span class="p">:</span>
+            <span class="n">failed</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">error</span><span class="p">)</span>
+            <span class="k">continue</span>
         <span class="k">if</span> <span class="n">_is_subjects</span><span class="p">(</span><span class="n">record</span><span class="p">)</span> <span class="ow">and</span> <span class="n">record</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"family"</span><span class="p">):</span>
             <span class="n">families</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">record</span><span class="p">[</span><span class="s2">"family"</span><span class="p">])</span>
     <span class="k">for</span> <span class="n">family</span> <span class="ow">in</span> <span class="nb">sorted</span><span class="p">(</span><span class="n">families</span><span class="p">):</span>
-        <span class="n">revoke_refresh_family</span><span class="p">(</span>
-            <span class="n">refresh_store</span><span class="p">,</span> <span class="n">family</span><span class="p">,</span> <span class="n">reason</span><span class="o">=</span><span class="n">reason</span><span class="p">,</span> <span class="n">tombstone_ttl</span><span class="o">=</span><span class="n">tombstone_ttl</span><span class="p">,</span> <span class="n">now</span><span class="o">=</span><span class="n">now</span>
-        <span class="p">)</span>
+        <span class="k">try</span><span class="p">:</span>
+            <span class="n">revoke_refresh_family</span><span class="p">(</span>
+                <span class="n">refresh_store</span><span class="p">,</span>
+                <span class="n">family</span><span class="p">,</span>
+                <span class="n">reason</span><span class="o">=</span><span class="n">reason</span><span class="p">,</span>
+                <span class="n">tombstone_ttl</span><span class="o">=</span><span class="n">tombstone_ttl</span><span class="p">,</span>
+                <span class="n">now</span><span class="o">=</span><span class="n">now</span><span class="p">,</span>
+            <span class="p">)</span>
+        <span class="k">except</span> <span class="ne">OSError</span> <span class="k">as</span> <span class="n">error</span><span class="p">:</span>  <span class="c1"># its tombstone, written first, has ended it</span>
+            <span class="n">failed</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">error</span><span class="p">)</span>
     <span class="k">if</span> <span class="n">code_store</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
         <span class="k">for</span> <span class="n">key</span> <span class="ow">in</span> <span class="n">every_key</span><span class="p">(</span><span class="n">code_store</span><span class="p">):</span>
             <span class="k">try</span><span class="p">:</span>
-                <span class="n">record</span> <span class="o">=</span> <span class="n">code_store</span><span class="p">[</span><span class="n">key</span><span class="p">]</span>
-            <span class="k">except</span> <span class="ne">KeyError</span><span class="p">:</span>
-                <span class="k">continue</span>
-            <span class="k">if</span> <span class="n">_is_subjects</span><span class="p">(</span><span class="n">record</span><span class="p">):</span>
-                <span class="k">try</span><span class="p">:</span>
+                <span class="k">if</span> <span class="n">_is_subjects</span><span class="p">(</span><span class="n">code_store</span><span class="p">[</span><span class="n">key</span><span class="p">]):</span>
                     <span class="k">del</span> <span class="n">code_store</span><span class="p">[</span><span class="n">key</span><span class="p">]</span>
-                <span class="k">except</span> <span class="ne">KeyError</span><span class="p">:</span>
-                    <span class="k">pass</span>
+            <span class="k">except</span> <span class="ne">KeyError</span><span class="p">:</span>
+                <span class="k">pass</span>
+            <span class="k">except</span> <span class="ne">OSError</span> <span class="k">as</span> <span class="n">error</span><span class="p">:</span>
+                <span class="n">failed</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">error</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">failed</span><span class="p">:</span>
+        <span class="k">raise</span> <span class="n">failed</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span>
     <span class="k">return</span> <span class="nb">len</span><span class="p">(</span><span class="n">families</span><span class="p">)</span></div>
 
 

@@ -17,21 +17,28 @@ Kept free of FastAPI/Authlib imports so the CLI can use it without the
 
 ### Functions
 
-| [`make_on_credentials_changed`](#enlace_auth.auth.revocation.make_on_credentials_changed)(session_store, \*)    | Return the hook every credential-changing path calls.                       |
-|----------------------------------------------------------------------------------------------------|-----------------------------------------------------------------------------|
-| [`refresh_tombstone_ttl`](#enlace_auth.auth.revocation.refresh_tombstone_ttl)(\*, refresh_token_ttl, ...) | How long a family tombstone must live: past every token of the family.      |
-| [`revoke_refresh_family`](#enlace_auth.auth.revocation.revoke_refresh_family)(refresh_store, family, ...) | Revoke one refresh-token family; return how many token records went.        |
-| [`revoke_refresh_subject`](#enlace_auth.auth.revocation.revoke_refresh_subject)(refresh_store, email, ...) | Revoke every refresh family issued to *email*; return how many families.    |
-| [`revoked_family_key`](#enlace_auth.auth.revocation.revoked_family_key)(family)                        | Store key of the tombstone that marks a whole refresh family revoked.       |
-| [`subject_marker_key`](#enlace_auth.auth.revocation.subject_marker_key)(email)                         | Store key of the marker that says "nothing *email* authorized before T".    |
-| [`subject_revoked_before`](#enlace_auth.auth.revocation.subject_revoked_before)(refresh_store, email)      | The time before which every authorization by *email* is revoked, if any.    |
-| [`shared_cookie_valid`](#enlace_auth.auth.revocation.shared_cookie_valid)(value, password_hash, ...)    | True iff a verified shared-cookie *value* was minted under *password_hash*. |
-| [`shared_password_fingerprint`](#enlace_auth.auth.revocation.shared_password_fingerprint)(password_hash, ...)   | A short keyed fingerprint of an app's CURRENT shared-password hash.         |
+| [`authorized_before_revocation`](#enlace_auth.auth.revocation.authorized_before_revocation)(refresh_store, ...)   | Whether the family of a refresh *record* was authorized before its account's credentials changed ([`subject_revoked_before()`](#enlace_auth.auth.revocation.subject_revoked_before)): such a family has ended.   |
+|-----------------------------------------------------------------------------------------------------|----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| [`make_on_credentials_changed`](#enlace_auth.auth.revocation.make_on_credentials_changed)(session_store, \*)     | Return the hook every credential-changing path calls.                                                                                                                                                    |
+| [`refresh_tombstone_ttl`](#enlace_auth.auth.revocation.refresh_tombstone_ttl)(\*, refresh_token_ttl, ...)  | How long a family tombstone must live: past every token of the family.                                                                                                                                   |
+| [`read_mark`](#enlace_auth.auth.revocation.read_mark)(refresh_store, key)                      | What is stored under *key*, or None when nothing is.                                                                                                                                                     |
+| [`revoke_refresh_family`](#enlace_auth.auth.revocation.revoke_refresh_family)(refresh_store, family, ...)  | Revoke one refresh-token family; return how many token records went.                                                                                                                                     |
+| [`revoke_refresh_subject`](#enlace_auth.auth.revocation.revoke_refresh_subject)(refresh_store, email, ...)  | Revoke every refresh family issued to *email*; return how many families.                                                                                                                                 |
+| [`revoked_family_key`](#enlace_auth.auth.revocation.revoked_family_key)(family)                         | Store key of the tombstone that marks a whole refresh family revoked.                                                                                                                                    |
+| [`subject_marker_key`](#enlace_auth.auth.revocation.subject_marker_key)(email)                          | Store key of the marker that says "nothing *email* authorized before T".                                                                                                                                 |
+| [`subject_revoked_before`](#enlace_auth.auth.revocation.subject_revoked_before)(refresh_store, email)       | The time before which every authorization by *email* is revoked, if any.                                                                                                                                 |
+| [`shared_cookie_valid`](#enlace_auth.auth.revocation.shared_cookie_valid)(value, password_hash, ...)     | True iff a verified shared-cookie *value* was minted under *password_hash*.                                                                                                                              |
+| [`shared_password_fingerprint`](#enlace_auth.auth.revocation.shared_password_fingerprint)(password_hash, ...)    | A short keyed fingerprint of an app's CURRENT shared-password hash.                                                                                                                                      |
 
 ### Classes
 
 | [`CredentialsChanged`](#enlace_auth.auth.revocation.CredentialsChanged)(\*args, \*\*kwargs)   | `on_credentials_changed(email, *, keep=None, exact=False) -> {what: count}`.   |
 |-------------------------------------------------------------------------------------------|--------------------------------------------------------------------------------|
+
+### Exceptions
+
+| [`RevocationUnknown`](#enlace_auth.auth.revocation.RevocationUnknown)(key, why)   | There is a mark that may end this session, but it cannot be read now.   |
+|--------------------------------------------------------------------------------|-------------------------------------------------------------------------|
 
 ### *class* enlace_auth.auth.revocation.CredentialsChanged(\*args, \*\*kwargs)
 
@@ -45,6 +52,22 @@ letter for letter; it is given (as true) only by the deletion of an account whos
 key reads, but for capitals or spaces, as another account’s. It returns how many of
 each it ended, `None` for what could not be.
 
+### *exception* enlace_auth.auth.revocation.RevocationUnknown(key, why)
+
+Bases: [`Exception`](https://docs.python.org/3/builtins/exceptions.html#Exception)
+
+There is a mark that may end this session, but it cannot be read now.
+
+`key` is its key in the store (a hash, or a family’s name: no credential).
+
+### enlace_auth.auth.revocation.authorized_before_revocation(refresh_store, record, `*`, family_max_lifetime)
+
+Whether the family of a refresh *record* was authorized before its account’s
+credentials changed ([`subject_revoked_before()`](#enlace_auth.auth.revocation.subject_revoked_before)): such a family has ended.
+
+* **Return type:**
+  [`bool`](https://docs.python.org/3/builtins/functions.html#bool)
+
 ### enlace_auth.auth.revocation.make_on_credentials_changed(session_store, `*`, refresh_store=None, code_store=None, tombstone_ttl=0, marker_ttl=0, reason="the account's credentials changed")
 
 Return the hook every credential-changing path calls.
@@ -57,6 +80,14 @@ not undo the password change, which has already been written by the caller.
 
 * **Return type:**
   [`CredentialsChanged`](#enlace_auth.auth.revocation.CredentialsChanged)
+
+### enlace_auth.auth.revocation.read_mark(refresh_store, key)
+
+What is stored under *key*, or None when nothing is. [`RevocationUnknown`](#enlace_auth.auth.revocation.RevocationUnknown)
+when something is that cannot be read, or that is damaged.
+
+* **Return type:**
+  [`Any`](https://docs.python.org/3/library/typing.html#typing.Any)
 
 ### enlace_auth.auth.revocation.refresh_tombstone_ttl(`*`, refresh_token_ttl, refresh_reuse_detection)
 
@@ -90,6 +121,9 @@ already issued are self-contained and live out their (short) TTL.
 
 *exact* matches the subject letter for letter, and the marker is for that spelling
 only: the address in lower case is then another account’s.
+
+A record that cannot be read or removed does not keep the others: the `OSError`
+is raised when all the rest is done.
 
 * **Return type:**
   [`int`](https://docs.python.org/3/builtins/functions.html#int)
@@ -137,6 +171,9 @@ record not yet written), nor a code issued from a session read just before
 the change. The marker closes both: the code grant refuses codes issued at
 or before it, and the refresh grant refuses families authorized at or
 before it.
+
+Raises [`RevocationUnknown`](#enlace_auth.auth.revocation.RevocationUnknown) for a marker that cannot be read (a command run as
+another user wrote it, say): that is not “none”, and nothing else may say so.
 
 * **Return type:**
   [`Optional`](https://docs.python.org/3/library/typing.html#typing.Optional)[[`int`](https://docs.python.org/3/builtins/functions.html#int)]

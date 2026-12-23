@@ -8,8 +8,10 @@ enlace\_auth.auth.revocation
 
    .. autosummary::
    
+      authorized_before_revocation
       make_on_credentials_changed
       refresh_tombstone_ttl
+      read_mark
       revoke_refresh_family
       revoke_refresh_subject
       revoked_family_key
@@ -23,4 +25,10 @@ enlace\_auth.auth.revocation
    .. autosummary::
    
       CredentialsChanged
+   
+   .. rubric:: Exceptions
+
+   .. autosummary::
+   
+      RevocationUnknown
    

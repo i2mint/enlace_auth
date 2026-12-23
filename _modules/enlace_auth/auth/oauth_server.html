@@ -41,7 +41,7 @@
   <link rel="preload" as="script" href="../../../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../../../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../../../_static/documentation_options.js?v=30baa6be"></script>
+    <script src="../../../_static/documentation_options.js?v=07422cd4"></script>
     <script src="../../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -411,7 +411,7 @@ window.runMermaid = runMermaid;</script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.1.121" />
+  <meta name="docsearch:version" content="0.1.122" />
   
     
     <script src="../../../_static/searchtools.js"></script>
@@ -773,6 +773,9 @@ window.runMermaid = runMermaid;</script>
 <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.auth.cookie_policy</span><span class="w"> </span><span class="kn">import</span> <span class="n">SessionCookies</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.auth.cookies</span><span class="w"> </span><span class="kn">import</span> <span class="n">sign_cookie</span><span class="p">,</span> <span class="n">verify_cookie</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.auth.revocation</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
+    <span class="n">RevocationUnknown</span><span class="p">,</span>
+    <span class="n">authorized_before_revocation</span><span class="p">,</span>
+    <span class="n">read_mark</span><span class="p">,</span>
     <span class="n">refresh_tombstone_ttl</span><span class="p">,</span>
     <span class="n">revoke_refresh_family</span><span class="p">,</span>
     <span class="n">revoked_family_key</span><span class="p">,</span>
@@ -827,6 +830,12 @@ window.runMermaid = runMermaid;</script>
     <span class="k">return</span> <span class="nb">int</span><span class="p">(</span><span class="n">time</span><span class="o">.</span><span class="n">time</span><span class="p">())</span>
 
 
+<span class="k">def</span><span class="w"> </span><span class="nf">_record</span><span class="p">(</span><span class="n">store</span><span class="p">:</span> <span class="n">MutableMapping</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">],</span> <span class="n">key</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">dict</span><span class="p">]:</span>
+<span class="w">    </span><span class="sd">"""The record under *key*; ``None`` when there is none, or something else there."""</span>
+    <span class="n">found</span> <span class="o">=</span> <span class="n">store</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">key</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">found</span> <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">found</span><span class="p">,</span> <span class="nb">dict</span><span class="p">)</span> <span class="k">else</span> <span class="kc">None</span>
+
+
 <span class="k">def</span><span class="w"> </span><span class="nf">_sweep_expired</span><span class="p">(</span>
     <span class="n">store</span><span class="p">:</span> <span class="n">MutableMapping</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">],</span>
     <span class="o">*</span><span class="p">,</span>
@@ -849,31 +858,57 @@ window.runMermaid = runMermaid;</script>
 <span class="sd">    prefix forever while expired records behind it were never reached.</span>
 
 <span class="sd">    This is opportunistic housekeeping, not a correctness mechanism — expiry is</span>
-<span class="sd">    enforced when a record is USED, never by whether it has been swept yet.</span>
+<span class="sd">    enforced when a record is USED, never by whether it has been swept yet. So a</span>
+<span class="sd">    record that may not be read or removed is skipped, and said in the log: once while</span>
+<span class="sd">    it lasts (as *cursor* knows), without its name, which can be a credential. A store</span>
+<span class="sd">    that fails otherwise is left alone until the next time.</span>
 <span class="sd">    """</span>
+    <span class="n">cursor</span> <span class="o">=</span> <span class="p">{}</span> <span class="k">if</span> <span class="n">cursor</span> <span class="ow">is</span> <span class="kc">None</span> <span class="k">else</span> <span class="n">cursor</span>
     <span class="n">removed</span> <span class="o">=</span> <span class="mi">0</span>
+    <span class="n">refused</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="ne">OSError</span><span class="p">]</span> <span class="o">=</span> <span class="p">[]</span>
     <span class="c1"># islice over the ITERATOR, never list(store): materialising every key</span>
     <span class="c1"># first pays the full O(n) directory walk on a request path regardless of</span>
     <span class="c1"># the limit, which is a denial-of-service handle on an unauthenticated</span>
     <span class="c1"># endpoint once the store is large.</span>
-    <span class="n">start</span> <span class="o">=</span> <span class="p">(</span><span class="n">cursor</span> <span class="ow">or</span> <span class="p">{})</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"pos"</span><span class="p">,</span> <span class="mi">0</span><span class="p">)</span>
-    <span class="n">walked</span> <span class="o">=</span> <span class="mi">0</span>
-    <span class="k">for</span> <span class="n">key</span> <span class="ow">in</span> <span class="nb">list</span><span class="p">(</span><span class="n">islice</span><span class="p">(</span><span class="nb">iter</span><span class="p">(</span><span class="n">store</span><span class="p">),</span> <span class="n">start</span><span class="p">,</span> <span class="n">start</span> <span class="o">+</span> <span class="n">limit</span><span class="p">)):</span>
+    <span class="n">start</span> <span class="o">=</span> <span class="n">cursor</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"pos"</span><span class="p">,</span> <span class="mi">0</span><span class="p">)</span>
+    <span class="n">walked</span><span class="p">,</span> <span class="n">at_the_end</span> <span class="o">=</span> <span class="mi">0</span><span class="p">,</span> <span class="kc">False</span>
+    <span class="k">try</span><span class="p">:</span>
+        <span class="n">keys</span> <span class="o">=</span> <span class="nb">list</span><span class="p">(</span><span class="n">islice</span><span class="p">(</span><span class="nb">iter</span><span class="p">(</span><span class="n">store</span><span class="p">),</span> <span class="n">start</span><span class="p">,</span> <span class="n">start</span> <span class="o">+</span> <span class="n">limit</span><span class="p">))</span>
+        <span class="n">at_the_end</span> <span class="o">=</span> <span class="nb">len</span><span class="p">(</span><span class="n">keys</span><span class="p">)</span> <span class="o">&lt;</span> <span class="n">limit</span>
+    <span class="k">except</span> <span class="ne">OSError</span> <span class="k">as</span> <span class="n">error</span><span class="p">:</span>
+        <span class="n">keys</span><span class="p">,</span> <span class="n">refused</span> <span class="o">=</span> <span class="p">[],</span> <span class="p">[</span><span class="n">error</span><span class="p">]</span>
+    <span class="k">for</span> <span class="n">key</span> <span class="ow">in</span> <span class="n">keys</span><span class="p">:</span>
         <span class="n">walked</span> <span class="o">+=</span> <span class="mi">1</span>
         <span class="k">try</span><span class="p">:</span>
             <span class="n">record</span> <span class="o">=</span> <span class="n">store</span><span class="p">[</span><span class="n">key</span><span class="p">]</span>
-        <span class="k">except</span> <span class="ne">KeyError</span><span class="p">:</span>  <span class="c1"># concurrent delete — nothing to do</span>
-            <span class="k">continue</span>
-        <span class="n">exp</span> <span class="o">=</span> <span class="p">(</span><span class="n">record</span> <span class="ow">or</span> <span class="p">{})</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"exp"</span><span class="p">)</span>
-        <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">exp</span><span class="p">,</span> <span class="nb">int</span><span class="p">)</span> <span class="ow">and</span> <span class="n">exp</span> <span class="o">&lt;=</span> <span class="n">now</span><span class="p">:</span>
-            <span class="k">try</span><span class="p">:</span>
+            <span class="n">exp</span> <span class="o">=</span> <span class="n">record</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"exp"</span><span class="p">)</span> <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">record</span><span class="p">,</span> <span class="nb">dict</span><span class="p">)</span> <span class="k">else</span> <span class="kc">None</span>
+            <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">exp</span><span class="p">,</span> <span class="nb">int</span><span class="p">)</span> <span class="ow">and</span> <span class="n">exp</span> <span class="o">&lt;=</span> <span class="n">now</span><span class="p">:</span>
                 <span class="k">del</span> <span class="n">store</span><span class="p">[</span><span class="n">key</span><span class="p">]</span>
                 <span class="n">removed</span> <span class="o">+=</span> <span class="mi">1</span>
-            <span class="k">except</span> <span class="ne">KeyError</span><span class="p">:</span>
-                <span class="k">pass</span>
-    <span class="k">if</span> <span class="n">cursor</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
-        <span class="c1"># Short read means we reached the end; start over next time.</span>
-        <span class="n">cursor</span><span class="p">[</span><span class="s2">"pos"</span><span class="p">]</span> <span class="o">=</span> <span class="mi">0</span> <span class="k">if</span> <span class="n">walked</span> <span class="o">&lt;</span> <span class="n">limit</span> <span class="k">else</span> <span class="n">start</span> <span class="o">+</span> <span class="n">walked</span>
+        <span class="k">except</span> <span class="ne">KeyError</span><span class="p">:</span>  <span class="c1"># concurrent delete — nothing to do</span>
+            <span class="k">continue</span>
+        <span class="k">except</span> <span class="ne">OSError</span> <span class="k">as</span> <span class="n">error</span><span class="p">:</span>
+            <span class="n">refused</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">error</span><span class="p">)</span>
+            <span class="k">if</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">error</span><span class="p">,</span> <span class="ne">PermissionError</span><span class="p">):</span>
+                <span class="c1"># Maybe not of this record alone: leave the store, and go on behind it.</span>
+                <span class="n">at_the_end</span> <span class="o">=</span> <span class="n">walked</span> <span class="o">==</span> <span class="nb">len</span><span class="p">(</span><span class="n">keys</span><span class="p">)</span> <span class="ow">and</span> <span class="n">at_the_end</span>
+                <span class="k">break</span>
+    <span class="k">for</span> <span class="n">error</span> <span class="ow">in</span> <span class="n">refused</span><span class="p">:</span>
+        <span class="n">cursor</span><span class="p">[</span><span class="s2">"refused"</span><span class="p">]</span> <span class="o">=</span> <span class="kc">True</span>
+        <span class="n">said</span> <span class="o">=</span> <span class="n">cursor</span><span class="o">.</span><span class="n">setdefault</span><span class="p">(</span><span class="s2">"said"</span><span class="p">,</span> <span class="nb">set</span><span class="p">())</span>
+        <span class="k">if</span> <span class="n">error</span><span class="o">.</span><span class="n">errno</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">said</span><span class="p">:</span>
+            <span class="n">said</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">error</span><span class="o">.</span><span class="n">errno</span><span class="p">)</span>
+            <span class="n">_logger</span><span class="o">.</span><span class="n">warning</span><span class="p">(</span>
+                <span class="s2">"oauth: some records of the </span><span class="si">%s</span><span class="s2"> cannot be read or removed (</span><span class="si">%s</span><span class="s2">), so they "</span>
+                <span class="s2">"stay when they expire; if it is a permission, check who owns the "</span>
+                <span class="s2">"files of that store"</span><span class="p">,</span>
+                <span class="n">cursor</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"of"</span><span class="p">,</span> <span class="s2">"authorization server"</span><span class="p">),</span>
+                <span class="n">error</span><span class="o">.</span><span class="n">strerror</span> <span class="ow">or</span> <span class="nb">type</span><span class="p">(</span><span class="n">error</span><span class="p">)</span><span class="o">.</span><span class="vm">__name__</span><span class="p">,</span>
+            <span class="p">)</span>
+    <span class="c1"># Start over when the end was reached.</span>
+    <span class="n">cursor</span><span class="p">[</span><span class="s2">"pos"</span><span class="p">]</span> <span class="o">=</span> <span class="mi">0</span> <span class="k">if</span> <span class="n">at_the_end</span> <span class="k">else</span> <span class="n">start</span> <span class="o">+</span> <span class="n">walked</span>
+    <span class="k">if</span> <span class="n">at_the_end</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">cursor</span><span class="o">.</span><span class="n">pop</span><span class="p">(</span><span class="s2">"refused"</span><span class="p">,</span> <span class="kc">False</span><span class="p">):</span>
+        <span class="n">cursor</span><span class="o">.</span><span class="n">pop</span><span class="p">(</span><span class="s2">"said"</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span>  <span class="c1"># over: say it again when it comes back</span>
     <span class="k">return</span> <span class="n">removed</span>
 
 
@@ -1070,9 +1105,11 @@ window.runMermaid = runMermaid;</script>
     <span class="p">)</span>
     <span class="n">_local_claims</span><span class="p">:</span> <span class="nb">set</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="nb">set</span><span class="p">()</span>
     <span class="n">_local_claim_lock</span> <span class="o">=</span> <span class="n">threading</span><span class="o">.</span><span class="n">Lock</span><span class="p">()</span>
-    <span class="n">_client_sweep_cursor</span><span class="p">:</span> <span class="nb">dict</span> <span class="o">=</span> <span class="p">{</span><span class="s2">"pos"</span><span class="p">:</span> <span class="mi">0</span><span class="p">}</span>
-    <span class="n">_code_sweep_cursor</span><span class="p">:</span> <span class="nb">dict</span> <span class="o">=</span> <span class="p">{</span><span class="s2">"pos"</span><span class="p">:</span> <span class="mi">0</span><span class="p">}</span>
-    <span class="n">_refresh_sweep_cursor</span><span class="p">:</span> <span class="nb">dict</span> <span class="o">=</span> <span class="p">{</span><span class="s2">"pos"</span><span class="p">:</span> <span class="mi">0</span><span class="p">}</span>
+    <span class="n">_not_extended</span><span class="p">:</span> <span class="nb">set</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="nb">set</span><span class="p">()</span>
+    <span class="n">_unread_marks</span><span class="p">:</span> <span class="nb">set</span><span class="p">[</span><span class="nb">tuple</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">str</span><span class="p">]]</span> <span class="o">=</span> <span class="nb">set</span><span class="p">()</span>
+    <span class="n">_client_sweep_cursor</span><span class="p">:</span> <span class="nb">dict</span> <span class="o">=</span> <span class="p">{</span><span class="s2">"pos"</span><span class="p">:</span> <span class="mi">0</span><span class="p">,</span> <span class="s2">"of"</span><span class="p">:</span> <span class="s2">"registered clients"</span><span class="p">}</span>
+    <span class="n">_code_sweep_cursor</span><span class="p">:</span> <span class="nb">dict</span> <span class="o">=</span> <span class="p">{</span><span class="s2">"pos"</span><span class="p">:</span> <span class="mi">0</span><span class="p">,</span> <span class="s2">"of"</span><span class="p">:</span> <span class="s2">"authorization codes"</span><span class="p">}</span>
+    <span class="n">_refresh_sweep_cursor</span><span class="p">:</span> <span class="nb">dict</span> <span class="o">=</span> <span class="p">{</span><span class="s2">"pos"</span><span class="p">:</span> <span class="mi">0</span><span class="p">,</span> <span class="s2">"of"</span><span class="p">:</span> <span class="s2">"refresh tokens"</span><span class="p">}</span>
 
     <span class="k">if</span> <span class="ow">not</span> <span class="n">_allowlist</span><span class="p">:</span>
         <span class="n">_logger</span><span class="o">.</span><span class="n">warning</span><span class="p">(</span>
@@ -1144,11 +1181,24 @@ window.runMermaid = runMermaid;</script>
 <span class="sd">        at WARNING — the original outage was invisible precisely because the only</span>
 <span class="sd">        trace of a dead session was an INFO line on a different process.</span>
 <span class="sd">        """</span>
-        <span class="k">if</span> <span class="n">refresh_store</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="k">if</span> <span class="n">refresh_store</span> <span class="ow">is</span> <span class="kc">None</span> <span class="ow">or</span> <span class="ow">not</span> <span class="n">family</span><span class="p">:</span>
             <span class="k">return</span> <span class="mi">0</span>
-        <span class="k">return</span> <span class="n">revoke_refresh_family</span><span class="p">(</span>
-            <span class="n">refresh_store</span><span class="p">,</span> <span class="n">family</span><span class="p">,</span> <span class="n">reason</span><span class="o">=</span><span class="n">reason</span><span class="p">,</span> <span class="n">tombstone_ttl</span><span class="o">=</span><span class="n">_tombstone_ttl</span>
-        <span class="p">)</span>
+        <span class="k">try</span><span class="p">:</span>
+            <span class="k">return</span> <span class="n">revoke_refresh_family</span><span class="p">(</span>
+                <span class="n">refresh_store</span><span class="p">,</span> <span class="n">family</span><span class="p">,</span> <span class="n">reason</span><span class="o">=</span><span class="n">reason</span><span class="p">,</span> <span class="n">tombstone_ttl</span><span class="o">=</span><span class="n">_tombstone_ttl</span>
+            <span class="p">)</span>
+        <span class="k">except</span> <span class="ne">OSError</span> <span class="k">as</span> <span class="n">error</span><span class="p">:</span>
+            <span class="k">if</span> <span class="ow">not</span> <span class="n">_family_revoked</span><span class="p">(</span><span class="n">family</span><span class="p">):</span>
+                <span class="k">raise</span>
+            <span class="c1"># Its tombstone is written, so it has ended; what is left is refused.</span>
+            <span class="n">_logger</span><span class="o">.</span><span class="n">warning</span><span class="p">(</span>
+                <span class="s2">"oauth: revoked refresh family </span><span class="si">%s</span><span class="s2"> — </span><span class="si">%s</span><span class="s2"> — but not all its records could "</span>
+                <span class="s2">"be removed (</span><span class="si">%s</span><span class="s2">)"</span><span class="p">,</span>
+                <span class="n">family</span><span class="p">,</span>
+                <span class="n">reason</span><span class="p">,</span>
+                <span class="n">error</span><span class="o">.</span><span class="n">strerror</span> <span class="ow">or</span> <span class="nb">type</span><span class="p">(</span><span class="n">error</span><span class="p">)</span><span class="o">.</span><span class="vm">__name__</span><span class="p">,</span>
+            <span class="p">)</span>
+            <span class="k">return</span> <span class="mi">0</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">_issue_refresh</span><span class="p">(</span>
         <span class="o">*</span><span class="p">,</span>
@@ -1159,6 +1209,7 @@ window.runMermaid = runMermaid;</script>
         <span class="n">email</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
         <span class="n">family_exp</span><span class="p">:</span> <span class="nb">int</span><span class="p">,</span>
         <span class="n">now</span><span class="p">:</span> <span class="nb">int</span><span class="p">,</span>
+        <span class="n">auth_at</span><span class="p">:</span> <span class="nb">int</span><span class="p">,</span>
         <span class="n">binding</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
 <span class="w">        </span><span class="sd">"""Mint one refresh token and record its hash. Returns the plaintext.</span>
@@ -1166,7 +1217,8 @@ window.runMermaid = runMermaid;</script>
 <span class="sd">        ``exp`` is an *idle* deadline that each successor resets; ``family_exp``</span>
 <span class="sd">        is the absolute ceiling set once at authorization and carried unchanged</span>
 <span class="sd">        through every rotation, so an actively-refreshing session still has to</span>
-<span class="sd">        face a human eventually.</span>
+<span class="sd">        face a human eventually. *auth_at* is when its person authorized the family:</span>
+<span class="sd">        a change of credentials since then ends it.</span>
 <span class="sd">        """</span>
         <span class="n">token</span> <span class="o">=</span> <span class="n">secrets</span><span class="o">.</span><span class="n">token_urlsafe</span><span class="p">(</span><span class="mi">32</span><span class="p">)</span>
         <span class="n">refresh_store</span><span class="p">[</span><span class="n">_hash_refresh</span><span class="p">(</span><span class="n">token</span><span class="p">)]</span> <span class="o">=</span> <span class="p">{</span>
@@ -1177,7 +1229,7 @@ window.runMermaid = runMermaid;</script>
             <span class="s2">"email"</span><span class="p">:</span> <span class="n">email</span><span class="p">,</span>
             <span class="s2">"iat"</span><span class="p">:</span> <span class="n">now</span><span class="p">,</span>
             <span class="c1"># When the family was authorized; carried through every rotation.</span>
-            <span class="s2">"auth_at"</span><span class="p">:</span> <span class="n">now</span><span class="p">,</span>
+            <span class="s2">"auth_at"</span><span class="p">:</span> <span class="n">auth_at</span><span class="p">,</span>
             <span class="s2">"exp"</span><span class="p">:</span> <span class="n">now</span> <span class="o">+</span> <span class="n">refresh_token_ttl</span><span class="p">,</span>
             <span class="s2">"family_exp"</span><span class="p">:</span> <span class="n">family_exp</span><span class="p">,</span>
             <span class="s2">"consumed_at"</span><span class="p">:</span> <span class="kc">None</span><span class="p">,</span>
@@ -1187,29 +1239,59 @@ window.runMermaid = runMermaid;</script>
         <span class="k">return</span> <span class="n">token</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">_touch_client</span><span class="p">(</span><span class="n">client_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">now</span><span class="p">:</span> <span class="nb">int</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
-<span class="w">        </span><span class="sd">"""Extend a client registration's expiry because it is still in use."""</span>
-        <span class="n">record</span> <span class="o">=</span> <span class="n">client_store</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">client_id</span><span class="p">)</span>
-        <span class="k">if</span> <span class="n">record</span><span class="p">:</span>
-            <span class="n">client_store</span><span class="p">[</span><span class="n">client_id</span><span class="p">]</span> <span class="o">=</span> <span class="p">{</span><span class="o">**</span><span class="n">record</span><span class="p">,</span> <span class="s2">"exp"</span><span class="p">:</span> <span class="n">now</span> <span class="o">+</span> <span class="n">client_ttl</span><span class="p">}</span>
+<span class="w">        </span><span class="sd">"""Extend a client registration's expiry because it is still in use.</span>
+
+<span class="sd">        The tokens are made by now: a registration that cannot be read or written is</span>
+<span class="sd">        no reason to withhold them.</span>
+<span class="sd">        """</span>
+        <span class="k">try</span><span class="p">:</span>
+            <span class="n">record</span> <span class="o">=</span> <span class="n">_record</span><span class="p">(</span><span class="n">client_store</span><span class="p">,</span> <span class="n">client_id</span><span class="p">)</span>
+            <span class="k">if</span> <span class="n">record</span><span class="p">:</span>
+                <span class="n">client_store</span><span class="p">[</span><span class="n">client_id</span><span class="p">]</span> <span class="o">=</span> <span class="p">{</span><span class="o">**</span><span class="n">record</span><span class="p">,</span> <span class="s2">"exp"</span><span class="p">:</span> <span class="n">now</span> <span class="o">+</span> <span class="n">client_ttl</span><span class="p">}</span>
+            <span class="n">_not_extended</span><span class="o">.</span><span class="n">discard</span><span class="p">(</span><span class="n">client_id</span><span class="p">)</span>
+        <span class="k">except</span> <span class="ne">OSError</span> <span class="k">as</span> <span class="n">error</span><span class="p">:</span>
+            <span class="k">if</span> <span class="n">client_id</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">_not_extended</span><span class="p">:</span>  <span class="c1"># once while it lasts</span>
+                <span class="n">_not_extended</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">client_id</span><span class="p">)</span>
+                <span class="n">_logger</span><span class="o">.</span><span class="n">warning</span><span class="p">(</span>
+                    <span class="s2">"oauth: the registration of client </span><span class="si">%s</span><span class="s2"> could not be extended (</span><span class="si">%s</span><span class="s2">)"</span><span class="p">,</span>
+                    <span class="n">client_id</span><span class="p">,</span>
+                    <span class="n">error</span><span class="o">.</span><span class="n">strerror</span> <span class="ow">or</span> <span class="nb">type</span><span class="p">(</span><span class="n">error</span><span class="p">)</span><span class="o">.</span><span class="vm">__name__</span><span class="p">,</span>
+                <span class="p">)</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">_housekeeping</span><span class="p">(</span><span class="n">client_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">now</span><span class="p">:</span> <span class="nb">int</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""What a grant does on the side, on a path that required a real credential.</span>
+
+<span class="sd">        Sweeping before dispatch made housekeeping something an anonymous caller</span>
+<span class="sd">        could buy on the shared event loop.</span>
+<span class="sd">        """</span>
+        <span class="n">_touch_client</span><span class="p">(</span><span class="n">client_id</span><span class="p">,</span> <span class="n">now</span><span class="p">)</span>
+        <span class="n">_sweep_expired</span><span class="p">(</span><span class="n">client_store</span><span class="p">,</span> <span class="n">now</span><span class="o">=</span><span class="n">now</span><span class="p">,</span> <span class="n">cursor</span><span class="o">=</span><span class="n">_client_sweep_cursor</span><span class="p">)</span>
+        <span class="n">_sweep_expired</span><span class="p">(</span><span class="n">code_store</span><span class="p">,</span> <span class="n">now</span><span class="o">=</span><span class="n">now</span><span class="p">,</span> <span class="n">cursor</span><span class="o">=</span><span class="n">_code_sweep_cursor</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">_refresh_enabled</span><span class="p">:</span>
+            <span class="n">_sweep_expired</span><span class="p">(</span><span class="n">refresh_store</span><span class="p">,</span> <span class="n">now</span><span class="o">=</span><span class="n">now</span><span class="p">,</span> <span class="n">cursor</span><span class="o">=</span><span class="n">_refresh_sweep_cursor</span><span class="p">)</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">_revoked_key</span><span class="p">(</span><span class="n">family</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
 <span class="w">        </span><span class="sd">"""Store key for the tombstone that marks a whole family revoked."""</span>
         <span class="k">return</span> <span class="n">revoked_family_key</span><span class="p">(</span><span class="n">family</span><span class="p">)</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">_family_revoked</span><span class="p">(</span><span class="n">family</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
-        <span class="k">return</span> <span class="nb">bool</span><span class="p">(</span><span class="n">family</span><span class="p">)</span> <span class="ow">and</span> <span class="n">refresh_store</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">_revoked_key</span><span class="p">(</span><span class="n">family</span><span class="p">))</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span>
+<span class="w">        </span><span class="sd">"""Whether *family* has a tombstone: also one that this server may not read,</span>
+<span class="sd">        or that is damaged. That it is there says it all."""</span>
+        <span class="k">try</span><span class="p">:</span>
+            <span class="k">return</span> <span class="p">(</span>
+                <span class="nb">bool</span><span class="p">(</span><span class="n">family</span><span class="p">)</span>
+                <span class="ow">and</span> <span class="n">read_mark</span><span class="p">(</span><span class="n">refresh_store</span><span class="p">,</span> <span class="n">_revoked_key</span><span class="p">(</span><span class="n">family</span><span class="p">))</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span>
+            <span class="p">)</span>
+        <span class="k">except</span> <span class="n">RevocationUnknown</span> <span class="k">as</span> <span class="n">unknown</span><span class="p">:</span>
+            <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">unknown</span><span class="o">.</span><span class="n">__cause__</span><span class="p">,</span> <span class="p">(</span><span class="ne">PermissionError</span><span class="p">,</span> <span class="nb">type</span><span class="p">(</span><span class="kc">None</span><span class="p">))):</span>
+                <span class="k">return</span> <span class="kc">True</span>
+            <span class="k">raise</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">_authorized_before_revocation</span><span class="p">(</span><span class="n">record</span><span class="p">:</span> <span class="nb">dict</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
 <span class="w">        </span><span class="sd">"""True if the subject's credentials changed after this family began."""</span>
-        <span class="n">revoked_before</span> <span class="o">=</span> <span class="n">subject_revoked_before</span><span class="p">(</span><span class="n">refresh_store</span><span class="p">,</span> <span class="n">record</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"email"</span><span class="p">))</span>
-        <span class="k">if</span> <span class="n">revoked_before</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
-            <span class="k">return</span> <span class="kc">False</span>
-        <span class="n">auth_at</span> <span class="o">=</span> <span class="n">record</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"auth_at"</span><span class="p">)</span>
-        <span class="k">if</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">auth_at</span><span class="p">,</span> <span class="p">(</span><span class="nb">int</span><span class="p">,</span> <span class="nb">float</span><span class="p">)):</span>
-            <span class="c1"># Records minted before ``auth_at`` existed: derive it from the</span>
-            <span class="c1"># absolute ceiling, which is fixed at authorization.</span>
-            <span class="n">auth_at</span> <span class="o">=</span> <span class="p">(</span><span class="n">record</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"family_exp"</span><span class="p">)</span> <span class="ow">or</span> <span class="mi">0</span><span class="p">)</span> <span class="o">-</span> <span class="n">refresh_family_max_lifetime</span>
-        <span class="k">return</span> <span class="n">auth_at</span> <span class="o">&lt;=</span> <span class="n">revoked_before</span>
+        <span class="k">return</span> <span class="n">authorized_before_revocation</span><span class="p">(</span>
+            <span class="n">refresh_store</span><span class="p">,</span> <span class="n">record</span><span class="p">,</span> <span class="n">family_max_lifetime</span><span class="o">=</span><span class="n">refresh_family_max_lifetime</span>
+        <span class="p">)</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">_grace_key</span><span class="p">(</span><span class="n">key</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
 <span class="w">        </span><span class="sd">"""Store key for the short-lived retry copy of a successor plaintext."""</span>
@@ -1364,12 +1446,11 @@ window.runMermaid = runMermaid;</script>
             <span class="n">headers</span><span class="o">=</span><span class="n">_NO_FRAMING</span><span class="p">,</span>
         <span class="p">)</span>
 
-    <span class="k">def</span><span class="w"> </span><span class="nf">_cannot_tell</span><span class="p">()</span> <span class="o">-&gt;</span> <span class="n">JSONResponse</span><span class="p">:</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">_cannot_tell</span><span class="p">(</span>
+        <span class="n">why</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">"What must be accepted here cannot be read now"</span><span class="p">,</span>
+    <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">JSONResponse</span><span class="p">:</span>
         <span class="k">return</span> <span class="n">JSONResponse</span><span class="p">(</span>
-            <span class="p">{</span>
-                <span class="s2">"error"</span><span class="p">:</span> <span class="s2">"temporarily_unavailable"</span><span class="p">,</span>
-                <span class="s2">"error_description"</span><span class="p">:</span> <span class="s2">"What must be accepted here cannot be read now"</span><span class="p">,</span>
-            <span class="p">},</span>
+            <span class="p">{</span><span class="s2">"error"</span><span class="p">:</span> <span class="s2">"temporarily_unavailable"</span><span class="p">,</span> <span class="s2">"error_description"</span><span class="p">:</span> <span class="n">why</span><span class="p">},</span>
             <span class="n">status_code</span><span class="o">=</span><span class="mi">503</span><span class="p">,</span>
         <span class="p">)</span>
 
@@ -1714,19 +1795,33 @@ window.runMermaid = runMermaid;</script>
         <span class="k">if</span> <span class="n">grant_type</span> <span class="ow">not</span> <span class="ow">in</span> <span class="p">(</span><span class="s2">"authorization_code"</span><span class="p">,</span> <span class="s2">"refresh_token"</span><span class="p">):</span>
             <span class="k">return</span> <span class="n">JSONResponse</span><span class="p">({</span><span class="s2">"error"</span><span class="p">:</span> <span class="s2">"unsupported_grant_type"</span><span class="p">},</span> <span class="n">status_code</span><span class="o">=</span><span class="mi">400</span><span class="p">)</span>
 
-        <span class="k">if</span> <span class="n">grant_type</span> <span class="o">==</span> <span class="s2">"authorization_code"</span><span class="p">:</span>
-            <span class="k">return</span> <span class="n">_grant_authorization_code</span><span class="p">(</span>
-                <span class="n">request</span><span class="p">,</span>
-                <span class="n">code</span><span class="o">=</span><span class="n">code</span><span class="p">,</span>
-                <span class="n">redirect_uri</span><span class="o">=</span><span class="n">redirect_uri</span><span class="p">,</span>
-                <span class="n">client_id</span><span class="o">=</span><span class="n">client_id</span><span class="p">,</span>
-                <span class="n">code_verifier</span><span class="o">=</span><span class="n">code_verifier</span><span class="p">,</span>
-                <span class="n">now</span><span class="o">=</span><span class="n">now</span><span class="p">,</span>
-            <span class="p">)</span>
-        <span class="k">if</span> <span class="n">grant_type</span> <span class="o">==</span> <span class="s2">"refresh_token"</span> <span class="ow">and</span> <span class="n">_refresh_enabled</span><span class="p">:</span>
-            <span class="k">return</span> <span class="n">_grant_refresh_token</span><span class="p">(</span>
-                <span class="n">request</span><span class="p">,</span> <span class="n">refresh_token</span><span class="o">=</span><span class="n">refresh_token</span><span class="p">,</span> <span class="n">client_id</span><span class="o">=</span><span class="n">client_id</span><span class="p">,</span> <span class="n">now</span><span class="o">=</span><span class="n">now</span>
-            <span class="p">)</span>
+        <span class="k">try</span><span class="p">:</span>
+            <span class="k">if</span> <span class="n">grant_type</span> <span class="o">==</span> <span class="s2">"authorization_code"</span><span class="p">:</span>
+                <span class="k">return</span> <span class="n">_grant_authorization_code</span><span class="p">(</span>
+                    <span class="n">request</span><span class="p">,</span>
+                    <span class="n">code</span><span class="o">=</span><span class="n">code</span><span class="p">,</span>
+                    <span class="n">redirect_uri</span><span class="o">=</span><span class="n">redirect_uri</span><span class="p">,</span>
+                    <span class="n">client_id</span><span class="o">=</span><span class="n">client_id</span><span class="p">,</span>
+                    <span class="n">code_verifier</span><span class="o">=</span><span class="n">code_verifier</span><span class="p">,</span>
+                    <span class="n">now</span><span class="o">=</span><span class="n">now</span><span class="p">,</span>
+                <span class="p">)</span>
+            <span class="k">if</span> <span class="n">grant_type</span> <span class="o">==</span> <span class="s2">"refresh_token"</span> <span class="ow">and</span> <span class="n">_refresh_enabled</span><span class="p">:</span>
+                <span class="k">return</span> <span class="n">_grant_refresh_token</span><span class="p">(</span>
+                    <span class="n">request</span><span class="p">,</span> <span class="n">refresh_token</span><span class="o">=</span><span class="n">refresh_token</span><span class="p">,</span> <span class="n">client_id</span><span class="o">=</span><span class="n">client_id</span><span class="p">,</span> <span class="n">now</span><span class="o">=</span><span class="n">now</span>
+                <span class="p">)</span>
+        <span class="k">except</span> <span class="n">RevocationUnknown</span> <span class="k">as</span> <span class="n">unknown</span><span class="p">:</span>
+            <span class="c1"># No token for this account until it can be read; the others go on.</span>
+            <span class="k">if</span> <span class="p">(</span><span class="n">unknown</span><span class="o">.</span><span class="n">key</span><span class="p">,</span> <span class="n">unknown</span><span class="o">.</span><span class="n">why</span><span class="p">)</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">_unread_marks</span><span class="p">:</span>
+                <span class="n">_unread_marks</span><span class="o">.</span><span class="n">add</span><span class="p">((</span><span class="n">unknown</span><span class="o">.</span><span class="n">key</span><span class="p">,</span> <span class="n">unknown</span><span class="o">.</span><span class="n">why</span><span class="p">))</span>
+                <span class="n">_logger</span><span class="o">.</span><span class="n">error</span><span class="p">(</span>
+                    <span class="s2">"oauth: the mark </span><span class="si">%s</span><span class="s2"> of the refresh tokens' store cannot be read "</span>
+                    <span class="s2">"(</span><span class="si">%s</span><span class="s2">), so the sessions it may have ended get no token. Check who "</span>
+                    <span class="s2">"owns that file; a damaged one is written anew when the account's "</span>
+                    <span class="s2">"password is changed. Said once"</span><span class="p">,</span>
+                    <span class="n">unknown</span><span class="o">.</span><span class="n">key</span><span class="p">,</span>
+                    <span class="n">unknown</span><span class="o">.</span><span class="n">why</span><span class="p">,</span>
+                <span class="p">)</span>
+            <span class="k">return</span> <span class="n">_cannot_tell</span><span class="p">(</span><span class="s2">"Whether this session was ended cannot be read now"</span><span class="p">)</span>
         <span class="k">return</span> <span class="n">JSONResponse</span><span class="p">({</span><span class="s2">"error"</span><span class="p">:</span> <span class="s2">"unsupported_grant_type"</span><span class="p">},</span> <span class="n">status_code</span><span class="o">=</span><span class="mi">400</span><span class="p">)</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">_token_payload</span><span class="p">(</span>
@@ -1739,6 +1834,7 @@ window.runMermaid = runMermaid;</script>
         <span class="n">family</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">],</span>
         <span class="n">family_exp</span><span class="p">:</span> <span class="nb">int</span><span class="p">,</span>
         <span class="n">now</span><span class="p">:</span> <span class="nb">int</span><span class="p">,</span>
+        <span class="n">auth_at</span><span class="p">:</span> <span class="nb">int</span><span class="p">,</span>
         <span class="n">binding</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">dict</span><span class="p">,</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]]:</span>
 <span class="w">        </span><span class="sd">"""Build the token payload for both grants — one shape, one place.</span>
@@ -1771,6 +1867,7 @@ window.runMermaid = runMermaid;</script>
             <span class="n">email</span><span class="o">=</span><span class="n">email</span><span class="p">,</span>
             <span class="n">family_exp</span><span class="o">=</span><span class="n">family_exp</span><span class="p">,</span>
             <span class="n">now</span><span class="o">=</span><span class="n">now</span><span class="p">,</span>
+            <span class="n">auth_at</span><span class="o">=</span><span class="n">auth_at</span><span class="p">,</span>
             <span class="n">binding</span><span class="o">=</span><span class="n">binding</span><span class="p">,</span>
         <span class="p">)</span>
         <span class="n">body</span><span class="p">[</span><span class="s2">"refresh_token"</span><span class="p">]</span> <span class="o">=</span> <span class="n">plaintext</span>
@@ -1795,7 +1892,7 @@ window.runMermaid = runMermaid;</script>
             <span class="n">code</span> <span class="o">=</span> <span class="n">sanitize_key</span><span class="p">(</span><span class="n">code</span><span class="p">)</span>
         <span class="k">except</span> <span class="ne">ValueError</span><span class="p">:</span>
             <span class="k">return</span> <span class="n">JSONResponse</span><span class="p">({</span><span class="s2">"error"</span><span class="p">:</span> <span class="s2">"invalid_grant"</span><span class="p">},</span> <span class="n">status_code</span><span class="o">=</span><span class="mi">400</span><span class="p">)</span>
-        <span class="n">data</span> <span class="o">=</span> <span class="n">code_store</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">code</span><span class="p">)</span>
+        <span class="n">data</span> <span class="o">=</span> <span class="n">_record</span><span class="p">(</span><span class="n">code_store</span><span class="p">,</span> <span class="n">code</span><span class="p">)</span>
 
         <span class="k">def</span><span class="w"> </span><span class="nf">presented_rightly</span><span class="p">()</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
             <span class="k">return</span> <span class="p">(</span>
@@ -1809,6 +1906,7 @@ window.runMermaid = runMermaid;</script>
             <span class="n">refusal</span> <span class="o">=</span> <span class="n">_unaccepted</span><span class="p">(</span><span class="n">data</span><span class="p">[</span><span class="s2">"email"</span><span class="p">],</span> <span class="n">data</span><span class="p">[</span><span class="s2">"resource"</span><span class="p">])</span>
             <span class="k">if</span> <span class="n">refusal</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">refusal</span><span class="o">.</span><span class="n">kind</span> <span class="o">!=</span> <span class="s2">"pending"</span><span class="p">:</span>
                 <span class="k">return</span> <span class="n">_cannot_tell</span><span class="p">()</span>  <span class="c1"># the code is kept, for the client to retry</span>
+            <span class="n">subject_revoked_before</span><span class="p">(</span><span class="n">refresh_store</span><span class="p">,</span> <span class="n">data</span><span class="p">[</span><span class="s2">"email"</span><span class="p">])</span>  <span class="c1"># and here, if unknown</span>
         <span class="c1"># One-time use, whatever the outcome but that one. The claim says who used it:</span>
         <span class="c1"># two requests at once may both read the code before either has removed it.</span>
         <span class="c1"># Whoever holds the claim removes it; not there any more, it was used under an</span>
@@ -1848,15 +1946,14 @@ window.runMermaid = runMermaid;</script>
             <span class="n">family</span><span class="o">=</span><span class="n">secrets</span><span class="o">.</span><span class="n">token_urlsafe</span><span class="p">(</span><span class="mi">16</span><span class="p">),</span>
             <span class="n">family_exp</span><span class="o">=</span><span class="n">now</span> <span class="o">+</span> <span class="n">refresh_family_max_lifetime</span><span class="p">,</span>
             <span class="n">now</span><span class="o">=</span><span class="n">now</span><span class="p">,</span>
+            <span class="c1"># Not now: the credentials may have changed since the code was issued,</span>
+            <span class="c1"># and the mark of that be written while this answer is being made.</span>
+            <span class="c1"># Nor later than now, should the clock have been set back: a change of</span>
+            <span class="c1"># credentials from before that then ends the session: rather that than not.</span>
+            <span class="n">auth_at</span><span class="o">=</span><span class="nb">min</span><span class="p">(</span><span class="n">code_iat</span><span class="p">,</span> <span class="n">now</span><span class="p">),</span>
             <span class="n">binding</span><span class="o">=</span><span class="n">data</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"binding"</span><span class="p">),</span>
         <span class="p">)</span>
-        <span class="c1"># Housekeeping on a path that required a valid authorization code, not on</span>
-        <span class="c1"># one an anonymous caller can reach.</span>
-        <span class="n">_touch_client</span><span class="p">(</span><span class="n">client_id</span><span class="p">,</span> <span class="n">now</span><span class="p">)</span>
-        <span class="n">_sweep_expired</span><span class="p">(</span><span class="n">client_store</span><span class="p">,</span> <span class="n">now</span><span class="o">=</span><span class="n">now</span><span class="p">,</span> <span class="n">cursor</span><span class="o">=</span><span class="n">_client_sweep_cursor</span><span class="p">)</span>
-        <span class="n">_sweep_expired</span><span class="p">(</span><span class="n">code_store</span><span class="p">,</span> <span class="n">now</span><span class="o">=</span><span class="n">now</span><span class="p">,</span> <span class="n">cursor</span><span class="o">=</span><span class="n">_code_sweep_cursor</span><span class="p">)</span>
-        <span class="k">if</span> <span class="n">_refresh_enabled</span><span class="p">:</span>
-            <span class="n">_sweep_expired</span><span class="p">(</span><span class="n">refresh_store</span><span class="p">,</span> <span class="n">now</span><span class="o">=</span><span class="n">now</span><span class="p">,</span> <span class="n">cursor</span><span class="o">=</span><span class="n">_refresh_sweep_cursor</span><span class="p">)</span>
+        <span class="n">_housekeeping</span><span class="p">(</span><span class="n">client_id</span><span class="p">,</span> <span class="n">now</span><span class="p">)</span>
         <span class="k">return</span> <span class="n">JSONResponse</span><span class="p">(</span><span class="n">body</span><span class="p">)</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">_grant_refresh_token</span><span class="p">(</span>
@@ -1869,8 +1966,8 @@ window.runMermaid = runMermaid;</script>
         <span class="k">if</span> <span class="ow">not</span> <span class="n">refresh_token</span><span class="p">:</span>
             <span class="k">return</span> <span class="n">JSONResponse</span><span class="p">({</span><span class="s2">"error"</span><span class="p">:</span> <span class="s2">"invalid_request"</span><span class="p">},</span> <span class="n">status_code</span><span class="o">=</span><span class="mi">400</span><span class="p">)</span>
         <span class="n">key</span> <span class="o">=</span> <span class="n">_hash_refresh</span><span class="p">(</span><span class="n">refresh_token</span><span class="p">)</span>  <span class="c1"># already hex, safe as a store key</span>
-        <span class="n">record</span> <span class="o">=</span> <span class="n">refresh_store</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">key</span><span class="p">)</span>
-        <span class="k">if</span> <span class="n">record</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="n">record</span> <span class="o">=</span> <span class="n">_record</span><span class="p">(</span><span class="n">refresh_store</span><span class="p">,</span> <span class="n">key</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">record</span> <span class="ow">is</span> <span class="kc">None</span> <span class="ow">or</span> <span class="ow">not</span> <span class="n">record</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"family"</span><span class="p">):</span>
             <span class="k">return</span> <span class="n">JSONResponse</span><span class="p">({</span><span class="s2">"error"</span><span class="p">:</span> <span class="s2">"invalid_grant"</span><span class="p">},</span> <span class="n">status_code</span><span class="o">=</span><span class="mi">400</span><span class="p">)</span>
 
         <span class="c1"># A revoked family stays revoked even if this record outlived the sweep</span>
@@ -1927,7 +2024,7 @@ window.runMermaid = runMermaid;</script>
             <span class="c1"># Another worker is mid-rotation on this exact token. That is NOT a</span>
             <span class="c1"># replay: its tombstone may not be written yet, and revoking here</span>
             <span class="c1"># would delete the successor the winner is about to hand back.</span>
-            <span class="n">current</span> <span class="o">=</span> <span class="n">refresh_store</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">key</span><span class="p">)</span>
+            <span class="n">current</span> <span class="o">=</span> <span class="n">_record</span><span class="p">(</span><span class="n">refresh_store</span><span class="p">,</span> <span class="n">key</span><span class="p">)</span>
             <span class="k">if</span> <span class="n">current</span> <span class="ow">is</span> <span class="kc">None</span> <span class="ow">or</span> <span class="n">current</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"consumed_at"</span><span class="p">)</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
                 <span class="k">return</span> <span class="n">JSONResponse</span><span class="p">({</span><span class="s2">"error"</span><span class="p">:</span> <span class="s2">"invalid_grant"</span><span class="p">},</span> <span class="n">status_code</span><span class="o">=</span><span class="mi">400</span><span class="p">)</span>
             <span class="k">return</span> <span class="n">_replayed</span><span class="p">(</span>
@@ -2020,13 +2117,7 @@ window.runMermaid = runMermaid;</script>
             <span class="s2">"successor"</span><span class="p">:</span> <span class="kc">None</span><span class="p">,</span>
             <span class="s2">"binding"</span><span class="p">:</span> <span class="n">record</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"binding"</span><span class="p">),</span>
         <span class="p">}</span>
-        <span class="c1"># Opportunistic garbage collection, on a path that required a real</span>
-        <span class="c1"># credential to reach. Sweeping before dispatch made housekeeping</span>
-        <span class="c1"># something an anonymous caller could buy on the shared event loop.</span>
-        <span class="n">_touch_client</span><span class="p">(</span><span class="n">client_id</span><span class="p">,</span> <span class="n">now</span><span class="p">)</span>
-        <span class="n">_sweep_expired</span><span class="p">(</span><span class="n">client_store</span><span class="p">,</span> <span class="n">now</span><span class="o">=</span><span class="n">now</span><span class="p">,</span> <span class="n">cursor</span><span class="o">=</span><span class="n">_client_sweep_cursor</span><span class="p">)</span>
-        <span class="n">_sweep_expired</span><span class="p">(</span><span class="n">code_store</span><span class="p">,</span> <span class="n">now</span><span class="o">=</span><span class="n">now</span><span class="p">,</span> <span class="n">cursor</span><span class="o">=</span><span class="n">_code_sweep_cursor</span><span class="p">)</span>
-        <span class="n">_sweep_expired</span><span class="p">(</span><span class="n">refresh_store</span><span class="p">,</span> <span class="n">now</span><span class="o">=</span><span class="n">now</span><span class="p">,</span> <span class="n">cursor</span><span class="o">=</span><span class="n">_refresh_sweep_cursor</span><span class="p">)</span>
+        <span class="n">_housekeeping</span><span class="p">(</span><span class="n">client_id</span><span class="p">,</span> <span class="n">now</span><span class="p">)</span>
         <span class="n">_logger</span><span class="o">.</span><span class="n">info</span><span class="p">(</span>
             <span class="s2">"oauth: refreshed session for </span><span class="si">%s</span><span class="s2"> on </span><span class="si">%s</span><span class="s2"> (family </span><span class="si">%s</span><span class="s2">)"</span><span class="p">,</span> <span class="n">email</span><span class="p">,</span> <span class="n">resource</span><span class="p">,</span> <span class="n">family</span>
         <span class="p">)</span>
@@ -2112,8 +2203,8 @@ window.runMermaid = runMermaid;</script>
             <span class="k">return</span> <span class="n">answer</span>
 
         <span class="n">successor_key</span> <span class="o">=</span> <span class="n">record</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"successor"</span><span class="p">)</span>
-        <span class="n">successor</span> <span class="o">=</span> <span class="n">refresh_store</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">successor_key</span><span class="p">)</span> <span class="k">if</span> <span class="n">successor_key</span> <span class="k">else</span> <span class="kc">None</span>
-        <span class="n">parked</span> <span class="o">=</span> <span class="n">refresh_store</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">_grace_key</span><span class="p">(</span><span class="n">key</span><span class="p">))</span>
+        <span class="n">successor</span> <span class="o">=</span> <span class="n">_record</span><span class="p">(</span><span class="n">refresh_store</span><span class="p">,</span> <span class="n">successor_key</span><span class="p">)</span> <span class="k">if</span> <span class="n">successor_key</span> <span class="k">else</span> <span class="kc">None</span>
+        <span class="n">parked</span> <span class="o">=</span> <span class="n">_record</span><span class="p">(</span><span class="n">refresh_store</span><span class="p">,</span> <span class="n">_grace_key</span><span class="p">(</span><span class="n">key</span><span class="p">))</span>
 
         <span class="k">if</span> <span class="p">(</span>
             <span class="n">successor</span> <span class="ow">is</span> <span class="kc">None</span>

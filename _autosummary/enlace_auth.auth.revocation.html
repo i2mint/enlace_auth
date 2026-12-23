@@ -44,7 +44,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../_static/documentation_options.js?v=30baa6be"></script>
+    <script src="../_static/documentation_options.js?v=07422cd4"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -58,7 +58,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.1.121" />
+  <meta name="docsearch:version" content="0.1.122" />
   
     
     <script src="../_static/searchtools.js"></script>
@@ -487,11 +487,17 @@ instead of each remembering its own list.</p>
 <p class="rubric">Functions</p>
 <div class="pst-scrollable-table-container"><table class="autosummary longtable table">
 <tbody>
-<tr class="row-odd"><td><p><a class="reference internal" href="#enlace_auth.auth.revocation.make_on_credentials_changed" title="enlace_auth.auth.revocation.make_on_credentials_changed"><code class="xref py py-obj docutils literal notranslate"><span class="pre">make_on_credentials_changed</span></code></a>(session_store, *)</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#enlace_auth.auth.revocation.authorized_before_revocation" title="enlace_auth.auth.revocation.authorized_before_revocation"><code class="xref py py-obj docutils literal notranslate"><span class="pre">authorized_before_revocation</span></code></a>(refresh_store, ...)</p></td>
+<td><p>Whether the family of a refresh <em>record</em> was authorized before its account's credentials changed (<a class="reference internal" href="#enlace_auth.auth.revocation.subject_revoked_before" title="enlace_auth.auth.revocation.subject_revoked_before"><code class="xref py py-func docutils literal notranslate"><span class="pre">subject_revoked_before()</span></code></a>): such a family has ended.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#enlace_auth.auth.revocation.make_on_credentials_changed" title="enlace_auth.auth.revocation.make_on_credentials_changed"><code class="xref py py-obj docutils literal notranslate"><span class="pre">make_on_credentials_changed</span></code></a>(session_store, *)</p></td>
 <td><p>Return the hook every credential-changing path calls.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#enlace_auth.auth.revocation.refresh_tombstone_ttl" title="enlace_auth.auth.revocation.refresh_tombstone_ttl"><code class="xref py py-obj docutils literal notranslate"><span class="pre">refresh_tombstone_ttl</span></code></a>(*, refresh_token_ttl, ...)</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#enlace_auth.auth.revocation.refresh_tombstone_ttl" title="enlace_auth.auth.revocation.refresh_tombstone_ttl"><code class="xref py py-obj docutils literal notranslate"><span class="pre">refresh_tombstone_ttl</span></code></a>(*, refresh_token_ttl, ...)</p></td>
 <td><p>How long a family tombstone must live: past every token of the family.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#enlace_auth.auth.revocation.read_mark" title="enlace_auth.auth.revocation.read_mark"><code class="xref py py-obj docutils literal notranslate"><span class="pre">read_mark</span></code></a>(refresh_store, key)</p></td>
+<td><p>What is stored under <em>key</em>, or None when nothing is.</p></td>
 </tr>
 <tr class="row-odd"><td><p><a class="reference internal" href="#enlace_auth.auth.revocation.revoke_refresh_family" title="enlace_auth.auth.revocation.revoke_refresh_family"><code class="xref py py-obj docutils literal notranslate"><span class="pre">revoke_refresh_family</span></code></a>(refresh_store, family, ...)</p></td>
 <td><p>Revoke one refresh-token family; return how many token records went.</p></td>
@@ -526,6 +532,15 @@ instead of each remembering its own list.</p>
 </tbody>
 </table>
 </div>
+<p class="rubric">Exceptions</p>
+<div class="pst-scrollable-table-container"><table class="autosummary longtable table">
+<tbody>
+<tr class="row-odd"><td><p><a class="reference internal" href="#enlace_auth.auth.revocation.RevocationUnknown" title="enlace_auth.auth.revocation.RevocationUnknown"><code class="xref py py-obj docutils literal notranslate"><span class="pre">RevocationUnknown</span></code></a>(key, why)</p></td>
+<td><p>There is a mark that may end this session, but it cannot be read now.</p></td>
+</tr>
+</tbody>
+</table>
+</div>
 <dl class="py class">
 <dt class="sig sig-object py" id="enlace_auth.auth.revocation.CredentialsChanged">
 <span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">enlace_auth.auth.revocation.</span></span><span class="sig-name descname"><span class="pre">CredentialsChanged</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="o"><span class="pre">*</span></span><span class="n"><span class="pre">args</span></span></em>, <em class="sig-param"><span class="o"><span class="pre">**</span></span><span class="n"><span class="pre">kwargs</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/enlace_auth/auth/revocation.html#CredentialsChanged"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#enlace_auth.auth.revocation.CredentialsChanged" title="Link to this definition">#</a></dt>
@@ -536,6 +551,28 @@ its own password stays signed in). <em>exact</em> ends only what is stored under
 letter for letter; it is given (as true) only by the deletion of an account whose
 key reads, but for capitals or spaces, as another account’s. It returns how many of
 each it ended, <code class="docutils literal notranslate"><span class="pre">None</span></code> for what could not be.</p>
+</dd></dl>
+
+<dl class="py exception">
+<dt class="sig sig-object py" id="enlace_auth.auth.revocation.RevocationUnknown">
+<span class="property"><span class="k"><span class="pre">exception</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">enlace_auth.auth.revocation.</span></span><span class="sig-name descname"><span class="pre">RevocationUnknown</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">key</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">why</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/enlace_auth/auth/revocation.html#RevocationUnknown"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#enlace_auth.auth.revocation.RevocationUnknown" title="Link to this definition">#</a></dt>
+<dd><p>Bases: <a class="reference external" href="https://docs.python.org/3/builtins/exceptions.html#Exception" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">Exception</span></code></a></p>
+<p>There is a mark that may end this session, but it cannot be read now.</p>
+<p><code class="docutils literal notranslate"><span class="pre">key</span></code> is its key in the store (a hash, or a family’s name: no credential).</p>
+<dl class="field-list simple">
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="enlace_auth.auth.revocation.authorized_before_revocation">
+<span class="sig-prename descclassname"><span class="pre">enlace_auth.auth.revocation.</span></span><span class="sig-name descname"><span class="pre">authorized_before_revocation</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">refresh_store</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">record</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">family_max_lifetime</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/enlace_auth/auth/revocation.html#authorized_before_revocation"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#enlace_auth.auth.revocation.authorized_before_revocation" title="Link to this definition">#</a></dt>
+<dd><p>Whether the family of a refresh <em>record</em> was authorized before its account’s
+credentials changed (<a class="reference internal" href="#enlace_auth.auth.revocation.subject_revoked_before" title="enlace_auth.auth.revocation.subject_revoked_before"><code class="xref py py-func docutils literal notranslate"><span class="pre">subject_revoked_before()</span></code></a>): such a family has ended.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">bool</span></code></a></span></p>
+</dd>
+</dl>
 </dd></dl>
 
 <dl class="py function">
@@ -550,6 +587,18 @@ not undo the password change, which has already been written by the caller.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Return type<span class="colon">:</span></dt>
 <dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><a class="reference internal" href="#enlace_auth.auth.revocation.CredentialsChanged" title="enlace_auth.auth.revocation.CredentialsChanged"><code class="xref py py-class docutils literal notranslate"><span class="pre">CredentialsChanged</span></code></a></span></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="enlace_auth.auth.revocation.read_mark">
+<span class="sig-prename descclassname"><span class="pre">enlace_auth.auth.revocation.</span></span><span class="sig-name descname"><span class="pre">read_mark</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">refresh_store</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">key</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/enlace_auth/auth/revocation.html#read_mark"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#enlace_auth.auth.revocation.read_mark" title="Link to this definition">#</a></dt>
+<dd><p>What is stored under <em>key</em>, or None when nothing is. <a class="reference internal" href="#enlace_auth.auth.revocation.RevocationUnknown" title="enlace_auth.auth.revocation.RevocationUnknown"><code class="xref py py-exc docutils literal notranslate"><span class="pre">RevocationUnknown</span></code></a>
+when something is that cannot be read, or that is damaged.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Any" title="(in Python v3.15)"><code class="xref py py-data docutils literal notranslate"><span class="pre">Any</span></code></a></span></p>
 </dd>
 </dl>
 </dd></dl>
@@ -592,6 +641,8 @@ unredeemed authorization codes from <em>code_store</em> when given. Access JWTs
 already issued are self-contained and live out their (short) TTL.</p>
 <p><em>exact</em> matches the subject letter for letter, and the marker is for that spelling
 only: the address in lower case is then another account’s.</p>
+<p>A record that cannot be read or removed does not keep the others: the <code class="docutils literal notranslate"><span class="pre">OSError</span></code>
+is raised when all the rest is done.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Return type<span class="colon">:</span></dt>
 <dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#int" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">int</span></code></a></span></p>
@@ -657,6 +708,8 @@ record not yet written), nor a code issued from a session read just before
 the change. The marker closes both: the code grant refuses codes issued at
 or before it, and the refresh grant refuses families authorized at or
 before it.</p>
+<p>Raises <a class="reference internal" href="#enlace_auth.auth.revocation.RevocationUnknown" title="enlace_auth.auth.revocation.RevocationUnknown"><code class="xref py py-exc docutils literal notranslate"><span class="pre">RevocationUnknown</span></code></a> for a marker that cannot be read (a command run as
+another user wrote it, say): that is not “none”, and nothing else may say so.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Return type<span class="colon">:</span></dt>
 <dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Optional" title="(in Python v3.15)"><code class="xref py py-data docutils literal notranslate"><span class="pre">Optional</span></code></a>[<a class="reference external" href="https://docs.python.org/3/builtins/functions.html#int" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">int</span></code></a>]</span></p>
@@ -714,7 +767,10 @@ before it.</p>
   <nav id="pst-page-toc-nav" class="page-toc" aria-labelledby="pst-page-navigation-heading-2">
     <ul class="pst-show_toc_level nav section-nav flex-column">
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.auth.revocation.CredentialsChanged"><code class="docutils literal notranslate"><span class="pre">CredentialsChanged</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.auth.revocation.RevocationUnknown"><code class="docutils literal notranslate"><span class="pre">RevocationUnknown</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.auth.revocation.authorized_before_revocation"><code class="docutils literal notranslate"><span class="pre">authorized_before_revocation()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.auth.revocation.make_on_credentials_changed"><code class="docutils literal notranslate"><span class="pre">make_on_credentials_changed()</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.auth.revocation.read_mark"><code class="docutils literal notranslate"><span class="pre">read_mark()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.auth.revocation.refresh_tombstone_ttl"><code class="docutils literal notranslate"><span class="pre">refresh_tombstone_ttl()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.auth.revocation.revoke_refresh_family"><code class="docutils literal notranslate"><span class="pre">revoke_refresh_family()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.auth.revocation.revoke_refresh_subject"><code class="docutils literal notranslate"><span class="pre">revoke_refresh_subject()</span></code></a></li>
