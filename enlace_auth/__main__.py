@@ -1023,9 +1023,9 @@ def revoke_connector_session(
     What is ended stays ended: a connector that renews while this runs, or one that
     the person of *email* has just approved, gets no new session out of it. They can
     connect again afterwards. An address ends the sessions of both spellings of its
-    domain (``bücher.example``, ``xn--bcher-kva.example``). Run it as the user the server
-    runs as: a mark of another user's that the server cannot read keeps that account's
-    connectors out.
+    domain (``bücher.example``, ``xn--bcher-kva.example``). Run it as the user the
+    server runs as: a mark of another user's that the server cannot read keeps that
+    account's connectors out.
 
     The access tokens this server issues are self-contained JWTs with no
     denylist, so revoking here stops *renewal*: the session ends within one
