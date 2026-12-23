@@ -41,6 +41,7 @@ from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel
 
 from enlace_auth.emails import account_spellings
+from enlace_auth.refusals import RefusalRoute
 
 # Bounds so an editor can't wedge the store with absurd input.
 _MAX_KEYWORDS = 40
@@ -177,7 +178,7 @@ def make_appmeta_router(
     refresh_updated_at = getattr(compose, "refresh_updated_at", None)
 
     app_by_name = {a.name: a for a in apps}
-    router = APIRouter()
+    router = APIRouter(route_class=RefusalRoute)
 
     def _require_editor(request: Request) -> str:
         email = (getattr(request.state, "user_email", None) or "").strip()

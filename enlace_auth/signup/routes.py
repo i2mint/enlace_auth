@@ -68,6 +68,7 @@ from enlace_auth.auth.passwords import (
 from enlace_auth.auth.share_links import hash_token
 from enlace_auth.emails import normalize_email, resolve_account
 from enlace_auth.ratelimit import AccountKey, RateLimiter, SlidingWindowLimiter
+from enlace_auth.refusals import RefusalRoute
 from enlace_auth.signup import pages as signup_pages
 from enlace_auth.signup.botcheck import BotCheck, TimedHoneypot
 from enlace_auth.signup.codes import PendingCodes
@@ -232,7 +233,7 @@ def make_signup_router(
         terms_version: stored on each account created, as the terms there were; or
             what says so when the account is made.
     """
-    router = APIRouter(prefix="/auth")
+    router = APIRouter(prefix="/auth", route_class=RefusalRoute)
     policy = policy or SignupPolicy(default="closed")
     codes = codes or PendingCodes({}, signing_key=signing_key)
     _mail_allowed, _verify_allowed = make_limit_gates(

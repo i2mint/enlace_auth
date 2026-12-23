@@ -82,6 +82,7 @@ from enlace_auth.auth.reset_tokens import (
 )
 from enlace_auth.auth.shares import ShareError
 from enlace_auth.emails import local_part_problem, normalize_email, resolve_account
+from enlace_auth.refusals import RefusalRoute
 from enlace_auth.resource_policy import ANY_ACCOUNT, parse_resource_allowlist
 
 _logger = logging.getLogger("enlace_auth")
@@ -296,7 +297,7 @@ def make_admin_router(
         "unmatched_resources": unmatched,
     }
 
-    router = APIRouter(prefix="/_admin/api")
+    router = APIRouter(prefix="/_admin/api", route_class=RefusalRoute)
 
     def _require_admin(request: Request) -> str:
         email = getattr(request.state, "user_email", None) or ""
@@ -839,7 +840,7 @@ def make_admin_ui_router() -> APIRouter:
     so unauthenticated browsers get redirected to login by the auth
     middleware before they ever reach this handler.
     """
-    router = APIRouter(prefix="/_admin")
+    router = APIRouter(prefix="/_admin", route_class=RefusalRoute)
 
     # Read once at startup — the HTML is small (~5 KB) and never changes
     # at runtime, so caching the string avoids hitting importlib.resources

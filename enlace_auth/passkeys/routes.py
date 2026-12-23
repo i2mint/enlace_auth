@@ -72,6 +72,7 @@ from enlace_auth.passkeys.core import (
     made_at,
 )
 from enlace_auth.passkeys.texts import t
+from enlace_auth.refusals import RefusalRoute
 
 #: The redeem endpoint, which the plugin exempts from the CSRF check.
 REDEEM_PATH = "/auth/passkeys/step-up/redeem"
@@ -163,7 +164,7 @@ def make_passkey_router(
         public_base_url: the site named in notices (else the request's base URL).
         pick_lang: ``(accept-language header) -> lang`` for the notices.
     """
-    router = APIRouter(prefix="/auth/passkeys")
+    router = APIRouter(prefix="/auth/passkeys", route_class=RefusalRoute)
     policy = policy or PasskeyPolicy(frozenset(), count=service.count)
     session_cookies = SessionCookies(
         cookie_name,
