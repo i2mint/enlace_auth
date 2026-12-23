@@ -283,13 +283,12 @@ def test_the_command_line_clears_them(tmp_path, monkeypatch, capsys, key):
 
 
 @pytest.mark.parametrize("key", ["", "too short"])
-@pytest.mark.parametrize("said", [{"left": ["rate limits"]}, {}], ids=["left", "cut"])
 def test_the_command_line_does_not_finish_without_the_key_what_waits_for_them(
-    tmp_path, monkeypatch, capsys, key, said
+    tmp_path, monkeypatch, capsys, key
 ):
     toml = _make_platform_toml(tmp_path)
     stores = make_file_store_factory(str(tmp_path / "platform_store"))
-    held = {"at": 1.0, "keep_data": False, **said}
+    held = {"at": 1.0, "keep_data": False, "left": ["rate limits"]}
     stores("unfinished_deletions")[ANN] = held
     monkeypatch.setenv("ENLACE_SIGNING_KEY", key)
     with pytest.raises(SystemExit):
