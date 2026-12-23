@@ -449,7 +449,7 @@ the admin dashboard or the CLI. Runtime grants are *additive* (effective access 
 `allowed_users ∪ active grants`) and may carry an optional UTC expiry:
 
 ```bash
-enlace-auth grant vault alice@example.com --expires 2026-12-31   # end of day UTC; a blank date is refused
+enlace-auth grant vault alice@example.com --expires 2026-12-31   # end of day UTC
 enlace-auth list-grants --app vault
 enlace-auth revoke-grant vault alice@example.com
 ```

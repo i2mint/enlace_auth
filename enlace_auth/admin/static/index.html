@@ -402,9 +402,12 @@ document.querySelector("#apps").addEventListener("click", async (ev) => {
   if (act === "add-grant") {
     const form = btn.closest(".grant-form");
     const email = form.querySelector(".grant-email").value.trim();
-    const expiry = form.querySelector(".grant-expiry").value;  // "" or YYYY-MM-DD
+    const ends = form.querySelector(".grant-expiry");
+    const expiry = ends.value;  // "" or YYYY-MM-DD
     const note = form.querySelector(".grant-note").value.trim();
     if (!email) { flash("Email required.", false); return; }
+    // A date typed in part has no value either, and is not a "never".
+    if (ends.validity.badInput) { flash("The end date is not complete.", false); return; }
     try {
       await api("POST", "/grants", {
         app_id: app, email, expires_at: expiry || null, note: note || null,

@@ -106,9 +106,7 @@ def parse_expires_at(value, *, now: Optional[float] = None) -> Optional[float]:
     else:
         s = str(value).strip()
         if not s:
-            raise GrantError(
-                "The end date is blank: give a date, or leave it out for no end date."
-            )
+            raise GrantError("The end date is blank: give a date.")
         ts = _parse_datetime_string(s)
     now = time.time() if now is None else now
     if ts <= now:
