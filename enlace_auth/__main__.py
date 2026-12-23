@@ -927,7 +927,7 @@ def revoke_connector_session(
             print(f"Revoked {n} connector session(s) for {email}.")
     except OSError as e:
         print(
-            "The connector sessions cannot be listed or written, so some may go on: "
+            "The connector sessions cannot be listed, read or written; some may go on: "
             f"{e}. Put that right, then run this again.",
             file=sys.stderr,
         )

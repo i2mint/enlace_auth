@@ -147,7 +147,7 @@ def test_a_revocation_that_did_not_finish_is_no_success(tmp_path, capsys, who, m
     finally:
         folder.chmod(0o700)
     said = capsys.readouterr()
-    assert stopped.value.code == 1 and "cannot be listed or written" in said.err
+    assert stopped.value.code == 1 and "cannot be listed, read or written" in said.err
     assert "Revoked" not in said.out
 
 
