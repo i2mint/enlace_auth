@@ -447,6 +447,8 @@ def delete_user(
             for what would let the old holder in (sessions, passkeys, shares).
         toml: Path to platform.toml (default: ./platform.toml).
     """
+    import os
+
     from enlace_auth.auth.accounts import (
         account_to_delete,
         is_listed,
@@ -454,7 +456,9 @@ def delete_user(
     )
     from enlace_auth.conditions.service import make_forgetter
     from enlace_auth.handles import DisplayNames
+    from enlace_auth.ratelimit import RateLimits
     from enlace_auth.stores import make_file_store_factory
+    from enlace_auth.stores.backends import every_key
 
     toml_path = Path(toml)
     users = _load_user_store(toml_path)
@@ -486,6 +490,10 @@ def delete_user(
 
     stores = make_file_store_factory(auth.stores.path)
     handles = _load_handles(toml_path)  # also when off: erase what it kept
+    signing_key = os.environ.get(auth.signing_key_env, "").strip()
+    limits = signing_key and RateLimits(
+        stores("rate_limits"), secret=signing_key, list_keys=every_key
+    )
 
     user_data = _load_user_data(toml_path)
     delete = make_account_deleter(
@@ -499,6 +507,7 @@ def delete_user(
         handles=handles,
         display_names=DisplayNames(stores("handle_display_names"), registry=handles),
         forget_conditions=make_forgetter(auth.conditions, store_root=auth.stores.path),
+        forget_limits=limits.forget if limits else None,
     )
     try:
         given_up = [what.strip() for what in give_up.split(",") if what.strip()]
@@ -523,6 +532,11 @@ def delete_user(
         print(f"  {what}: {'FAILED (see the log)' if n is None else n}")
     if user_data is not None and "user data" not in removed:
         print("  user data: kept (--keep-data)")
+    if not limits:
+        print(
+            f"  rate limits: not looked at, {auth.signing_key_env} is not set "
+            "(what they counted names nobody, and goes by itself)"
+        )
     if set(failed) - set(given_up):
         print(
             f"Nobody can sign up with {key} until the rest is removed: put that right, "

@@ -183,6 +183,8 @@ One client may send 10 wrong passwords for one account, and 100 for one `protect
 
 Behind a proxy, `[platform] trusted_proxies` must name it (or `trust_unix_socket`, for a socket), unless uvicorn already resolves the client (`--forwarded-allow-ips`; a proxy on the same machine by default). With neither, every client counts as the proxy, and a stranger's wrong passwords do shut the owner of the account out. The log warns of a proxy that nothing names when it connects from the same machine, network or socket. It cannot tell one with a public address, or a second one behind the first, from a client: name every hop.
 
+What the limits count (these, the sign-up ones, and the rest) is in `rate_limits/` of the platform's store. Its names are made with the signing key, so they do not say whose address or account they count. What counts no more is cleared at each start, and an account's own goes when the account is deleted (from the command line, when the signing key is set there).
+
 ```toml
 [auth.signin_limits]
 window_seconds = 300

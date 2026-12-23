@@ -14,7 +14,8 @@ With a file store the read-modify-write is not atomic, so concurrent hits can ea
 see the same count: the limit is approximate by a few hits, which is what a rate
 limit needs, and why a hard cap (an attempt counter) must not be built from this.
 
-:class:`FailureLimit` counts only what failed, for passwords.
+:class:`FailureLimit` counts only what failed, for passwords. :class:`RateLimits` is
+what a platform uses: every limit it has, in one store whose names say nothing.
 
 >>> now = [0.0]
 >>> allow = SlidingWindowLimiter({}, clock=lambda: now[0])
@@ -27,10 +28,14 @@ True
 
 from __future__ import annotations
 
+import hashlib
+import hmac
+import logging
 import re
 import threading
 import time
-from collections.abc import Callable, MutableMapping
+from collections.abc import Callable, Iterable, MutableMapping
+from itertools import islice
 from numbers import Real
 from typing import Any, Optional, Protocol
 
@@ -39,6 +44,68 @@ from enlace.ratelimit import MappingSlidingWindowLimiter, Rate
 #: Keys written by this module before the move: a bare sha256 hexdigest. The
 #: enlace limiter's keys carry a rate prefix, so these can never be read again.
 _LEGACY_KEY = re.compile(r"[0-9a-f]{64}")
+
+#: A name in the store: what the enlace limiter puts first (a namespace and the rate),
+#: then whose it is and which, as :func:`_secret_name` writes them. Without the "whose"
+#: it was written before names were made with a secret, and nothing reads it any more.
+_ENTRY = re.compile(
+    r"[A-Za-z0-9_-]*_\d+_per_(?P<window>[0-9.e+-]+)s_"
+    r"(?:(?P<whose>[0-9a-f]{32})-)?[0-9a-f]{64}"
+)
+#: Entries that one start looks at, so that a large store does not hold it up.
+SWEEP_AT_MOST = 10_000
+
+_logger = logging.getLogger("enlace_auth")
+
+
+class AccountKey(str):
+    """A key that is of one *account*, so that :meth:`RateLimits.forget` finds it.
+
+    >>> key = AccountKey("sign-in:ann@x.io:192.0.2.1", account="ann@x.io")
+    >>> key == "sign-in:ann@x.io:192.0.2.1", key.account
+    (True, 'ann@x.io')
+    """
+
+    account: str
+
+    def __new__(cls, key: str, *, account: str):
+        made = super().__new__(cls, key)
+        made.account = account
+        return made
+
+
+def _whose(account: str, secret: str) -> str:
+    """The part of a name that all the entries of *account* share."""
+    said = f"rate-limit account:{account}".encode()
+    return hmac.new(secret.encode(), said, hashlib.sha256).hexdigest()[:32]
+
+
+def _secret_name(key: str, secret: str) -> str:
+    """*key* as a name that tells nobody without *secret* what it was.
+
+    A plain hash would: whoever reads the store can hash every address there is.
+    """
+    said = f"rate-limit key:{key}".encode()
+    name = hmac.new(secret.encode(), said, hashlib.sha256).hexdigest()
+    return f"{_whose(getattr(key, 'account', ''), secret)}-{name}"
+
+
+class _SecretlyNamed(MappingSlidingWindowLimiter):
+    """enlace's limiter, its entries named by :func:`_secret_name`."""
+
+    def __init__(self, *args, secret: str, **kwargs):
+        super().__init__(*args, **kwargs)
+        self._secret = secret
+
+    def store_key(self, key: str) -> str:
+        return self.prefix + _secret_name(key, self._secret)
+
+
+def _counter(rate: Rate, store, *, secret: Optional[str], **kwargs):
+    """enlace's limiter over *store*; with a *secret*, one that names entries by it."""
+    if secret is None:
+        return MappingSlidingWindowLimiter(rate, store, **kwargs)
+    return _SecretlyNamed(rate, store, secret=secret, **kwargs)
 
 
 class RateLimiter(Protocol):
@@ -72,6 +139,9 @@ class SlidingWindowLimiter:
     version of this class left in *store* (64-hex keys holding a list of hit
     times), which nothing reads any more. Only for a store that held nothing but
     that limiter's entries.
+
+    With a *secret* the default limiter names the entries by it, so that *store* does
+    not say whom they count. A *make_limiter* names its own.
     """
 
     def __init__(
@@ -83,14 +153,16 @@ class SlidingWindowLimiter:
         sweep_limit: int = 500,
         make_limiter: Optional[Callable[[Rate], Any]] = None,
         drop_legacy: bool = False,
+        secret: Optional[str] = None,
     ):
         self.store = {} if store is None else store
         if make_limiter is None:
 
             def make_limiter(rate: Rate) -> MappingSlidingWindowLimiter:
-                return MappingSlidingWindowLimiter(
+                return _counter(
                     rate,
                     self.store,
+                    secret=secret,
                     clock=clock,
                     sweep_every=sweep_every,
                     sweep_limit=sweep_limit,
@@ -138,7 +210,8 @@ class FailureLimit:
     that people who get it right are not slowed, however many of them share an address.
     Ask :meth:`wait` before trying; call :meth:`failed` after a failure. A key that is
     over gets free again as its failures age, whatever is asked in between. What this
-    process counted holds also while *store* cannot be read or written.
+    process counted holds also while *store* cannot be read or written. With a *secret*
+    the entries are named by it.
 
     >>> now = [0.0]
     >>> tries = FailureLimit(limit=2, window=60, clock=lambda: now[0])
@@ -159,12 +232,17 @@ class FailureLimit:
         limit: int = 10,
         window: float = 300,
         clock: Callable[[], float] = time.time,
+        secret: Optional[str] = None,
     ):
         self._clock = clock
         # Its namespace keeps the entries apart from the other limits in one store.
         self._counts = [
-            MappingSlidingWindowLimiter(
-                Rate(limit, window), each, namespace="failures", clock=clock
+            _counter(
+                Rate(limit, window),
+                each,
+                secret=secret,
+                namespace="failures",
+                clock=clock,
             )
             for each in ([None] if store is None else [None, store])
         ]
@@ -190,3 +268,103 @@ class FailureLimit:
         """Count a failure of *key*."""
         for count in self._counts:
             count.acquire(key)
+
+
+class RateLimits:
+    """Every limit of a platform, over one *store* that does not say whom it counts.
+
+    Calling it records a hit, as :class:`SlidingWindowLimiter` does (it is a
+    :class:`RateLimiter`); :meth:`failures` makes a :class:`FailureLimit`. Its entries
+    are named by *secret*, and those of an :class:`AccountKey` go with
+    :meth:`forget`. *list_keys* lists the store, and raises when it cannot.
+
+    >>> store = {}
+    >>> allow = RateLimits(store, secret="s3cret", clock=lambda: 0.0)
+    >>> mail = AccountKey("mail:ann@x.io", account="ann@x.io")
+    >>> allow(mail, limit=1, window=60), allow(mail, limit=1, window=60)
+    (True, False)
+    >>> allow("mail:everybody", limit=9, window=60), len(store)
+    (True, 2)
+    >>> allow.forget("ann@x.io"), len(store), allow(mail, limit=1, window=60)
+    (1, 1, True)
+    """
+
+    def __init__(
+        self,
+        store: MutableMapping,
+        *,
+        secret: str,
+        clock: Callable[[], float] = time.time,
+        list_keys: Callable[[MutableMapping], Iterable[str]] = list,
+    ):
+        self._store, self._secret = store, secret
+        self._clock, self._list_keys = clock, list_keys
+        self._allow = SlidingWindowLimiter(store, clock=clock, secret=secret)
+
+    def __call__(self, key: str, *, limit: int, window: float) -> bool:
+        """Record a hit on *key*; True while it is within *limit* per *window*."""
+        return self._allow(key, limit=limit, window=window)
+
+    def failures(self, *, limit: int, window: float) -> FailureLimit:
+        """A limit on what failed, in the same store."""
+        return FailureLimit(
+            self._store,
+            limit=limit,
+            window=window,
+            clock=self._clock,
+            secret=self._secret,
+        )
+
+    def forget(self, account: str) -> int:
+        """Remove the entries of *account*, spelled as in their :class:`AccountKey`;
+        return how many. Raises when the store cannot be listed or written.
+
+        What each process counted in memory stays there until it is too old to count.
+        """
+        whose, gone = _whose(account, self._secret), 0
+        for name in self._list_keys(self._store):
+            entry = _ENTRY.fullmatch(str(name))
+            if entry and entry["whose"] == whose:
+                try:
+                    del self._store[name]
+                    gone += 1
+                except KeyError:  # another process was first
+                    pass
+        return gone
+
+    def sweep(self, *, at_most: int = SWEEP_AT_MOST) -> int:
+        """Remove what counts no more; return how many. For the start of a platform.
+
+        The limiters clear up after themselves, but only what is of a rate still in use,
+        and only once they are used enough. This goes by the names, so it also
+        removes what a rate since changed left, and what was named without a secret.
+        Never raises: a store that cannot be swept is no reason not to start.
+        """
+        gone, now = 0, self._clock()
+        try:
+            names = list(islice(iter(self._store), at_most))
+        except Exception:  # noqa: BLE001 - said, and tried again at the next start
+            _logger.warning("enlace_auth: the rate limits cannot be listed to sweep")
+            return 0
+        for name in names:
+            try:
+                if self._counts_no_more(name, now):
+                    del self._store[name]
+                    gone += 1
+            except Exception:  # noqa: BLE001 - raced, or not ours to read: skip it
+                pass
+        return gone
+
+    def _counts_no_more(self, name: str, now: float) -> bool:
+        if _LEGACY_KEY.fullmatch(str(name)):
+            return _is_legacy_entry(name, self._store[name])
+        entry = _ENTRY.fullmatch(str(name))
+        if entry is None:
+            return False
+        if entry["whose"] is None:
+            return True
+        try:
+            times = self._store[name]
+            return now - max(times) >= float(entry["window"])
+        except (KeyError, TypeError, ValueError):  # damaged: it counts as no hit
+            return True

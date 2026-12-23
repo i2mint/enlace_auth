@@ -27,7 +27,7 @@ from enlace_auth.auth.pages import (
 )
 from enlace_auth.conditions.pages import render_ask_page, render_mine_page, texts
 from enlace_auth.conditions.service import CONDITIONS_PATH, AppConditions, Ask
-from enlace_auth.ratelimit import SlidingWindowLimiter
+from enlace_auth.ratelimit import AccountKey, SlidingWindowLimiter
 from enlace_auth.signup.texts import pick_lang
 
 _logger = logging.getLogger("enlace_auth")
@@ -80,7 +80,7 @@ def make_conditions_router(
     allow = rate_limiter or SlidingWindowLimiter({})
 
     def _limit(subject: str) -> None:
-        key = f"conditions:{subject}"
+        key = AccountKey(f"conditions:{subject}", account=subject)
         if not allow(key, limit=change_limit, window=change_window_seconds):
             raise HTTPException(status_code=429, detail="Too many requests; slow down.")
 
