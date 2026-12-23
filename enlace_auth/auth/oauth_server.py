@@ -61,6 +61,7 @@ from enlace_auth.auth.cookies import sign_cookie, verify_cookie
 from enlace_auth.auth.revocation import (
     RevocationUnknown,
     authorized_before_revocation,
+    read_mark,
     refresh_tombstone_ttl,
     revoke_refresh_family,
     revoked_family_key,
@@ -150,14 +151,19 @@ def _sweep_expired(
     """
     cursor = {} if cursor is None else cursor
     removed = 0
-    refused: Optional[OSError] = None
+    refused: list[OSError] = []
     # islice over the ITERATOR, never list(store): materialising every key
     # first pays the full O(n) directory walk on a request path regardless of
     # the limit, which is a denial-of-service handle on an unauthenticated
     # endpoint once the store is large.
     start = cursor.get("pos", 0)
-    walked = 0
-    for key in list(islice(iter(store), start, start + limit)):
+    walked, at_the_end = 0, False
+    try:
+        keys = list(islice(iter(store), start, start + limit))
+        at_the_end = len(keys) < limit
+    except OSError as error:
+        keys, refused = [], [error]
+    for key in keys:
         walked += 1
         try:
             record = store[key]
@@ -168,23 +174,24 @@ def _sweep_expired(
         except KeyError:  # concurrent delete — nothing to do
             continue
         except OSError as error:
-            refused = error
+            refused.append(error)
             if not isinstance(error, PermissionError):
-                break  # not of this record: the next ones would fail alike
-    if refused is not None:
+                # Maybe not of this record alone: leave the store, and go on behind it.
+                at_the_end = walked == len(keys) and at_the_end
+                break
+    for error in refused:
         cursor["refused"] = True
         said = cursor.setdefault("said", set())
-        if refused.errno not in said:
-            said.add(refused.errno)
+        if error.errno not in said:
+            said.add(error.errno)
             _logger.warning(
                 "oauth: some records of the %s cannot be read or removed (%s), so they "
                 "stay when they expire; if it is a permission, check who owns the "
                 "files of that store",
                 cursor.get("of", "authorization server"),
-                refused.strerror or type(refused).__name__,
+                error.strerror or type(error).__name__,
             )
-    # Short read means we reached the end; start over next time.
-    at_the_end = walked < limit
+    # Start over when the end was reached.
     cursor["pos"] = 0 if at_the_end else start + walked
     if at_the_end and not cursor.pop("refused", False):
         cursor.pop("said", None)  # over: say it again when it comes back
@@ -380,6 +387,7 @@ def make_oauth_server_router(
     _local_claims: set[str] = set()
     _local_claim_lock = threading.Lock()
     _not_extended: set[str] = set()
+    _unread_marks: set[str] = set()
     _client_sweep_cursor: dict = {"pos": 0, "of": "registered clients"}
     _code_sweep_cursor: dict = {"pos": 0, "of": "authorization codes"}
     _refresh_sweep_cursor: dict = {"pos": 0, "of": "refresh tokens"}
@@ -465,9 +473,10 @@ def make_oauth_server_router(
                 raise
             # Its tombstone is written, so it has ended; what is left is refused.
             _logger.warning(
-                "oauth: refresh family %s is revoked, but not all its records could be "
-                "removed (%s)",
+                "oauth: revoked refresh family %s — %s — but not all its records could "
+                "be removed (%s)",
                 family,
+                reason,
                 error.strerror or type(error).__name__,
             )
             return 0
@@ -547,13 +556,17 @@ def make_oauth_server_router(
         return revoked_family_key(family)
 
     def _family_revoked(family: Optional[str]) -> bool:
-        """Whether *family* has a tombstone: also one that this server may not read."""
+        """Whether *family* has a tombstone: also one that this server may not read,
+        or that is damaged. That it is there says it all."""
         try:
-            return bool(family) and refresh_store.get(_revoked_key(family)) is not None
-        except PermissionError:
-            return True
-        except OSError as error:
-            raise RevocationUnknown(str(error)) from error
+            return (
+                bool(family)
+                and read_mark(refresh_store, _revoked_key(family)) is not None
+            )
+        except RevocationUnknown as unknown:
+            if isinstance(unknown.__cause__, (PermissionError, type(None))):
+                return True
+            raise
 
     def _authorized_before_revocation(record: dict) -> bool:
         """True if the subject's credentials changed after this family began."""
@@ -1079,11 +1092,15 @@ def make_oauth_server_router(
                 )
         except RevocationUnknown as unknown:
             # No token for this account until it can be read; the others go on.
-            _logger.error(
-                "oauth: whether a session was ended cannot be read (%s), so it gets no "
-                "token: check who owns the files of the refresh tokens' store",
-                getattr(unknown.__cause__, "strerror", None) or "unknown error",
-            )
+            if unknown.key not in _unread_marks:
+                _unread_marks.add(unknown.key)
+                _logger.error(
+                    "oauth: the mark %s of the refresh tokens' store cannot be read "
+                    "(%s), so the sessions it may have ended get no token: check who "
+                    "owns that file. Said once",
+                    unknown.key,
+                    unknown.why,
+                )
             return _cannot_tell("Whether this session was ended cannot be read now")
         return JSONResponse({"error": "unsupported_grant_type"}, status_code=400)
 
@@ -1211,7 +1228,8 @@ def make_oauth_server_router(
             now=now,
             # Not now: the credentials may have changed since the code was issued,
             # and the mark of that be written while this answer is being made.
-            # Nor later than now, should the clock have been set back.
+            # Nor later than now, should the clock have been set back: a change of
+            # credentials from before that then ends the session: rather that than not.
             auth_at=min(code_iat, now),
             binding=data.get("binding"),
         )

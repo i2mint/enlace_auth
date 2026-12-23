@@ -33,6 +33,7 @@ __all__ = [
     "authorized_before_revocation",
     "make_on_credentials_changed",
     "refresh_tombstone_ttl",
+    "read_mark",
     "revoke_refresh_family",
     "revoke_refresh_subject",
     "revoked_family_key",
@@ -73,7 +74,29 @@ def _marker_key(subject: str) -> str:
 
 
 class RevocationUnknown(Exception):
-    """There may be a mark that ends this session, but it cannot be read now."""
+    """There is a mark that may end this session, but it cannot be read now.
+
+    ``key`` is its key in the store (a hash, or a family's name: no credential).
+    """
+
+    def __init__(self, key: str, why: str):
+        super().__init__(f"{key}: {why}")
+        self.key, self.why = key, why
+
+
+def read_mark(refresh_store: MutableMapping[str, Any], key: str) -> Any:
+    """What is stored under *key*, or None when nothing is. :exc:`RevocationUnknown`
+    when something is that cannot be read, or that is damaged."""
+    try:
+        mark = refresh_store.get(key)
+        stored = getattr(refresh_store, "stored", None)
+        damaged = mark is None and callable(stored) and stored(key)
+    except Exception as error:  # noqa: BLE001 - whatever the store raises
+        why = getattr(error, "strerror", None) or type(error).__name__
+        raise RevocationUnknown(key, why) from error
+    if damaged:
+        raise RevocationUnknown(key, "it is damaged")
+    return mark
 
 
 def subject_revoked_before(
@@ -96,10 +119,7 @@ def subject_revoked_before(
     times = []
     # Its own, too, for an old key with capitals or spaces (``exact`` below).
     for key in dict.fromkeys((subject_marker_key(email), _marker_key(email))):
-        try:
-            record = refresh_store.get(key)
-        except Exception as error:  # noqa: BLE001 - whatever the store raises
-            raise RevocationUnknown(str(error)) from error
+        record = read_mark(refresh_store, key)
         value = record.get("revoked_before") if isinstance(record, dict) else None
         if isinstance(value, (int, float)):
             times.append(value)

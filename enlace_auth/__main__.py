@@ -856,25 +856,32 @@ def list_connector_sessions(*, json: bool = False, toml: str = "platform.toml"):
     from enlace_auth.auth.revocation import (
         RevocationUnknown,
         authorized_before_revocation,
+        read_mark,
         revoked_family_key,
     )
+    from enlace_auth.stores.backends import every_key
 
     store = _load_refresh_store(Path(toml))
     server = coerce_auth_config(PlatformConfig.from_toml(Path(toml)).auth).oauth_server
     lifetime = server.refresh_family_max_lifetime_seconds
     families: dict[str, dict] = {}
-    unread, now = 0, time.time()
+    unread, unknown, now = 0, set(), time.time()
 
     def ended(record: dict) -> bool:
         """Whether the server refuses it, though it has not removed it yet."""
         ends = [record.get(end) for end in ("exp", "family_exp")]
         return (
             any(isinstance(end, (int, float)) and 0 < end <= now for end in ends)
-            or store.get(revoked_family_key(record["family"])) is not None
+            or read_mark(store, revoked_family_key(record["family"])) is not None
             or authorized_before_revocation(store, record, family_max_lifetime=lifetime)
         )
 
-    for key in store:
+    try:
+        keys = every_key(store)
+    except OSError as e:
+        print(f"The store of connector sessions cannot be listed: {e}", file=sys.stderr)
+        sys.exit(1)
+    for key in keys:
         try:
             record = store[key]
             if not isinstance(record, dict) or record.get("consumed_at") is not None:
@@ -885,8 +892,11 @@ def list_connector_sessions(*, json: bool = False, toml: str = "platform.toml"):
                 continue
         except KeyError:
             continue
-        except (OSError, RevocationUnknown):
+        except OSError:
             unread += 1
+            continue
+        except RevocationUnknown:
+            unknown.add(record["family"])
             continue
         families[record.get("family", key)] = {
             "family": record.get("family"),
@@ -901,6 +911,12 @@ def list_connector_sessions(*, json: bool = False, toml: str = "platform.toml"):
         print(
             f"{unread} record(s) of the store cannot be read by this user: what they "
             "say is not in this list.",
+            file=sys.stderr,
+        )
+    if unknown:
+        print(
+            f"Not in this list either, for the mark that may have ended them cannot be "
+            f"read: {', '.join(sorted(unknown))}.",
             file=sys.stderr,
         )
     rows = sorted(

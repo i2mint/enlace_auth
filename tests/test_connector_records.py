@@ -177,8 +177,37 @@ def test_a_sweep_stops_at_a_store_that_fails(caplog):
             asked.append(key)
             raise TimeoutError(errno.ETIMEDOUT, "Operation timed out")
 
-    assert oauth_server._sweep_expired(Down(a={}, b={}, c={}), now=5) == 0
-    assert asked == ["a"] and "Operation timed out" in caplog.text
+    store, cursor = Down(a={}, b={}, c={}), {}
+    for so_far in ("a", "ab", "abc", "abca"):  # each time behind where it stopped
+        assert oauth_server._sweep_expired(store, now=5, cursor=cursor) == 0
+        assert asked == list(so_far)
+    assert caplog.text.count("Operation timed out") == 1
+
+    class Gone(dict):
+        def __iter__(self):
+            raise TimeoutError(errno.ETIMEDOUT, "Operation timed out")
+
+    assert oauth_server._sweep_expired(Gone(a={"exp": 1}), now=5) == 0
+
+
+@pytest.mark.parametrize("damaged", ["mark", "tombstone"])
+def test_a_damaged_mark_is_not_none(tmp_path, damaged):
+    stores = make_file_store_factory(str(tmp_path / "stores"))
+    store = stores("refresh")
+    client, cookie = _build(tmp_path, refresh_store=store)
+    cid = _register(client)
+    token = _flow(client, cookie, cid=cid)["refresh_token"]
+    (family,) = {store[key]["family"] for key in store}
+    key = subject_marker_key(EMAIL) if damaged == "mark" else revoked_family_key(family)
+    store[key] = {"revoked_before": 1}
+    (file,) = [
+        path
+        for path in (tmp_path / "stores" / "refresh").iterdir()
+        if '"revoked_before"' in path.read_text()
+    ]
+    file.write_text("")
+    r = _refresh(client, token, cid)
+    assert r.status_code == (503 if damaged == "mark" else 400), r.text
 
 
 def _give_code(client, cookie, *, cid):
@@ -203,7 +232,8 @@ def test_a_mark_that_cannot_be_read_gives_no_token_to_its_account(tmp_path, capl
     ):
         assert r.status_code == 503, r.text
         assert r.json()["error"] == "temporarily_unavailable"
-    assert "cannot be read (Permission denied)" in caplog.text
+    said = f"{mark} of the refresh tokens' store cannot be read (Permission denied)"
+    assert caplog.text.count(said) == 1
     # Nothing was spent: when it can be read, it says that they go on.
     store.unread = frozenset()
     assert _refresh(client, token, cid).status_code == 200
@@ -224,7 +254,7 @@ def test_a_tombstone_that_may_not_be_read_is_one(tmp_path):
     assert r.status_code == 400 and r.json()["error"] == "invalid_grant"
 
 
-def test_a_replay_is_answered_beside_a_record_that_may_not_be_read(tmp_path):
+def test_a_replay_is_answered_beside_a_record_that_may_not_be_read(tmp_path, caplog):
     store = _Closed()
     client, cookie = _build(tmp_path, refresh_store=store, refresh_reuse_grace=0)
     cid = _register(client)
@@ -234,6 +264,7 @@ def test_a_replay_is_answered_beside_a_record_that_may_not_be_read(tmp_path):
     for spent in (token, after):
         r = _refresh(client, spent, cid)
         assert r.status_code == 400 and r.json()["error"] == "invalid_grant"
+    assert "a spent refresh token was replayed" in caplog.text
 
 
 def test_a_revocation_does_all_it_can_and_then_says_what_it_could_not():
@@ -373,11 +404,24 @@ def test_the_list_says_that_it_may_not_read_all(tmp_path, capsys):
     toml, store = _sessions(tmp_path)
     _seed_family(store, family="f1", email=EMAIL)
     _seed_family(store, family="f2", email=EMAIL)
+    _seed_family(store, family="f3", email="bea@example.com")
     (closed,) = tmp_path.rglob("hash-f2-live")
-    closed.chmod(0)
+    revoke_refresh_subject(store, "bea@example.com", reason="t", tombstone_ttl=60)
+    _seed_family(store, family="f4", email="bea@example.com")
+    (mark,) = tmp_path.rglob(subject_marker_key("bea@example.com").replace(":", "*"))
+    closed.chmod(0), mark.chmod(0)
     try:
         list_connector_sessions(toml=toml)
     finally:
-        closed.chmod(0o600)
+        closed.chmod(0o600), mark.chmod(0o600)
     said = capsys.readouterr()
-    assert "family=f1" in said.out and "1 record(s)" in said.err
+    assert "family=f1" in said.out and "f4" not in said.out
+    assert "2 record(s)" in said.err and "cannot be read: f4." in said.err
+    folder = closed.parent
+    folder.chmod(0o300)
+    try:
+        with pytest.raises(SystemExit):
+            list_connector_sessions(toml=toml)
+    finally:
+        folder.chmod(0o700)
+    assert "cannot be listed" in capsys.readouterr().err
