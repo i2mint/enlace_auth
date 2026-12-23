@@ -424,6 +424,9 @@ class DisplayNames:
                 self.names[account] = {"name": name, "at": self._clock()}
             else:
                 self._forget(account)
+            if not self._account_exists(account):  # deleted without waiting for it
+                self._forget(account)
+                raise DisplayNameError("There is no such account.")
         return name
 
     def release_account(self, account: str, *, exact: bool = False) -> int:

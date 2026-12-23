@@ -3,6 +3,8 @@ alone, and a username or display name is not written for whoever has the address
 
 from __future__ import annotations
 
+import time
+
 import pytest
 
 import enlace_auth.__main__ as cli
@@ -58,7 +60,9 @@ class _Platform:
         self.give(live)
         self.shares.share("practice", live, BOB)
         self.shares.share("practice", BOB, live)
-        self.links.create("practice", live, prefixes=["a/"], expires_at=None)
+        self.links.create(
+            "practice", live, prefixes=["a/"], expires_at=time.time() + 60
+        )
         self.grants.grant("practice", live)
         self.handles.claim(live, "annie")
         self.names.set(live, "Ann Lee")
