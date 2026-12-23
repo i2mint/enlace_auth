@@ -54,6 +54,7 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass
+from types import MappingProxyType
 from typing import Any, Callable, Iterable, Mapping, Optional
 from urllib.parse import unquote
 
@@ -878,12 +879,18 @@ class CSRFMiddleware:
             "/auth/login/",
             "/api/",
         ),
+        exempt_mounts: Mapping[str, Iterable[str]] = MappingProxyType({}),
         enforce_prefixes: Iterable[str] = (),
         mint_prefixes: Optional[Iterable[str]] = None,
         mint_never: Iterable[str] = (),
         secure: bool = False,
     ):
-        """``enforce_prefixes`` are checked even under an exempt prefix: the per-user
+        """``exempt_mounts``: ``{mount: [prefixes in it that are still checked]}``
+        for apps whose every path is exempt (``""`` is the site root). The prefixes are
+        matched as ``enforce_prefixes`` are; unlike them, they leave alone what
+        ``exempt_prefixes`` names.
+
+        ``enforce_prefixes`` are checked even under an exempt prefix: the per-user
         store routes (``/api/{app}/store``) sit under ``/api/`` but carry data a
         share can expose to someone else's cookie, so they never skip the check,
         and neither do the paths an app opts in with app.toml ``csrf``
@@ -912,11 +919,24 @@ class CSRFMiddleware:
             )
         self._header = header_name.lower().encode("latin-1")
         self._exempt = tuple(exempt_prefixes)
+        self._exempt_mounts = {
+            mount.rstrip("/"): tuple(p.rstrip("/").lower() for p in kept)
+            for mount, kept in exempt_mounts.items()
+        }
         self._mint_never = tuple(p.rstrip("/") for p in mint_never)
         self._mint = (
             None
             if mint_prefixes is None
             else tuple(p.rstrip("/") for p in mint_prefixes)
+        )
+
+    def _is_exempt(self, path: str) -> bool:
+        """Whether a state-changing request to *path* needs no token."""
+        if _under_any(path, self._enforce):
+            return False
+        return any(path.startswith(p) for p in self._exempt) or any(
+            path.startswith(mount + "/") and not _under_any(path, kept)
+            for mount, kept in self._exempt_mounts.items()
         )
 
     def _may_mint(self, path: str) -> bool:
@@ -946,9 +966,7 @@ class CSRFMiddleware:
         path = scope.get("path", "/")
 
         # Exempt paths skip the check entirely.
-        is_exempt = any(path.startswith(p) for p in self._exempt) and not _under_any(
-            path, self._enforce
-        )
+        is_exempt = self._is_exempt(path)
 
         cookies = _get_cookies(scope)
         existing = cookies.get(self._cookie)

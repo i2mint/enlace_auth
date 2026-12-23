@@ -764,6 +764,42 @@ def confined_csrf_prefixes(apps, *, platform_prefixes: Iterable[str]) -> list[st
     return out
 
 
+def proxied_mounts(apps) -> dict[str, list[str]]:
+    """Where each proxied app is served, with what in there is not its own.
+
+    A ``process`` or ``external`` app is a black box that cannot take part in the CSRF
+    check, so its paths are exempt from it: its own, not the platform's or another
+    app's that lie inside its mount, as all of them do for one at the site root.
+
+    >>> from types import SimpleNamespace as App
+    >>> site = App(name="site", route_prefix="/", mode="external")
+    >>> ed = App(name="ed", route_prefix="/api/ed", mode="asgi")
+    >>> proxied_mounts([site, ed])
+    {'': ['/auth', '/_admin', '/_apps', '/_meta', '/ed', '/api/ed']}
+    >>> proxied_mounts([App(name="raw", route_prefix="/api/raw", mode="process"), ed])
+    {'/api/raw': []}
+    """
+    from enlace.response_headers import app_mounts
+
+    def inside(prefix: str, mount: str) -> bool:
+        return prefix.lower().startswith(mount.lower() + "/")
+
+    apps = list(apps)
+    out = {}
+    for app in apps:
+        if getattr(app, "mode", "asgi") not in ("process", "external"):
+            continue
+        mount = app.route_prefix.rstrip("/")
+        # Not "/api": the platform has nothing of its own there but the stores, which
+        # are checked whatever is exempt.
+        platform = [p for p in PLATFORM_PREFIXES if p != "/api"]
+        others = [m for a in apps if a is not app for m in app_mounts(a)]
+        out[mount] = [p for p in platform if p == mount.lower() or inside(p, mount)] + [
+            m for m in others if inside(m, mount)
+        ]
+    return out
+
+
 def _public_base_url(config, auth_cfg) -> Optional[str]:
     """The platform's public origin, if the config pins one.
 
@@ -1883,9 +1919,8 @@ def wire(parent: "FastAPI", config) -> None:
         parent.include_router(make_admin_ui_router())
 
     # CSRF exempt prefixes: the default exempts /api/ (asgi-mode sub-app APIs
-    # mounted at the conventional prefix). Non-asgi modes (process/external)
-    # proxy to a black-box upstream that can't participate in enlace's
-    # double-submit flow, so their entire mount prefix must also be exempt.
+    # mounted at the conventional prefix). What a process or external app is served
+    # at is exempt too, but for what is not its own there (``proxied_mounts``).
     csrf_exempt = ["/auth/callback", "/auth/login/", "/api/"]
     if passkeys:
         # A backend redeems a step-up proof with no cookie at all: the proof in
@@ -1903,13 +1938,6 @@ def wire(parent: "FastAPI", config) -> None:
         csrf_exempt.append("/auth/oauth/")
     # What the platform itself owns; no app's ``csrf`` may cover it (#110).
     platform_prefixes = [*PLATFORM_PREFIXES, *csrf_exempt]
-    for app in getattr(config, "apps", []):
-        if getattr(app, "mode", "asgi") in ("process", "external"):
-            prefix = app.route_prefix
-            if not prefix.endswith("/"):
-                prefix = prefix + "/"
-            if prefix not in csrf_exempt:
-                csrf_exempt.append(prefix)
 
     # The CSRF cookie is minted only where a state-changing request can follow:
     # the auth routes (``/auth/csrf`` is where every client fetches its token),
@@ -1936,6 +1964,7 @@ def wire(parent: "FastAPI", config) -> None:
         CSRFMiddleware,
         signing_key=signing_key,
         exempt_prefixes=csrf_exempt,
+        exempt_mounts=proxied_mounts(getattr(config, "apps", [])),
         # The store routes always, and every path an app opted in with app.toml
         # ``csrf`` (#110), even under the exempt /api/ and proxied prefixes.
         enforce_prefixes=[f"/api/{name}/store" for name in sorted(store_apps)]
