@@ -187,8 +187,11 @@ def test_a_visit_with_a_host_only_shared_pass_moves_it(platform):
     assert (r.status_code, r.headers["location"]) == (303, f"{APP_HOST}/shr/page")
     moved = _set_cookie(r, "shared_auth_shr")
     assert moved.startswith(f"{held};") and f"Domain={DOMAIN}" in moved
-    there = platform(base_url=APP_HOST).get("/shr/page", headers={"cookie": held})
-    assert there.status_code == 200
+    stays = old.get("/auth/shared-login?app=shr", headers={"cookie": held})
+    assert stays.status_code == 303 and not _session_cookies(stays, "shared_auth_shr")
+    there = platform(base_url=APP_HOST)
+    assert there.get("/api/shr/page", headers={"cookie": held}).status_code == 200
+    assert there.get("/api/shr/page").status_code == 401
 
 
 def test_a_signed_out_visit_to_the_sign_in_page_sets_nothing(platform):

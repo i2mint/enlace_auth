@@ -200,7 +200,7 @@ def make_passkey_router(
         """
         email = _signed_in(request)
         sid, record = _session(request)
-        if not isinstance(record, dict) or record.get("email") != email:
+        if not isinstance(record, dict) or not same_account(record.get("email"), email):
             record = {}  # not the session that signed this request in
         created = record.get("created_at")
         if not isinstance(created, (int, float)) or (

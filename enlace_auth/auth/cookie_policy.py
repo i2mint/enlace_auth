@@ -92,6 +92,9 @@ def request_port(headers) -> Optional[str]:
 def cookies_named(headers, name: str) -> list[str]:
     """Every *name* cookie a request carries, in the order the browser sent them.
 
+    *headers* is an ASGI header list or a mapping. As the gate, it reads one ``Cookie``
+    header, and a value as it is written (quotes are part of it).
+
     >>> cookies_named({"cookie": "s=a; t=x; s=b"}, "s")
     ['a', 'b']
     >>> cookies_named([(b"Cookie", b"s=a; t=x; s=b")], "s")
@@ -236,6 +239,19 @@ class CookiePolicy:
         """Append :meth:`set_headers` to a Starlette *response*."""
         for header in self.set_headers(name, value, **kwargs):
             response.headers.append("set-cookie", header)
+
+    def move_to_domain(
+        self, request, response, name: str, value: str, *, max_age: int
+    ) -> None:
+        """Put a host-only *name* cookie of *request*, still good, on the domain.
+
+        One from before ``cookie_domain`` was set never reaches the apps' own hosts.
+        The signed *value* stays as it is, so its age does too. Off the domain, or
+        with none set, there is nothing to do.
+        """
+        host = request_host(request.headers)
+        if self.domain_for(host):
+            self.set_cookie(response, name, value, max_age=max_age, host=host)
 
     def clear_cookie(self, response, name: str, *, path: str = "/") -> None:
         """Append :meth:`clear_headers` to a Starlette *response*."""

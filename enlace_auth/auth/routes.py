@@ -257,9 +257,7 @@ def make_auth_router(
                 status_code=404,
                 headers=_BY_LANGUAGE,
             )
-        # The gate's own check, on the cookie it reads (the first): were this page to
-        # see a pass where the gate sees none, they would send the browser back and
-        # forth for ever.
+        # The gate's own check, on the cookie it reads (the first).
         pass_name = shared_cookie_name(app)
         shared_pass = first_cookie(request.headers, pass_name) or ""
         if holds_shared_pass(
@@ -270,13 +268,9 @@ def make_auth_router(
             max_age=session_max_age,
         ):
             response = RedirectResponse(next_url, status_code=303)
-            # As the sign-in page does: a pass from before ``cookie_domain`` was set is
-            # this host's alone, and the app's own host has to get it too.
-            host = request_host(request.headers)
-            if cookies.domain_for(host):
-                cookies.set_cookie(
-                    response, pass_name, shared_pass, max_age=session_max_age, host=host
-                )
+            cookies.move_to_domain(
+                request, response, pass_name, shared_pass, max_age=session_max_age
+            )
             return response
         return HTMLResponse(
             pages.render_shared_login_page(app=app, next_url=next_url, lang=lang),
@@ -374,17 +368,11 @@ def make_auth_router(
         next_url = _safe_next(request)
         if getattr(request.state, "user_id", None):
             response = RedirectResponse(next_url, status_code=303)
-            host = request_host(request.headers)
             # The cookie the gate authenticated (the first), never a duplicate a
             # sibling host planted after it.
-            token = first_cookie(request.headers, cookie_name)
-            if token and cookies.domain_for(host):
-                # A session from before cookie_domain was set is host-only, so
-                # the apps' hosts never see it: move it onto the domain (same
-                # signed value, so its age is unchanged) instead of asking for
-                # a new sign-in. set_cookie clears the host-only one first.
-                cookies.set_cookie(
-                    response, cookie_name, token, max_age=session_max_age, host=host
+            if token := first_cookie(request.headers, cookie_name):
+                cookies.move_to_domain(
+                    request, response, cookie_name, token, max_age=session_max_age
                 )
             return response
         extras = login_page_extras(request, next_url) if login_page_extras else {}

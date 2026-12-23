@@ -11,6 +11,7 @@ import textwrap
 import time
 
 import pytest
+from itsdangerous import TimestampSigner
 
 pytest.importorskip("joserfc")
 pytest.importorskip("multipart")
@@ -18,14 +19,19 @@ pytest.importorskip("multipart")
 from enlace.base import PlatformConfig  # noqa: E402
 from enlace.compose import build_backend  # noqa: E402
 from enlace.discover import discover_apps  # noqa: E402
+from fastapi import FastAPI  # noqa: E402
 from starlette.testclient import TestClient  # noqa: E402
 
 from enlace_auth import plugin as auth_plugin  # noqa: E402
-from enlace_auth.auth import hash_password  # noqa: E402
+from enlace_auth.auth import hash_password, oauth  # noqa: E402
 from enlace_auth.auth.cookies import sign_cookie, verify_cookie  # noqa: E402
 from enlace_auth.auth.sessions import SessionStore  # noqa: E402
+from enlace_auth.config import OAuthProviderConfig  # noqa: E402
+from enlace_auth.passkeys.core import PasskeyService, RelyingParty  # noqa: E402
+from enlace_auth.passkeys.routes import make_passkey_router  # noqa: E402
 from enlace_auth.stores import make_file_store_factory  # noqa: E402
 from tests.test_admin import _seed_account  # noqa: E402
+from tests.test_oauth import _make_app  # noqa: E402
 from tests.test_oauth_server import _pkce  # noqa: E402
 
 KEY = "one-session-key-32bytes-minimum-len!"
@@ -45,7 +51,8 @@ SERVER = textwrap.dedent(
 
 
 @pytest.fixture
-def platform(tmp_path, monkeypatch):
+def platform(tmp_path, monkeypatch, request):
+    """A client of it; ``parametrize("platform", [{...}], indirect=True)`` adds auth."""
     monkeypatch.setenv("ENLACE_SIGNING_KEY", KEY)
     monkeypatch.setenv("SHARED_PW", hash_password(SHARED))
     apps_dir, root = tmp_path / "apps", tmp_path / "platform"
@@ -65,6 +72,7 @@ def platform(tmp_path, monkeypatch):
             "secure_cookies": False,
             "stores": {"backend": "file", "path": str(root)},
             "passkeys": {"enabled": True, "origins": ["https://testserver"]},
+            **getattr(request, "param", {}),
             "oauth_server": {
                 "enabled": True,
                 "key_dir": str(tmp_path / "keys"),
@@ -122,15 +130,14 @@ def test_a_passkey_sign_in_is_that_of_the_account_asking(platform):
     assert _passkey_options(platform, _headers(by_passkey, other)).status_code == 200
 
 
-def test_the_consent_page_names_the_account_the_gate_sees(platform):
-    _, ann = _session(platform, ANN)
-    _, bea = _session(platform, BEA)
-    cid = platform.post(
+def _consent_request(client) -> dict:
+    """What a newly registered connector asks ``/auth/oauth/authorize`` with."""
+    registered = client.post(
         "/auth/oauth/register", json={"redirect_uris": [REDIRECT]}
-    ).json()["client_id"]
-    params = {
+    ).json()
+    return {
         "response_type": "code",
-        "client_id": cid,
+        "client_id": registered["client_id"],
         "redirect_uri": REDIRECT,
         "code_challenge": _pkce()[1],
         "code_challenge_method": "S256",
@@ -138,6 +145,12 @@ def test_the_consent_page_names_the_account_the_gate_sees(platform):
         "scope": "mcp:read",
         "resource": RESOURCE,
     }
+
+
+def test_the_consent_page_names_the_account_the_gate_sees(platform):
+    _, ann = _session(platform, ANN)
+    _, bea = _session(platform, BEA)
+    params = _consent_request(platform)
     headers = _headers(ann, bea)
     assert platform.get("/auth/whoami", headers=headers).json()["email"] == ANN
     page = platform.get("/auth/oauth/authorize", params=params, headers=headers)
@@ -187,3 +200,76 @@ def test_the_shared_password_page_sees_the_pass_the_gate_sees(platform):
         gate = platform.get("/api/shr/ping", headers=headers).status_code
         page = platform.get("/auth/shared-login?app=shr", headers=headers).status_code
         assert (gate, page) == ((200, 303) if opens else (401, 200))
+
+
+@pytest.mark.parametrize(
+    "platform", [{"session_max_age_seconds": 600}], indirect=True, ids=["ten minutes"]
+)
+def test_a_session_cookie_lives_as_long_as_the_platform_says(platform, monkeypatch):
+    params = _consent_request(platform)
+
+    def signed(ago: int) -> dict:
+        with monkeypatch.context() as patch:
+            then = int(time.time()) - ago
+            patch.setattr(TimestampSigner, "get_timestamp", lambda self: then)
+            _, value = _session(platform, ANN)
+        return _headers(value)
+
+    for ago, email, page in ((500, ANN, 200), (700, None, 302)):
+        headers = signed(ago)
+        assert platform.get("/auth/whoami", headers=headers).json()["email"] == email
+        r = platform.get("/auth/oauth/authorize", params=params, headers=headers)
+        assert r.status_code == page, ago
+        r = _passkey_options(platform, headers)
+        assert r.status_code == (200 if email else 401), ago
+    r = platform.post(
+        "/auth/login", json={"email": ANN, "password": PW}, headers=_headers()
+    )
+    assert "Max-Age=600" in r.headers["set-cookie"]
+
+
+def test_the_session_and_the_gate_must_mean_one_account():
+    """For a gate that is not the platform's, which may write an address otherwise."""
+    sessions = SessionStore({})
+    sid = sessions.create(user_id=ANN, email=ANN)
+    service = PasskeyService({}, signing_key=KEY)
+    app = FastAPI()
+    app.include_router(
+        make_passkey_router(
+            service=service,
+            session_store=sessions,
+            user_store={ANN: {}, BEA: {}},
+            signing_key=KEY,
+            relying_party=lambda _: RelyingParty(
+                id="testserver", name="Test", origins=("https://testserver",)
+            ),
+        )
+    )
+
+    @app.middleware("http")
+    async def gate(request, call_next):
+        request.state.user_email = request.headers["x-user"]
+        return await call_next(request)
+
+    client = TestClient(app, base_url="https://testserver")
+    cookies = _headers(sign_cookie(sid, KEY, salt="session"))
+    for user, status in ((ANN, 200), ("Ann@Example.com", 200), (BEA, 403)):
+        r = _passkey_options(client, {**cookies, "x-user": user})
+        assert r.status_code == status, (user, r.text)
+
+
+def test_an_oauth_sign_in_goes_on_the_cookie_domain(monkeypatch):
+    make = oauth.make_oauth_router
+    monkeypatch.setattr(
+        oauth,
+        "make_oauth_router",
+        lambda **kwargs: make(**kwargs, cookie_domain="apps.example.com"),
+    )
+    google = OAuthProviderConfig(client_id_env="G_ID", client_secret_env="G_SECRET")
+    app, _ = _make_app({"google": google}, {}, SessionStore({}))
+    r = TestClient(app, base_url="https://apps.example.com").get(
+        "/auth/callback/google"
+    )
+    cookies = r.headers.get_list("set-cookie")
+    (cookie,) = [c for c in cookies if "enlace_session=" in c and "Max-Age=0" not in c]
+    assert "Domain=apps.example.com" in cookie
