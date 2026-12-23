@@ -84,11 +84,11 @@ def _make_is_active(user_backend):
     is grounds for revocation; the resource allowlist still gates everything
     either way.
     """
-    from enlace_auth.auth.accounts import is_disabled
+    from enlace_auth.auth.accounts import is_disabled, reads_as_another
 
     def is_active(email: str) -> bool:
         try:
-            if email not in user_backend:
+            if email not in user_backend or reads_as_another(user_backend, email):
                 return False
             return not is_disabled(user_backend.get(email))
         except Exception:  # noqa: BLE001 - availability beats eager revocation
@@ -1309,12 +1309,16 @@ def wire(parent: "FastAPI", config) -> None:
 
         return passkey_records.count(email, purpose=ANY_PURPOSE)
 
+    from enlace_auth.auth.accounts import reads_as_another
+
     session_store = SessionStore(
         session_backend,
         max_age=auth_cfg.session_max_age_seconds,
         sign_ins=platform_factory("sign_ins"),
         # Every sign-in path asks this before opening a session (open_session).
         admit=passkeys["admit"] if passkeys else None,
+        # What it makes would be the other account's.
+        usable=lambda email: not reads_as_another(user_backend, email),
     )
 
     # Runtime per-app access grants (additive, optional UTC expiry). Lives beside

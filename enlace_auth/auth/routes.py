@@ -152,7 +152,7 @@ def make_auth_router(
             ``Host`` header, which the requester controls -- a forged ``Host``
             would mail the victim a link that hands their reset token to
             another site, unless a proxy in front only forwards known hosts.
-        on_credentials_changed: ``hook(email, *, keep=None)`` called after a
+        on_credentials_changed: ``hook(email, *, keep=None, ...)`` called after a
             password change or reset. Defaults to revoking the account's
             browser sessions only; the plugin injects one that also revokes the
             account's OAuth connector refresh families (see

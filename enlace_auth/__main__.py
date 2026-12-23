@@ -39,6 +39,7 @@ from __future__ import annotations
 
 import json as json_module
 import secrets
+import shlex
 import sys
 from getpass import getpass
 from pathlib import Path
@@ -245,7 +246,7 @@ def list_users(*, json: bool = False, toml: str = "platform.toml"):
     for email, left in unfinished_deletions(store).items():
         print(
             f"{email} is deleted, but not all of it ({', '.join(left) or 'stopped'}): "
-            f"run `enlace-auth delete-user {email}` again.",
+            f"run `enlace-auth delete-user {shlex.quote(email)}` again.",
             file=sys.stderr,
         )
     if json:
@@ -332,10 +333,10 @@ def add_user(email: str, *, toml: str = "platform.toml"):
         if not store.add(key, record):
             print(f"User {key!r} was created meanwhile.", file=sys.stderr)
             sys.exit(1)
-    except AddressHeld:
+    except AddressHeld as e:
         print(
             f"The last account of {key} is not completely deleted: finish that first, "
-            f"with `enlace-auth delete-user {key}`.",
+            f"with `enlace-auth delete-user {shlex.quote(e.held)}`.",
             file=sys.stderr,
         )
         sys.exit(1)
@@ -465,7 +466,7 @@ def delete_user(
         # Never by itself: this may be a retry of a deletion that somebody finished.
         print(
             f"No user {typed!r} in store, but there is {key!r}: to delete that one, "
-            f"run `enlace-auth delete-user {key}`.",
+            f"run `enlace-auth delete-user {shlex.quote(key)}`.",
             file=sys.stderr,
         )
         sys.exit(1)

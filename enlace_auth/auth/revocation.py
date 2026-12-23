@@ -63,8 +63,11 @@ def revoked_family_key(family: str) -> str:
 
 def subject_marker_key(email: str) -> str:
     """Store key of the marker that says "nothing *email* authorized before T"."""
-    digest = hashlib.sha256(email.lower().encode()).hexdigest()
-    return f"subject:{digest}"
+    return _marker_key(email.lower())
+
+
+def _marker_key(subject: str) -> str:
+    return f"subject:{hashlib.sha256(subject.encode()).hexdigest()}"
 
 
 def subject_revoked_before(
@@ -81,12 +84,17 @@ def subject_revoked_before(
     """
     if refresh_store is None or not email:
         return None
-    try:
-        record = refresh_store.get(subject_marker_key(email))
-    except Exception:  # noqa: BLE001 - an unreadable marker is no marker
-        return None
-    value = (record or {}).get("revoked_before") if isinstance(record, dict) else None
-    return value if isinstance(value, (int, float)) else None
+    times = []
+    # Its own, too, for an old key with capitals or spaces (``exact`` below).
+    for key in dict.fromkeys((subject_marker_key(email), _marker_key(email))):
+        try:
+            record = refresh_store.get(key)
+        except Exception:  # noqa: BLE001 - an unreadable marker is no marker
+            continue
+        value = record.get("revoked_before") if isinstance(record, dict) else None
+        if isinstance(value, (int, float)):
+            times.append(value)
+    return max(times, default=None)
 
 
 def refresh_tombstone_ttl(
@@ -160,21 +168,19 @@ def revoke_refresh_subject(
     unredeemed authorization codes from *code_store* when given. Access JWTs
     already issued are self-contained and live out their (short) TTL.
 
-    *exact* matches the subject letter for letter, and writes no marker: that one goes
-    by the address in lower case, which is then another account's. Only for an account
-    that is being deleted: what races it is refused because the account is gone.
+    *exact* matches the subject letter for letter, and the marker is for that spelling
+    only: the address in lower case is then another account's.
     """
     if not email:
         raise ValueError("revoke_refresh_subject needs a non-empty email")
     read = str if exact else str.lower
     target = read(email)
     now = int(time.time()) if now is None else now
-    if not exact:
-        refresh_store[subject_marker_key(target)] = {
-            "revoked_before": now,
-            "reason": reason,
-            "exp": now + max(marker_ttl, tombstone_ttl),
-        }
+    refresh_store[_marker_key(target)] = {
+        "revoked_before": now,
+        "reason": reason,
+        "exp": now + max(marker_ttl, tombstone_ttl),
+    }
 
     def _is_subjects(record: Any) -> bool:
         subject = (record or {}).get("email") if isinstance(record, dict) else None

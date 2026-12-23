@@ -33,7 +33,11 @@ class SessionStore:
         sweep_interval: float = 3600.0,
         sign_ins: Optional[MutableMapping] = None,
         admit: Optional[Callable[[str, str], Optional[str]]] = None,
+        usable: Optional[Callable[[str], bool]] = None,
     ):
+        # *usable* ``(email) -> bool``: a session of an account that is not is no
+        # session (:meth:`get`), though it is still listed and revoked.
+        self._usable = usable
         # *admit* ``(email, method) -> None | reason`` may refuse a sign-in
         # before its session exists (see ``accounts.open_session``); the
         # platform passes the passkey-required policy.
@@ -141,6 +145,9 @@ class SessionStore:
             return None
         if not isinstance(value, dict):
             return None
+        email = value.get("email")
+        if self._usable is not None and isinstance(email, str):
+            return value if self._usable(email) else None
         return value
 
     def delete(self, session_id: str) -> bool:
