@@ -63,8 +63,8 @@ def render_provider_section(
 ) -> str:
     """The buttons of the outside providers, for a page without the email step.
 
-    *mode* and *providers* are as in :func:`render_email_section`. Empty when there is
-    no provider.
+    *mode* and *providers* are as in :func:`render_email_section`, and the note under
+    the buttons says the same of who may sign up. Empty when there is no provider.
     """
     if not providers:
         return ""
@@ -76,7 +76,14 @@ const NEXT = {_js_string(next_url)};
 {_PROVIDER_JS}
 }})();
 </script>"""
-    return legal + _provider_links(lang, providers) + script
+    note = _note(lang, mode, open_key="note_open_provider")
+    return legal + _provider_links(lang, providers) + note + script
+
+
+def _note(lang: str, mode: str, *, open_key: str = "note_open") -> str:
+    """Who may sign up, under the policy *mode*."""
+    key = {"open": open_key, "closed": "note_closed"}.get(mode, "note_invite")
+    return fill_template('<p class="muted">{note}</p>', note=t(lang, key))
 
 
 def _legal_note(lang: str, *, mode: str, terms_url, privacy_url) -> str:
@@ -124,7 +131,6 @@ def render_email_section(
     says sign-up is by invitation, a closed one says accounts come from the
     admin. *providers* are ``(label, href)`` pairs for external sign-in.
     """
-    note_key = {"open": "note_open", "closed": "note_closed"}.get(mode, "note_invite")
     legal = _legal_note(lang, mode=mode, terms_url=terms_url, privacy_url=privacy_url)
     form = fill_template(
         """<form id="ef" autocomplete="on">
@@ -144,15 +150,14 @@ def render_email_section(
   <p class="muted"><a href="#" id="e-restart">{other_label}</a></p>
 </form>
 <div id="emsg" class="msg"></div>
-<p class="muted">{note}</p>""",
+""",
         email_label=t(lang, "email"),
         hp=HONEYPOT_FIELD,
         continue_label=t(lang, "continue"),
         code_label=t(lang, "code"),
         verify_label=t(lang, "verify"),
         other_label=t(lang, "other_address"),
-        note=t(lang, note_key),
-    )
+    ) + _note(lang, mode)
     strings = {
         k: t(lang, k, minutes=code_minutes)
         for k in ("code_sent", "sending", "checking", "continue", "verify")

@@ -446,7 +446,8 @@ def render_login_page(
         passkey_section: trusted markup shown first (the passkey button and
             autofill from :mod:`enlace_auth.passkeys.pages`).
         provider_section: trusted markup shown under the password form (the buttons
-            of the outside providers, when no *email_section* holds them).
+            of the outside providers, when no *email_section* holds them). It
+            carries its own sign-up note too.
         head: trusted markup for the ``<head>`` (the link preview of the page
             asked for, from :mod:`enlace_auth.auth.link_previews`).
     """
@@ -457,7 +458,7 @@ def render_login_page(
 
     hint = (
         f'<p class="muted">{say("note_closed")}</p>'
-        if show_register_hint and not email_section
+        if show_register_hint and not (email_section or provider_section)
         else ""
     )
     password_form = f"""<form id="f" autocomplete="on">
