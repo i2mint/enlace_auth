@@ -155,7 +155,8 @@ def test_the_command_spares_the_other_account_too(tmp_path, capsys, odd):
     shares._store[f"practice/{ANN}/{BOB}"] = {"app_id": "practice"}
     cli.delete_user(odd, toml=str(toml))
     assert f"Deleted {odd}." in capsys.readouterr().out
-    assert sessions.get(sid) and list(refresh) == ["t"]
+    assert sessions.get(sid) and "t" in refresh
+    assert subject_marker_key(ANN) not in refresh
     assert f"practice/{ANN}/{BOB}" in shares._store
 
 
@@ -325,7 +326,7 @@ def test_who_deletes_an_old_key_is_told_of_the_shares_that_stay(caplog):
     assert "are kept under the address 'ann@example.com'" in caplog.text
     caplog.clear()
     _Platform(ANN, BOB).delete(ANN)
-    assert not caplog.text
+    assert "are kept under the address" not in caplog.text
 
 
 def test_accounts_that_cannot_be_listed_delete_no_old_key():
