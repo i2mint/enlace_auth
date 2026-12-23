@@ -152,7 +152,10 @@ def redirect_uri_problem(
         return "each redirect_uri must be a non-empty string"
     if len(uri) > MAX_REDIRECT_URI_LEN:
         return "redirect_uri is too long"
-    if any(c.isspace() or ord(c) < 0x20 or ord(c) == 0x7F for c in uri):
+    # Half a character (a lone surrogate) is one too: no answer can hold it.
+    if any(
+        c.isspace() or c < " " or c == "\x7f" or "\ud800" <= c <= "\udfff" for c in uri
+    ):
         return "redirect_uri must not contain whitespace or control characters"
     try:
         parts = urlsplit(uri)

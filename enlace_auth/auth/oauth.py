@@ -75,6 +75,7 @@ from enlace_auth.emails import (
     lowercase_folds_to_ascii,
     lowercase_misnames,
 )
+from enlace_auth.refusals import RefusalRoute
 from enlace_auth.signup.policy import app_from_next
 from enlace_auth.signup.texts import outside_refusal, pick_lang, t
 from enlace_auth.stores.validation import sanitize_key
@@ -481,7 +482,7 @@ def make_oauth_router(
 
     identities = identities or LinkedIdentities({}, user_store)
     oauth = _build_oauth_registry(providers)
-    router = APIRouter(prefix="/auth")
+    router = APIRouter(prefix="/auth", route_class=RefusalRoute)
 
     session_cookies = SessionCookies(
         cookie_name,

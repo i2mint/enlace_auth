@@ -28,6 +28,7 @@ from enlace_auth.auth.pages import (
 from enlace_auth.conditions.pages import render_ask_page, render_mine_page, texts
 from enlace_auth.conditions.service import CONDITIONS_PATH, AppConditions, Ask
 from enlace_auth.ratelimit import AccountKey, SlidingWindowLimiter
+from enlace_auth.refusals import RefusalRoute
 from enlace_auth.signup.texts import pick_lang
 
 _logger = logging.getLogger("enlace_auth")
@@ -75,7 +76,7 @@ def make_conditions_router(
     """
     from enlace_conditions import NotAcceptable, UnreadableLedger
 
-    router = APIRouter(prefix=CONDITIONS_PATH)
+    router = APIRouter(prefix=CONDITIONS_PATH, route_class=RefusalRoute)
     answers, registry = conditions.answers, conditions.registry
     allow = rate_limiter or SlidingWindowLimiter({})
 

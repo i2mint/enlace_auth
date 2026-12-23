@@ -31,10 +31,10 @@ from typing import Any, Callable, ContextManager, Optional, Union
 
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import JSONResponse
-from fastapi.routing import APIRoute
 from starlette.concurrency import run_in_threadpool
 from starlette.routing import BaseRoute, Match, NoMatchFound
 
+from enlace_auth.refusals import RefusalRoute
 from enlace_auth.stores.prefixed import PrefixedStore, json_size
 from enlace_auth.stores.saves import SaveLog, is_save_id
 from enlace_auth.stores.scope import in_scope
@@ -227,7 +227,7 @@ def owner_tag(
     return hashlib.sha256(raw).hexdigest()[:24]
 
 
-class _PrivateRoute(APIRoute):
+class _PrivateRoute(RefusalRoute):
     """A store route: every response and refusal carries ``PRIVATE_HEADERS``,
     ``X-Store-Owner`` once the request's store is known, and ``X-Saves`` once its
     value was looked at."""

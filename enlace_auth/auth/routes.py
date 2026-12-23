@@ -76,6 +76,7 @@ from enlace_auth.auth.revocation import (
 from enlace_auth.auth.sessions import SessionStore
 from enlace_auth.features import Principal
 from enlace_auth.ratelimit import AccountKey, FailureLimit
+from enlace_auth.refusals import RefusalRoute
 from enlace_auth.signup.texts import pick_lang, t
 
 _logger = logging.getLogger("enlace_auth")
@@ -207,7 +208,7 @@ def make_auth_router(
             returns its answer as ``features``, for an app in its ``declared``
             set only. ``None``: never a ``features`` field.
     """
-    router = APIRouter(prefix="/auth")
+    router = APIRouter(prefix="/auth", route_class=RefusalRoute)
     credentials_changed: CredentialsChanged = (
         on_credentials_changed or make_on_credentials_changed(session_store)
     )

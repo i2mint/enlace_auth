@@ -31,6 +31,7 @@ from pydantic import BaseModel, ConfigDict
 from enlace_auth.auth.end_dates import EndDateBody
 from enlace_auth.auth.grants import GrantError, parse_expires_at
 from enlace_auth.auth.shares import ShareError, ShareStore
+from enlace_auth.refusals import RefusalRoute
 
 
 class _ShareBody(EndDateBody):
@@ -85,7 +86,7 @@ def make_share_router(
     apps and ``user_store = true`` apps); a share in any other app is refused,
     since there would be nothing to share. A callable is re-read per request.
     """
-    router = APIRouter(prefix="/auth/shares")
+    router = APIRouter(prefix="/auth/shares", route_class=RefusalRoute)
 
     def _apps() -> set[str]:
         return set(store_apps() if callable(store_apps) else store_apps)

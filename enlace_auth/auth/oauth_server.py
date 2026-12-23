@@ -80,6 +80,7 @@ from enlace_auth.oauth_rules import (
 from enlace_auth.oauth_rules import (
     verify_pkce_s256 as _verify_pkce_s256,
 )
+from enlace_auth.refusals import RefusalRoute
 from enlace_auth.resource_policy import (
     ANY_ACCOUNT,
     check_require_consent,
@@ -627,7 +628,7 @@ def make_oauth_server_router(
             }
         )
 
-    router = APIRouter(tags=["oauth-server"])
+    router = APIRouter(tags=["oauth-server"], route_class=RefusalRoute)
     session_cookies = SessionCookies(
         cookie_name, signing_key=signing_key, max_age=session_max_age
     )
@@ -837,10 +838,13 @@ def make_oauth_server_router(
             granted = [g for g in supported if g in requested]
         else:
             granted = list(supported)
+        # A name that no answer can hold (NaN, half a character) is not kept.
+        name = body.get("client_name", "")
+        name = name.encode("utf-8", "replace").decode() if isinstance(name, str) else ""
         record = {
             "client_id": client_id,
             "redirect_uris": redirect_uris,
-            "client_name": body.get("client_name", ""),
+            "client_name": name,
             "grant_types": granted or ["authorization_code"],
             "response_types": ["code"],
             "token_endpoint_auth_method": "none",  # public client (PKCE)
