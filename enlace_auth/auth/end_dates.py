@@ -36,7 +36,7 @@ class EndDateBody(BaseModel):
     read_back: ClassVar[frozenset[str]] = frozenset()
 
     # A date ("YYYY-MM-DD", end of day UTC) or full ISO-8601 timestamp, or the epoch
-    # seconds of a record; null / omitted means never.
+    # seconds of a record; null / omitted means never, and a blank text is refused.
     expires_at: Union[float, str, None] = None
 
     @model_validator(mode="before")
