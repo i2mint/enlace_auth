@@ -217,6 +217,29 @@ def test_an_address_ends_its_sessions_in_either_spelling(
     assert all(subject_marker_key(spelling) in store for spelling in _TWO_SPELLINGS)
 
 
+def test_an_old_key_with_a_space_is_one_that_can_be_named(tmp_path, capsys):
+    toml = _make_platform_toml(tmp_path)
+    store = _load_refresh_store(toml)
+    store["hash"] = {"family": "f1", "email": " ann@example.com"}
+    revoke_connector_session(email=" ann@example.com", toml=str(toml))
+    assert "Revoked 1" in capsys.readouterr().out and "hash" not in store
+
+
+@pytest.mark.parametrize("family", [None, "f1"])
+def test_a_blank_address_revokes_nothing(tmp_path, capsys, family):
+    toml = _make_platform_toml(tmp_path)
+    store = _load_refresh_store(toml)
+    store["hash"] = {"family": "f1", "email": "ann@example.com"}
+    if family:
+        with pytest.raises(SystemExit) as stopped:
+            revoke_connector_session(family, email=" ", toml=str(toml))
+        assert stopped.value.code == 1
+    else:
+        revoke_connector_session(email="\t", toml=str(toml))
+    said = capsys.readouterr()
+    assert "Revoked" not in said.out and "hash" in store
+
+
 def test_an_address_that_has_no_session_is_said(tmp_path, capsys):
     toml = _make_platform_toml(tmp_path)
     revoke_connector_session(email="no@example.com", toml=str(toml))
