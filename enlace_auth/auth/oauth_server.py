@@ -44,11 +44,14 @@ import hashlib
 import hmac
 import json
 import logging
+import os
 import secrets
 import threading
 import time
 from dataclasses import dataclass
+from functools import partial
 from itertools import islice
+from pathlib import PurePath
 from typing import Any, Callable, Mapping, MutableMapping, Optional
 from urllib.parse import urlencode
 
@@ -121,6 +124,22 @@ def _record(store: MutableMapping[str, Any], key: str) -> Optional[dict]:
     """The record under *key*; ``None`` when there is none, or something else there."""
     found = store.get(key)
     return found if isinstance(found, dict) else None
+
+
+def _kind(error: Exception) -> str:
+    """What *error* is and where it was raised, for a log that leaves out its text: that
+    can hold a code or an address (a file's name)."""
+    said = type(error).__name__
+    try:
+        said += f": {os.strerror(error.errno)}"
+    except (AttributeError, TypeError, ValueError, OverflowError):
+        pass  # no number that the system knows
+    at = error.__traceback__
+    while at is not None and at.tb_next is not None:
+        at = at.tb_next
+    if at is not None:
+        said += f" at {PurePath(at.tb_frame.f_code.co_filename).name}:{at.tb_lineno}"
+    return said
 
 
 def _sweep_expired(
@@ -559,13 +578,24 @@ def make_oauth_server_router(
         """What a grant does on the side, on a path that required a real credential.
 
         Sweeping before dispatch made housekeeping something an anonymous caller
-        could buy on the shared event loop.
+        could buy on the shared event loop. The tokens are made by now, and are given
+        whatever fails here.
         """
-        _touch_client(client_id, now)
-        _sweep_expired(client_store, now=now, cursor=_client_sweep_cursor)
-        _sweep_expired(code_store, now=now, cursor=_code_sweep_cursor)
+        sweeps = [
+            (client_store, _client_sweep_cursor),
+            (code_store, _code_sweep_cursor),
+        ]
         if _refresh_enabled:
-            _sweep_expired(refresh_store, now=now, cursor=_refresh_sweep_cursor)
+            sweeps.append((refresh_store, _refresh_sweep_cursor))
+        steps = [partial(_touch_client, client_id, now)]
+        steps += [partial(_sweep_expired, s, now=now, cursor=c) for s, c in sweeps]
+        for step in steps:
+            try:
+                step()
+            except Exception as error:  # noqa: BLE001 - said in the log
+                _logger.warning(
+                    "oauth: a store was not swept after a token (%s)", _kind(error)
+                )
 
     def _revoked_key(family: str) -> str:
         """Store key for the tombstone that marks a whole family revoked."""
@@ -1137,6 +1167,20 @@ def make_oauth_server_router(
             return _cannot_tell("Whether this session was ended cannot be read now")
         return JSONResponse({"error": "unsupported_grant_type"}, status_code=400)
 
+    def _ask_again(why: str) -> JSONResponse:
+        """The answer once a code is spent: only a new sign-in helps."""
+        why = f"{why}: sign in again"
+        return JSONResponse(
+            {"error": "invalid_grant", "error_description": why}, status_code=400
+        )
+
+    def _sign_in_again(error: Exception) -> JSONResponse:
+        """*error* came once a code was spent: no token, whatever it is."""
+        _logger.error(
+            "oauth: no token, as a step failed once a code was spent (%s)", _kind(error)
+        )
+        return _ask_again("This sign-in could not be finished")
+
     def _say_unread(unknown: RevocationUnknown) -> None:
         if (unknown.key, unknown.why) in _unread_marks:
             return
@@ -1239,14 +1283,15 @@ def make_oauth_server_router(
         # two requests at once may both read the code before either has removed it.
         # Whoever holds the claim removes it; not there any more, it was used under an
         # older claim.
+        if data is not None and not _spend("code", code):
+            data = None
         if data is not None:
             try:
-                if _spend("code", code):
-                    del code_store[code]
-                else:
-                    data = None
+                del code_store[code]
             except KeyError:
                 data = None
+            except Exception as error:  # noqa: BLE001 - said in the log
+                return _sign_in_again(error)
         if data is None or not presented_rightly():
             return JSONResponse({"error": "invalid_grant"}, status_code=400)
         # Issued before the account's credentials changed: dead, even if the
@@ -1257,39 +1302,44 @@ def make_oauth_server_router(
             # Not the 503 of the read above: the code is spent, so a client that
             # tried again would be refused. This one brings its person back.
             _say_unread(unknown)
-            why = "Whether this sign-in was ended cannot be read: sign in again"
-            return JSONResponse(
-                {"error": "invalid_grant", "error_description": why}, status_code=400
-            )
+            return _ask_again("Whether this sign-in was ended cannot be read")
         code_iat = data.get("iat", data["exp"] - code_ttl)
         if revoked_before is not None and code_iat <= revoked_before:
             return JSONResponse({"error": "invalid_grant"}, status_code=400)
         # The consent step checked this too; re-checking at issuance means no
         # code minted under another configuration becomes a token under this one.
         # Deleted or disabled since the code was minted: no token, no family.
-        if _refusal(data["email"], data["resource"], data.get("binding")):
+        try:
+            refused = _refusal(data["email"], data["resource"], data.get("binding"))
+        except Exception as error:  # noqa: BLE001 - said in the log
+            return _sign_in_again(error)
+        if refused:
             return JSONResponse({"error": "invalid_grant"}, status_code=400)
         if answer := _no_token_yet(data["resource"], refusal):
             return answer
 
-        body, _ = _token_payload(
-            iss=_issuer(request),
-            email=data["email"],
-            resource=data["resource"],
-            scope=data["scope"],
-            client_id=client_id,
-            # A fresh authorization starts a new family; every token that descends
-            # from it is revoked together if one of them is ever replayed.
-            family=secrets.token_urlsafe(16),
-            family_exp=now + refresh_family_max_lifetime,
-            now=now,
-            # Not now: the credentials may have changed since the code was issued,
-            # and the mark of that be written while this answer is being made.
-            # Nor later than now, should the clock have been set back: a change of
-            # credentials from before that then ends the session: rather that than not.
-            auth_at=min(code_iat, now),
-            binding=data.get("binding"),
-        )
+        try:
+            body, _ = _token_payload(
+                iss=_issuer(request),
+                email=data["email"],
+                resource=data["resource"],
+                scope=data["scope"],
+                client_id=client_id,
+                # A fresh authorization starts a new family; every token that descends
+                # from it is revoked together if one of them is ever replayed.
+                family=secrets.token_urlsafe(16),
+                family_exp=now + refresh_family_max_lifetime,
+                now=now,
+                # Not now: the credentials may have changed since the code was issued,
+                # and the mark of that be written while this answer is being made.
+                # Nor later than now, should the clock have been set back: a change of
+                # credentials from before that then ends the session: rather that than
+                # not.
+                auth_at=min(code_iat, now),
+                binding=data.get("binding"),
+            )
+        except Exception as error:  # noqa: BLE001 - said in the log
+            return _sign_in_again(error)
         _housekeeping(client_id, now)
         return JSONResponse(body)
 

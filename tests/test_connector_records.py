@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import errno
 import os
+import sys
 
 import pytest
 
@@ -270,6 +271,96 @@ def test_a_mark_that_fails_once_the_code_is_spent_asks_for_a_new_sign_in(
     r = _exchange(client, cid=cid, code=code, verifier=verifier)
     assert (r.status_code, r.json()) == (400, {"error": "invalid_grant"})
     assert _flow(client, cookie, cid=cid)["refresh_token"]
+
+
+@pytest.mark.parametrize("fails", ["remove", "is_active", "may_authorize", "write"])
+@pytest.mark.parametrize(
+    "error", [PermissionError(errno.EACCES, "No /a/b", "/a/b"), KeyError("/a/b")]
+)
+def test_what_fails_once_the_code_is_spent_asks_for_a_new_sign_in(
+    tmp_path, caplog, fails, error
+):
+    """Each step after it gives the answer of the first, and no token."""
+    broken = set()
+
+    class _Fails(dict):
+        def __init__(self, step):
+            self.step = step
+
+        def __setitem__(self, key, value):
+            if self.step == "write" in broken:
+                raise error
+            super().__setitem__(key, value)
+
+        def __delitem__(self, key):
+            if self.step == "remove" in broken:
+                raise error
+            super().__delitem__(key)
+
+    def allows(step):
+        def allowed(*_):
+            if step in broken:
+                raise error
+            return True if step == "is_active" else None
+
+        return allowed
+
+    refresh, codes = _Fails("write"), _Fails("remove")
+    client, cookie = _build(
+        tmp_path,
+        refresh_store=refresh,
+        code_store=codes,
+        is_active=allows("is_active"),
+        # A gateway's check takes the place of the platform's.
+        may_authorize=allows(fails) if fails == "may_authorize" else None,
+    )
+    cid = _register(client)
+    code, verifier = _give_code(client, cookie, cid=cid)
+    broken.add(fails)
+    r = _exchange(client, cid=cid, code=code, verifier=verifier)
+    assert (r.status_code, r.json()["error"]) == (400, "invalid_grant"), r.text
+    if (fails, type(error)) != ("remove", KeyError):  # there, it was used already
+        assert "sign in again" in r.json()["error_description"]
+        (said,) = [x for x in caplog.records if "once a code was spent" in x.message]
+        assert type(error).__name__ in said.message and "/a/b" not in caplog.text
+    assert not refresh, "no session was opened"
+    # The code stays spent, and a new sign-in goes through.
+    broken.clear()
+    r = _exchange(client, cid=cid, code=code, verifier=verifier)
+    assert (r.status_code, r.json()) == (400, {"error": "invalid_grant"})
+    assert _flow(client, cookie, cid=cid)["refresh_token"]
+
+
+def test_the_tokens_are_given_whatever_fails_after_them(tmp_path, caplog):
+    class _Fails(dict):
+        broken = False
+
+        def __iter__(self):
+            if self.broken:
+                raise RuntimeError(f"the database of {EMAIL} is down")
+            return super().__iter__()
+
+    codes = _Fails()
+    client, cookie = _build(tmp_path, refresh_store={}, code_store=codes)
+    cid = _register(client)
+    code, verifier = _give_code(client, cookie, cid=cid)
+    codes.broken = True
+    r = _exchange(client, cid=cid, code=code, verifier=verifier)
+    assert r.status_code == 200 and r.json()["refresh_token"], r.text
+    assert _refresh(client, r.json()["refresh_token"], cid).status_code == 200
+    assert "not swept" in caplog.text and EMAIL not in caplog.text
+
+
+@pytest.mark.parametrize("number", [errno.EACCES, 0, -2, 2**40, None, "x", True])
+def test_what_is_said_of_an_error_is_never_one_itself(monkeypatch, number):
+    error = OSError(number, "the account of ann@example.com")
+    assert "ann@" not in oauth_server._kind(error)  # one that was never raised
+    monkeypatch.setattr(sys, "tracebacklimit", 0, raising=False)
+    try:
+        raise error
+    except OSError:
+        said = oauth_server._kind(error)
+    assert "ann@" not in said and "at test_connector_records.py:" in said
 
 
 def test_a_tombstone_that_may_not_be_read_is_one(tmp_path):
