@@ -348,6 +348,9 @@ def make_oauth_server_router(
     every refresh. What was not accepted, or was taken back, is ``invalid_grant``, and
     the client brings its person to the page that asks. The session is not revoked: it
     goes on once they accept. What cannot be read now is a 503, and ends nothing.
+    A resource that they do not name asks for nothing, so each of their ``resources``
+    must be in *resource_allowlist* (``ValueError``), and then no resource outside it is
+    authorized, whatever *may_authorize* says: it may be one of them, spelled otherwise.
 
     Three seams let a login other than enlace's sit in front of this server
     (#98), each defaulting to the platform's own behaviour:
@@ -377,6 +380,13 @@ def make_oauth_server_router(
         resource_allowlist, allow_unlisted_resources=allow_unlisted_resources
     )
     _display_names = parse_resource_display_names(resource_display_names)
+    _with_conditions = getattr(conditions, "resources", frozenset())
+    if unlisted := sorted(_with_conditions - _allowlist.keys()):
+        raise ValueError(
+            f"conditions are asked for {unlisted}, which resource_allowlist does not "
+            "list: another spelling of the resource would ask for nothing. List it, "
+            'with ["*"] for every account'
+        )
 
     # One flag, consulted everywhere: a store with a zero TTL is NOT refresh
     # support, and metadata that says otherwise mints tokens dead on arrival.
@@ -691,16 +701,25 @@ def make_oauth_server_router(
 
         return checked
 
+    def _own_check(check: MayAuthorize) -> MayAuthorize:
+        """*check*, after the one that conditions need: that the resource is listed."""
+        strict = _strict(check)
+        if not _with_conditions:
+            return strict
+        return lambda email, resource, binding: (
+            strict(email, resource, binding)
+            if _norm_resource(resource) in _allowlist
+            else "the resource is not listed, so its conditions are not known"
+        )
+
     def _signed_in(request: Request) -> Optional[Identity]:
         who = (current_identity or _platform_identity)(request)
         return who if who is not None and who.email else None
 
     _identity = _signed_in
     _login_url = login_url or _platform_login_url
-    _refusal = _strict(may_authorize) if may_authorize else _platform_may_authorize
-    _consent_refusal = (
-        _strict(may_authorize) if may_authorize else _platform_consent_refusal
-    )
+    _refusal = _own_check(may_authorize) if may_authorize else _platform_may_authorize
+    _consent_refusal = _refusal if may_authorize else _platform_consent_refusal
     # The platform's own binding is its session id, which only the consent
     # form needs: it is not written into codes and refresh records, which must
     # hold no credential. A gateway's binding (an epoch) is kept for its check.
@@ -710,9 +729,9 @@ def make_oauth_server_router(
         """What is still to accept for *resource*; ``None`` when nothing is."""
         return None if conditions is None else conditions.refusal(email, resource)
 
-    def _no_token_yet(email: str, resource: str) -> Optional[JSONResponse]:
-        """The answer to a client whose person has something to accept, if so."""
-        refusal = _unaccepted(email, resource)
+    def _no_token_yet(resource: str, refusal) -> Optional[JSONResponse]:
+        """The answer to a client whose person has something to accept, if so:
+        *refusal* is what :func:`_unaccepted` said."""
         if refusal is None:
             return None
         if refusal.kind == "pending":
@@ -1187,6 +1206,7 @@ def make_oauth_server_router(
             )
 
         if data is not None and presented_rightly():
+            # Asked once: a second read that failed would cost the code, now spent.
             refusal = _unaccepted(data["email"], data["resource"])
             if refusal is not None and refusal.kind != "pending":
                 return _cannot_tell()  # the code is kept, for the client to retry
@@ -1216,7 +1236,7 @@ def make_oauth_server_router(
         # Deleted or disabled since the code was minted: no token, no family.
         if _refusal(data["email"], data["resource"], data.get("binding")):
             return JSONResponse({"error": "invalid_grant"}, status_code=400)
-        if answer := _no_token_yet(data["email"], data["resource"]):
+        if answer := _no_token_yet(data["resource"], refusal):
             return answer
 
         body, _ = _token_payload(
@@ -1300,7 +1320,7 @@ def make_oauth_server_router(
         if refused := _refusal(email, resource, record.get("binding")):
             _revoke_family(family, reason=refused)
             return JSONResponse({"error": "invalid_grant"}, status_code=400)
-        if answer := _no_token_yet(email, resource):
+        if answer := _no_token_yet(resource, _unaccepted(email, resource)):
             return answer
 
         # Consume atomically or not at all -- see _claim.
@@ -1483,7 +1503,7 @@ def make_oauth_server_router(
         if refused := _refusal(email, resource, record.get("binding")):
             _revoke_family(family, reason=refused)
             return JSONResponse({"error": "invalid_grant"}, status_code=400)
-        if answer := _no_token_yet(email, resource):
+        if answer := _no_token_yet(resource, _unaccepted(email, resource)):
             return answer
 
         successor_key = record.get("successor")

@@ -43,6 +43,13 @@ class ConnectorConditions:
                         problem,
                     )
 
+    @property
+    def resources(self) -> frozenset[str]:
+        """The connectors that ask for something. Another resource, or one of these
+        written otherwise, asks for nothing, so the server authorizes listed ones only.
+        """
+        return frozenset(self._resources)
+
     def refusal(self, email: str, resource: str) -> Optional[Refusal]:
         """``None`` when *email* accepted what *resource* asks for, else why not."""
         from enlace_auth.conditions.service import Refusal

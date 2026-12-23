@@ -166,6 +166,23 @@ def test_a_code_is_kept_while_nobody_can_tell_and_no_longer(connector):
     assert _exchange(client, cid, location, verifier).status_code == 400
 
 
+def test_a_code_is_not_lost_to_a_second_read_that_fails(connector):
+    client, cookie, cid, conditions = connector
+    verifier, challenge = _pkce()
+    r = _approve(client, cookie, cid=cid, challenge=challenge)
+    reads, first_read = [], conditions.refusal
+
+    def refusal(email, resource):
+        reads.append(resource)
+        return (
+            first_read(email, resource) if len(reads) == 1 else Refusal("unavailable")
+        )
+
+    conditions.refusal = refusal
+    assert _exchange(client, cid, r.headers["location"], verifier).status_code == 200
+    assert len(reads) == 1
+
+
 @pytest.mark.parametrize(
     "kind, status", [("pending", 400), ("unavailable", 503), ("unclear", 503)]
 )
@@ -226,6 +243,56 @@ def test_a_last_slash_does_not_get_round_the_conditions():
         assert conditions.refusal(EMAIL, spelling).kind == "pending"
     assert asks.asked == [(RESOURCE, ("x.terms",))] * 2
     assert conditions.refusal(EMAIL, "https://a.example/other") is None
+
+
+def _of(answer=None):
+    return ConnectorConditions(_Asks(answer), {RESOURCE: ["x.terms"]})
+
+
+@pytest.mark.parametrize("listed", [None, {f"{RESOURCE}-b": ["*"]}])
+def test_a_router_built_by_hand_lists_what_has_conditions(tmp_path, listed):
+    """Else a client that spells the resource otherwise is asked nothing."""
+    with pytest.raises(ValueError, match="does not list"):
+        _build(tmp_path, conditions=_of(), resource_allowlist=listed)
+    _build(tmp_path, conditions=_of(), resource_allowlist={f"{RESOURCE}/": ["*"]})
+
+
+@pytest.mark.parametrize(
+    "spelled", [RESOURCE.replace("https", "HTTPS"), f"{RESOURCE}?", ""]
+)
+def test_nor_does_a_check_of_its_own_let_another_spelling_in(tmp_path, spelled):
+    asked, codes, sessions = [], {}, {}
+    client, cookie = _build(
+        tmp_path,
+        conditions=_of(),
+        resource_allowlist={RESOURCE: ["*"]},
+        may_authorize=lambda *who: asked.append(who),  # None: everybody, everywhere
+        code_store=codes,
+        refresh_store=sessions,
+    )
+    cid = _register(client)
+    _sign_in(client, cookie)
+    params = _authorize_params(cid, _pkce()[1], resource=spelled)
+    r = client.get("/auth/oauth/authorize", params=params, follow_redirects=False)
+    assert 'name="csrf"' not in r.text and "code=" not in r.headers.get("location", "")
+    assert asked == []
+
+    # Nor what was given before the conditions were: a code, a session.
+    def given(store):
+        (record,) = store.values()
+        return record
+
+    verifier, challenge = _pkce()
+    location = _approve(client, cookie, cid=cid, challenge=challenge).headers[
+        "location"
+    ]
+    given(codes)["resource"] = spelled
+    assert _exchange(client, cid, location, verifier).status_code == 400
+    verifier, challenge = _pkce()
+    r = _approve(client, cookie, cid=cid, challenge=challenge)
+    tokens = _exchange(client, cid, r.headers["location"], verifier).json()
+    given(sessions)["resource"] = spelled
+    assert _refresh(client, tokens["refresh_token"], cid).status_code == 400
 
 
 def test_an_error_lets_nobody_in():
