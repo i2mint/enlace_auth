@@ -78,7 +78,7 @@
 - [enlace_auth.stores.scope](_autosummary/enlace_auth.stores.scope.html.md): Which keys of a per-user store a scoped share reaches.
 - [enlace_auth.stores.validation](_autosummary/enlace_auth.stores.validation.html.md): Key sanitization for user-supplied store keys.
 - [For AI agents](ai-agents.html.md): enlace_auth ships artifacts for coding agents alongside its code. This page lists
-- [About this build](about-this-build.html.md): This documentation was built on 2026-12-23 19:33 UTC from commit cef281d on branch main, for enlace&#95;...
+- [About this build](about-this-build.html.md): This documentation was built on 2026-12-23 20:14 UTC from commit 6907253 on branch main, for enlace&#95;...
 
 ## Optional
 

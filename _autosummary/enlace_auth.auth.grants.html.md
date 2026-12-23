@@ -117,7 +117,8 @@ Coerce a user-supplied expiry into epoch seconds (UTC), or `None`.
 
 Accepts:
 
-- `None` / empty string → `None` (never expires).
+- `None` → `None` (never expires). A blank string is refused: it is what an
+  empty form field or an unset shell variable sends, and not a “never”.
 - a number → treated as epoch seconds, returned as a float (milliseconds, or
   anything else past the year 9999, are refused).
 - `"YYYY-MM-DD"` → **end of that day UTC** (`23:59:59`), so the grant is
@@ -126,7 +127,8 @@ Accepts:
   trailing `Z` is honored (Python 3.10’s `fromisoformat` can’t) and a
   naive timestamp is assumed to be UTC.
 
-Raises [`GrantError`](#enlace_auth.auth.grants.GrantError) for unparseable input or an already-past expiry.
+Raises [`GrantError`](#enlace_auth.auth.grants.GrantError) for blank or unparseable input, or an already-past
+expiry.
 
 * **Return type:**
   [`Optional`](https://docs.python.org/3/library/typing.html#typing.Optional)[[`float`](https://docs.python.org/3/builtins/functions.html#float)]

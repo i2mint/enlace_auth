@@ -44,7 +44,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../_static/documentation_options.js?v=c7f57889"></script>
+    <script src="../_static/documentation_options.js?v=0c7ce844"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -58,7 +58,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.1.133" />
+  <meta name="docsearch:version" content="0.1.134" />
   
     
     <script src="../_static/searchtools.js"></script>
@@ -1090,7 +1090,8 @@ set only. <code class="docutils literal notranslate"><span class="pre">None</spa
 <dd><p>Coerce a user-supplied expiry into epoch seconds (UTC), or <code class="docutils literal notranslate"><span class="pre">None</span></code>.</p>
 <p>Accepts:</p>
 <ul class="simple">
-<li><p><code class="docutils literal notranslate"><span class="pre">None</span></code> / empty string → <code class="docutils literal notranslate"><span class="pre">None</span></code> (never expires).</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">None</span></code> → <code class="docutils literal notranslate"><span class="pre">None</span></code> (never expires). A blank string is refused: it is what an
+empty form field or an unset shell variable sends, and not a “never”.</p></li>
 <li><p>a number → treated as epoch seconds, returned as a float (milliseconds, or
 anything else past the year 9999, are refused).</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">&quot;YYYY-MM-DD&quot;</span></code> → <strong>end of that day UTC</strong> (<code class="docutils literal notranslate"><span class="pre">23:59:59</span></code>), so the grant is
@@ -1099,7 +1100,8 @@ valid through the whole named day (least-surprising “expires on this date”).
 trailing <code class="docutils literal notranslate"><span class="pre">Z</span></code> is honored (Python 3.10’s <code class="docutils literal notranslate"><span class="pre">fromisoformat</span></code> can’t) and a
 naive timestamp is assumed to be UTC.</p></li>
 </ul>
-<p>Raises <code class="xref py py-class docutils literal notranslate"><span class="pre">GrantError</span></code> for unparseable input or an already-past expiry.</p>
+<p>Raises <code class="xref py py-class docutils literal notranslate"><span class="pre">GrantError</span></code> for blank or unparseable input, or an already-past
+expiry.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Return type<span class="colon">:</span></dt>
 <dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Optional" title="(in Python v3.15)"><code class="xref py py-data docutils literal notranslate"><span class="pre">Optional</span></code></a>[<a class="reference external" href="https://docs.python.org/3/builtins/functions.html#float" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">float</span></code></a>]</span></p>
