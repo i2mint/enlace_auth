@@ -76,6 +76,9 @@ class OAuthProviderConfig(_StrictModel):
 
     client_id_env: str
     client_secret_env: str
+    # Empty: the preset's own. For ``github``, keep ``user:email`` (or ``user``, which
+    # has it) in a list of yours: it is what lets in a person whose profile shows no
+    # address.
     scopes: list[str] = Field(default_factory=list)
     authorize_url: Optional[str] = None
     token_url: Optional[str] = None
