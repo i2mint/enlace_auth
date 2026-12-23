@@ -652,6 +652,7 @@ _STEPS = (
     "user data",
     "last sign-in",
     "passkeys",
+    "linked identities",
     "handle",
     "display name",
     "conditions",
@@ -683,6 +684,7 @@ def make_account_deleter(
     user_data: Any = None,
     sign_ins: Any = None,
     passkeys: Any = None,
+    identities: Any = None,
     handles: Any = None,
     display_names: Any = None,
     forget_conditions: Optional[Callable[[str], int]] = None,
@@ -699,8 +701,9 @@ def make_account_deleter(
        failing alone: the shares naming it, its runtime grants (stored under exactly its
        key: the other spelling of the address may be another account), its per-user data
        (every key under ``{email}/`` in the base store), its last-sign-in time, its
-       passkeys, its handle (released into quarantine with the email erased) and display
-       name, what it accepted (``forget_conditions``), and what the rate limits counted
+       passkeys, which outside identities open it, its handle (released into quarantine
+       with the email erased) and display name, what it accepted
+       (``forget_conditions``), and what the rate limits counted
        of it (``forget_limits``, :meth:`enlace_auth.ratelimit.RateLimits.forget`), but
        for its tries at an app's shared password, which guard the app.
     4. When nothing failed, the address is free again.
@@ -884,6 +887,7 @@ def make_account_deleter(
             ),
             ("last sign-in", sign_ins is not None and by_address(_forget_sign_in)),
             ("passkeys", passkeys is not None and passkeys.remove_account),
+            ("linked identities", identities is not None and identities.forget_account),
             (
                 "handle",
                 handles is not None and by_address(_of_both(handles.release_account)),

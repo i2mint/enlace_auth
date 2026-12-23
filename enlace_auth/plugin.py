@@ -1341,6 +1341,7 @@ def wire(parent: "FastAPI", config) -> None:
         make_account_deleter,
         make_account_records,
     )
+    from enlace_auth.auth.identities import LinkedIdentities
     from enlace_auth.auth.link_previews import (
         IMAGE_ROUTE,
         load_link_previews,
@@ -1642,6 +1643,9 @@ def wire(parent: "FastAPI", config) -> None:
         platform_factory("rate_limits"), secret=signing_key, list_keys=every_key
     )
     rate_limits.sweep()
+    identities = LinkedIdentities(
+        platform_factory("linked_identities"), user_backend, list_keys=every_key
+    )
     delete_account = make_account_deleter(
         user_store=user_backend,
         credentials_changed=on_credentials_changed,
@@ -1650,6 +1654,7 @@ def wire(parent: "FastAPI", config) -> None:
         user_data=user_data_backend,
         sign_ins=platform_factory("sign_ins"),
         passkeys=passkey_records,
+        identities=identities,
         handles=handles_registry,
         display_names=display_names,
         forget_conditions=make_forgetter(
@@ -1795,6 +1800,7 @@ def wire(parent: "FastAPI", config) -> None:
                 on_created=signup_policy.on_created,
                 terms_version=terms_version,
                 admin_emails=admin_emails,
+                identities=identities,
             )
             if oauth_router is not None:
                 parent.include_router(oauth_router)

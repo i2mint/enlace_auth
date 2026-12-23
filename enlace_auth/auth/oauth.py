@@ -16,8 +16,10 @@ Two rules keep an OAuth login from being weaker than the account it opens:
 - **An identity is bound to the provider's stable subject** (``sub``, or
   ``tid``/``oid`` for Microsoft, GitHub's numeric ``id``), recorded as
   ``oauth_links[provider]`` on the account. A later login must present the same
-  subject. An existing *password* account, or one linked to another provider, is
-  never taken over by an email match alone.
+  subject, and opens that account whatever address the provider shows by then
+  (:mod:`enlace_auth.auth.identities`); only an identity that no account is known to
+  have is looked up by its address. An existing *password* account, or one linked to
+  another provider, is never taken over by an email match alone.
 
 Residual limits, by design: the state cookie is signed but not bound to the
 browser, so a script that can set cookies on the platform origin (any
@@ -56,6 +58,7 @@ from enlace_auth.auth.accounts import (
 )
 from enlace_auth.auth.cookie_policy import CookiePolicy, SessionCookies
 from enlace_auth.auth.cookies import sign_cookie, verify_cookie
+from enlace_auth.auth.identities import LinkedIdentities, is_linked
 from enlace_auth.auth.pages import safe_next
 from enlace_auth.auth.sessions import SessionStore
 from enlace_auth.config import OAuthProviderConfig
@@ -290,6 +293,22 @@ def _login_refusal(record: Any, provider: str, subject: Optional[str]) -> Option
     return "This account is linked to a different sign-in method."
 
 
+def _place(provider: str, cfg) -> str:
+    """Where *provider* is asked who signs in: its subjects are people of that place.
+
+    >>> from enlace_auth.config import OAuthProviderConfig as C
+    >>> _place("github", C(client_id_env="I", client_secret_env="S"))
+    'https://api.github.com/user'
+    >>> _place("github", C(client_id_env="I", client_secret_env="S",
+    ...     userinfo_url="https://ghe.example.com/api/v3/user"))
+    'https://ghe.example.com/api/v3/user'
+    """
+    preset = _PROVIDER_PRESETS.get(provider, {})
+    fields = ("server_metadata_url", "userinfo_url", "token_url")
+    places = (getattr(cfg, field, None) or preset.get(field) for field in fields)
+    return next(filter(None, places), "")
+
+
 def _build_oauth_registry(providers: dict[str, OAuthProviderConfig]):
     OAuth = _import_authlib()
     oauth = OAuth()
@@ -342,6 +361,7 @@ def make_oauth_router(
     on_created: Optional[Callable[[str], None]] = None,
     terms_version: Union[str, Callable[[], str], None] = None,
     admin_emails: Iterable[str] = (),
+    identities: Optional[LinkedIdentities] = None,
     state_cookie_name: str = "enlace_oauth_state",
     state_max_age: int = 600,
 ) -> Optional[APIRouter]:
@@ -373,12 +393,17 @@ def make_oauth_router(
     (:func:`_email_verified_by_provider`). That is the one self-service way to
     set up an admin who never uses a password: ``/auth/register`` cannot prove
     ownership and refuses admin addresses (i2mint/enlace_auth#38).
+
+    *identities* finds the account of a person whose address at the provider changed
+    (default: of those who signed in since this was made). It learns an identity when it
+    signs in: until then its account is found by its address.
     """
     if not providers:
         return None
     admins = frozenset(e.strip().lower() for e in admin_emails)
     apps = frozenset(known_apps)
 
+    identities = identities or LinkedIdentities({}, user_store)
     oauth = _build_oauth_registry(providers)
     router = APIRouter(prefix="/auth")
 
@@ -508,6 +533,54 @@ def make_oauth_router(
             _write_state_cookie(resp, request.session)
         return resp
 
+    def _vouched_address(provider: str, claims: dict, email: Any) -> str:
+        """*email* as the provider wrote it, when it may say whose account to open."""
+        if not email:
+            raise HTTPException(status_code=401, detail="No email from OAuth provider")
+        # Accounts are keyed by email, so an address the provider has not
+        # verified would let someone sign in as whoever owns it here --
+        # including an existing password account. Require the provider to
+        # affirm it (OIDC ``email_verified``); providers that never send the
+        # claim pass only if known to verify (github preset) or opted in.
+        if not _email_trusted(provider, providers.get(provider), claims):
+            raise HTTPException(
+                status_code=401,
+                detail="The OAuth provider has not verified this email address",
+            )
+
+        # Keyed exactly as the provider spelled it (lowercased), never
+        # normalized: IDNA folds look-alike spellings (fullwidth letters, the
+        # Kelvin sign) onto plain ASCII, so normalizing an address an untrusted
+        # provider sent could land it on someone else's account (#41 review).
+        # Even lowercasing folds a few (U+212A KELVIN SIGN -> "k"): refuse those.
+        email = str(email).strip()
+        if lowercase_folds_to_ascii(email):
+            raise HTTPException(
+                status_code=401,
+                detail="The OAuth provider sent an address with a look-alike letter",
+            )
+        return email
+
+    def _account_known(provider: str, subject: Optional[str]) -> Optional[str]:
+        """The account that this identity opened before, whatever its address."""
+        try:
+            return identities.account_of(
+                provider, _place(provider, providers.get(provider)), subject
+            )
+        except OSError as e:
+            # Not "none": the person would be given a second, empty account.
+            _logger.error("OAuth identities of %s cannot be read: %s", provider, e)
+            raise HTTPException(
+                status_code=503, detail="Sign-in is not possible now. Try again later."
+            ) from e
+
+    def _remember(provider: str, subject: Optional[str], account: str) -> None:
+        place = _place(provider, providers.get(provider))
+        try:
+            identities.remember(provider, place, subject, account=account)
+        except OSError as e:  # found by its address, as it was now
+            _logger.warning("OAuth identity of %s not noted: %s", provider, e)
+
     async def _complete_login(
         provider: str, client, request: Request, wanted: str = ""
     ) -> Response:
@@ -539,32 +612,15 @@ def make_oauth_router(
                 provider, providers.get(provider), client, token, claims=claims
             )
 
-        if not email:
-            raise HTTPException(status_code=401, detail="No email from OAuth provider")
-        # Accounts are keyed by email, so an address the provider has not
-        # verified would let someone sign in as whoever owns it here --
-        # including an existing password account. Require the provider to
-        # affirm it (OIDC ``email_verified``); providers that never send the
-        # claim pass only if known to verify (github preset) or opted in.
-        if not _email_trusted(provider, providers.get(provider), claims):
-            raise HTTPException(
-                status_code=401,
-                detail="The OAuth provider has not verified this email address",
-            )
-
-        # Keyed exactly as the provider spelled it (lowercased), never
-        # normalized: IDNA folds look-alike spellings (fullwidth letters, the
-        # Kelvin sign) onto plain ASCII, so normalizing an address an untrusted
-        # provider sent could land it on someone else's account (#41 review).
-        # Even lowercasing folds a few (U+212A KELVIN SIGN -> "k"): refuse those.
-        email = str(email).strip()
-        if lowercase_folds_to_ascii(email):
-            raise HTTPException(
-                status_code=401,
-                detail="The OAuth provider sent an address with a look-alike letter",
-            )
-        raw_email, email = email, email.lower()
         subject = _stable_subject(provider, claims)
+        known = _account_known(provider, subject)
+        try:
+            raw_email = _vouched_address(provider, claims, email)
+            email = raw_email.lower()
+        except HTTPException:
+            if known is None:
+                raise
+            raw_email = email = known  # its address is no part of who this is
         verified_by_provider = _email_verified_by_provider(
             provider, providers.get(provider), claims
         )
@@ -572,6 +628,20 @@ def make_oauth_router(
             record = user_store[email]
         except KeyError:
             record = None
+        if known is not None and known != email:
+            if is_linked(record, provider, subject):
+                _logger.warning(
+                    "OAuth sign-in via %s: %s and %s are linked to one identity; its "
+                    "address opens the first",
+                    provider,
+                    email,
+                    known,
+                )
+            else:
+                raw_email = email = known
+                record = user_store.get(known)
+        if record is None and known == email:  # deleted since it was looked up
+            raise HTTPException(status_code=401, detail="Invalid credentials")
         if record is None:
             # A new key must name the mailbox the provider verified: lowercasing
             # İ or ẞ changes the letter, not its case, and a password reset is
@@ -692,6 +762,7 @@ def make_oauth_router(
                     raise HTTPException(
                         status_code=401, detail="Invalid credentials"
                     ) from None
+        _remember(provider, subject, email)
         session_id = open_session(
             session_store,
             user_store,
