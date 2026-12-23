@@ -21,6 +21,7 @@ from pydantic import (
     Field,
     StrictBool,
     field_validator,
+    model_serializer,
     model_validator,
 )
 
@@ -270,12 +271,17 @@ class SignupLimitsConfig(_StrictModel):
     )
 
 
+#: A class or an office: how many people a limit per client address leaves room for.
+PEOPLE_BEHIND_ONE_ADDRESS = 30
+
+
 class SigninLimitsConfig(_StrictModel):
     """How many wrong passwords one client may send (``[auth.signin_limits]``).
 
     Counted per client address AND account (or shared-password app) together, so that
     nobody can shut the owner of an account out from elsewhere; a browser already signed
-    in to the account has a count of its own. Right passwords are not counted. Behind a
+    in to the account has a count of its own. Right passwords are not counted. What one
+    address may send for all accounts together is ``failures_per_address``. Behind a
     proxy, ``[platform] trusted_proxies`` (or ``trust_unix_socket``) tells one client
     from another, unless the server already does (uvicorn's ``--forwarded-allow-ips``):
     with neither they all share one count per account.
@@ -288,6 +294,40 @@ class SigninLimitsConfig(_StrictModel):
         ge=1,
         description="Higher: a room behind one address shares it, typos included.",
     )
+
+    failures_per_address: Optional[int] = Field(
+        default=None,
+        ge=1,
+        description=(
+            "For all accounts together. Unset: see `address_limit`. Raise it where "
+            "many people sign in from one address (a school, a mobile carrier)."
+        ),
+    )
+
+    @property
+    def address_limit(self) -> int:
+        """``failures_per_address``, or as many as a room of 30 people can use up, each
+        at an account of their own; never below 300, so that a strict limit per account
+        does not shut a room out for its typos.
+
+        >>> SigninLimitsConfig().address_limit
+        300
+        >>> SigninLimitsConfig(failures_per_account=20).address_limit
+        600
+        >>> SigninLimitsConfig(failures_per_address=1000).address_limit
+        1000
+        """
+        if self.failures_per_address is not None:
+            return self.failures_per_address
+        return max(300, PEOPLE_BEHIND_ONE_ADDRESS * self.failures_per_account)
+
+    @model_serializer(mode="wrap")
+    def _without_unset(self, dump):
+        """Leave ``failures_per_address`` out while it is not set."""
+        fields = dump(self)
+        if fields.get("failures_per_address", 0) is None:
+            del fields["failures_per_address"]
+        return fields
 
 
 class SignupConfig(_StrictModel):

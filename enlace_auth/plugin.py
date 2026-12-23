@@ -938,27 +938,49 @@ def _is_unnamed_proxy(peer: Optional[str], forwarded: Optional[str], trusted) ->
     return address not in map(parse_address, forwarded.split(","))
 
 
-def _make_client_ip(config):
-    """``client_ip(request)``: the client a rate limit counts.
+def _make_client_readers(config):
+    """``client_ip(request)``: the client a rate limit counts; and
+    ``is_everybody(request)``: whether that may be the address of all clients.
+
+    It may, unless it is one of the internet: a proxy that tells nobody whose request it
+    passes on, or that nothing names, is on this machine or network, or on a socket. One
+    with an address of the internet cannot be told from a client, unless it is named.
 
     enlace's own rule (:func:`enlace.ratelimit.client_address`): ``X-Forwarded-For``
     is read only from a peer in ``[platform] trusted_proxies`` (or over a unix
     socket with ``trust_unix_socket``), right to left; IPv6 clients share a /64.
     """
-    from enlace.ratelimit import bucket_key, client_address, parse_networks
+    from enlace.ratelimit import (
+        bucket_key,
+        client_address,
+        parse_address,
+        parse_networks,
+    )
 
     trusted = parse_networks(getattr(config, "trusted_proxies", None) or [])
+    # NAT64: every IPv4 client, in one /64.
+    (translated,) = parse_networks(["64:ff9b::/96"])
     unix = bool(getattr(config, "trust_unix_socket", False))
     warned = False
 
-    def client_ip(request) -> str:
-        nonlocal warned
-        peer = request.client.host if request.client else None
+    def _addresses(request) -> tuple[Optional[str], Optional[str]]:
         # Every line of it: a proxy may add its own below one that the client sent.
         forwarded = ", ".join(request.headers.getlist("x-forwarded-for")) or None
-        address = client_address(
-            peer, forwarded, trusted=trusted, trust_unix_socket=unix
-        )
+        return (request.client.host if request.client else None), forwarded
+
+    def _address(peer: Optional[str], forwarded: Optional[str]) -> str:
+        return client_address(peer, forwarded, trusted=trusted, trust_unix_socket=unix)
+
+    def is_everybody(request) -> bool:
+        address = parse_address(_address(*_addresses(request)))
+        if address is None or not address.is_global or address in translated:
+            return True
+        return any(address in network for network in trusted)
+
+    def client_ip(request) -> str:
+        nonlocal warned
+        peer, forwarded = _addresses(request)
+        address = _address(peer, forwarded)
         by_named_socket = not peer and unix
         if (
             not warned
@@ -974,7 +996,7 @@ def _make_client_ip(config):
             )
         return bucket_key(address)
 
-    return client_ip
+    return client_ip, is_everybody
 
 
 def _wire_signup(
@@ -1694,7 +1716,7 @@ def wire(parent: "FastAPI", config) -> None:
     if (terms := auth_cfg.signup.terms_condition) is not None:
         terms_version = partial(conditions.in_force, terms)
         conditions.check_terms(terms, url=auth_cfg.signup.terms_url)
-    client_ip = _make_client_ip(config)
+    client_ip, is_everybody = _make_client_readers(config)
     signup = _wire_signup(
         config,
         auth_cfg,
@@ -1738,7 +1760,9 @@ def wire(parent: "FastAPI", config) -> None:
         reset_allowed=signup["reset_allowed"],
         account_failures=failure_limit(limit=signin_limits.failures_per_account),
         shared_failures=failure_limit(limit=signin_limits.failures_per_shared_app),
+        address_failures=failure_limit(limit=signin_limits.address_limit),
         client_ip=client_ip,
+        is_everybody=is_everybody,
         login_page_extras=passkey_pages["login_page_extras"],
         link_previews=link_previews,
         account_page_extras=_with_username_link(
