@@ -50,6 +50,10 @@ class EndDateBody(BaseModel):
         if unknown:
             shown = ", ".join(ascii(n[:_NAME_LENGTH]) for n in unknown[:_NAMES_SHOWN])
             raise HTTPException(422, f"Not a name that this takes: {shown}")
-        if body.get("active") is False:
-            raise HTTPException(422, "This cannot be made inactive: remove it instead")
+        if body.get("active", True) is not True:
+            raise HTTPException(
+                422,
+                "This cannot be made inactive: remove it instead, or leave `active` "
+                "out to give it a new end date",
+            )
         return {n: value for n, value in body.items() if n in cls.model_fields}

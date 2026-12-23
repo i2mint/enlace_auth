@@ -96,13 +96,13 @@ def test_an_admin_can_send_a_share_back_as_it_was_read(platform, prefixes):  # n
     assert {**again, "granted_at": 0} == {**read, "granted_at": 0}
 
 
-@pytest.mark.parametrize("active", [True, False])
+@pytest.mark.parametrize("active", [True, False, None, 0, "false"])
 def test_what_is_read_back_does_not_switch_a_share_off(platform, active):  # noqa: F811
     kid = _signed_in(platform, KID)
     _signed_in(platform, MUM)
     r = kid.put(f"{URL}/{MUM}", json={"active": active})
-    assert r.status_code == (200 if active else 422)
-    assert len(kid.get(URL).json()["granted"]) == active
+    assert r.status_code == (200 if active is True else 422)
+    assert len(kid.get(URL).json()["granted"]) == (active is True)
 
 
 @pytest.mark.parametrize(
