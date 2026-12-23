@@ -18,7 +18,7 @@ from enlace_auth.auth.accounts import (  # noqa: E402
 from enlace_auth.auth.pages import PRIVATE_PAGE_HEADERS  # noqa: E402
 from enlace_auth.passkeys.core import PasskeyPolicy  # noqa: E402
 from enlace_auth.signup import texts  # noqa: E402
-from tests.test_oauth_identities import ANN, World, world  # noqa: E402, F401
+from tests.test_oauth_identities import ANN, NEW, World, world  # noqa: E402, F401
 from tests.test_pages_in_french import _sentences  # noqa: E402
 
 #: What ``auth/oauth.py`` refuses with and does not say itself.
@@ -52,7 +52,7 @@ def test_a_browser_gets_a_page_in_its_language(world):  # noqa: F811
     for r, lang in ((english, "en"), (french, "fr")):
         assert r.status_code == 401
         assert r.headers["content-type"].startswith("text/html")
-        assert "Accept-Language" in r.headers["vary"]
+        assert r.headers["vary"] == "Accept, Accept-Language"
         assert f'<html lang="{lang}"' in r.text and 'href="/auth/login"' in r.text
         said = texts.outside_refusal(
             lang, "No email from OAuth provider", provider="Stub"
@@ -99,11 +99,24 @@ def test_a_provider_that_is_not_there(world):  # noqa: F811
     for path in ("/auth/login/nobody", "/auth/callback/nobody", "/auth/login/register"):
         r = client.get(path, headers=FRENCH)
         assert r.status_code == 404 and "pas disponible ici" in unescape(r.text)
-        assert "nobody" not in r.text
+        assert "nobody" not in r.text and 'href="/auth/login"' in r.text
         r = client.get(path)
         name = path.rpartition("/")[2]
         assert r.status_code == 404
         assert r.json() == {"detail": f"Unknown provider '{name}'"}
+
+    r = client.get("/auth/login/nobody?next=/notes/", headers=ENGLISH)
+    assert 'href="/auth/login?next=%2Fnotes%2F"' in r.text
+
+
+def test_the_log_says_whose_disabled_account_it_was(world, caplog):  # noqa: F811
+    # One that no sign-in has shown yet.
+    world.users[ANN] = {"password_hash": None, "oauth_links": {"stub": "1"}}
+    set_disabled(world.users, ANN, True)
+    r = _refused(world, ENGLISH, email=NEW)
+    assert r.status_code == 403 and ANN not in r.text
+    (line,) = [m for m in caplog.messages if "is disabled" in m and NEW in m]
+    assert ANN in line
 
 
 def test_a_provider_that_cannot_be_reached(world, monkeypatch, caplog):  # noqa: F811

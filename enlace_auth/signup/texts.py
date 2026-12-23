@@ -415,12 +415,12 @@ _OUTSIDE = {
         "page de connexion.",
     ),
     "OAuth sign-in failed": (
-        "The sign-in with {provider} did not complete: it was cancelled, took too long, "
-        "or {provider} did not answer. Try again. If it keeps failing, sign in another "
-        "way or contact the platform admin.",
-        "La connexion avec {provider} n'a pas abouti : elle a été annulée, a pris trop "
-        "de temps, ou {provider} n'a pas répondu. Réessayez. Si cela continue, "
-        "connectez-vous autrement ou adressez-vous à l'administrateur.",
+        "The sign-in with {provider} did not complete. It may have been cancelled or "
+        "have taken too long, or {provider} may not have answered. Try again. If it "
+        "keeps failing, sign in another way or contact the platform admin.",
+        "La connexion avec {provider} n'a pas abouti. Elle a peut-être été annulée ou a "
+        "pris trop de temps, ou {provider} n'a pas répondu. Réessayez. Si cela "
+        "continue, connectez-vous autrement ou adressez-vous à l'administrateur.",
     ),
     "No email from OAuth provider": (
         "We could not get a verified email address from {provider}. Check in your "
@@ -462,9 +462,11 @@ _OUTSIDE = {
     "This account is not permitted to register on this platform. Contact the platform "
     "admin.": (
         "Sign-up here is not open to this address. If you already have an account, sign "
-        "in the way you did before. Otherwise ask the platform admin.",
+        "in the way you did before. If that is what you just did, or if you have none, "
+        "contact the platform admin.",
         "L'inscription n'est pas ouverte ici à cette adresse. Si vous avez déjà un "
-        "compte, connectez-vous comme avant. Sinon, adressez-vous à l'administrateur.",
+        "compte, connectez-vous comme avant. Si c'est ce que vous venez de faire, ou si "
+        "vous n'en avez pas, adressez-vous à l'administrateur.",
     ),
     "This account cannot be opened with an external sign-in.": (
         "This account cannot be opened with {provider}. Contact the platform admin.",
@@ -511,9 +513,9 @@ _OUTSIDE = {
         _SERVER_FR["This account is disabled. Contact the platform admin."],
     ),
     "This account signs in with a passkey.": (
-        "This account signs in with a passkey. Go to the sign-in page and use it.",
-        "Ce compte se connecte avec une clé d'accès. Allez à la page de connexion et "
-        "utilisez-la.",
+        "This account signs in with a passkey. Use your passkey on the sign-in page.",
+        "Ce compte se connecte avec une clé d'accès. Utilisez votre clé d'accès sur la "
+        "page de connexion.",
     ),
     "This address cannot be used yet: the account it belonged to is not completely "
     "deleted. Contact the platform admin.": (

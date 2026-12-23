@@ -555,23 +555,23 @@ def make_oauth_router(
         attributes of its own.)"""
         return getattr(oauth, provider, None) if provider in providers else None
 
-    def _unknown(request: Request, provider: str) -> Response:
+    def _unknown(request: Request, provider: str, wanted: str = "") -> Response:
         # A browser is sent here: the sign-in page offers all that are configured.
         refused = HTTPException(
             status_code=404, detail=f"Unknown provider '{provider}'"
         )
-        return _refused_page(request, provider, refused)
+        return _refused_page(request, provider, refused, wanted)
 
     @router.get("/login/{provider}")
     async def login(provider: str, request: Request):
-        client = _client(provider)
-        if client is None:
-            return _unknown(request, provider)
-        owns_session = _oauth_state_session(request)
-        redirect_uri = str(request.url_for("oauth_callback", provider=provider))
         wanted = safe_next(
             request.query_params.get("next"), default="", cookie_domain=cookie_domain
         )
+        client = _client(provider)
+        if client is None:
+            return _unknown(request, provider, wanted)
+        owns_session = _oauth_state_session(request)
+        redirect_uri = str(request.url_for("oauth_callback", provider=provider))
         # One login, one ``next``: keyed by this login's own state, so two
         # logins in flight (two tabs, two providers) never share or swap it.
         state = secrets.token_urlsafe(32)
@@ -586,7 +586,7 @@ def make_oauth_router(
         try:
             resp = await client.authorize_redirect(request, redirect_uri, state=state)
         except Exception as e:  # its metadata cannot be fetched, say
-            _logger.error("OAuth sign-in with %s cannot start: %s", provider, e)
+            _logger.error("OAuth sign-in with %s cannot start: %r", provider, e)
             refused = HTTPException(status_code=503, detail=_NOT_NOW)
             return _refused_page(request, provider, refused, wanted)
         if owns_session:
