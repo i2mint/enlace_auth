@@ -201,7 +201,10 @@ def make_passkey_router(
         email = _signed_in(request)
         sid, record = _session(request)
         if not isinstance(record, dict) or not same_account(record.get("email"), email):
-            record = {}  # not the session that signed this request in
+            # Not the session that signed this request in. Two spellings of an address
+            # count as one: the platform's gate names the session's own, and another
+            # gate may write it otherwise. (Where both are accounts, only one signs in.)
+            record = {}
         created = record.get("created_at")
         if not isinstance(created, (int, float)) or (
             time.time() - created > fresh_seconds
