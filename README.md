@@ -345,7 +345,8 @@ access token costs nothing and is what bounds revocation lag.
 password set, a self-service password change, a reset-link redemption and the
 `set-password` CLI all revoke the account's browser sessions *and* its refresh
 families (plus any unredeemed authorization codes); the connector must be
-re-authorized. Already-issued access tokens live out their TTL.
+re-authorized. Already-issued access tokens live out their TTL. To end them without a
+credential change: `enlace-auth revoke-connector-session <family>`, or `--email`.
 
 **Rotating a shared password ends its cookies.** A `shared_auth_<app>` cookie
 carries a keyed fingerprint of the app's shared-password hash at the time it was

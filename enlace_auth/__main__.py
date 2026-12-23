@@ -38,6 +38,7 @@ Usage::
 from __future__ import annotations
 
 import json as json_module
+import re
 import secrets
 import shlex
 import sys
@@ -149,6 +150,8 @@ def _revoke_connector_family(family: str, toml_path: Path) -> int:
     """Revoke one connector refresh family (tombstoned); return its token count."""
     from enlace_auth.auth.revocation import revoke_refresh_family
 
+    if not re.fullmatch(r"[A-Za-z0-9_-]{1,128}", family):
+        return 0  # Not an id the server makes. As a key it could be a folder's name.
     return revoke_refresh_family(
         _load_refresh_store(toml_path),
         family,
@@ -901,8 +904,8 @@ def revoke_connector_session(
 ):
     """Revoke connector sessions by refresh-token *family* or by *email*.
 
-    What is ended stays ended: a connector that renews while this runs, or a sign-in to
-    one that is under way (with *email*), gets no new session out of it. The person can
+    What is ended stays ended: a connector that renews while this runs, or one that
+    the person of *email* has just approved, gets no new session out of it. They can
     connect again afterwards.
 
     The access tokens this server issues are self-contained JWTs with no
@@ -917,13 +920,15 @@ def revoke_connector_session(
         if family:
             n = _revoke_connector_family(family, Path(toml))
             print(f"Revoked {n} refresh token(s) for {family}.")
+            if not n:
+                print("No session has that id: see list-connector-sessions.")
         if email:
             n = _revoke_connector_subject(email, Path(toml))
             print(f"Revoked {n} connector session(s) for {email}.")
     except OSError as e:
         print(
-            f"The connector sessions cannot be listed, so some may go on: {e}. "
-            "Put that right, then run this again.",
+            "The connector sessions cannot be listed or written, so some may go on: "
+            f"{e}. Put that right, then run this again.",
             file=sys.stderr,
         )
         sys.exit(1)

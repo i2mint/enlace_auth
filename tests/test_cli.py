@@ -30,6 +30,7 @@ from enlace_auth.__main__ import (
     set_password,
 )
 from enlace_auth.auth.passwords import hash_password, verify_password
+from enlace_auth.auth.revocation import revoked_family_key, subject_marker_key
 
 
 def _make_platform_toml(tmp_path: Path) -> Path:
@@ -226,9 +227,8 @@ def test_revoke_by_family(tmp_path, capsys):
 
     revoke_connector_session("f1", toml=str(toml))
     assert "Revoked 1" in capsys.readouterr().out
-    # What says that f1 has ended stays in the store, and belongs to no family.
-    remaining = {store[k].get("family") for k in store} - {None}
-    assert remaining == {"f2"}
+    # What says that f1 has ended stays in the store.
+    assert set(store) == {"hash-f2-live", revoked_family_key("f1")}
 
 
 def test_revoke_by_email_is_case_insensitive(tmp_path, capsys):
@@ -240,7 +240,12 @@ def test_revoke_by_email_is_case_insensitive(tmp_path, capsys):
 
     revoke_connector_session(email="ALICE@example.com", toml=str(toml))
     assert "Revoked 2" in capsys.readouterr().out
-    assert {store[k].get("family") for k in store} - {None} == {"f2"}
+    ended = {revoked_family_key("f1"), revoked_family_key("f3")}
+    assert set(store) == {
+        "hash-f2-spent",
+        subject_marker_key("alice@example.com"),
+        *ended,
+    }
 
 
 def test_revoke_requires_a_target(tmp_path, capsys):
