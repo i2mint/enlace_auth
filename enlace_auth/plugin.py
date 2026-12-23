@@ -958,6 +958,8 @@ def _make_client_readers(config):
     )
 
     trusted = parse_networks(getattr(config, "trusted_proxies", None) or [])
+    # NAT64: every IPv4 client, in one /64.
+    (translated,) = parse_networks(["64:ff9b::/96"])
     unix = bool(getattr(config, "trust_unix_socket", False))
     warned = False
 
@@ -971,7 +973,7 @@ def _make_client_readers(config):
 
     def is_everybody(request) -> bool:
         address = parse_address(_address(*_addresses(request)))
-        if address is None or not address.is_global:
+        if address is None or not address.is_global or address in translated:
             return True
         return any(address in network for network in trusted)
 

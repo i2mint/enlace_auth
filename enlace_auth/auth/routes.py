@@ -299,7 +299,8 @@ def make_auth_router(
                 "enlace_auth: a client sent too many wrong passwords for all accounts "
                 "together, so nobody at its address can sign in with one for now. If "
                 "many people share that address, raise failures_per_address in "
-                "[auth.signin_limits]"
+                "[auth.signin_limits]; if it is a proxy's, name it in [platform] "
+                "trusted_proxies"
             )
 
     def _shared_try(request: Request, app: str) -> Counts:

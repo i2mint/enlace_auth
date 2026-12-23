@@ -3,15 +3,16 @@ must not disturb (``failures_per_address`` of ``[auth.signin_limits]``)."""
 
 from __future__ import annotations
 
-import inspect
 import logging
 from types import SimpleNamespace
 
 import pytest
+from fastapi import FastAPI
 from starlette.requests import Request
 from starlette.testclient import TestClient
 
 from enlace_auth.auth.routes import make_auth_router
+from enlace_auth.auth.sessions import SessionStore
 from enlace_auth.config import PEOPLE_BEHIND_ONE_ADDRESS, SigninLimitsConfig
 from enlace_auth.plugin import _make_client_readers
 from tests.test_password_attempts import (  # noqa: F401
@@ -139,6 +140,8 @@ def _request(peer, *forwarded):
     [
         ([], False, _request(HERE), False),
         ([], False, _request("::ffff:" + HERE), False),
+        ([], False, _request("2606:4700::1"), False),
+        ([], False, _request("64:ff9b::808:808"), True),
         ([], False, _request(None), True),
         ([], True, _request(None), True),
         ([], True, _request(None, HERE), False),
@@ -185,5 +188,15 @@ def test_the_log_says_once_that_an_address_is_refused(platform, caplog):  # noqa
 
 
 def test_a_router_built_by_hand_has_it_only_when_asked():
-    asked = inspect.signature(make_auth_router).parameters["address_failures"]
-    assert asked.default is None
+    app = FastAPI()
+    app.include_router(
+        make_auth_router(session_store=SessionStore({}), user_store={}, signing_key="k")
+    )
+    browser = TestClient(app, client=(HERE, 1))
+    codes = {
+        browser.post(
+            "/auth/login", json={"email": f"p{n}@example.com", "password": "wrong"}
+        ).status_code
+        for n in range(302)
+    }
+    assert codes == {401}
