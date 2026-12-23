@@ -24,6 +24,7 @@ it creates the account.
 from __future__ import annotations
 
 import functools
+import math
 from typing import Any, Callable, Optional
 from urllib.parse import quote
 
@@ -53,6 +54,7 @@ from enlace_auth.auth.link_previews import LinkPreviews, head_tags
 from enlace_auth.auth.middleware import holds_shared_pass, shared_cookie_name
 from enlace_auth.auth.passwords import (
     hash_password,
+    in_password_thread,
     password_length_problem,
     password_problem_async,
     verify_password,
@@ -71,6 +73,7 @@ from enlace_auth.auth.revocation import (
 )
 from enlace_auth.auth.sessions import SessionStore
 from enlace_auth.features import Principal
+from enlace_auth.ratelimit import FailureLimit
 from enlace_auth.signup.texts import pick_lang, t
 
 #: A page is in the browser's language: a cache keeps one of each.
@@ -81,6 +84,10 @@ _BY_LANGUAGE = {"Vary": "Accept-Language"}
 def _dummy_hash() -> str:
     """A hash to check a password against when the account has none."""
     return hash_password("no account has this password")
+
+
+def _peer_host(request: Request) -> str:
+    return request.client.host if request.client else "unknown"
 
 
 class _LoginBody(BaseModel):
@@ -123,6 +130,9 @@ def make_auth_router(
     on_credentials_changed: Optional[CredentialsChanged] = None,
     count_passkeys: Callable[[str], int] = lambda _email: 0,
     reset_allowed: Callable[[str, Request], bool] = lambda _email, _request: True,
+    account_failures: Optional[FailureLimit] = None,
+    shared_failures: Optional[FailureLimit] = None,
+    client_ip: Callable[[Request], str] = _peer_host,
     login_page_extras: Optional[Callable[[Request, str], dict]] = None,
     link_previews: Optional[LinkPreviews] = None,
     account_page_extras: Optional[Callable[[Request, str], dict]] = None,
@@ -163,6 +173,12 @@ def make_auth_router(
             so its answer says how many are still registered, as ``passkeys_kept``.
         reset_allowed: ``allowed(email, request)``, the rate limit on
             password-reset mail; False answers 429.
+        account_failures / shared_failures: how many wrong passwords one client may
+            send for one account, and for one ``protected:shared`` app; over it the
+            answer is 429, whatever the password (default: 10, and 20, in 5 minutes,
+            counted in memory).
+        client_ip: ``(request) -> str``, the client those count (the plugin reads
+            ``X-Forwarded-For`` only from a trusted proxy).
         login_page_extras / account_page_extras: ``(request, next_url or
             email) -> kwargs`` added to the sign-in and account pages (the
             sign-up router's "continue with email" step and deletion card).
@@ -196,6 +212,53 @@ def make_auth_router(
     def _lang(request: Request) -> str:
         return pick_lang(request.headers.get("accept-language"))
 
+    account_failures = account_failures or FailureLimit()
+    shared_failures = shared_failures or FailureLimit(limit=20)
+
+    def _signed_in_to(request: Request, email: str) -> Optional[str]:
+        """The id of the live session this browser holds of *email*, if it does."""
+        session_id = session_cookies.session_id(request.headers)
+        session = session_store.get(session_id) if session_id else None
+        return session_id if (session or {}).get("email") == email else None
+
+    async def _matches(
+        password: str, hashed: Optional[str], *, tries: FailureLimit, who: str
+    ) -> bool:
+        """Whether *password* is the one of *hashed*; 429 when *who* failed too often.
+
+        Without a hash there is nothing to match, which takes as long to say, and
+        counts as much, as a wrong password: neither tells whether there is one.
+        """
+
+        def check() -> tuple[float, bool]:
+            # Asked here and not before the wait for a thread: of many tries sent at
+            # once, those that come after the last one allowed are refused too.
+            if wait := tries.wait(who):
+                return wait, False
+            right = verify_password(hashed or _dummy_hash(), password) and bool(hashed)
+            if not right:
+                tries.failed(who)
+            return 0.0, right
+
+        wait, right = await in_password_thread(check)
+        if wait:
+            raise HTTPException(
+                status_code=429,
+                detail="Too many requests. Wait a while, then try again.",
+                headers={"Retry-After": str(math.ceil(wait))},
+            )
+        return right
+
+    def _account_try(request: Request, email: str) -> str:
+        """Whose failures a try at *email* adds to: this client's at this account.
+
+        A browser signed in to the account has its own count, so that nobody who shares
+        its address can keep its person from signing in again.
+        """
+        if session_id := _signed_in_to(request, email):
+            return f"session:{session_id}"
+        return f"account:{email}:{client_ip(request)}"
+
     @router.post("/login")
     async def login(
         body: _LoginBody, request: Request, response: Response
@@ -206,9 +269,8 @@ def make_auth_router(
         except KeyError:
             record = None
         stored = record.get("password_hash") if isinstance(record, dict) else None
-        # An address with no password is checked against a dummy hash, so the
-        # time taken does not say whether the account exists.
-        if not verify_password(stored or _dummy_hash(), body.password) or not stored:
+        who = _account_try(request, email)
+        if not await _matches(body.password, stored, tries=account_failures, who=who):
             raise HTTPException(status_code=401, detail="Invalid credentials")
         # Only after the password checks out, so "disabled" reveals nothing
         # to someone who does not already hold the credentials.
@@ -284,7 +346,10 @@ def make_auth_router(
         stored_hash = shared_password_for(body.app)
         if not stored_hash:
             raise HTTPException(status_code=404, detail=f"Unknown app '{body.app}'")
-        if not verify_password(stored_hash, body.password):
+        who = f"app:{body.app}:{client_ip(request)}"
+        if not await _matches(
+            body.password, stored_hash, tries=shared_failures, who=who
+        ):
             raise HTTPException(status_code=401, detail="Invalid password")
         # The cookie carries a fingerprint of the CURRENT password hash, so
         # rotating the shared password ends every cookie minted under the old.
@@ -336,7 +401,12 @@ def make_auth_router(
             raise HTTPException(status_code=404, detail="User not found")
         if not isinstance(record, dict) or "password_hash" not in record:
             raise HTTPException(status_code=500, detail="Corrupt user record")
-        if not verify_password(record["password_hash"], body.old_password):
+        if not await _matches(
+            body.old_password,
+            record["password_hash"],
+            tries=account_failures,
+            who=_account_try(request, email),
+        ):
             raise HTTPException(status_code=401, detail="Invalid current password")
         change = with_new_password(
             hash_password(body.new_password),

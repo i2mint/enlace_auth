@@ -127,3 +127,56 @@ class SlidingWindowLimiter:
             except Exception:  # noqa: BLE001 - raced or damaged: skip it
                 pass
         return True
+
+
+class FailureLimit:
+    """At most *limit* failures per *window* seconds for each key, over *store*.
+
+    Unlike :class:`SlidingWindowLimiter` it counts only what is reported as failed, so
+    that people who get it right are not slowed, however many of them share an address.
+    Ask :meth:`wait` before trying; call :meth:`failed` after a failure. A key that is
+    over gets free again as its failures age, whatever is asked in between.
+
+    >>> now = [0.0]
+    >>> tries = FailureLimit(limit=2, window=60, clock=lambda: now[0])
+    >>> tries.failed("ann"); tries.wait("ann")
+    0.0
+    >>> now[0] = 10.0
+    >>> tries.failed("ann"); tries.wait("ann"), tries.wait("bea")
+    (50.0, 0.0)
+    >>> now[0] = 60.0
+    >>> tries.wait("ann")
+    0.0
+    """
+
+    def __init__(
+        self,
+        store: Optional[MutableMapping] = None,
+        *,
+        limit: int = 10,
+        window: float = 300,
+        clock: Callable[[], float] = time.time,
+    ):
+        self._clock = clock
+        # Its namespace keeps the entries apart from the other limits in one store.
+        self._failures = MappingSlidingWindowLimiter(
+            Rate(limit, window), store, namespace="failures", clock=clock
+        )
+
+    def wait(self, key: str) -> float:
+        """Seconds until *key* may try again; ``0.0`` when it may now."""
+        rate, now = self._failures.rate, self._clock()
+        try:
+            times = self._failures.store[self._failures.store_key(key)]
+            recent = sorted(t for t in times if 0 <= now - t < rate.window)
+        except Exception:  # noqa: BLE001 - none yet, or damaged: as if there were none
+            return 0.0
+        return (
+            recent[-rate.limit] + rate.window - now
+            if len(recent) >= rate.limit
+            else 0.0
+        )
+
+    def failed(self, key: str) -> None:
+        """Count a failure of *key*."""
+        self._failures.acquire(key)

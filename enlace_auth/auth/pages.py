@@ -488,7 +488,7 @@ def render_login_page(
 {_CSRF_JS}
 {_PW_TOGGLE_JS}
 {_NEXT_JS}
-{_texts_js(lang, "signing_in", "sign_in_failed", "verify")}
+{_texts_js(lang, "signing_in", "sign_in_failed", "verify", about=("passwords",))}
 const NEXT = {next_js};
 const f = document.getElementById('f');
 const msg = document.getElementById('msg');

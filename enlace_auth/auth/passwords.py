@@ -7,9 +7,11 @@ from parameter tuning.
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import logging
-from typing import Callable, Optional
+from concurrent.futures import ThreadPoolExecutor
+from typing import Any, Callable, Optional
 
 _logger = logging.getLogger("enlace_auth")
 
@@ -148,6 +150,16 @@ def _hasher():
             "Install it via `pip install enlace[auth]`."
         ) from e
     return PasswordHasher()
+
+
+#: Where passwords are checked: a check is slow and takes 64 MB on purpose, so a few at
+#: a time, and in threads of their own that no other request waits for.
+_checkers = ThreadPoolExecutor(max_workers=4, thread_name_prefix="password-check")
+
+
+async def in_password_thread(check: Callable[..., Any], *args: Any) -> Any:
+    """Run a slow password *check* off the event loop, which every app answers from."""
+    return await asyncio.get_running_loop().run_in_executor(_checkers, check, *args)
 
 
 def hash_password(password: str) -> str:

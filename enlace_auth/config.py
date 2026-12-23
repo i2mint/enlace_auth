@@ -270,6 +270,24 @@ class SignupLimitsConfig(_StrictModel):
     )
 
 
+class SigninLimitsConfig(_StrictModel):
+    """How many wrong passwords one client may send (``[auth.signin_limits]``).
+
+    Counted per client address AND account (or shared-password app) together, so that
+    nobody can shut the owner of an account out from elsewhere; a browser already signed
+    in to the account has a count of its own. Right passwords are not counted. Behind a
+    proxy, ``[platform] trusted_proxies`` is what tells one client from another.
+    """
+
+    window_seconds: int = Field(default=300, gt=0)
+    failures_per_account: int = Field(default=10, ge=1)
+    failures_per_shared_app: int = Field(
+        default=20,
+        ge=1,
+        description="Higher: a room of people behind one address shares it.",
+    )
+
+
 class SignupConfig(_StrictModel):
     """Self-service sign-up and email-code sign-in (``[auth.signup]``).
 
@@ -658,6 +676,7 @@ class AuthConfig(_StrictModel):
         ),
     )
 
+    signin_limits: SigninLimitsConfig = Field(default_factory=SigninLimitsConfig)
     signup: SignupConfig = Field(default_factory=SignupConfig)
     passkeys: PasskeysConfig = Field(default_factory=PasskeysConfig)
     handles: HandlesConfig = Field(default_factory=HandlesConfig)

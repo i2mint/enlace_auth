@@ -1,0 +1,244 @@
+"""How many wrong passwords one client may send, and who that must not disturb.
+
+``POST /auth/login``, ``/auth/shared-login`` and ``/auth/me/password`` count failures
+per client and account (or app) together: ``[auth.signin_limits]``.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import textwrap
+import threading
+
+import httpx
+import pytest
+from enlace.base import PlatformConfig
+from enlace.compose import build_backend
+from enlace.discover import discover_apps
+from starlette.testclient import TestClient
+
+from enlace_auth import plugin as auth_plugin
+from enlace_auth.auth import hash_password
+from enlace_auth.auth import routes as auth_routes
+from enlace_auth.auth.cookies import sign_cookie
+from tests.test_admin import _seed_account
+
+KEY = "password-attempts-key-32bytes-min!"
+ANN, BEA = "ann@example.com", "bea@example.com"
+PW, SHARED = "correct horse battery staple", "open-sesame-long-enough"
+HERE, ELSEWHERE = "192.0.2.10", "198.51.100.7"
+CSRF = {
+    "x-csrf-token": "token",
+    "cookie": f"enlace_csrf={sign_cookie('token', KEY, salt='csrf')}",
+}
+SERVER = textwrap.dedent(
+    """
+    from fastapi import FastAPI
+    app = FastAPI()
+    @app.get("/ping")
+    def ping():
+        return {"ok": True}
+    """
+).strip()
+
+
+@pytest.fixture
+def platform(tmp_path, monkeypatch):
+    """``make(**signin_limits) -> app``: two accounts and two shared-password apps."""
+    monkeypatch.setenv("ENLACE_SIGNING_KEY", KEY)
+    monkeypatch.setenv("SHARED_PW", hash_password(SHARED))
+    apps_dir, root = tmp_path / "apps", tmp_path / "platform"
+    for name in ("one", "two"):
+        (apps_dir / name).mkdir(parents=True)
+        (apps_dir / name / "server.py").write_text(SERVER)
+        (apps_dir / name / "app.toml").write_text(
+            'access = "protected:shared"\nshared_password_env = "SHARED_PW"\n'
+        )
+    for email in (ANN, BEA):
+        _seed_account(root, email, PW)
+
+    def make(**limits):
+        config = PlatformConfig(
+            apps_dir=apps_dir,
+            trusted_proxies=["127.0.0.1"],
+            auth={
+                "enabled": True,
+                "secure_cookies": False,
+                "stores": {"backend": "file", "path": str(root)},
+                "signin_limits": limits,
+            },
+        )
+        return build_backend(discover_apps(config), plugins=[auth_plugin])
+
+    return make
+
+
+def _browser(app, address=HERE):
+    """A browser at *address*, behind the proxy that the platform trusts."""
+    return TestClient(
+        app, client=("127.0.0.1", 1), headers={"x-forwarded-for": address}
+    )
+
+
+def _headers(browser) -> dict:
+    session = browser.cookies.get("enlace_session")
+    more = f"; enlace_session={session}" if session else ""
+    return {**CSRF, "cookie": CSRF["cookie"] + more}
+
+
+def _login(browser, password=PW, email=ANN):
+    return browser.post(
+        "/auth/login",
+        json={"email": email, "password": password},
+        headers=_headers(browser),
+    )
+
+
+def _shared(browser, password=SHARED, app="one"):
+    return browser.post(
+        "/auth/shared-login", json={"app": app, "password": password}, headers=CSRF
+    )
+
+
+def _codes(answers) -> list[int]:
+    return [r.status_code for r in answers]
+
+
+def test_too_many_wrong_passwords_are_refused_whatever_comes_next(platform):
+    browser = _browser(platform(failures_per_account=3))
+    assert _codes(_login(browser, "wrong") for _ in range(4)) == [401, 401, 401, 429]
+    r = _login(browser)
+    assert r.status_code == 429 and 0 < int(r.headers["retry-after"]) <= 300
+    assert "set-cookie" not in r.headers
+
+
+def test_a_stranger_shuts_nobody_out(platform):
+    app = platform(failures_per_account=3)
+    stranger = _browser(app, ELSEWHERE)
+    assert _codes(_login(stranger, "wrong") for _ in range(4))[-1] == 429
+    assert _login(_browser(app)).status_code == 200
+    # Nor does the count of one account touch another.
+    assert _login(stranger, email=BEA).status_code == 200
+
+
+def test_an_address_that_a_client_only_claims_is_not_believed(platform):
+    app = platform(failures_per_account=3)
+
+    def direct(claimed):
+        return TestClient(
+            app, client=("203.0.113.5", 1), headers={"x-forwarded-for": claimed}
+        )
+
+    answers = [_login(direct(f"192.0.2.{n}"), "wrong") for n in range(4)]
+    assert _codes(answers) == [401, 401, 401, 429]
+
+
+def test_a_browser_signed_in_to_the_account_has_its_own_count(platform):
+    app = platform(failures_per_account=3)
+    known = _browser(app)
+    assert _login(known).status_code == 200
+    neighbour = _browser(app)
+    assert _codes(_login(neighbour, "wrong") for _ in range(4))[-1] == 429
+    assert _login(known).status_code == 200
+    # It is limited as well: a session is no licence to guess the password.
+    assert _codes(_login(known, "wrong") for _ in range(4))[-1] == 429
+    # And one of another account is no session of this one.
+    other = _browser(app)
+    assert _login(other, email=BEA).status_code == 200
+    assert _login(other, email=ANN).status_code == 429
+
+
+def test_an_address_without_an_account_is_answered_the_same(platform):
+    app = platform(failures_per_account=3)
+    answers = [_login(_browser(app), "wrong", email="no@example.com") for _ in range(4)]
+    assert _codes(answers) == [401, 401, 401, 429]
+    assert answers[0].json() == _login(_browser(app), "wrong").json()
+    # Nor is there a password that opens what is not there.
+    dummy = "no account has this password"
+    app = platform(failures_per_account=30)
+    assert _login(_browser(app), dummy, email="non@example.com").status_code == 401
+
+
+def test_right_passwords_are_not_counted(platform):
+    app = platform(failures_per_account=2, failures_per_shared_app=2)
+    assert set(_codes(_login(_browser(app)) for _ in range(5))) == {200}
+    assert set(_codes(_shared(_browser(app)) for _ in range(5))) == {200}
+
+
+def test_a_shared_password_is_limited_per_client_and_app(platform):
+    app = platform(failures_per_shared_app=3)
+    guest = _browser(app)
+    assert _codes(_shared(guest, "wrong") for _ in range(4)) == [401, 401, 401, 429]
+    assert _shared(guest).status_code == 429
+    assert _shared(guest, app="two").status_code == 200
+    friend = _browser(app, ELSEWHERE)
+    assert _shared(friend).status_code == 200
+    assert friend.get("/api/one/ping").status_code == 200
+
+
+def test_a_change_of_password_is_limited_too(platform):
+    browser = _browser(platform(failures_per_account=3))
+    _login(browser)
+
+    def change(old):
+        return browser.post(
+            "/auth/me/password",
+            json={"old_password": old, "new_password": "a new and longer passphrase 7"},
+            headers=_headers(browser),
+        )
+
+    assert _codes(change("wrong") for _ in range(4)) == [401, 401, 401, 429]
+    assert change(PW).status_code == 429
+
+
+def test_the_workers_of_one_platform_share_the_count(platform):
+    first, second = (_browser(platform(failures_per_account=3)) for _ in range(2))
+    assert _codes(_login(b, "wrong") for b in (first, second, first)) == [401] * 3
+    assert _login(second).status_code == 429
+
+
+def _at_once(app, *calls):
+    """The answers to *calls* ``(method, path, json)`` sent together from one client."""
+
+    async def ask():
+        wire = httpx.ASGITransport(app=app, client=("192.0.2.99", 1))
+        async with httpx.AsyncClient(transport=wire, base_url="http://test") as client:
+            return await asyncio.gather(
+                *(client.request(m, p, json=j, headers=CSRF) for m, p, j in calls)
+            )
+
+    return asyncio.run(ask())
+
+
+def test_many_tries_at_once_are_not_all_answered(platform):
+    app = platform(failures_per_account=3)
+    guess = ("POST", "/auth/login", {"email": ANN, "password": "wrong"})
+    codes = _codes(_at_once(app, *[guess] * 40))
+    # What was being checked when the last one failed is answered: a few, not all.
+    assert set(codes) == {401, 429} and codes.count(401) < 10
+
+
+def test_other_requests_do_not_wait_for_a_password_check(platform, monkeypatch):
+    app, asked, checking = platform(), threading.Event(), auth_routes.verify_password
+
+    def slow(hashed, password):
+        assert asked.wait(20), "nothing else was answered while a password was checked"
+        return checking(hashed, password)
+
+    monkeypatch.setattr(auth_routes, "verify_password", slow)
+
+    async def then_ask(client):
+        await asyncio.sleep(0.05)
+        r = await client.get("/auth/whoami")
+        asked.set()
+        return r
+
+    async def both():
+        wire = httpx.ASGITransport(app=app, client=("192.0.2.99", 1))
+        async with httpx.AsyncClient(transport=wire, base_url="http://test") as client:
+            body = {"email": ANN, "password": PW}
+            return await asyncio.gather(
+                client.post("/auth/login", json=body, headers=CSRF), then_ask(client)
+            )
+
+    assert _codes(asyncio.run(both())) == [200, 200]

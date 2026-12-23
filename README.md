@@ -177,6 +177,17 @@ terms_version = "2026-11"        # stored on each account made; or terms_conditi
 - When something of an account cannot be removed, the answer names it under `failed`, and the address is held: nobody can sign up with it and get what is left. The admin page lists it as unfinished. Put right what the server log says, then choose **Finish deleting** there or run `enlace-auth delete-user EMAIL` again, with the address spelled as it is listed. Data that the first run was to keep (`--keep-data`) is kept. For what can never be removed (a lost `ENLACE_CONDITIONS_KEY`, say), `enlace-auth delete-user EMAIL --give-up conditions` frees the address all the same; whoever signs up with it next may get what was left, so look first. What would let the old holder in (sessions, connector sessions, passkeys, shares and share links) cannot be given up. Deletions that stopped halfway on a version older than this are not listed, and hold nothing: look in `/_admin/` for the grants and shares they left. When the sessions cannot be ended, nothing is removed and the account is still there: the same request does it later.
 - `registration_open = true` still works and means `default = "open"`. `/auth/register` (email plus a password of at least 15 characters) now mails a code too, and creates the account at verify.
 
+### Wrong passwords
+
+One client may send 10 wrong passwords for one account, and 20 for one `protected:shared` app, in five minutes; then the answer is 429 with a `Retry-After`, whatever the password. Failures are counted per client address and account together, so a stranger elsewhere shuts nobody out, and a browser already signed in to the account has a count of its own. Right passwords are not counted. Behind a proxy, set `[platform] trusted_proxies`, or every client shares the proxy's address and so one count.
+
+```toml
+[auth.signin_limits]
+window_seconds = 300
+failures_per_account = 10
+failures_per_shared_app = 20
+```
+
 ### Passkeys and step-up
 
 Off by default; py_webauthn comes with enlace_auth. Turn them on:

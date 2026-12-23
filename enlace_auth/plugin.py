@@ -1672,6 +1672,15 @@ def wire(parent: "FastAPI", config) -> None:
     link_previews = load_link_previews(
         getattr(config, "apps", []), owns=page_owner_check(access_rules)
     )
+    from enlace_auth.ratelimit import FailureLimit
+
+    signin_limits = auth_cfg.signin_limits
+    # On the platform's disk, so every worker process counts the same failures.
+    failure_limit = partial(
+        FailureLimit,
+        platform_factory("rate_limits"),
+        window=signin_limits.window_seconds,
+    )
     auth_router = make_auth_router(
         session_store=session_store,
         user_store=user_backend,
@@ -1686,6 +1695,9 @@ def wire(parent: "FastAPI", config) -> None:
         on_credentials_changed=on_credentials_changed,
         count_passkeys=count_passkeys,
         reset_allowed=signup["reset_allowed"],
+        account_failures=failure_limit(limit=signin_limits.failures_per_account),
+        shared_failures=failure_limit(limit=signin_limits.failures_per_shared_app),
+        client_ip=_make_client_ip(config),
         login_page_extras=passkey_pages["login_page_extras"],
         link_previews=link_previews,
         account_page_extras=_with_username_link(
