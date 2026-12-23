@@ -179,7 +179,7 @@ Whether *name* is a segment of the store’s own (so no app may have it).
 * **Return type:**
   [`bool`](https://docs.python.org/3/builtins/functions.html#bool)
 
-### enlace_auth.stores.middleware.make_store_router(`*`, base_store_getter, protected_apps, share_access=None, share_scope=None, link_access=None, account_active=None, account_exists=None, max_items=5000, owner_key=None, lock=None, max_value_bytes=1000000, max_keys=10000, max_total_bytes=50000000)
+### enlace_auth.stores.middleware.make_store_router(`*`, base_store_getter, protected_apps, share_access=None, share_scope=None, link_access=None, account_active=None, account_exists=None, signed_in=None, max_items=5000, owner_key=None, lock=None, max_value_bytes=1000000, max_keys=10000, max_total_bytes=50000000)
 
 Return a router exposing the per-user store of each app that has one.
 
@@ -232,8 +232,10 @@ GET only, from the owner and prefixes the link names (`{"owner", "prefixes"}`),
 signed in or not; a bad, expired or other-app token is 404 `no_access`, and a
 link never writes. Both seams are optional: without them behaviour is as before.
 
-A write asks for the share again once its body and its turn have come, and
+A write asks for the share again once its body and its turn have come,
+`signed_in(request)` whether the session it came with is still there, and
 `account_active(user_id)` whether that account may still be used (401 if not).
+The account alone would not do: an address may be given to a new account.
 `account_exists(owner)` (the owner in lower case) is asked right before and right
 after it: what a write or a deletion leaves while its owner’s account is being
 deleted is taken out again.
