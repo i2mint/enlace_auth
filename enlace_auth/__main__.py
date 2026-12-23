@@ -498,9 +498,9 @@ def delete_user(
     limits = signing_key and RateLimits(
         stores("rate_limits"), secret=signing_key, list_keys=every_key
     )
-    # Held for them by an earlier try: only the key finishes that, or --give-up. One that
-    # was cut off says nothing of them, and is finished without: what they counted names
-    # nobody, and goes by itself.
+    # Held for them by an earlier try: only the key finishes that, or --give-up. One
+    # that was cut off says nothing of them, and is finished without: what they counted
+    # names nobody, and goes by itself.
     held_for_limits = "rate limits" in unfinished_deletions(users).get(key, [])
 
     no_key_said = f"{auth.signing_key_env} is not set, or too short to be the server's"
