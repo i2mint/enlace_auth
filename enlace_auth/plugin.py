@@ -1019,13 +1019,18 @@ def _wire_signup(
     "account_page_extras"}``. ``[auth.signup] email_code = false`` mounts no
     router (and so no ``/auth/register``); unset, the endpoints are mounted and
     the sign-in page offers "continue with email" only when an SMTP sender is
-    configured, so it never promises a mail that only reaches the log.
+    configured, so it never promises a mail that only reaches the log. The buttons
+    of the outside providers are there either way.
     """
     from enlace_auth.auth.email import make_console_sender
     from enlace_auth.auth.oauth import provider_label, ready_providers
     from enlace_auth.signup.botcheck import TimedHoneypot
     from enlace_auth.signup.codes import PendingCodes
-    from enlace_auth.signup.pages import render_delete_section, render_email_section
+    from enlace_auth.signup.pages import (
+        render_delete_section,
+        render_email_section,
+        render_provider_section,
+    )
     from enlace_auth.signup.policy import app_from_next
     from enlace_auth.signup.routes import make_limit_gates, make_signup_router
     from enlace_auth.signup.texts import pick_lang
@@ -1055,10 +1060,31 @@ def _wire_signup(
                 'an allowed_users list (["@admins"] at least).',
                 exposed,
             )
+    providers = [
+        (provider_label(name), f"/auth/login/{name}")
+        for name in sorted(ready_providers(auth_cfg.oauth))
+    ]
+
+    def page_context(request, next_url: str) -> dict:
+        """What the email step and the provider buttons are both rendered with."""
+        app = app_from_next(next_url, known_apps)
+        return {
+            "lang": pick_lang(request.headers.get("accept-language")),
+            "next_url": next_url,
+            "mode": policy.mode(app),
+            "terms_url": cfg.terms_url,
+            "privacy_url": cfg.privacy_url,
+            "providers": providers,
+        }
+
+    def provider_extras(request, next_url: str) -> dict:
+        section = render_provider_section(**page_context(request, next_url))
+        return {"provider_section": section}
+
     hooks = {
         "router": None,
         "reset_allowed": reset_allowed,
-        "login_page_extras": None,
+        "login_page_extras": provider_extras,
         "account_page_extras": None,
     }
     if cfg.email_code is False:
@@ -1095,29 +1121,19 @@ def _wire_signup(
         terms_version=terms_version,
     )
     offered = cfg.email_code is True or email_sender is not None
-    providers = [
-        (provider_label(name), f"/auth/login/{name}")
-        for name in sorted(ready_providers(auth_cfg.oauth))
-    ]
 
     def login_page_extras(request, next_url: str) -> dict:
         if not offered:
-            return {}
-        lang = pick_lang(request.headers.get("accept-language"))
-        app = app_from_next(next_url, known_apps)
+            return provider_extras(request, next_url)
+        context = page_context(request, next_url)
         return {
-            "lang": lang,
+            "lang": context["lang"],
             "email_section": render_email_section(
-                lang=lang,
-                next_url=next_url,
-                app=app,
+                **context,
+                app=app_from_next(next_url, known_apps),
                 challenge=bot_check.challenge(),
                 min_seconds=cfg.bot_min_seconds,
-                mode=policy.mode(app),
                 code_minutes=max(1, cfg.code_ttl_seconds // 60),
-                terms_url=cfg.terms_url,
-                privacy_url=cfg.privacy_url,
-                providers=providers,
             ),
         }
 
