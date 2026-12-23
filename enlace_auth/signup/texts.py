@@ -419,8 +419,9 @@ _OUTSIDE = {
         "have taken too long, or {provider} may not have answered. Try again. If it "
         "keeps failing, sign in another way or contact the platform admin.",
         "La connexion avec {provider} n'a pas abouti. Elle a peut-être été annulée ou a "
-        "pris trop de temps, ou {provider} n'a pas répondu. Réessayez. Si cela "
-        "continue, connectez-vous autrement ou adressez-vous à l'administrateur.",
+        "peut-être pris trop de temps, ou {provider} n'a peut-être pas répondu. "
+        "Réessayez. Si cela continue, connectez-vous autrement ou adressez-vous à "
+        "l'administrateur.",
     ),
     "No email from OAuth provider": (
         "We could not get a verified email address from {provider}. Check in your "

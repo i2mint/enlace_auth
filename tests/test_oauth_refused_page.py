@@ -127,7 +127,7 @@ def test_a_provider_that_cannot_be_reached(world, monkeypatch, caplog):  # noqa:
     monkeypatch.setattr(StarletteOAuth2App, "authorize_redirect", down)
     r = client.get("/auth/login/stub?next=/notes/", headers=ENGLISH)
     assert r.status_code == 503 and "is not possible now" in r.text
-    assert "next=%2Fnotes%2F" in r.text and "no route" in caplog.text
+    assert "next=%2Fnotes%2F" in r.text and "ConnectionError('no route')" in caplog.text
     assert "no route" not in r.text
     assert client.get("/auth/login/stub").json()["detail"].startswith("Sign-in is not")
 
