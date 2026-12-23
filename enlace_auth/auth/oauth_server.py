@@ -288,8 +288,8 @@ def make_oauth_server_router(
     submitted. Its CSRF token approves exactly one request — this session, this
     client, redirect URI, PKCE challenge, state, scope and resource — and nothing
     after it expires (see :func:`_consent_binding`). It must be positive. It is
-    also **one-shot**: its first submit (approve or deny) spends it, through
-    *consent_claim_once*, so a double-click or a replayed POST gets the stale-form
+    also **one-shot**: the first submit that is answered (approve or deny, not one that
+    is sent to accept something first) spends it, through *consent_claim_once*, so a double-click or a replayed POST gets the stale-form
     page instead of a second code (#55). So is the code it leads to, spent through the
     same claim when it is exchanged. Like *claim_once* it must be atomic across
     processes. The key is the request's binding, and a page reload re-mints a token
