@@ -8,7 +8,7 @@ so what is recorded is what was on the screen.
 from __future__ import annotations
 
 import json
-from typing import Any, Iterable, Mapping
+from typing import Any, Iterable, Mapping, Optional
 
 from enlace_auth.auth.pages import (
     _CSRF_JS,
@@ -22,6 +22,7 @@ from enlace_auth.auth.pages import (
 _EN = {
     "ask_title": "Before you continue",
     "ask_intro": "Read this, then tick each box to accept it.",
+    "ask_connector": "To connect an application to {connector}, read this, then tick each box to accept it.",
     "again": "This has changed since you accepted it.",
     "offer_title": "Your choice",
     "offer_intro": "You can continue without these.",
@@ -48,6 +49,7 @@ _EN = {
 _FR = {
     "ask_title": "Avant de continuer",
     "ask_intro": "Lisez ce qui suit, puis cochez chaque case pour l'accepter.",
+    "ask_connector": "Pour connecter une application à {connector}, lisez ce qui suit, puis cochez chaque case pour l'accepter.",
     "again": "Ce texte a changé depuis que vous l'avez accepté.",
     "offer_title": "À vous de choisir",
     "offer_intro": "Vous pouvez continuer sans accepter ce qui suit.",
@@ -143,8 +145,13 @@ def render_ask_page(
     required: Iterable[tuple[Mapping[str, Any], bool]],
     offered: Iterable[Mapping[str, Any]],
     next_url: str,
+    connector: Optional[str] = None,
+    not_now: str = "/",
 ) -> str:
-    """The page the gate sends to; ``required`` pairs what to show with "again"."""
+    """The page the gate sends to; ``required`` pairs what to show with "again".
+
+    For a *connector*, its name is said; *not_now* is where "Not now" goes.
+    """
     say = texts(lang)
     boxes = "".join(_box(s, lang=lang, required=True, again=a) for s, a in required)
     offers = "".join(_box(s, lang=lang, required=False, again=False) for s in offered)
@@ -157,15 +164,21 @@ def render_ask_page(
             )
             + offers
         )
+    intro = (
+        say["ask_connector"].format(connector=connector)
+        if connector
+        else say["ask_intro"]
+    )
     head = fill_template(
-        "<h1>{title}</h1><p>{intro}</p>", title=say["ask_title"], intro=say["ask_intro"]
+        "<h1>{title}</h1><p>{intro}</p>", title=say["ask_title"], intro=intro
     )
     foot = fill_template(
         '<button id="go" type="submit">{go}</button></form>'
         '<div id="msg" class="msg" role="status"></div>'
-        '<p class="later"><a href="/">{not_now}</a></p>',
+        '<p class="later"><a href="{not_now}">{later}</a></p>',
         go=say["continue"],
-        not_now=say["not_now"],
+        not_now=not_now,
+        later=say["not_now"],
     )
     said = _js_string(json.dumps({k: say[k] for k in ("changed", "failed", "slow")}))
     script = f"""<script>

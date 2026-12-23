@@ -62,6 +62,9 @@ class Ask:
     offer: tuple[str, ...] = ()
     #: Where they were going; ``None`` for a request that no person can be sent back to.
     next: Optional[str] = None
+    #: For a connector: its name, and where "Not now" tells the application so.
+    connector: Optional[str] = None
+    not_now: Optional[str] = None
 
 
 class AppConditions:

@@ -46,8 +46,9 @@ class _Conditions:
         assert (email, resource) == (EMAIL, RESOURCE)
         return Refusal(self.kind) if self.kind else None
 
-    def page(self, refusal, going):
+    def page(self, refusal, going, **about):
         assert refusal.kind == "pending"
+        self.about = about
         return f"/ask?going={going}"
 
 
@@ -83,6 +84,35 @@ def test_the_browser_goes_to_the_page_that_asks(connector):
     assert going.startswith("/auth/oauth/authorize?") and f"client_id={cid}" in going
     conditions.kind = None
     assert 'name="csrf"' in client.get(going).text  # and then comes back to consent
+
+
+def _no(state):
+    return {
+        "connector": None,
+        "not_now": f"{REDIRECT}?error=access_denied&state={state}",
+    }
+
+
+def test_the_page_can_tell_the_application_no(connector):
+    client, cookie, cid, conditions = connector
+    form = _shown(client, cookie, cid, _pkce()[1])
+    conditions.kind = "pending"
+    _click(client, form)  # asked for something since the consent page was shown
+    assert conditions.about == _no("")
+    params = {**_authorize_params(cid, _pkce()[1]), "state": "s&1"}
+    client.get("/auth/oauth/authorize", params=params, follow_redirects=False)
+    assert conditions.about == _no("s%261")
+
+
+def test_a_client_that_is_gone_is_sent_no_answer(tmp_path):
+    """The address of the no is one that is registered now, not when the page came."""
+    conditions, clients = _Conditions(), {}
+    client, cookie = _build(tmp_path, client_store=clients, conditions=conditions)
+    form = _shown(client, cookie, _register(client), _pkce()[1])
+    conditions.kind = "pending"
+    clients.clear()
+    r = _click(client, form)
+    assert r.status_code == 400 and "location" not in r.headers
 
 
 def test_what_was_taken_back_gives_no_token(connector):
@@ -381,7 +411,7 @@ def test_a_resource_is_named_once_whatever_its_last_slash():
 # --- On a real platform
 
 
-def _platform(make, *ids):
+def _platform(make, *ids, **server):
     return make(
         oauth_server={
             "enabled": True,
@@ -389,6 +419,7 @@ def _platform(make, *ids):
             "key_dir": str(make.root / "keys"),
             "resource_allowlist": {RESOURCE: ["*"]},
             "resource_conditions": {RESOURCE: list(ids)},
+            **server,
         }
     )
 
@@ -467,3 +498,46 @@ def test_a_condition_nobody_declared_shuts_the_connector(
     params = _authorize_params(_register(client), _pkce()[1])
     assert client.get("/auth/oauth/authorize", params=params).status_code == 503
     assert client.get("/api/open/x").status_code == 200  # and nothing else
+
+
+@pytest.mark.parametrize(
+    "language, named, unnamed",
+    [
+        ("en", "connect an application to Ann &amp; Co, read this", ">Read this, then"),
+        ("fr", "connecter une application à Ann &amp; Co, lisez", ">Lisez ce qui suit"),
+    ],
+)
+def test_the_page_says_which_connector_and_takes_a_no(
+    make_platform,  # noqa: F811
+    language,
+    named,
+    unnamed,
+):
+    pytest.importorskip("enlace_conditions")
+    from tests.test_conditions import _asked
+
+    def page_of(**server):
+        client = sign_in(_platform(make_platform, "notes.terms", **server))
+        client.headers["Accept-Language"] = language
+        params = {**_authorize_params(_register(client), _pkce()[1]), "state": "a&b"}
+        url = client.build_request("GET", "/auth/oauth/authorize", params=params).url
+        return _asked(client, str(url))[0]
+
+    page = page_of(resource_display_names={RESOURCE: "Ann & Co"})
+    assert named in page
+    (no,) = re.findall(r'<p class="later"><a href="([^"]*)"', page)
+    assert no == f"{REDIRECT}?error=access_denied&amp;state=a%26b"
+    page = page_of()
+    assert unnamed in page and "Connector" not in page
+
+
+def test_only_the_signed_question_says_where_a_no_goes(make_platform):  # noqa: F811
+    pytest.importorskip("enlace_conditions")
+    client = sign_in(_platform(make_platform, "notes.terms"))
+    url = client.get(
+        "/api/notes/x", headers={"Accept": "text/html"}, follow_redirects=False
+    ).headers["location"]
+    more = {"not_now": "https://elsewhere.example", "connector": "Elsewhere"}
+    page = client.get(url, params={"ask": url.partition("?ask=")[2], **more})
+    assert page.status_code == 200 and "lsewhere" not in page.text
+    assert '<p class="later"><a href="/">' in page.text

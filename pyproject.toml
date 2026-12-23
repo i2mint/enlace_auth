@@ -76,6 +76,7 @@ ignore = ["D203"]
 "enlace_auth/signup/texts.py" = ["E501"]
 "enlace_auth/signup/pages.py" = ["E501"]
 "enlace_auth/passkeys/texts.py" = ["E501"]
+"enlace_auth/conditions/pages.py" = ["E501"]
 "enlace_auth/passkeys/pages.py" = ["E501"]
 "tests/test_passkeys.py" = ["E501"]
 

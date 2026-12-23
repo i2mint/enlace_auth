@@ -64,11 +64,24 @@ class ConnectorConditions:
             _logger.exception("conditions of the connector %s: cannot be checked", name)
             return Refusal("unavailable")
 
-    def page(self, refusal: Refusal, going: str) -> str:
-        """The address of the page that asks, and sends the person on to *going*."""
+    def page(
+        self,
+        refusal: Refusal,
+        going: str,
+        *,
+        connector: Optional[str] = None,
+        not_now: Optional[str] = None,
+    ) -> str:
+        """The address of the page that asks, and sends the person on to *going*.
+
+        It names the *connector*, and whoever would rather not is sent to *not_now*.
+        The page follows that address wherever it leads: give only one that is known to
+        be the client's.
+        """
         from enlace_auth.conditions.service import CONDITIONS_PATH, LONGEST_ASK
 
-        sealed = self._conditions.seal(replace(refusal.ask, next=going))
+        ask = replace(refusal.ask, connector=connector)
+        sealed = self._conditions.seal(replace(ask, next=going, not_now=not_now))
         if len(sealed) > LONGEST_ASK:  # they accept, and connect again themselves
-            sealed = self._conditions.seal(refusal.ask)
+            sealed = self._conditions.seal(ask)
         return f"{CONDITIONS_PATH}?ask={sealed}"

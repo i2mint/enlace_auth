@@ -760,13 +760,25 @@ def make_oauth_server_router(
             status_code=503,
         )
 
-    def _redirect_error(
-        redirect_uri: str, error: str, state: str, desc: str = ""
-    ) -> RedirectResponse:
+    def _error_url(redirect_uri: str, error: str, state: str, desc: str = "") -> str:
         params = {"error": error, "state": state}
         if desc:
             params["error_description"] = desc
-        return RedirectResponse(_with_query(redirect_uri, params), status_code=302)
+        return _with_query(redirect_uri, params)
+
+    def _redirect_error(*args: str) -> RedirectResponse:
+        return RedirectResponse(_error_url(*args), status_code=302)
+
+    def _ask_first(refusal, auth: _Authorized, here: str) -> RedirectResponse:
+        """To the page that asks, and from it to *here*, or back to the application
+        with a no. *auth* is a request whose redirect address was checked."""
+        page = conditions.page(
+            refusal,
+            here,
+            connector=_display_name(auth.resource),
+            not_now=_error_url(auth.redirect_uri, "access_denied", auth.state),
+        )
+        return RedirectResponse(page, status_code=303)
 
     # ------------------------------------------------------------------ #
     # Discovery
@@ -978,8 +990,7 @@ def make_oauth_server_router(
         if refusal := _unaccepted(email, auth.resource):
             if refusal.kind != "pending":
                 return _cannot_ask(lang)
-            here = f"{request.url.path}?{request.url.query}"
-            return RedirectResponse(conditions.page(refusal, here), status_code=303)
+            return _ask_first(refusal, auth, f"{request.url.path}?{request.url.query}")
 
         # Always a consent page, never a code: this GET is reachable by a
         # cross-site navigation from any self-registered client (#46).
@@ -1060,8 +1071,10 @@ def make_oauth_server_router(
                     "scope": auth.scope,
                     "resource": resource,
                 }
-                here = _with_query(request.url.path, going)
-                return RedirectResponse(conditions.page(refusal, here), status_code=303)
+                _, err = _validate_authorize(going, lang=lang)  # still a client's?
+                return err or _ask_first(
+                    refusal, auth, _with_query(request.url.path, going)
+                )
         # One click, one code (#55): the first submit for this binding spends it,
         # whatever the decision, so a double-click or a replay within consent_ttl
         # is stale rather than a second code for the same PKCE challenge.
