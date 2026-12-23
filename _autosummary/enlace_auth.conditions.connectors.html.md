@@ -38,3 +38,8 @@ The address of the page that asks, and sends the person on to *going*.
 
 * **Return type:**
   [`Optional`](https://docs.python.org/3/library/typing.html#typing.Optional)[[`Refusal`](enlace_auth.conditions.service.html.md#enlace_auth.conditions.service.Refusal)]
+
+#### *property* resources *: [frozenset](https://docs.python.org/3/builtins/stdtypes.html#frozenset)[[str](https://docs.python.org/3/builtins/stdtypes.html#str)]*
+
+The connectors that ask for something. Another resource, or one of these
+written otherwise, asks for nothing, so the server authorizes listed ones only.

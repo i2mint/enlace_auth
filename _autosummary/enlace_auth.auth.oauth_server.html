@@ -44,7 +44,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../_static/documentation_options.js?v=b75111a8"></script>
+    <script src="../_static/documentation_options.js?v=f00df2e3"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -58,7 +58,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.1.128" />
+  <meta name="docsearch:version" content="0.1.130" />
   
     
     <script src="../_static/searchtools.js"></script>
@@ -636,7 +636,12 @@ it.</p>
 checks of who may, before the consent page, and again at the code exchange and at
 every refresh. What was not accepted, or was taken back, is <code class="docutils literal notranslate"><span class="pre">invalid_grant</span></code>, and
 the client brings its person to the page that asks. The session is not revoked: it
-goes on once they accept. What cannot be read now is a 503, and ends nothing.</p>
+goes on once they accept. What cannot be read now is a 503, and ends nothing.
+A resource that they do not name asks for nothing, so each of their <code class="docutils literal notranslate"><span class="pre">resources</span></code>
+must be in <em>resource_allowlist</em> (<code class="docutils literal notranslate"><span class="pre">ValueError</span></code>), and then no resource outside it is
+authorized, whatever <em>may_authorize</em> says: it may be one of them, spelled otherwise.
+Conditions of your own have <code class="docutils literal notranslate"><span class="pre">resources</span></code> too; empty, they are asked about every
+resource, and must know each of its spellings themselves.</p>
 <p>Three seams let a login other than enlace’s sit in front of this server
 (#98), each defaulting to the platform’s own behaviour:</p>
 <ul class="simple">
@@ -650,7 +655,8 @@ identity may NOT hold a token for a resource, or <code class="docutils literal n
 consent page, the consent submit, the code exchange and every refresh
 (with the binding the code or family recorded; <code class="docutils literal notranslate"><span class="pre">None</span></code> for one minted
 before #98). The default is <em>resource_allowlist</em> plus <em>is_active</em>. A
-custom one replaces both, so it must apply its own resource policy. It
+custom one replaces both, so it must apply its own resource policy: the
+accounts in the list are not read (nor is the list, but for <em>conditions</em>). It
 must return <code class="docutils literal notranslate"><span class="pre">None</span></code> or a non-empty string (anything else raises), and
 should refuse a <code class="docutils literal notranslate"><span class="pre">None</span></code> binding when its rule depends on one. An identity
 with an empty email counts as not signed in.</p></li>

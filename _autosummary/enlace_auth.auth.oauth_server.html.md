@@ -162,6 +162,11 @@ checks of who may, before the consent page, and again at the code exchange and a
 every refresh. What was not accepted, or was taken back, is `invalid_grant`, and
 the client brings its person to the page that asks. The session is not revoked: it
 goes on once they accept. What cannot be read now is a 503, and ends nothing.
+A resource that they do not name asks for nothing, so each of their `resources`
+must be in *resource_allowlist* (`ValueError`), and then no resource outside it is
+authorized, whatever *may_authorize* says: it may be one of them, spelled otherwise.
+Conditions of your own have `resources` too; empty, they are asked about every
+resource, and must know each of its spellings themselves.
 
 Three seams let a login other than enlace’s sit in front of this server
 (#98), each defaulting to the platform’s own behaviour:
@@ -176,7 +181,8 @@ Three seams let a login other than enlace’s sit in front of this server
   consent page, the consent submit, the code exchange and every refresh
   (with the binding the code or family recorded; `None` for one minted
   before #98). The default is *resource_allowlist* plus *is_active*. A
-  custom one replaces both, so it must apply its own resource policy. It
+  custom one replaces both, so it must apply its own resource policy: the
+  accounts in the list are not read (nor is the list, but for *conditions*). It
   must return `None` or a non-empty string (anything else raises), and
   should refuse a `None` binding when its rule depends on one. An identity
   with an empty email counts as not signed in.

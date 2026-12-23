@@ -41,7 +41,7 @@
   <link rel="preload" as="script" href="../../../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../../../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../../../_static/documentation_options.js?v=b75111a8"></script>
+    <script src="../../../_static/documentation_options.js?v=f00df2e3"></script>
     <script src="../../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -411,7 +411,7 @@ window.runMermaid = runMermaid;</script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.1.128" />
+  <meta name="docsearch:version" content="0.1.130" />
   
     
     <script src="../../../_static/searchtools.js"></script>
@@ -1067,6 +1067,11 @@ window.runMermaid = runMermaid;</script>
 <span class="sd">    every refresh. What was not accepted, or was taken back, is ``invalid_grant``, and</span>
 <span class="sd">    the client brings its person to the page that asks. The session is not revoked: it</span>
 <span class="sd">    goes on once they accept. What cannot be read now is a 503, and ends nothing.</span>
+<span class="sd">    A resource that they do not name asks for nothing, so each of their ``resources``</span>
+<span class="sd">    must be in *resource_allowlist* (``ValueError``), and then no resource outside it is</span>
+<span class="sd">    authorized, whatever *may_authorize* says: it may be one of them, spelled otherwise.</span>
+<span class="sd">    Conditions of your own have ``resources`` too; empty, they are asked about every</span>
+<span class="sd">    resource, and must know each of its spellings themselves.</span>
 
 <span class="sd">    Three seams let a login other than enlace's sit in front of this server</span>
 <span class="sd">    (#98), each defaulting to the platform's own behaviour:</span>
@@ -1081,7 +1086,8 @@ window.runMermaid = runMermaid;</script>
 <span class="sd">      consent page, the consent submit, the code exchange and every refresh</span>
 <span class="sd">      (with the binding the code or family recorded; ``None`` for one minted</span>
 <span class="sd">      before #98). The default is *resource_allowlist* plus *is_active*. A</span>
-<span class="sd">      custom one replaces both, so it must apply its own resource policy. It</span>
+<span class="sd">      custom one replaces both, so it must apply its own resource policy: the</span>
+<span class="sd">      accounts in the list are not read (nor is the list, but for *conditions*). It</span>
 <span class="sd">      must return ``None`` or a non-empty string (anything else raises), and</span>
 <span class="sd">      should refuse a ``None`` binding when its rule depends on one. An identity</span>
 <span class="sd">      with an empty email counts as not signed in.</span>
@@ -1096,6 +1102,15 @@ window.runMermaid = runMermaid;</script>
         <span class="n">resource_allowlist</span><span class="p">,</span> <span class="n">allow_unlisted_resources</span><span class="o">=</span><span class="n">allow_unlisted_resources</span>
     <span class="p">)</span>
     <span class="n">_display_names</span> <span class="o">=</span> <span class="n">parse_resource_display_names</span><span class="p">(</span><span class="n">resource_display_names</span><span class="p">)</span>
+    <span class="n">_with_conditions</span> <span class="o">=</span> <span class="n">conditions</span><span class="o">.</span><span class="n">resources</span> <span class="k">if</span> <span class="n">conditions</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="k">else</span> <span class="nb">frozenset</span><span class="p">()</span>
+    <span class="k">if</span> <span class="n">unlisted</span> <span class="o">:=</span> <span class="nb">sorted</span><span class="p">(</span><span class="n">_with_conditions</span> <span class="o">-</span> <span class="n">_allowlist</span><span class="o">.</span><span class="n">keys</span><span class="p">()):</span>
+        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
+            <span class="sa">f</span><span class="s2">"conditions are asked for </span><span class="si">{</span><span class="n">unlisted</span><span class="si">}</span><span class="s2">, which resource_allowlist does not "</span>
+            <span class="s2">"list: another spelling of the resource would ask for nothing. List it, "</span>
+            <span class="s2">"and every other resource you serve (a session on one that is not listed "</span>
+            <span class="s1">'ends at its next refresh), with ["*"] for every account (a may_authorize '</span>
+            <span class="s2">"of your own decides which accounts: those in the list are then not read)"</span>
+        <span class="p">)</span>
 
     <span class="c1"># One flag, consulted everywhere: a store with a zero TTL is NOT refresh</span>
     <span class="c1"># support, and metadata that says otherwise mints tokens dead on arrival.</span>
@@ -1410,16 +1425,25 @@ window.runMermaid = runMermaid;</script>
 
         <span class="k">return</span> <span class="n">checked</span>
 
+    <span class="k">def</span><span class="w"> </span><span class="nf">_own_check</span><span class="p">(</span><span class="n">check</span><span class="p">:</span> <span class="n">MayAuthorize</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">MayAuthorize</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""*check*, after the one that conditions need: that the resource is listed."""</span>
+        <span class="n">strict</span> <span class="o">=</span> <span class="n">_strict</span><span class="p">(</span><span class="n">check</span><span class="p">)</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="n">_with_conditions</span><span class="p">:</span>
+            <span class="k">return</span> <span class="n">strict</span>
+        <span class="k">return</span> <span class="k">lambda</span> <span class="n">email</span><span class="p">,</span> <span class="n">resource</span><span class="p">,</span> <span class="n">binding</span><span class="p">:</span> <span class="p">(</span>
+            <span class="n">strict</span><span class="p">(</span><span class="n">email</span><span class="p">,</span> <span class="n">resource</span><span class="p">,</span> <span class="n">binding</span><span class="p">)</span>
+            <span class="k">if</span> <span class="n">_norm_resource</span><span class="p">(</span><span class="n">resource</span><span class="p">)</span> <span class="ow">in</span> <span class="n">_allowlist</span>
+            <span class="k">else</span> <span class="s2">"the resource is not listed, so its conditions are not known"</span>
+        <span class="p">)</span>
+
     <span class="k">def</span><span class="w"> </span><span class="nf">_signed_in</span><span class="p">(</span><span class="n">request</span><span class="p">:</span> <span class="n">Request</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Optional</span><span class="p">[</span><span class="n">Identity</span><span class="p">]:</span>
         <span class="n">who</span> <span class="o">=</span> <span class="p">(</span><span class="n">current_identity</span> <span class="ow">or</span> <span class="n">_platform_identity</span><span class="p">)(</span><span class="n">request</span><span class="p">)</span>
         <span class="k">return</span> <span class="n">who</span> <span class="k">if</span> <span class="n">who</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">who</span><span class="o">.</span><span class="n">email</span> <span class="k">else</span> <span class="kc">None</span>
 
     <span class="n">_identity</span> <span class="o">=</span> <span class="n">_signed_in</span>
     <span class="n">_login_url</span> <span class="o">=</span> <span class="n">login_url</span> <span class="ow">or</span> <span class="n">_platform_login_url</span>
-    <span class="n">_refusal</span> <span class="o">=</span> <span class="n">_strict</span><span class="p">(</span><span class="n">may_authorize</span><span class="p">)</span> <span class="k">if</span> <span class="n">may_authorize</span> <span class="k">else</span> <span class="n">_platform_may_authorize</span>
-    <span class="n">_consent_refusal</span> <span class="o">=</span> <span class="p">(</span>
-        <span class="n">_strict</span><span class="p">(</span><span class="n">may_authorize</span><span class="p">)</span> <span class="k">if</span> <span class="n">may_authorize</span> <span class="k">else</span> <span class="n">_platform_consent_refusal</span>
-    <span class="p">)</span>
+    <span class="n">_refusal</span> <span class="o">=</span> <span class="n">_own_check</span><span class="p">(</span><span class="n">may_authorize</span><span class="p">)</span> <span class="k">if</span> <span class="n">may_authorize</span> <span class="k">else</span> <span class="n">_platform_may_authorize</span>
+    <span class="n">_consent_refusal</span> <span class="o">=</span> <span class="n">_refusal</span> <span class="k">if</span> <span class="n">may_authorize</span> <span class="k">else</span> <span class="n">_platform_consent_refusal</span>
     <span class="c1"># The platform's own binding is its session id, which only the consent</span>
     <span class="c1"># form needs: it is not written into codes and refresh records, which must</span>
     <span class="c1"># hold no credential. A gateway's binding (an epoch) is kept for its check.</span>
@@ -1429,9 +1453,9 @@ window.runMermaid = runMermaid;</script>
 <span class="w">        </span><span class="sd">"""What is still to accept for *resource*; ``None`` when nothing is."""</span>
         <span class="k">return</span> <span class="kc">None</span> <span class="k">if</span> <span class="n">conditions</span> <span class="ow">is</span> <span class="kc">None</span> <span class="k">else</span> <span class="n">conditions</span><span class="o">.</span><span class="n">refusal</span><span class="p">(</span><span class="n">email</span><span class="p">,</span> <span class="n">resource</span><span class="p">)</span>
 
-    <span class="k">def</span><span class="w"> </span><span class="nf">_no_token_yet</span><span class="p">(</span><span class="n">email</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">resource</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Optional</span><span class="p">[</span><span class="n">JSONResponse</span><span class="p">]:</span>
-<span class="w">        </span><span class="sd">"""The answer to a client whose person has something to accept, if so."""</span>
-        <span class="n">refusal</span> <span class="o">=</span> <span class="n">_unaccepted</span><span class="p">(</span><span class="n">email</span><span class="p">,</span> <span class="n">resource</span><span class="p">)</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">_no_token_yet</span><span class="p">(</span><span class="n">resource</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">refusal</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Optional</span><span class="p">[</span><span class="n">JSONResponse</span><span class="p">]:</span>
+<span class="w">        </span><span class="sd">"""The answer to a client whose person has something to accept, if so:</span>
+<span class="sd">        *refusal* is what :func:`_unaccepted` said."""</span>
         <span class="k">if</span> <span class="n">refusal</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
             <span class="k">return</span> <span class="kc">None</span>
         <span class="k">if</span> <span class="n">refusal</span><span class="o">.</span><span class="n">kind</span> <span class="o">==</span> <span class="s2">"pending"</span><span class="p">:</span>
@@ -1906,6 +1930,8 @@ window.runMermaid = runMermaid;</script>
             <span class="p">)</span>
 
         <span class="k">if</span> <span class="n">data</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">presented_rightly</span><span class="p">():</span>
+            <span class="c1"># Asked once: a second read that failed would cost the code, spent by then.</span>
+            <span class="c1"># What is taken back in between counts from the first refresh on.</span>
             <span class="n">refusal</span> <span class="o">=</span> <span class="n">_unaccepted</span><span class="p">(</span><span class="n">data</span><span class="p">[</span><span class="s2">"email"</span><span class="p">],</span> <span class="n">data</span><span class="p">[</span><span class="s2">"resource"</span><span class="p">])</span>
             <span class="k">if</span> <span class="n">refusal</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">refusal</span><span class="o">.</span><span class="n">kind</span> <span class="o">!=</span> <span class="s2">"pending"</span><span class="p">:</span>
                 <span class="k">return</span> <span class="n">_cannot_tell</span><span class="p">()</span>  <span class="c1"># the code is kept, for the client to retry</span>
@@ -1935,7 +1961,7 @@ window.runMermaid = runMermaid;</script>
         <span class="c1"># Deleted or disabled since the code was minted: no token, no family.</span>
         <span class="k">if</span> <span class="n">_refusal</span><span class="p">(</span><span class="n">data</span><span class="p">[</span><span class="s2">"email"</span><span class="p">],</span> <span class="n">data</span><span class="p">[</span><span class="s2">"resource"</span><span class="p">],</span> <span class="n">data</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"binding"</span><span class="p">)):</span>
             <span class="k">return</span> <span class="n">JSONResponse</span><span class="p">({</span><span class="s2">"error"</span><span class="p">:</span> <span class="s2">"invalid_grant"</span><span class="p">},</span> <span class="n">status_code</span><span class="o">=</span><span class="mi">400</span><span class="p">)</span>
-        <span class="k">if</span> <span class="n">answer</span> <span class="o">:=</span> <span class="n">_no_token_yet</span><span class="p">(</span><span class="n">data</span><span class="p">[</span><span class="s2">"email"</span><span class="p">],</span> <span class="n">data</span><span class="p">[</span><span class="s2">"resource"</span><span class="p">]):</span>
+        <span class="k">if</span> <span class="n">answer</span> <span class="o">:=</span> <span class="n">_no_token_yet</span><span class="p">(</span><span class="n">data</span><span class="p">[</span><span class="s2">"resource"</span><span class="p">],</span> <span class="n">refusal</span><span class="p">):</span>
             <span class="k">return</span> <span class="n">answer</span>
 
         <span class="n">body</span><span class="p">,</span> <span class="n">_</span> <span class="o">=</span> <span class="n">_token_payload</span><span class="p">(</span>
@@ -2019,7 +2045,7 @@ window.runMermaid = runMermaid;</script>
         <span class="k">if</span> <span class="n">refused</span> <span class="o">:=</span> <span class="n">_refusal</span><span class="p">(</span><span class="n">email</span><span class="p">,</span> <span class="n">resource</span><span class="p">,</span> <span class="n">record</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"binding"</span><span class="p">)):</span>
             <span class="n">_revoke_family</span><span class="p">(</span><span class="n">family</span><span class="p">,</span> <span class="n">reason</span><span class="o">=</span><span class="n">refused</span><span class="p">)</span>
             <span class="k">return</span> <span class="n">JSONResponse</span><span class="p">({</span><span class="s2">"error"</span><span class="p">:</span> <span class="s2">"invalid_grant"</span><span class="p">},</span> <span class="n">status_code</span><span class="o">=</span><span class="mi">400</span><span class="p">)</span>
-        <span class="k">if</span> <span class="n">answer</span> <span class="o">:=</span> <span class="n">_no_token_yet</span><span class="p">(</span><span class="n">email</span><span class="p">,</span> <span class="n">resource</span><span class="p">):</span>
+        <span class="k">if</span> <span class="n">answer</span> <span class="o">:=</span> <span class="n">_no_token_yet</span><span class="p">(</span><span class="n">resource</span><span class="p">,</span> <span class="n">_unaccepted</span><span class="p">(</span><span class="n">email</span><span class="p">,</span> <span class="n">resource</span><span class="p">)):</span>
             <span class="k">return</span> <span class="n">answer</span>
 
         <span class="c1"># Consume atomically or not at all -- see _claim.</span>
@@ -2202,7 +2228,7 @@ window.runMermaid = runMermaid;</script>
         <span class="k">if</span> <span class="n">refused</span> <span class="o">:=</span> <span class="n">_refusal</span><span class="p">(</span><span class="n">email</span><span class="p">,</span> <span class="n">resource</span><span class="p">,</span> <span class="n">record</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"binding"</span><span class="p">)):</span>
             <span class="n">_revoke_family</span><span class="p">(</span><span class="n">family</span><span class="p">,</span> <span class="n">reason</span><span class="o">=</span><span class="n">refused</span><span class="p">)</span>
             <span class="k">return</span> <span class="n">JSONResponse</span><span class="p">({</span><span class="s2">"error"</span><span class="p">:</span> <span class="s2">"invalid_grant"</span><span class="p">},</span> <span class="n">status_code</span><span class="o">=</span><span class="mi">400</span><span class="p">)</span>
-        <span class="k">if</span> <span class="n">answer</span> <span class="o">:=</span> <span class="n">_no_token_yet</span><span class="p">(</span><span class="n">email</span><span class="p">,</span> <span class="n">resource</span><span class="p">):</span>
+        <span class="k">if</span> <span class="n">answer</span> <span class="o">:=</span> <span class="n">_no_token_yet</span><span class="p">(</span><span class="n">resource</span><span class="p">,</span> <span class="n">_unaccepted</span><span class="p">(</span><span class="n">email</span><span class="p">,</span> <span class="n">resource</span><span class="p">)):</span>
             <span class="k">return</span> <span class="n">answer</span>
 
         <span class="n">successor_key</span> <span class="o">=</span> <span class="n">record</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"successor"</span><span class="p">)</span>
