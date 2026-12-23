@@ -456,7 +456,8 @@ Coerce a user-supplied expiry into epoch seconds (UTC), or `None`.
 Accepts:
 
 - `None` / empty string → `None` (never expires).
-- a number → treated as epoch seconds, returned as a float.
+- a number → treated as epoch seconds, returned as a float (milliseconds, or
+  anything else past the year 9999, are refused).
 - `"YYYY-MM-DD"` → **end of that day UTC** (`23:59:59`), so the grant is
   valid through the whole named day (least-surprising “expires on this date”).
 - a full ISO-8601 timestamp (`...THH:MM[:SS][±TZ|Z]`) → that instant. A
@@ -496,6 +497,7 @@ Return True iff `password` matches the stored `hashed` value.
 | [`cookie_policy`](enlace_auth.auth.cookie_policy.html.md#module-enlace_auth.auth.cookie_policy) | Where the platform's sign-in cookies go, in one place (#94).                        |
 | [`cookies`](enlace_auth.auth.cookies.html.md#module-enlace_auth.auth.cookies)             | Signed cookie helpers built on itsdangerous.                                        |
 | [`email`](enlace_auth.auth.email.html.md#module-enlace_auth.auth.email)                 | Outbound email for enlace_auth — used by the password-recovery flow.                |
+| [`end_dates`](enlace_auth.auth.end_dates.html.md#module-enlace_auth.auth.end_dates)         | The body of a request that gives access until a date: no unknown name in it.        |
 | [`grants`](enlace_auth.auth.grants.html.md#module-enlace_auth.auth.grants)               | Runtime per-app access grants, with optional UTC expiry.                            |
 | [`link_previews`](enlace_auth.auth.link_previews.html.md#module-enlace_auth.auth.link_previews) | Link previews of gated pages: what the sign-in page says about the page asked for.  |
 | [`middleware`](enlace_auth.auth.middleware.html.md#module-enlace_auth.auth.middleware)       | Platform auth middleware (pure ASGI).                                               |

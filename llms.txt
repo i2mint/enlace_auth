@@ -15,6 +15,7 @@
 - [enlace_auth.auth.cookie_policy](_autosummary/enlace_auth.auth.cookie_policy.html.md): Where the platform’s sign-in cookies go, in one place (#94).
 - [enlace_auth.auth.cookies](_autosummary/enlace_auth.auth.cookies.html.md): Signed cookie helpers built on itsdangerous.
 - [enlace_auth.auth.email](_autosummary/enlace_auth.auth.email.html.md): Outbound email for enlace_auth — used by the password-recovery flow.
+- [enlace_auth.auth.end_dates](_autosummary/enlace_auth.auth.end_dates.html.md): The body of a request that gives access until a date: no unknown name in it.
 - [enlace_auth.auth.grants](_autosummary/enlace_auth.auth.grants.html.md): Runtime per-app access grants, with optional UTC expiry.
 - [enlace_auth.auth.link_previews](_autosummary/enlace_auth.auth.link_previews.html.md): Link previews of gated pages: what the sign-in page says about the page asked for.
 - [enlace_auth.auth.middleware](_autosummary/enlace_auth.auth.middleware.html.md): Platform auth middleware (pure ASGI).
@@ -75,7 +76,7 @@
 - [enlace_auth.stores.scope](_autosummary/enlace_auth.stores.scope.html.md): Which keys of a per-user store a scoped share reaches.
 - [enlace_auth.stores.validation](_autosummary/enlace_auth.stores.validation.html.md): Key sanitization for user-supplied store keys.
 - [For AI agents](ai-agents.html.md): enlace_auth ships artifacts for coding agents alongside its code. This page lists
-- [About this build](about-this-build.html.md): This documentation was built on 2026-12-23 01:05 UTC from commit 6c04855 on branch main, for enlace&#95;...
+- [About this build](about-this-build.html.md): This documentation was built on 2026-12-23 01:35 UTC from commit b0d9871 on branch main, for enlace&#95;...
 
 ## Optional
 

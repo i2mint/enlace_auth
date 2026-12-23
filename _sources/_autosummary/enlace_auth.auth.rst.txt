@@ -43,6 +43,7 @@ enlace\_auth.auth
    cookie_policy
    cookies
    email
+   end_dates
    grants
    link_previews
    middleware

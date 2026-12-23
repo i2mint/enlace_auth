@@ -44,7 +44,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../_static/documentation_options.js?v=566346bf"></script>
+    <script src="../_static/documentation_options.js?v=f21bc2a6"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -54,11 +54,11 @@
     <link rel="index" title="Index" href="../genindex.html" />
     <link rel="search" title="Search" href="../search.html" />
     <link rel="next" title="enlace_auth.auth.link_previews" href="enlace_auth.auth.link_previews.html" />
-    <link rel="prev" title="enlace_auth.auth.email" href="enlace_auth.auth.email.html" />
+    <link rel="prev" title="enlace_auth.auth.end_dates" href="enlace_auth.auth.end_dates.html" />
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.1.116" />
+  <meta name="docsearch:version" content="0.1.117" />
   
     
     <script src="../_static/searchtools.js"></script>
@@ -330,6 +330,7 @@
 <li class="toctree-l3"><a class="reference internal" href="enlace_auth.auth.cookie_policy.html">enlace_auth.auth.cookie_policy</a></li>
 <li class="toctree-l3"><a class="reference internal" href="enlace_auth.auth.cookies.html">enlace_auth.auth.cookies</a></li>
 <li class="toctree-l3"><a class="reference internal" href="enlace_auth.auth.email.html">enlace_auth.auth.email</a></li>
+<li class="toctree-l3"><a class="reference internal" href="enlace_auth.auth.end_dates.html">enlace_auth.auth.end_dates</a></li>
 <li class="toctree-l3 current active"><a aria-current="page" class="current reference internal" href="#">enlace_auth.auth.grants</a></li>
 <li class="toctree-l3"><a class="reference internal" href="enlace_auth.auth.link_previews.html">enlace_auth.auth.link_previews</a></li>
 <li class="toctree-l3"><a class="reference internal" href="enlace_auth.auth.middleware.html">enlace_auth.auth.middleware</a></li>
@@ -618,7 +619,8 @@ Unicode), which is why the caller is told which.</p>
 <p>Accepts:</p>
 <ul class="simple">
 <li><p><code class="docutils literal notranslate"><span class="pre">None</span></code> / empty string → <code class="docutils literal notranslate"><span class="pre">None</span></code> (never expires).</p></li>
-<li><p>a number → treated as epoch seconds, returned as a float.</p></li>
+<li><p>a number → treated as epoch seconds, returned as a float (milliseconds, or
+anything else past the year 9999, are refused).</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">&quot;YYYY-MM-DD&quot;</span></code> → <strong>end of that day UTC</strong> (<code class="docutils literal notranslate"><span class="pre">23:59:59</span></code>), so the grant is
 valid through the whole named day (least-surprising “expires on this date”).</p></li>
 <li><p>a full ISO-8601 timestamp (<code class="docutils literal notranslate"><span class="pre">...THH:MM[:SS][±TZ|Z]</span></code>) → that instant. A
@@ -646,12 +648,12 @@ naive timestamp is assumed to be UTC.</p></li>
                   
 <div class="prev-next-area">
     <a class="left-prev"
-       href="enlace_auth.auth.email.html"
+       href="enlace_auth.auth.end_dates.html"
        title="previous page">
       <i class="fa-solid fa-angle-left"></i>
       <div class="prev-next-info">
         <p class="prev-next-subtitle">previous</p>
-        <p class="prev-next-title">enlace_auth.auth.email</p>
+        <p class="prev-next-title">enlace_auth.auth.end_dates</p>
       </div>
     </a>
     <a class="right-next"

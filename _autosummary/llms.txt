@@ -13,6 +13,7 @@
 - [enlace_auth.auth.cookie_policy](enlace_auth.auth.cookie_policy.html.md): Where the platform’s sign-in cookies go, in one place (#94).
 - [enlace_auth.auth.cookies](enlace_auth.auth.cookies.html.md): Signed cookie helpers built on itsdangerous.
 - [enlace_auth.auth.email](enlace_auth.auth.email.html.md): Outbound email for enlace_auth — used by the password-recovery flow.
+- [enlace_auth.auth.end_dates](enlace_auth.auth.end_dates.html.md): The body of a request that gives access until a date: no unknown name in it.
 - [enlace_auth.auth.grants](enlace_auth.auth.grants.html.md): Runtime per-app access grants, with optional UTC expiry.
 - [enlace_auth.auth.link_previews](enlace_auth.auth.link_previews.html.md): Link previews of gated pages: what the sign-in page says about the page asked for.
 - [enlace_auth.auth.middleware](enlace_auth.auth.middleware.html.md): Platform auth middleware (pure ASGI).

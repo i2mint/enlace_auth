@@ -118,7 +118,8 @@ Coerce a user-supplied expiry into epoch seconds (UTC), or `None`.
 Accepts:
 
 - `None` / empty string → `None` (never expires).
-- a number → treated as epoch seconds, returned as a float.
+- a number → treated as epoch seconds, returned as a float (milliseconds, or
+  anything else past the year 9999, are refused).
 - `"YYYY-MM-DD"` → **end of that day UTC** (`23:59:59`), so the grant is
   valid through the whole named day (least-surprising “expires on this date”).
 - a full ISO-8601 timestamp (`...THH:MM[:SS][±TZ|Z]`) → that instant. A

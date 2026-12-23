@@ -41,7 +41,7 @@
   <link rel="preload" as="script" href="../../../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../../../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../../../_static/documentation_options.js?v=566346bf"></script>
+    <script src="../../../_static/documentation_options.js?v=f21bc2a6"></script>
     <script src="../../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -411,7 +411,7 @@ window.runMermaid = runMermaid;</script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.1.116" />
+  <meta name="docsearch:version" content="0.1.117" />
   
     
     <script src="../../../_static/searchtools.js"></script>
@@ -721,7 +721,8 @@ window.runMermaid = runMermaid;</script>
 
 <span class="sd">- ``GET    /auth/shares/{app_id}`` → ``{"owner", "granted": [...], "received": [...]}``</span>
 <span class="sd">- ``PUT    /auth/shares/{app_id}/{grantee}``</span>
-<span class="sd">  (body ``{"access"?, "label"?, "prefixes"?, "expires_at"?}``)</span>
+<span class="sd">  (body ``{"access"?, "label"?, "prefixes"?, "expires_at"?}``; another name is refused,</span>
+<span class="sd">  unless it is one that a share has when it is read)</span>
 <span class="sd">- ``GET/POST /auth/shares/{app_id}/links``, ``DELETE .../links/{id}`` — time-limited</span>
 <span class="sd">  read-only share links (:mod:`enlace_auth.auth.share_links`); the token is returned</span>
 <span class="sd">  once, by the POST</span>
@@ -741,25 +742,27 @@ window.runMermaid = runMermaid;</script>
 <span class="kn">from</span><span class="w"> </span><span class="nn">fastapi</span><span class="w"> </span><span class="kn">import</span> <span class="n">APIRouter</span><span class="p">,</span> <span class="n">HTTPException</span><span class="p">,</span> <span class="n">Request</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">pydantic</span><span class="w"> </span><span class="kn">import</span> <span class="n">BaseModel</span><span class="p">,</span> <span class="n">ConfigDict</span>
 
+<span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.auth.end_dates</span><span class="w"> </span><span class="kn">import</span> <span class="n">EndDateBody</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.auth.grants</span><span class="w"> </span><span class="kn">import</span> <span class="n">GrantError</span><span class="p">,</span> <span class="n">parse_expires_at</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.auth.shares</span><span class="w"> </span><span class="kn">import</span> <span class="n">ShareError</span><span class="p">,</span> <span class="n">ShareStore</span>
 
 
-<span class="k">class</span><span class="w"> </span><span class="nc">_ShareBody</span><span class="p">(</span><span class="n">BaseModel</span><span class="p">):</span>
+<span class="k">class</span><span class="w"> </span><span class="nc">_ShareBody</span><span class="p">(</span><span class="n">EndDateBody</span><span class="p">):</span>
+    <span class="n">read_back</span> <span class="o">=</span> <span class="nb">frozenset</span><span class="p">(</span>
+        <span class="p">{</span><span class="s2">"app_id"</span><span class="p">,</span> <span class="s2">"owner"</span><span class="p">,</span> <span class="s2">"grantee"</span><span class="p">,</span> <span class="s2">"granted_at"</span><span class="p">,</span> <span class="s2">"granted_by"</span><span class="p">,</span> <span class="s2">"active"</span><span class="p">}</span>
+    <span class="p">)</span>
     <span class="c1"># "ro" or "rw". Left out: what the share has already, "rw" for a new one.</span>
     <span class="n">access</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">"rw"</span>
     <span class="n">label</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span>
     <span class="c1"># Key prefixes the share reaches (``playlists/&lt;id&gt;``); null = the whole store.</span>
     <span class="n">prefixes</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">]]</span> <span class="o">=</span> <span class="kc">None</span>
-    <span class="c1"># A date ("YYYY-MM-DD", end of day UTC) or full ISO-8601 timestamp; null = never.</span>
-    <span class="n">expires_at</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span>
 
 
-<span class="k">class</span><span class="w"> </span><span class="nc">_LinkBody</span><span class="p">(</span><span class="n">BaseModel</span><span class="p">):</span>
+<span class="k">class</span><span class="w"> </span><span class="nc">_LinkBody</span><span class="p">(</span><span class="n">EndDateBody</span><span class="p">):</span>
+    <span class="n">read_back</span> <span class="o">=</span> <span class="nb">frozenset</span><span class="p">({</span><span class="s2">"id"</span><span class="p">,</span> <span class="s2">"app_id"</span><span class="p">,</span> <span class="s2">"owner"</span><span class="p">,</span> <span class="s2">"access"</span><span class="p">,</span> <span class="s2">"created_at"</span><span class="p">,</span> <span class="s2">"active"</span><span class="p">})</span>
+    <span class="c1"># Its expires_at is required: a link always expires, at most 30 days out.</span>
     <span class="n">prefixes</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">]]</span> <span class="o">=</span> <span class="kc">None</span>
     <span class="n">label</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span>
-    <span class="c1"># Required: a link always expires (a date or ISO-8601 time, at most 30 days out).</span>
-    <span class="n">expires_at</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span>
 
 
 <span class="k">class</span><span class="w"> </span><span class="nc">_PrefixBody</span><span class="p">(</span><span class="n">BaseModel</span><span class="p">):</span>

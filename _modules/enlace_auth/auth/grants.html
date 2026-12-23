@@ -41,7 +41,7 @@
   <link rel="preload" as="script" href="../../../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../../../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../../../_static/documentation_options.js?v=566346bf"></script>
+    <script src="../../../_static/documentation_options.js?v=f21bc2a6"></script>
     <script src="../../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -411,7 +411,7 @@ window.runMermaid = runMermaid;</script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.1.116" />
+  <meta name="docsearch:version" content="0.1.117" />
   
     
     <script src="../../../_static/searchtools.js"></script>
@@ -741,6 +741,7 @@ window.runMermaid = runMermaid;</script>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">__future__</span><span class="w"> </span><span class="kn">import</span> <span class="n">annotations</span>
 
+<span class="kn">import</span><span class="w"> </span><span class="nn">math</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">re</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">time</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">collections.abc</span><span class="w"> </span><span class="kn">import</span> <span class="n">Iterator</span><span class="p">,</span> <span class="n">MutableMapping</span>
@@ -787,6 +788,10 @@ window.runMermaid = runMermaid;</script>
     <span class="k">return</span> <span class="n">a</span>
 
 
+<span class="c1">#: The end of the year 9999. Milliseconds taken for seconds are past it since 1978.</span>
+<span class="n">_LAST_SECOND</span> <span class="o">=</span> <span class="mi">253402300799</span>
+
+
 <div class="viewcode-block" id="parse_expires_at">
 <a class="viewcode-back" href="../../../_autosummary/enlace_auth.auth.grants.html#enlace_auth.auth.parse_expires_at">[docs]</a>
 <span class="k">def</span><span class="w"> </span><span class="nf">parse_expires_at</span><span class="p">(</span><span class="n">value</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">now</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">float</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">float</span><span class="p">]:</span>
@@ -795,7 +800,8 @@ window.runMermaid = runMermaid;</script>
 <span class="sd">    Accepts:</span>
 
 <span class="sd">    - ``None`` / empty string → ``None`` (never expires).</span>
-<span class="sd">    - a number → treated as epoch seconds, returned as a float.</span>
+<span class="sd">    - a number → treated as epoch seconds, returned as a float (milliseconds, or</span>
+<span class="sd">      anything else past the year 9999, are refused).</span>
 <span class="sd">    - ``"YYYY-MM-DD"`` → **end of that day UTC** (``23:59:59``), so the grant is</span>
 <span class="sd">      valid through the whole named day (least-surprising "expires on this date").</span>
 <span class="sd">    - a full ISO-8601 timestamp (``...THH:MM[:SS][±TZ|Z]``) → that instant. A</span>
@@ -810,6 +816,10 @@ window.runMermaid = runMermaid;</script>
         <span class="k">raise</span> <span class="n">GrantError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Invalid expiry value: </span><span class="si">{</span><span class="n">value</span><span class="si">!r}</span><span class="s2">"</span><span class="p">)</span>
     <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">value</span><span class="p">,</span> <span class="p">(</span><span class="nb">int</span><span class="p">,</span> <span class="nb">float</span><span class="p">)):</span>
         <span class="n">ts</span> <span class="o">=</span> <span class="nb">float</span><span class="p">(</span><span class="n">value</span><span class="p">)</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="n">math</span><span class="o">.</span><span class="n">isfinite</span><span class="p">(</span><span class="n">ts</span><span class="p">):</span>  <span class="c1"># NaN compares as neither past nor to come</span>
+            <span class="k">raise</span> <span class="n">GrantError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Invalid expiry value: </span><span class="si">{</span><span class="n">value</span><span class="si">!r}</span><span class="s2">"</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">ts</span> <span class="o">&gt;</span> <span class="n">_LAST_SECOND</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="n">GrantError</span><span class="p">(</span><span class="s2">"Expiry is past the year 9999: seconds, not milliseconds?"</span><span class="p">)</span>
     <span class="k">else</span><span class="p">:</span>
         <span class="n">s</span> <span class="o">=</span> <span class="nb">str</span><span class="p">(</span><span class="n">value</span><span class="p">)</span><span class="o">.</span><span class="n">strip</span><span class="p">()</span>
         <span class="k">if</span> <span class="ow">not</span> <span class="n">s</span><span class="p">:</span>
