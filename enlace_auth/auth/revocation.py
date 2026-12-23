@@ -42,15 +42,17 @@ __all__ = [
 
 
 class CredentialsChanged(Protocol):
-    """``on_credentials_changed(email, *, keep=None) -> {what: count}``.
+    """``on_credentials_changed(email, *, keep=None, exact=False) -> {what: count}``.
 
     *keep* names one browser session id to spare (the browser that just changed
-    its own password stays signed in). It returns how many of each it ended, ``None``
-    for what could not be.
+    its own password stays signed in). *exact* ends only what is stored under *email*
+    letter for letter; it is given (as true) only by the deletion of an account whose
+    key reads, but for capitals or spaces, as another account's. It returns how many of
+    each it ended, ``None`` for what could not be.
     """
 
     def __call__(
-        self, email: str, *, keep: Optional[str] = None
+        self, email: str, *, keep: Optional[str] = None, exact: bool = False
     ) -> dict[str, Optional[int]]: ...
 
 
@@ -147,6 +149,7 @@ def revoke_refresh_subject(
     code_store: Optional[MutableMapping[str, Any]] = None,
     marker_ttl: int = 0,
     now: Optional[int] = None,
+    exact: bool = False,
 ) -> int:
     """Revoke every refresh family issued to *email*; return how many families.
 
@@ -156,20 +159,26 @@ def revoke_refresh_subject(
     too. Then tombstones each existing family and drops the subject's
     unredeemed authorization codes from *code_store* when given. Access JWTs
     already issued are self-contained and live out their (short) TTL.
+
+    *exact* matches the subject letter for letter, and writes no marker: that one goes
+    by the address in lower case, which is then another account's. Only for an account
+    that is being deleted: what races it is refused because the account is gone.
     """
     if not email:
         raise ValueError("revoke_refresh_subject needs a non-empty email")
-    target = email.lower()
+    read = str if exact else str.lower
+    target = read(email)
     now = int(time.time()) if now is None else now
-    refresh_store[subject_marker_key(target)] = {
-        "revoked_before": now,
-        "reason": reason,
-        "exp": now + max(marker_ttl, tombstone_ttl),
-    }
+    if not exact:
+        refresh_store[subject_marker_key(target)] = {
+            "revoked_before": now,
+            "reason": reason,
+            "exp": now + max(marker_ttl, tombstone_ttl),
+        }
 
     def _is_subjects(record: Any) -> bool:
         subject = (record or {}).get("email") if isinstance(record, dict) else None
-        return isinstance(subject, str) and subject.lower() == target
+        return isinstance(subject, str) and read(subject) == target
 
     families: set[str] = set()
     for key in every_key(refresh_store):
@@ -218,13 +227,13 @@ def make_on_credentials_changed(
         raise ValueError("tombstone_ttl must be positive when refresh_store is given")
 
     def on_credentials_changed(
-        email: str, *, keep: Optional[str] = None
+        email: str, *, keep: Optional[str] = None, exact: bool = False
     ) -> dict[str, Optional[int]]:
         ended: dict[str, Optional[int]] = {}
         # Connector revocation runs even if the session revocation fails, and
         # vice versa; a session-store failure still surfaces to the caller.
         try:
-            ended["sessions"] = session_store.revoke_user(email, keep=keep)
+            ended["sessions"] = session_store.revoke_user(email, keep=keep, exact=exact)
         finally:
             if refresh_store is not None:
                 ended["connector sessions"] = None
@@ -236,6 +245,7 @@ def make_on_credentials_changed(
                         tombstone_ttl=tombstone_ttl,
                         marker_ttl=marker_ttl,
                         code_store=code_store,
+                        exact=exact,
                     )
                 except Exception:  # noqa: BLE001 - say so loudly, don't mask
                     _logger.exception(

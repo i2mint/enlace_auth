@@ -136,6 +136,10 @@ class HandleRegistry:
 
     # ------------------------------------------------------------------ reads
 
+    def writing(self) -> ContextManager:
+        """Held for a change of what goes with the handles. Not reentrant."""
+        return self._lock()
+
     def _owner_record(self, account: Optional[str]) -> Optional[dict]:
         if not account:
             return None
@@ -401,7 +405,14 @@ class HandleRegistry:
             }
             return {"handle": handle, "chosen": False}
 
-    def claim(self, account: str, wanted: str, *, force: bool = False) -> dict:
+    def claim(
+        self,
+        account: str,
+        wanted: str,
+        *,
+        force: bool = False,
+        still: Optional[Callable[[], bool]] = None,
+    ) -> dict:
         """Publish *wanted* as *account*'s handle (also: confirm its default).
 
         The first public name is free; changing it waits
@@ -412,12 +423,15 @@ class HandleRegistry:
         *force* is :meth:`admin_rename` with every override (reserved names,
         quarantined names), kept for existing callers; an admin should name the
         overrides it means.
+
+        *still* is asked under the lock, beside whether the account is there: whether
+        who asks is still signed in, say. The address may be somebody else's by now.
         """
         if force:
             return self.admin_rename(
                 account, wanted, skip_reserved=True, take_quarantined=True
             )
-        return self._claim(account, wanted)
+        return self._claim(account, wanted, still=still)
 
     def admin_rename(
         self,
@@ -472,6 +486,7 @@ class HandleRegistry:
         take_quarantined: bool = False,
         block_old: bool = False,
         reason: str = "",
+        still: Optional[Callable[[], bool]] = None,
     ) -> dict:
         handle = normalize(wanted)
         problem = handle_problem(handle, policy=self.policy)
@@ -481,6 +496,8 @@ class HandleRegistry:
         key = uniqueness_key(handle)
         with self._lock():
             if not self._account_exists(account):  # under the lock: not mid-deletion
+                raise HandleError("no-account", "There is no such account.")
+            if still is not None and not still():
                 raise HandleError("no-account", "There is no such account.")
             now = self._clock()
             current = self._owner_record(account)

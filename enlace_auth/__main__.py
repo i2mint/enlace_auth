@@ -124,7 +124,9 @@ def _connector_tombstone_ttl(toml_path: Path = Path("platform.toml")) -> int:
     )
 
 
-def _revoke_connector_subject(email: str, toml_path: Path) -> int:
+def _revoke_connector_subject(
+    email: str, toml_path: Path, *, exact: bool = False
+) -> int:
     """Revoke *email*'s connector refresh families (tombstoned); return count."""
     from enlace_auth.auth.revocation import revoke_refresh_subject
     from enlace_auth.stores import make_file_store_factory
@@ -138,6 +140,7 @@ def _revoke_connector_subject(email: str, toml_path: Path) -> int:
         tombstone_ttl=_connector_tombstone_ttl(toml_path),
         marker_ttl=auth.oauth_server.refresh_family_max_lifetime_seconds,
         code_store=factory("oauth_codes"),
+        exact=exact,
     )
 
 
@@ -469,10 +472,12 @@ def delete_user(
     auth = coerce_auth_config(PlatformConfig.from_toml(toml_path).auth)
     sessions = _load_session_store(toml_path)
 
-    def credentials_changed(account: str, **_) -> dict:
-        ended = {"sessions": sessions.revoke_user(account)}
+    def credentials_changed(account: str, *, exact: bool = False, **_) -> dict:
+        ended = {"sessions": sessions.revoke_user(account, exact=exact)}
         try:
-            ended["connector sessions"] = _revoke_connector_subject(account, toml_path)
+            ended["connector sessions"] = _revoke_connector_subject(
+                account, toml_path, exact=exact
+            )
         except Exception as e:  # noqa: BLE001 - go on removing; report it below
             print(f"Could not revoke connector sessions: {e}", file=sys.stderr)
             ended["connector sessions"] = None

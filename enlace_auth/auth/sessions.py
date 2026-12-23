@@ -115,6 +115,15 @@ class SessionStore:
         except Exception:  # noqa: BLE001 - bookkeeping must never block a login
             pass
 
+    def forget_sign_in(self, user: str) -> None:
+        """Take back what :meth:`note_sign_in` wrote, for an account that is gone."""
+        if self._sign_ins is None or not user:
+            return
+        try:
+            del self._sign_ins[str(user).lower()]
+        except Exception:  # noqa: BLE001 - as when it is noted
+            pass
+
     def last_sign_in(self, user: str) -> Optional[float]:
         """When *user* last opened a session (epoch seconds), if recorded."""
         if self._sign_ins is None or not user:
@@ -141,7 +150,9 @@ class SessionStore:
         except KeyError:
             return False
 
-    def revoke_user(self, user: Optional[str], *, keep: Optional[str] = None) -> int:
+    def revoke_user(
+        self, user: Optional[str], *, keep: Optional[str] = None, exact: bool = False
+    ) -> int:
         """Delete every session belonging to *user*; return how many went.
 
         A session is matched on its ``user_id`` or its ``email``,
@@ -150,6 +161,8 @@ class SessionStore:
         *keep* names one session id to spare -- the browser that just changed
         its own password stays signed in while every other copy of the
         account is logged out.
+        *exact* matches letter for letter: for an account whose key reads, but for
+        capitals or spaces, as another account's.
 
         Call this whenever an account's credentials change hands: deletion,
         an admin password reset, a self-service change, a reset-link redemption.
@@ -157,13 +170,14 @@ class SessionStore:
         """
         if not user:
             raise ValueError("revoke_user needs a non-empty user id")
-        target = user.lower()
+        read = str if exact else str.lower
+        target = read(user)
         revoked = 0
         for sid, record in self.list_all():
             if sid == keep:
                 continue
             ids = (record.get("user_id"), record.get("email"))
-            if any(isinstance(i, str) and i.lower() == target for i in ids):
+            if any(isinstance(i, str) and read(i) == target for i in ids):
                 if self.delete(sid):
                     revoked += 1
         return revoked

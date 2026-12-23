@@ -401,31 +401,43 @@ class DisplayNames:
             return "That name is someone else's username."
         return None
 
-    def set(self, account: str, text: str) -> str:
+    def set(
+        self, account: str, text: str, *, still: Optional[Callable[[], bool]] = None
+    ) -> str:
         """Set (or, with an empty *text*, clear) *account*'s display name.
 
-        Returns the stored form. Raises :class:`DisplayNameError`.
+        Returns the stored form. Raises :class:`DisplayNameError`, also when the account
+        is not there, or *still* (whether who asks is still signed in, say) is false:
+        both are asked under the registry's lock, which a deletion waits for to remove
+        the name.
         """
         account = str(account).lower()
+        still = still or (lambda: True)
         name = normalize_display_name(text)
         problem = self.problem(account, name)
         if problem:
             raise DisplayNameError(problem)
-        if not name:
-            self.release_account(account)
-            return ""
-        if not self._account_exists(account):
-            raise DisplayNameError("There is no such account.")
-        self.names[account] = {"name": name, "at": self._clock()}
-        if not self._account_exists(account):  # deleted meanwhile, its name perhaps too
-            self.release_account(account)
-            raise DisplayNameError("There is no such account.")
+        with self._registry.writing():
+            if not (self._account_exists(account) and still()):
+                raise DisplayNameError("There is no such account.")
+            if name:
+                self.names[account] = {"name": name, "at": self._clock()}
+            else:
+                self._forget(account)
         return name
 
-    def release_account(self, account: str) -> int:
-        """Forget *account*'s display name (it is being deleted); return 1 or 0."""
+    def release_account(self, account: str, *, exact: bool = False) -> int:
+        """Forget *account*'s display name (it is being deleted); return 1 or 0.
+
+        Names are kept under the account in lower case; with *exact*, that is another
+        account's name, and only one under *account* letter for letter goes.
+        """
+        with self._registry.writing():
+            return self._forget(account if exact else str(account).lower())
+
+    def _forget(self, key: str) -> int:
         try:
-            del self.names[str(account).lower()]
+            del self.names[key]
         except KeyError:
             return 0
         return 1

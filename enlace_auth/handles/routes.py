@@ -42,6 +42,7 @@ lookup at *check_limit* per *check_window_seconds*, a claim at *claim_limit*.
 from __future__ import annotations
 
 import hmac
+from collections.abc import Callable
 from hashlib import sha256
 from typing import Optional
 from urllib.parse import urlencode
@@ -86,6 +87,7 @@ def make_handle_router(
     check_window_seconds: float = 60.0,
     claim_limit: int = 20,
     cookie_domain: Optional[str] = None,
+    signed_in: Optional[Callable[[Request], bool]] = None,
 ) -> APIRouter:
     """Build the ``/auth/handles`` router over *registry*.
 
@@ -97,6 +99,10 @@ def make_handle_router(
     *cookie_domain* (``[auth] cookie_domain``) lets the choose page return to an
     app on a sibling subdomain, as the other auth pages do. *signing_key* makes the
     mark by which the choose page knows whose an unsaved name is.
+
+    *signed_in* says whether the request's own session is still there. A change asks it
+    once the body has come, and again under the registry's lock: by then the account may
+    be deleted, and its address somebody else's.
     """
     router = APIRouter(prefix="/auth/handles")
     allow = rate_limiter or SlidingWindowLimiter({})
@@ -105,7 +111,14 @@ def make_handle_router(
         user = getattr(request.state, "user_id", None)
         if not user or user == "shared":
             raise HTTPException(status_code=401, detail="Not authenticated")
+        if request.method != "GET":
+            _still(request)
         return str(user).lower()
+
+    def _still(request: Request) -> bool:
+        if signed_in is not None and not signed_in(request):
+            raise HTTPException(status_code=401, detail="Not authenticated")
+        return True
 
     def _mark(account: str) -> str:
         said = f"choose-page:{account}".encode()
@@ -159,7 +172,9 @@ def make_handle_router(
             account = _me(request)
             _limit("display-name", account, claim_limit)
             try:
-                name = display_names.set(account, body.display_name)
+                name = display_names.set(
+                    account, body.display_name, still=lambda: _still(request)
+                )
             except DisplayNameError as err:
                 raise HTTPException(
                     status_code=422,
@@ -172,7 +187,9 @@ def make_handle_router(
         account = _me(request)
         _limit("claim", account, claim_limit)
         try:
-            return registry.claim(account, body.handle[:200])
+            return registry.claim(
+                account, body.handle[:200], still=lambda: _still(request)
+            )
         except HandleError as err:
             if err.code == "review":
                 # an error status on purpose: a client that does not know this

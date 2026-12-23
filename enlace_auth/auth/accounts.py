@@ -437,10 +437,41 @@ def is_being_deleted(user_store: MutableMapping, email: str) -> bool:
 def check_address_is_free(user_store: MutableMapping, email: str) -> None:
     """Raise :exc:`AddressHeld` when no account can be made for *email* yet.
 
-    In either spelling of it: what is left of one can admit the other.
+    In either spelling of it: what is left of one can admit the other. Nor while an old
+    key that reads as this address (capitals, a space) is being deleted: most of what it
+    leaves is stored under the address.
+
+    >>> users = AccountRecords({"Ann@x.io": {}}, {})
+    >>> _ = users.start_deletion("Ann@x.io")
+    >>> check_address_is_free(users, "ann@x.io")
+    Traceback (most recent call last):
+    ...
+    enlace_auth.auth.accounts.AddressHeld: ann@x.io
     """
-    if any(is_being_deleted(user_store, key) for key in account_spellings(email)):
+    spellings = account_spellings(email)
+    held = getattr(user_store, "deletions", ())
+    if any(is_being_deleted(user_store, key) for key in spellings) or any(
+        _as_read(key) in spellings for key in held
+    ):
         raise AddressHeld(email)
+
+
+def _as_read(key: str) -> str:
+    """The address that an old *key* reads as."""
+    return key.strip().lower()
+
+
+def reads_as_another(user_store: MutableMapping, key: str) -> bool:
+    """Whether *key* is an old one (capitals, a space) beside the account it reads as.
+
+    What is stored under the address in lower case is then that other account's.
+
+    >>> users = {"Ann@x.io": {}, "ann@x.io": {}, "Bob@x.io": {}}
+    >>> [reads_as_another(users, key) for key in users]
+    [True, False, False]
+    """
+    read = _as_read(key)
+    return read != key and is_listed(user_store, read)
 
 
 def is_listed(user_store: MutableMapping, key: str) -> bool:
@@ -579,6 +610,9 @@ def open_session(
         session_store.delete(session_id)
         raise HTTPException(status_code=403, detail=refusal or DISABLED_DETAIL)
     session_store.note_sign_in(email)
+    if email not in user_store:  # deleted meanwhile, its session too: leave no trace
+        session_store.forget_sign_in(email)
+        raise HTTPException(status_code=401, detail="Invalid credentials")
     return session_id
 
 
@@ -656,6 +690,11 @@ def make_account_deleter(
     an operator can tell a partial erasure from a complete one. ``credentials_changed``
     may return such counts too.
 
+    An old store can have ``Ann@x.io`` beside ``ann@x.io``. What is kept under the
+    address in lower case is the second one's: to delete the first, the steps that would
+    read its key as the other's take it letter for letter (``exact=True``, given only
+    then).
+
     Holding the address needs the platform's :class:`AccountRecords`: with a plain
     mapping only a retry through this same function works.
 
@@ -675,17 +714,20 @@ def make_account_deleter(
         else AccountRecords(user_store, {})
     )
 
+    def _exact(email: str) -> dict:
+        return {"exact": True} if reads_as_another(records, email) else {}
+
     def _end_sessions(email: str) -> dict:
-        ended = credentials_changed(email)
+        ended = credentials_changed(email, **_exact(email))
         return {"sessions": 0, **(ended if isinstance(ended, Mapping) else {})}
 
     def _remove_grants(email: str) -> int:
         # A grant admits the account in either spelling of an internationalized
         # domain, so one written in the other spelling goes too, unless that
         # spelling is another account's key.
-        names = {email} | {
-            other for other in account_spellings(email) if other not in user_store
-        }
+        names = {email}
+        if not _exact(email):
+            names |= {o for o in account_spellings(email) if o not in user_store}
         gone = 0
         for rec in grant_store.list_all():
             if rec.get("email") in names and rec.get("app_id"):
@@ -711,7 +753,7 @@ def make_account_deleter(
 
     def _forget_sign_in(email: str) -> int:
         try:
-            del sign_ins[email.lower()]
+            del sign_ins[email if _exact(email) else email.lower()]
         except KeyError:
             return 0
         return 1
@@ -746,8 +788,12 @@ def make_account_deleter(
         for what, count in removed.items():
             if count is not None:
                 removed[what] = count + (before.get(what) or 0)
+
+        def by_address(remove: Callable[..., int]) -> Callable[[str], int]:
+            return lambda email: remove(email, **_exact(email))
+
         steps = [
-            ("shares", share_store is not None and share_store.remove_account),
+            ("shares", share_store and by_address(share_store.remove_account)),
             ("grants", grant_store is not None and _remove_grants),
             ("user data", data and user_data is not None and _remove_user_data),
             ("last sign-in", sign_ins is not None and _forget_sign_in),
@@ -755,7 +801,7 @@ def make_account_deleter(
             ("handle", handles is not None and handles.release_account),
             (
                 "display name",
-                display_names is not None and display_names.release_account,
+                display_names and by_address(display_names.release_account),
             ),
             ("conditions", forget_conditions),
         ]
