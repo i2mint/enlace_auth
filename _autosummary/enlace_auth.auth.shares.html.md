@@ -3,8 +3,8 @@
 Owner-granted data shares: let named users at one user’s per-user data in one app.
 
 Grants ([`enlace_auth.auth.grants`](enlace_auth.auth.grants.html.md#module-enlace_auth.auth.grants)) answer *may this user open this app?* A
-**share** answers a different question: \*may this user act on that user’s data in
-this app?\* A share is `(app_id, owner, grantee)` plus an access level, and the
+**share** answers a different question: *may this user act on that user’s data in
+this app?* A share is `(app_id, owner, grantee)` plus an access level, and the
 per-user store ([`enlace_auth.stores.middleware`](enlace_auth.stores.middleware.html.md#module-enlace_auth.stores.middleware)) honours it when a request
 names an owner with `?owner=`. The design, and why it is shaped this way, is
 `misc/docs/decisions/0001-owner-granted-data-shares.md`.

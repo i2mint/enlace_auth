@@ -44,7 +44,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../_static/documentation_options.js?v=f00df2e3"></script>
+    <script src="../_static/documentation_options.js?v=638dfc90"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -58,7 +58,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.1.130" />
+  <meta name="docsearch:version" content="0.1.132" />
   
     
     <script src="../_static/searchtools.js"></script>
@@ -476,8 +476,8 @@
 <span id="enlace-auth-auth-shares"></span><h1>enlace_auth.auth.shares<a class="headerlink" href="#module-enlace_auth.auth.shares" title="Link to this heading">#</a></h1>
 <p>Owner-granted data shares: let named users at one user’s per-user data in one app.</p>
 <p>Grants (<a class="reference internal" href="enlace_auth.auth.grants.html#module-enlace_auth.auth.grants" title="enlace_auth.auth.grants"><code class="xref py py-mod docutils literal notranslate"><span class="pre">enlace_auth.auth.grants</span></code></a>) answer <em>may this user open this app?</em> A
-<strong>share</strong> answers a different question: *may this user act on that user’s data in
-this app?* A share is <code class="docutils literal notranslate"><span class="pre">(app_id,</span> <span class="pre">owner,</span> <span class="pre">grantee)</span></code> plus an access level, and the
+<strong>share</strong> answers a different question: <em>may this user act on that user’s data in
+this app?</em> A share is <code class="docutils literal notranslate"><span class="pre">(app_id,</span> <span class="pre">owner,</span> <span class="pre">grantee)</span></code> plus an access level, and the
 per-user store (<a class="reference internal" href="enlace_auth.stores.middleware.html#module-enlace_auth.stores.middleware" title="enlace_auth.stores.middleware"><code class="xref py py-mod docutils literal notranslate"><span class="pre">enlace_auth.stores.middleware</span></code></a>) honours it when a request
 names an owner with <code class="docutils literal notranslate"><span class="pre">?owner=</span></code>. The design, and why it is shaped this way, is
 <code class="docutils literal notranslate"><span class="pre">misc/docs/decisions/0001-owner-granted-data-shares.md</span></code>.</p>

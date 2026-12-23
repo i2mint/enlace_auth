@@ -41,7 +41,7 @@
   <link rel="preload" as="script" href="../../../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../../../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../../../_static/documentation_options.js?v=f00df2e3"></script>
+    <script src="../../../_static/documentation_options.js?v=638dfc90"></script>
     <script src="../../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -411,7 +411,7 @@ window.runMermaid = runMermaid;</script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.1.130" />
+  <meta name="docsearch:version" content="0.1.132" />
   
     
     <script src="../../../_static/searchtools.js"></script>
@@ -927,11 +927,13 @@ window.runMermaid = runMermaid;</script>
         <span class="k">except</span> <span class="ne">KeyError</span><span class="p">:</span>
             <span class="k">pass</span>
     <span class="n">_logger</span><span class="o">.</span><span class="n">warning</span><span class="p">(</span>
-        <span class="s2">"oauth: revoked refresh family </span><span class="si">%s</span><span class="s2"> (</span><span class="si">%d</span><span class="s2"> token(s)) — </span><span class="si">%s</span><span class="s2">. The connector "</span>
-        <span class="s2">"using it is now dead until a human re-authorizes it."</span><span class="p">,</span>
+        <span class="s2">"oauth: revoked refresh family </span><span class="si">%s</span><span class="s2"> (</span><span class="si">%d</span><span class="s2"> token(s)) — </span><span class="si">%s</span><span class="s2">. </span><span class="si">%s</span><span class="s2">"</span><span class="p">,</span>
         <span class="n">family</span><span class="p">,</span>
         <span class="n">revoked</span><span class="p">,</span>
         <span class="n">reason</span><span class="p">,</span>
+        <span class="s2">"The connector using it is now dead until a human re-authorizes it."</span>
+        <span class="k">if</span> <span class="n">revoked</span>
+        <span class="k">else</span> <span class="s2">"No token of it was found."</span><span class="p">,</span>
     <span class="p">)</span>
     <span class="k">return</span> <span class="n">revoked</span></div>
 
