@@ -89,6 +89,10 @@ class OAuthProviderConfig(_StrictModel):
     # verifies emails but does not send the claim; the ``github`` preset is
     # trusted without it (GitHub exposes only verified emails on /user).
     # Never set it for Microsoft Entra ID: its ``email`` is tenant-editable.
+    # A person whose address changes keeps their account only where the provider sends
+    # the claim (or is the ``github`` preset), and names people by a ``sub`` that is
+    # never given to somebody else. Editing the addresses above forgets who was who:
+    # each is known again after a sign-in with the account's own address.
     trust_unverified_email: bool = False
 
 

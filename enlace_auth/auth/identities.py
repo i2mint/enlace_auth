@@ -11,7 +11,8 @@ subject. So a reset, which unlinks, needs to do nothing here, and an entry that 
 missing or stale costs no more than a look-up by address, which makes it anew.
 
 An entry is for one provider *at one place*. A provider's name is the operator's word:
-pointed at another server, ``github`` has other people under the same numbers.
+pointed at another server, ``github`` has other people under the same numbers. The other
+side of that: an operator who edits the address of a provider empties its index.
 """
 
 from __future__ import annotations
@@ -21,6 +22,8 @@ import hashlib
 import json
 from collections.abc import Callable, Iterable, MutableMapping
 from typing import Any, Optional
+
+from enlace_auth.auth.accounts import record_or_none
 
 __all__ = ["LinkedIdentities", "is_linked"]
 
@@ -74,34 +77,41 @@ class LinkedIdentities:
     ) -> Optional[str]:
         """The key of the account linked to this identity, or None when none is known.
 
-        An entry that cannot be read raises: taken for none, the person would be given
-        a second account.
+        Raises ``OSError`` for an entry, or the account it names, that cannot be read
+        or is damaged: taken for none, the person would be given a second account.
         """
         if not subject:
             return None
-        account = self._entries.get(_name(provider, place, subject))
+        account = record_or_none(self._entries, _name(provider, place, subject))
         if not isinstance(account, str):
             return None
-        linked = is_linked(self._accounts.get(account), provider, subject)
-        return account if linked else None
+        record = record_or_none(self._accounts, account)
+        return account if is_linked(record, provider, subject) else None
 
     def remember(
         self, provider: str, place: str, subject: Optional[str], *, account: str
-    ) -> None:
-        """Note that *account* is linked to this identity, as a sign-in has shown."""
+    ) -> Optional[str]:
+        """Note that *account* is linked to this identity, as a sign-in has shown.
+        Return the other account that was noted, if it is linked to it still."""
         if not subject:
-            return
+            return None
         name = _name(provider, place, subject)
-        if self._entries.get(name) == account:
-            return
+        before = self._entries.get(name)
+        if before == account:
+            return None
         self._entries[name] = account
         if account not in self._accounts:  # deleted meanwhile, and its entries with it
             with contextlib.suppress(KeyError):
                 del self._entries[name]
+        if not isinstance(before, str):
+            return None
+        linked = is_linked(self._accounts.get(before), provider, subject)
+        return before if linked else None
 
     def forget_account(self, account: str) -> int:
-        """Remove the entries of *account*; return how many. Raises when they cannot be
-        listed, read or removed: an entry holds the address.
+        """Remove the entries of *account*, and those that are damaged, which may be;
+        return how many were the account's. Does all it can, then raises ``OSError``
+        for what it could not list, read or remove: an entry holds the address.
 
         >>> known = LinkedIdentities({}, {"ann@x.io": {}, "bea@x.io": {}})
         >>> known.remember("google", "", "1", account="ann@x.io")
@@ -109,10 +119,17 @@ class LinkedIdentities:
         >>> known.forget_account("ann@x.io"), known.forget_account("ann@x.io")
         (1, 0)
         """
-        gone = 0
+        gone, failure = 0, None
         for name in self._list_keys(self._entries):
-            with contextlib.suppress(KeyError):
-                if self._entries[name] == account:
+            try:
+                whose = self._entries.get(name)
+                if whose is None or whose == account:
                     del self._entries[name]
-                    gone += 1
+                    gone += whose == account
+            except KeyError:  # removed meanwhile
+                continue
+            except OSError as e:
+                failure = e
+        if failure is not None:
+            raise failure
         return gone

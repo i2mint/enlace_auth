@@ -327,7 +327,7 @@ class AccountRecords(MutableMapping):
 
 
 def _is_stored(marks: MutableMapping, email: str) -> bool:
-    """Whether there is a mark: a file store says so even when it cannot be read."""
+    """Whether it is there: a file store says so even when it cannot be read."""
     stored = getattr(marks, "stored", None)
     return stored(email) if callable(stored) else email in marks
 
@@ -439,6 +439,43 @@ def with_new_password(password_hash: str, *, over: Any = ANY_PASSWORD, recovery:
         return record
 
     return change
+
+
+def record_or_none(store: MutableMapping, key: str) -> Any:
+    """What is stored under *key*, or None when nothing is. Raises ``OSError`` when
+    something is there and cannot be read, or is damaged.
+
+    >>> record_or_none({"a@x.io": {"n": 1}}, "a@x.io"), record_or_none({}, "a@x.io")
+    ({'n': 1}, None)
+    """
+    try:
+        return store[key]
+    except KeyError:
+        users = store.users if isinstance(store, AccountRecords) else store
+        if _is_stored(users, key):
+            raise OSError(f"a damaged record: {key!r}") from None
+        return None
+
+
+def disabled_accounts(user_store: MutableMapping) -> Iterator[tuple[str, Any]]:
+    """Each disabled account and its record; an ``OSError`` when they cannot be listed.
+    One whose record cannot be read is left out, and said in the log: it must not stand
+    in the way of everybody else.
+
+    >>> users = AccountRecords({"a@x.io": {}, "b@x.io": {}}, {})
+    >>> _ = users.set_disabled("a@x.io", True, now=5)
+    >>> list(disabled_accounts(users))
+    [('a@x.io', {'disabled_at': 5})]
+    """
+    apart = isinstance(user_store, AccountRecords)
+    for email in every_key(user_store.disabled if apart else user_store):
+        try:
+            record = record_or_none(user_store, email)
+        except OSError as e:
+            _logger.error("The record of a disabled account cannot be read: %s", e)
+            continue
+        if is_disabled(record):
+            yield email, record
 
 
 def is_being_deleted(user_store: MutableMapping, email: str) -> bool:
