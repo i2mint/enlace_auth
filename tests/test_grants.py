@@ -138,10 +138,11 @@ def test_file_backend_unknown_app_is_empty(tmp_path):
 # --------------------------------------------------------------------------
 
 
-def test_parse_expires_none_and_empty():
+def test_parse_expires_none_is_never_and_a_blank_is_refused():
     assert parse_expires_at(None) is None
-    assert parse_expires_at("") is None
-    assert parse_expires_at("   ") is None
+    for blank in ("", "   "):
+        with pytest.raises(GrantError, match="blank"):
+            parse_expires_at(blank)
 
 
 def test_parse_expires_bare_date_is_end_of_day_utc():

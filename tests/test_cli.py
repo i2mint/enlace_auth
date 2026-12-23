@@ -162,6 +162,18 @@ def test_grant_past_expiry_exits_error(tmp_path):
     assert exc.value.code == 1
 
 
+@pytest.mark.parametrize("blank", ["", "  "])
+def test_a_blank_expiry_makes_no_grant_and_says_why(tmp_path, capsys, blank):
+    """What ``--expires "$UNTIL"`` sends when the variable is not set."""
+    toml = _make_platform_toml(tmp_path)
+    with pytest.raises(SystemExit) as exc:
+        grant("vault", "e@example.com", expires=blank, toml=str(toml))
+    assert exc.value.code == 1
+    out = capsys.readouterr()
+    assert "blank" in out.err and "Granted" not in out.out
+    assert _load_grant_store(toml).get("vault", "e@example.com") is None
+
+
 def test_revoke_unknown_grant_exits_error(tmp_path):
     toml = _make_platform_toml(tmp_path)
     with pytest.raises(SystemExit) as exc:
