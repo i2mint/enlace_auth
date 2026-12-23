@@ -40,6 +40,7 @@ class _Conditions:
     """As ``ConnectorConditions``: refuses for the reason it is given."""
 
     kind = None
+    resources = frozenset()
 
     def refusal(self, email, resource):
         assert (email, resource) == (EMAIL, RESOURCE)
@@ -255,6 +256,17 @@ def test_a_router_built_by_hand_lists_what_has_conditions(tmp_path, listed):
     with pytest.raises(ValueError, match="does not list"):
         _build(tmp_path, conditions=_of(), resource_allowlist=listed)
     _build(tmp_path, conditions=_of(), resource_allowlist={f"{RESOURCE}/": ["*"]})
+
+
+def test_conditions_that_do_not_say_what_they_cover_are_refused(tmp_path):
+    """Taken for "none", the check of the resources would be off, and nothing said."""
+
+    class Wrapped:
+        def __init__(self, conditions):
+            self.refusal, self.page = conditions.refusal, conditions.page
+
+    with pytest.raises(AttributeError, match="resources"):
+        _build(tmp_path, conditions=Wrapped(_of()))
 
 
 @pytest.mark.parametrize(

@@ -351,6 +351,8 @@ def make_oauth_server_router(
     A resource that they do not name asks for nothing, so each of their ``resources``
     must be in *resource_allowlist* (``ValueError``), and then no resource outside it is
     authorized, whatever *may_authorize* says: it may be one of them, spelled otherwise.
+    Conditions of your own have ``resources`` too; empty, they are asked about every
+    resource, and must know each of its spellings themselves.
 
     Three seams let a login other than enlace's sit in front of this server
     (#98), each defaulting to the platform's own behaviour:
@@ -365,7 +367,8 @@ def make_oauth_server_router(
       consent page, the consent submit, the code exchange and every refresh
       (with the binding the code or family recorded; ``None`` for one minted
       before #98). The default is *resource_allowlist* plus *is_active*. A
-      custom one replaces both, so it must apply its own resource policy. It
+      custom one replaces both, so it must apply its own resource policy: the
+      accounts in the list are not read (nor is the list, but for *conditions*). It
       must return ``None`` or a non-empty string (anything else raises), and
       should refuse a ``None`` binding when its rule depends on one. An identity
       with an empty email counts as not signed in.
@@ -380,12 +383,13 @@ def make_oauth_server_router(
         resource_allowlist, allow_unlisted_resources=allow_unlisted_resources
     )
     _display_names = parse_resource_display_names(resource_display_names)
-    _with_conditions = getattr(conditions, "resources", frozenset())
+    _with_conditions = conditions.resources if conditions is not None else frozenset()
     if unlisted := sorted(_with_conditions - _allowlist.keys()):
         raise ValueError(
             f"conditions are asked for {unlisted}, which resource_allowlist does not "
             "list: another spelling of the resource would ask for nothing. List it, "
-            'with ["*"] for every account'
+            'with ["*"] for every account (a may_authorize of your own decides which '
+            "accounts: those in the list are then not read)"
         )
 
     # One flag, consulted everywhere: a store with a zero TTL is NOT refresh
@@ -1206,7 +1210,7 @@ def make_oauth_server_router(
             )
 
         if data is not None and presented_rightly():
-            # Asked once: a second read that failed would cost the code, now spent.
+            # Asked once: a second read that failed would cost the code, spent by then.
             refusal = _unaccepted(data["email"], data["resource"])
             if refusal is not None and refusal.kind != "pending":
                 return _cannot_tell()  # the code is kept, for the client to retry
