@@ -270,12 +270,17 @@ class SignupLimitsConfig(_StrictModel):
     )
 
 
+#: A class or an office: how many people a limit per client address leaves room for.
+PEOPLE_BEHIND_ONE_ADDRESS = 30
+
+
 class SigninLimitsConfig(_StrictModel):
     """How many wrong passwords one client may send (``[auth.signin_limits]``).
 
     Counted per client address AND account (or shared-password app) together, so that
     nobody can shut the owner of an account out from elsewhere; a browser already signed
-    in to the account has a count of its own. Right passwords are not counted. Behind a
+    in to the account has a count of its own. Right passwords are not counted. What one
+    address may send for all accounts together is :attr:`failures_per_address`. Behind a
     proxy, ``[platform] trusted_proxies`` (or ``trust_unix_socket``) tells one client
     from another, unless the server already does (uvicorn's ``--forwarded-allow-ips``):
     with neither they all share one count per account.
@@ -288,6 +293,17 @@ class SigninLimitsConfig(_StrictModel):
         ge=1,
         description="Higher: a room behind one address shares it, typos included.",
     )
+
+    @property
+    def failures_per_address(self) -> int:
+        """For all accounts together: as many as a full room can use up, everybody at an
+        account of their own. People who mistype their own password do not meet it; one
+        password tried on many accounts does.
+
+        >>> SigninLimitsConfig().failures_per_address
+        300
+        """
+        return PEOPLE_BEHIND_ONE_ADDRESS * self.failures_per_account
 
 
 class SignupConfig(_StrictModel):

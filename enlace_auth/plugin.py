@@ -938,8 +938,10 @@ def _is_unnamed_proxy(peer: Optional[str], forwarded: Optional[str], trusted) ->
     return address not in map(parse_address, forwarded.split(","))
 
 
-def _make_client_ip(config):
-    """``client_ip(request)``: the client a rate limit counts.
+def _make_client_readers(config):
+    """``client_ip(request)``: the client a rate limit counts; and
+    ``is_everybody(request)``: whether that is a proxy which nothing names, so that all
+    clients have its address.
 
     enlace's own rule (:func:`enlace.ratelimit.client_address`): ``X-Forwarded-For``
     is read only from a peer in ``[platform] trusted_proxies`` (or over a unix
@@ -951,20 +953,23 @@ def _make_client_ip(config):
     unix = bool(getattr(config, "trust_unix_socket", False))
     warned = False
 
-    def client_ip(request) -> str:
-        nonlocal warned
-        peer = request.client.host if request.client else None
+    def _addresses(request) -> tuple[Optional[str], Optional[str]]:
         # Every line of it: a proxy may add its own below one that the client sent.
         forwarded = ", ".join(request.headers.getlist("x-forwarded-for")) or None
+        return (request.client.host if request.client else None), forwarded
+
+    def is_everybody(request) -> bool:
+        peer, forwarded = _addresses(request)
+        by_named_socket = not peer and unix
+        return not by_named_socket and _is_unnamed_proxy(peer, forwarded, trusted)
+
+    def client_ip(request) -> str:
+        nonlocal warned
+        peer, forwarded = _addresses(request)
         address = client_address(
             peer, forwarded, trusted=trusted, trust_unix_socket=unix
         )
-        by_named_socket = not peer and unix
-        if (
-            not warned
-            and not by_named_socket
-            and _is_unnamed_proxy(peer, forwarded, trusted)
-        ):
+        if not warned and is_everybody(request):
             warned = True
             _logger.warning(
                 "enlace_auth: requests forwarded by a proxy (%s) all count as one "
@@ -974,7 +979,7 @@ def _make_client_ip(config):
             )
         return bucket_key(address)
 
-    return client_ip
+    return client_ip, is_everybody
 
 
 def _wire_signup(
@@ -1694,7 +1699,7 @@ def wire(parent: "FastAPI", config) -> None:
     if (terms := auth_cfg.signup.terms_condition) is not None:
         terms_version = partial(conditions.in_force, terms)
         conditions.check_terms(terms, url=auth_cfg.signup.terms_url)
-    client_ip = _make_client_ip(config)
+    client_ip, is_everybody = _make_client_readers(config)
     signup = _wire_signup(
         config,
         auth_cfg,
@@ -1738,7 +1743,9 @@ def wire(parent: "FastAPI", config) -> None:
         reset_allowed=signup["reset_allowed"],
         account_failures=failure_limit(limit=signin_limits.failures_per_account),
         shared_failures=failure_limit(limit=signin_limits.failures_per_shared_app),
+        address_failures=failure_limit(limit=signin_limits.failures_per_address),
         client_ip=client_ip,
+        is_everybody=is_everybody,
         login_page_extras=passkey_pages["login_page_extras"],
         link_previews=link_previews,
         account_page_extras=_with_username_link(
