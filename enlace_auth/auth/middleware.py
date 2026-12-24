@@ -214,7 +214,7 @@ async def _send_html_response(send, status: int, html: str, *, head: bool = Fals
     await send({"type": "http.response.body", "body": body})
 
 
-async def _send_redirect(send, location: str):
+async def _send_redirect(send, location: str, *, set_cookies: Iterable[str] = ()):
     await send(
         {
             "type": "http.response.start",
@@ -223,6 +223,7 @@ async def _send_redirect(send, location: str):
                 (b"location", location.encode("latin-1")),
                 (b"content-type", b"text/html; charset=utf-8"),
                 (b"cache-control", b"no-store"),
+                *((b"set-cookie", c.encode("latin-1")) for c in set_cookies),
             ],
         }
     )
@@ -294,6 +295,21 @@ def _sign_in_origins(scope, cookie_domain: Optional[str]) -> Optional[tuple[str,
         suffix = f":{port}" if port else ""
         return f"https://{host}{suffix}", f"https://{cookie_domain}{suffix}"
     return None
+
+
+def _host_only_clears(scope, cookie_domain: Optional[str], name: str) -> list[str]:
+    """What ends a host-only *name* cookie on an app host that sends its visitor away.
+
+    One from before *cookie_domain* was set is sent ahead of the domain's own, and the
+    gate reads the first. When it no longer opens the app, the parent, where the person
+    is signed in, sends them straight back, and so on without end. Only this host can
+    clear it. The domain's cookie is another one, and stays.
+    """
+    if name not in _get_cookies(scope) or not _sign_in_origins(scope, cookie_domain):
+        return []
+    from enlace_auth.auth.cookie_policy import CookiePolicy
+
+    return CookiePolicy(secure=_is_https(scope)).clear_headers(name)
 
 
 def _redirect_target(
@@ -737,6 +753,7 @@ class PlatformAuthMiddleware:
             and _fetches_a_page(scope)
         ):
             if kind == "shared" and app_id:
+                refused = shared_cookie_name(app_id)
                 target = _shared_redirect_target(
                     scope,
                     self._shared_login,
@@ -744,10 +761,12 @@ class PlatformAuthMiddleware:
                     cookie_domain=self._cookie_domain,
                 )
             else:
+                refused = self._cookie
                 target = _redirect_target(
                     scope, self._login_redirect, cookie_domain=self._cookie_domain
                 )
-            await _send_redirect(send, target)
+            clears = _host_only_clears(scope, self._cookie_domain, refused)
+            await _send_redirect(send, target, set_cookies=clears)
             return
         await _send_json_response(
             send, 401, {"detail": "Not authenticated", "auth": kind}

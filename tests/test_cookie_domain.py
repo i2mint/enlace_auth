@@ -221,6 +221,27 @@ def test_an_app_host_sends_its_visitor_to_sign_in_on_the_parent(platform):
     assert parse_qs(target.query)["next"] == [f"{APP_HOST}/priv/page?x=1"]
 
 
+@pytest.mark.parametrize(
+    "app, name", [("priv", "enlace_session"), ("shr", "shared_auth_shr")]
+)
+def test_an_app_host_ends_the_host_only_cookie_it_refuses(platform, app, name):
+    """One from before cookie_domain is sent first, and the gate reads the first: kept,
+    it hides the parent's sign-in, and the two hosts redirect to each other for ever."""
+    r = platform(base_url=APP_HOST).get(
+        f"/{app}/page",
+        headers={"accept": "text/html", "cookie": f"{name}=dead; {name}=domain-one"},
+    )
+    assert r.status_code == 303
+    (clear,) = _session_cookies(r, name)
+    assert "Max-Age=0" in clear and "Domain=" not in clear
+
+
+def test_the_parent_and_a_visitor_without_the_cookie_get_no_clear(platform):
+    refused = {"accept": "text/html", "cookie": "enlace_session=dead"}
+    assert not _session_cookies(platform().get("/priv/page", headers=refused))
+    assert not _session_cookies(_browser_get(platform(base_url=APP_HOST), "/priv/page"))
+
+
 def test_an_app_host_sends_a_shared_app_visitor_to_the_parents_form(platform):
     r = _browser_get(platform(base_url=APP_HOST), "/shr/page")
     target = urlsplit(r.headers["location"])
