@@ -16,7 +16,7 @@ from contextlib import contextmanager
 from typing import Any, Callable, Iterable, Optional
 from urllib.parse import quote
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, HTTPException, Request, Response
 from fastapi.responses import HTMLResponse, RedirectResponse
 from pydantic import BaseModel, Field
 
@@ -25,7 +25,13 @@ from enlace_auth.auth.pages import (
     render_notice_page,
     safe_next,
 )
-from enlace_auth.conditions.pages import render_ask_page, render_mine_page, texts
+from enlace_auth.conditions.pages import (
+    label_of,
+    render_ask_page,
+    render_mine_page,
+    screen_texts,
+    texts,
+)
 from enlace_auth.conditions.service import CONDITIONS_PATH, AppConditions, Ask
 from enlace_auth.ratelimit import AccountKey, SlidingWindowLimiter
 from enlace_auth.refusals import RefusalRoute
@@ -33,7 +39,12 @@ from enlace_auth.signup.texts import pick_lang
 
 _logger = logging.getLogger("enlace_auth")
 _MOST = 100
-_CHANGED = "These words have changed: open the page again"
+#: Why an answer or a question is not taken, for the page that asks in its own way.
+_NOT_TAKEN = {
+    "expired": "Open the page again",
+    "other_account": "This was asked of another account",
+    "changed": "These words have changed: open the page again",
+}
 
 
 class _Shown(BaseModel):
@@ -143,12 +154,12 @@ def make_conditions_router(
             )
         if ask is None:
             return _html(render_mine_page(lang=lang, mine=_mine(subject, languages)))
-        asked = conditions.unseal(ask)
+        asked, wrong = _opened(ask, subject)
         say = texts(lang)
         if asked is None:
             return _old(lang, link=(say["home"], "/", True), status=400)
         going = _next(asked.next or next)
-        if not conditions.was_asked(asked, subject):
+        if wrong == "other_account":
             # Links, not a redirect: where two hosts hold two sessions, the gate and
             # this page would send each other round for ever.
             links = [
@@ -157,14 +168,11 @@ def make_conditions_router(
             ]
             how = dict(status=409, lang=lang)
             return _notice(say["other_title"], say["other_body"], links, **how)
-        if not _can_be_asked(asked):
+        if wrong:
             return _old(lang, link=(say["continue"], going, True), status=409)
-        standing = _standing(subject)
-        left = _left(asked.require, subject, asked.action)
-        if not left:
+        required, offers = _to_answer(asked, subject, languages)
+        if not required:
             return RedirectResponse(going, status_code=303)
-        required = [(_shown(c, languages), _changed(c, standing)) for c in left]
-        offers = [_shown(c, languages) for c in _left(asked.offer, subject)]
         return _html(
             render_ask_page(
                 lang=lang,
@@ -177,6 +185,49 @@ def make_conditions_router(
                 action=asked.action,
             )
         )
+
+    @router.get("/asked")
+    def what_is_asked(request: Request, response: Response, ask: str) -> dict:
+        """What that page would show, for an app that asks without leaving its own.
+
+        For the account it was asked of, and nobody else. No answer is recorded. With
+        nothing left to accept, ``required`` is empty.
+        """
+        response.headers.update(PRIVATE_PAGE_HEADERS)
+        subject, languages = _me(request), _languages(request)
+        lang = pick_lang(request.headers.get("accept-language"))
+        given, wrong = _opened(ask, subject)
+        if wrong:
+            raise _not_taken(wrong)
+        required, offers = _to_answer(given, subject, languages)
+
+        def item(shown: dict, again: bool = False) -> dict:
+            return {**shown, "label": label_of(shown, lang=lang), "again": again}
+
+        return {
+            "ask": ask,
+            "lang": lang,
+            "required": [item(*one) for one in required],
+            "offered": [item(shown) for shown in offers] if required else [],
+            "say": screen_texts(lang, action=given.action),
+        }
+
+    def _opened(token: str, subject: str) -> tuple[Optional[Ask], Optional[str]]:
+        """What a signed question asked, and why it cannot be answered, if it cannot."""
+        given = conditions.unseal(token)
+        if given is None:
+            return None, "expired"
+        if not conditions.was_asked(given, subject):
+            return given, "other_account"
+        return given, None if _can_be_asked(given) else "changed"
+
+    def _to_answer(asked: Ask, subject: str, languages: list[str]):
+        """What is still to accept, each with whether its words have changed since they
+        did, and what is only offered."""
+        standing = _standing(subject)
+        left = _left(asked.require, subject, asked.action)
+        required = [(_shown(c, languages), _changed(c, standing)) for c in left]
+        return required, [_shown(c, languages) for c in _left(asked.offer, subject)]
 
     def _old(lang: str, *, link, status: int) -> HTMLResponse:
         say, how = texts(lang), dict(status=status, lang=lang)
@@ -334,12 +385,6 @@ def make_conditions_router(
         """What this account answered, and whether it counts now."""
         return {"conditions": _mine(_me(request), _languages(request))}
 
-    def _asked_of(subject: str, token: str) -> Ask:
-        asked = conditions.unseal(token)
-        if asked is None or not conditions.was_asked(asked, subject):
-            raise HTTPException(status_code=409, detail="Open the page again")
-        return asked
-
     @router.post("/accept")
     def accept(body: _AcceptBody, request: Request) -> dict:
         """Accept what was on the page.
@@ -349,7 +394,9 @@ def make_conditions_router(
         """
         subject = _me(request)
         _limit(request, subject)
-        asked = _asked_of(subject, body.ask)
+        asked, wrong = _opened(body.ask, subject)
+        if wrong in ("expired", "other_account"):
+            raise _not_taken(wrong)
         given = [shown.condition for shown in body.accepted]
         if not set(given) <= {*asked.require, *asked.offer} or not set(
             body.declined
@@ -357,8 +404,8 @@ def make_conditions_router(
             raise HTTPException(status_code=403, detail="This was not asked of you")
         if len(set(given + body.declined)) < len(given + body.declined):
             raise HTTPException(status_code=422, detail="One answer to each, please")
-        if not _can_be_asked(asked):
-            raise HTTPException(status_code=409, detail=_CHANGED)
+        if wrong:
+            raise _not_taken(wrong)
         try:
             for shown in body.accepted:
                 _check(shown)
@@ -369,7 +416,7 @@ def make_conditions_router(
                 left = _left(asked.require, subject, asked.action)
             return {"ok": True, "left": left}
         except NotAcceptable:
-            raise HTTPException(status_code=409, detail=_CHANGED) from None
+            raise _not_taken("changed") from None
         except OSError:
             raise _not_recorded() from None
 
@@ -436,6 +483,11 @@ def make_conditions_router(
         return {"ok": True}
 
     return router
+
+
+def _not_taken(code: str) -> HTTPException:
+    """A 409 that says which of ``_NOT_TAKEN`` it is."""
+    return HTTPException(409, {"code": code, "message": _NOT_TAKEN[code]})
 
 
 def _unreadable() -> HTTPException:

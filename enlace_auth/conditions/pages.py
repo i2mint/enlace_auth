@@ -36,6 +36,7 @@ _EN = {
     "changed": "This page is out of date. Loading it again…",
     "failed": "That did not work. Please try again.",
     "slow": "Too many tries. Wait an hour, then open the page again.",
+    "changed_here": "These words have changed. Please read them again.",
     "old_title": "This page is out of date",
     "old_body": "Open the page you wanted again: it asks what is still to accept.",
     "other_title": "This was asked of another account",
@@ -76,6 +77,7 @@ _FR = {
     "changed": "Cette page n'est plus à jour. Elle se recharge…",
     "failed": "Cela n'a pas fonctionné. Réessayez.",
     "slow": "Trop d'essais. Attendez une heure, puis rouvrez la page.",
+    "changed_here": "Ce texte a changé. Relisez-le.",
     "old_title": "Cette page n'est plus à jour",
     "old_body": "Rouvrez la page voulue : elle demande ce qui reste à accepter.",
     "other_title": "Ceci a été demandé à un autre compte",
@@ -122,6 +124,30 @@ def texts(lang: str) -> dict[str, str]:
     return _FR if lang == "fr" else _EN
 
 
+def label_of(shown: Mapping[str, Any], *, lang: str) -> str:
+    """What the box of a condition says: its own label, or the one of its kind."""
+    return shown["label"] or texts(lang)[_LABEL_OF_KIND[shown["kind"]]]
+
+
+def screen_texts(lang: str, *, action: Optional[str]) -> dict[str, Optional[str]]:
+    """The sentences around the boxes, for a page that shows them itself. ``once`` says
+    for which *action* it is asked, when it is for one."""
+    say = texts(lang)
+    return {
+        "title": say["ask_title"],
+        "intro": say["ask_intro"],
+        "changed": say["changed_here"],
+        "once": say["only_once"].format(action=action) if action else None,
+        **{
+            name: say[name]
+            for name in (
+                *("again", "offer_title", "offer_intro", "continue", "not_now"),
+                *("failed", "slow"),
+            )
+        },
+    }
+
+
 def _box(shown: Mapping[str, Any], *, lang: str, required: bool, again: bool) -> str:
     """One condition: its words, and a box of its own."""
     say = texts(lang)
@@ -161,7 +187,7 @@ def _box(shown: Mapping[str, Any], *, lang: str, required: bool, again: bool) ->
         + (" required" if required else ' data-offer="1"')
         + fill_template(
             "><span>{label}</span></label></section>",
-            label=shown["label"] or say[_LABEL_OF_KIND[shown["kind"]]],
+            label=label_of(shown, lang=lang),
         )
     )
 
