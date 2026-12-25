@@ -138,7 +138,9 @@ def test_a_signed_out_visitor_comes_back_with_their_next(make_client):
     r = client.get(
         "/auth/account", params={"next": "//evil.example/"}, follow_redirects=False
     )
-    assert r.headers["location"] == "/auth/login?next=%2Fauth%2Faccount"
+    assert r.headers["location"] == (
+        "/auth/login?login_required=1&next=%2Fauth%2Faccount"
+    )
 
 
 @pytest.mark.parametrize("page", ["/auth/account", "/auth/handles/choose"])

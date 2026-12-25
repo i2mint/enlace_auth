@@ -219,7 +219,8 @@ def make_handle_router(
         if not user or user == "shared":
             here = "/auth/handles/choose?" + urlencode({"next": safe})
             return RedirectResponse(
-                "/auth/login?" + urlencode({"next": here}), status_code=303
+                "/auth/login?" + urlencode({"login_required": 1, "next": here}),
+                status_code=303,
             )
         days = registry.rename_cooldown_seconds / 86400
         return HTMLResponse(

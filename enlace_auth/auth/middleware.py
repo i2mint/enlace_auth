@@ -323,8 +323,8 @@ def _cookie_paths(scope) -> list[str]:
     return paths
 
 
-def _stale_cookie_clears(scope, cookie_domain: Optional[str], name: str) -> list[str]:
-    """What ends the *name* cookie that this host refuses, on its way to the sign-in.
+def other_cookie_clears(scope, cookie_domain: Optional[str], name: str) -> list[str]:
+    """What ends the *name* cookies that can hide the one sign-in uses.
 
     The gate reads the first cookie of a name. When that one no longer opens the app and
     hides a good one behind it, the parent, where the person is signed in, sends them
@@ -815,7 +815,7 @@ class PlatformAuthMiddleware:
                 target = _redirect_target(
                     scope, self._login_redirect, cookie_domain=self._cookie_domain
                 )
-            clears = _stale_cookie_clears(scope, self._cookie_domain, refused)
+            clears = other_cookie_clears(scope, self._cookie_domain, refused)
             await _send_redirect(send, target, set_cookies=clears)
             return
         await _send_json_response(

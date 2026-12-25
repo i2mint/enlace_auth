@@ -9,6 +9,7 @@ nothing changes; those tests are here too, with the denials that must hold eithe
 
 from __future__ import annotations
 
+import re
 import textwrap
 from urllib.parse import parse_qs, urlsplit
 
@@ -384,6 +385,35 @@ def test_a_page_that_keeps_refusing_ends_at_the_form(
     assert answer.json() == {"ok": True}
 
 
+@pytest.mark.parametrize("path", ["/auth/account", "/auth/handles/choose"])
+def test_the_platforms_own_pages_end_at_the_form_too(platform, path):
+    browser = _Browser(platform)
+    browser.keep(_set_cookie(_login(platform())), DOMAIN)
+    sent = browser._sent
+    browser._sent = lambda host, at: (
+        ("enlace_session=dead; " if at.startswith(path) else "") + sent(host, at)
+    )
+    where, answer = browser.visit(f"{PARENT}{path}")
+    assert (where, answer.status_code) == (f"{PARENT}/auth/login", 200)
+
+
+@pytest.mark.parametrize(
+    "module",
+    ["auth/routes", "auth/oauth_server", "handles/routes", "conditions/routes"],
+)
+def test_a_redirect_to_sign_in_says_that_a_page_sent_the_visitor(module):
+    """Without ``login_required`` the sign-in page cannot tell it from a link, and the
+    two could send a visitor to each other without end."""
+    from pathlib import Path
+
+    import enlace_auth
+
+    source = (Path(enlace_auth.__file__).parent / f"{module}.py").read_text("utf-8")
+    code = re.sub(r"``.*?``", "", source, flags=re.S)
+    targets = re.findall(r"""/auth/login\?[^\n]*""", code)
+    assert targets and all("login_required" in t for t in targets), targets
+
+
 def test_a_link_to_the_sign_in_page_opens_as_often_as_one_likes(platform):
     client = platform()
     _login(client)
@@ -580,6 +610,42 @@ def test_the_move_reissues_the_authenticated_cookie_not_a_planted_one(platform):
     assert "planted" not in " ".join(r.headers.get_list("set-cookie"))
 
 
+def _session_of(platform, tmp_path, email) -> str:
+    """The cookie value of a live session of *email*, made an account here."""
+    users = make_file_store_factory(str(tmp_path / "platform"))("users")
+    users[email] = {"password_hash": hash_password(PW)}
+    client = platform()
+    r = client.post(
+        "/auth/login", json={"email": email, "password": PW}, headers=_csrf(client)
+    )
+    return _set_cookie(r).split(";", 1)[0].split("=", 1)[1]
+
+
+def test_two_accounts_in_one_browser_get_the_form_and_neither_is_moved(
+    platform, tmp_path
+):
+    mine = _session_of(platform, tmp_path, USER)
+    other = _session_of(platform, tmp_path, "bob@example.com")
+    browser = _Browser(platform)
+    browser.keep(f"enlace_session={mine}; Path=/; Domain={DOMAIN}", DOMAIN)
+    browser.keep(f"enlace_session={other}; Path=/auth; Domain={DOMAIN}", DOMAIN)
+    where, r = browser.visit(f"{PARENT}/auth/login?next=/api/priv/page")
+    assert (where, r.status_code) == (f"{PARENT}/auth/login", 200)
+    # Neither is left: whoever it is signs in, and that account is the one used.
+    assert not [k for k in browser.jar if k[0] == "enlace_session"]
+
+
+def test_two_sessions_of_one_account_are_no_question(platform, tmp_path):
+    one = _session_of(platform, tmp_path, USER)
+    two = _session_of(platform, tmp_path, USER)
+    r = platform().get(
+        "/auth/login?next=/priv/",
+        headers={"cookie": f"enlace_session={one}; enlace_session={two}"},
+    )
+    assert r.status_code == 303
+    assert _set_cookie(r).startswith(f"enlace_session={one};")
+
+
 def test_an_email_code_sign_in_sets_the_domain_cookie(platform):
     from tests.signup_helpers import challenge, mailed_code
 
@@ -625,6 +691,19 @@ def test_an_app_host_on_a_port_keeps_it_both_ways(platform):
     target = urlsplit(r.headers["location"])
     assert target.netloc == f"{DOMAIN}:8443"
     assert parse_qs(target.query)["next"] == [f"{APP_HOST}:8443/priv/page"]
+
+
+def test_ending_a_cookie_cannot_set_one():
+    from starlette.responses import Response
+
+    policy = CookiePolicy(domain=DOMAIN)
+    good = policy.clear_headers("s", path="/x")
+    r = Response()
+    policy.clear_cookie(r, "s", also=good)
+    assert r.headers.getlist("set-cookie") == policy.clear_headers("s") + good
+    for bad in (policy.set_header("s", "v", max_age=9), *policy.clear_headers("t")):
+        with pytest.raises(ValueError):
+            policy.clear_cookie(Response(), "s", also=[bad])
 
 
 def test_no_sign_in_cookie_is_written_around_the_policy():
