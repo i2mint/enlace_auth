@@ -41,7 +41,7 @@
   <link rel="preload" as="script" href="../../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../../_static/documentation_options.js?v=77e645f5"></script>
+    <script src="../../_static/documentation_options.js?v=1513c57e"></script>
     <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -411,7 +411,7 @@ window.runMermaid = runMermaid;</script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.1.139" />
+  <meta name="docsearch:version" content="0.1.140" />
   
     
     <script src="../../_static/searchtools.js"></script>
@@ -739,7 +739,7 @@ window.runMermaid = runMermaid;</script>
     <span class="n">model_validator</span><span class="p">,</span>
 <span class="p">)</span>
 
-<span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.features</span><span class="w"> </span><span class="kn">import</span> <span class="n">parse_rings</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.features</span><span class="w"> </span><span class="kn">import</span> <span class="n">parse_resolver_names</span><span class="p">,</span> <span class="n">parse_rings</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.groups</span><span class="w"> </span><span class="kn">import</span> <span class="n">expand_groups</span><span class="p">,</span> <span class="n">parse_groups</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.resource_policy</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
     <span class="n">check_require_consent</span><span class="p">,</span>
@@ -1501,6 +1501,23 @@ window.runMermaid = runMermaid;</script>
             <span class="s2">"innermost ring. What is not ready for everyone ships to this ring."</span>
         <span class="p">),</span>
     <span class="p">)</span>
+    <span class="n">feature_resolvers</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="n">Field</span><span class="p">(</span>
+        <span class="n">default_factory</span><span class="o">=</span><span class="nb">dict</span><span class="p">,</span>
+        <span class="n">description</span><span class="o">=</span><span class="p">(</span>
+            <span class="s2">"Who decides an entry 'kind:value' of an app's [features]: "</span>
+            <span class="s2">"[auth.feature_resolvers] tier = 'acme_billing.features:has_tier' names "</span>
+            <span class="s2">"an object of a package the platform has installed, imported at start "</span>
+            <span class="s2">"and called as (value, principal, (app, feature)) -&gt; bool. It is told the "</span>
+            <span class="s2">"address and the groups of whoever visits. See "</span>
+            <span class="s2">"enlace_auth.features."</span>
+        <span class="p">),</span>
+    <span class="p">)</span>
+
+    <span class="nd">@field_validator</span><span class="p">(</span><span class="s2">"feature_resolvers"</span><span class="p">)</span>
+    <span class="nd">@classmethod</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">_check_feature_resolvers</span><span class="p">(</span><span class="bp">cls</span><span class="p">,</span> <span class="n">names</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">str</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">str</span><span class="p">]:</span>
+<span class="w">        </span><span class="sd">"""Each one a kind of its own, and written ``module:object``."""</span>
+        <span class="k">return</span> <span class="n">parse_resolver_names</span><span class="p">(</span><span class="n">names</span><span class="p">)</span>
 
     <span class="nd">@model_validator</span><span class="p">(</span><span class="n">mode</span><span class="o">=</span><span class="s2">"after"</span><span class="p">)</span>
     <span class="k">def</span><span class="w"> </span><span class="nf">_check_conditions_are_on</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="s2">"AuthConfig"</span><span class="p">:</span>

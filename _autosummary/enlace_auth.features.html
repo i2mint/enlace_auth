@@ -44,7 +44,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../_static/documentation_options.js?v=77e645f5"></script>
+    <script src="../_static/documentation_options.js?v=1513c57e"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -58,7 +58,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.1.139" />
+  <meta name="docsearch:version" content="0.1.140" />
   
     
     <script src="../_static/searchtools.js"></script>
@@ -510,15 +510,30 @@ grant): an entry <code class="docutils literal notranslate"><span class="pre">ki
 <code class="docutils literal notranslate"><span class="pre">resolvers[kind](value,</span> <span class="pre">principal,</span> <span class="pre">key)</span></code>, where <code class="docutils literal notranslate"><span class="pre">key</span></code> is <code class="docutils literal notranslate"><span class="pre">(app,</span> <span class="pre">feature)</span></code> so a
 canary can hash per feature (each experiment gets its own slice, not the same users
 every time). An entry with no resolver matches nobody, and <a class="reference internal" href="#enlace_auth.features.parse_features" title="enlace_auth.features.parse_features"><code class="xref py py-func docutils literal notranslate"><span class="pre">parse_features()</span></code></a>
-reports it, as it does a value that the resolver’s own <code class="docutils literal notranslate"><span class="pre">problem(value,</span> <span class="pre">key)</span></code> (if it
-has one) finds wrong. One that reads something for each answer can have
-<code class="docutils literal notranslate"><span class="pre">once(principal)</span></code> too: the resolver for one request, which may remember what it read.
+reports it. An entry that the resolver’s own <code class="docutils literal notranslate"><span class="pre">problem(value,</span> <span class="pre">key)</span></code>, if it has one,
+says anything against is reported and left out. When <code class="docutils literal notranslate"><span class="pre">problem</span></code> itself fails, that is
+reported and the resolver is asked all the same. One that reads something for each
+answer can have <code class="docutils literal notranslate"><span class="pre">once(principal)</span></code> too: the resolver for one request, which may
+remember what it read.
 The platform’s resolvers are assembled in one place,
 <code class="xref py py-func docutils literal notranslate"><span class="pre">enlace_auth.plugin.feature_resolvers()</span></code>, which the gate and the CLI share. One
 ships: <code class="docutils literal notranslate"><span class="pre">accepted:&lt;condition&gt;</span></code>, for who accepted it and has not taken it back
-(<a class="reference internal" href="enlace_auth.conditions.service.html#enlace_auth.conditions.service.Accepted" title="enlace_auth.conditions.service.Accepted"><code class="xref py py-class docutils literal notranslate"><span class="pre">enlace_auth.conditions.service.Accepted</span></code></a>, with <code class="docutils literal notranslate"><span class="pre">[auth.conditions]</span></code> on). When
-a paid tier comes (it needs the host’s billing), it is named there from config
-(<code class="docutils literal notranslate"><span class="pre">[auth.feature_resolvers]</span> <span class="pre">tier</span> <span class="pre">=</span> <span class="pre">&quot;module:callable&quot;</span></code>), not by editing the plugin.</p>
+(<a class="reference internal" href="enlace_auth.conditions.service.html#enlace_auth.conditions.service.Accepted" title="enlace_auth.conditions.service.Accepted"><code class="xref py py-class docutils literal notranslate"><span class="pre">enlace_auth.conditions.service.Accepted</span></code></a>, with <code class="docutils literal notranslate"><span class="pre">[auth.conditions]</span></code> on). The
+others are named in <code class="docutils literal notranslate"><span class="pre">platform.toml</span></code>, never in an <code class="docutils literal notranslate"><span class="pre">app.toml</span></code>, since they are code
+that runs in the gate’s own process and is told who asks:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="p">[</span><span class="n">auth</span><span class="o">.</span><span class="n">feature_resolvers</span><span class="p">]</span>
+<span class="n">tier</span> <span class="o">=</span> <span class="s2">"acme_billing.features:has_tier"</span>     <span class="c1"># module:object, installed there</span>
+</pre></div>
+</div>
+<p>They are imported once, at start (<a class="reference internal" href="#enlace_auth.features.load_resolvers" title="enlace_auth.features.load_resolvers"><code class="xref py py-func docutils literal notranslate"><span class="pre">load_resolvers()</span></code></a>). One that cannot be used
+admits nobody, and the log says why. A resolver answers <code class="docutils literal notranslate"><span class="pre">True</span></code> or it admits nobody:
+anything else (a coroutine, a count) is no answer. It is asked in the event loop, at
+each request to an app with such a feature and at each <code class="docutils literal notranslate"><span class="pre">/auth/whoami?app=</span></code> about one:
+it must be quick, and keep what it reads. What it keeps under an address is its own
+package’s to erase: the deletion of an account does not reach it.</p>
+<p>Any app may write its kind, and so learn its answer about whoever visits; so may any
+page of the same origin, through <code class="docutils literal notranslate"><span class="pre">/auth/whoami?app=</span></code>. <code class="docutils literal notranslate"><span class="pre">key[0]</span></code> is the app asked
+about, not the page that asks: one meant for some apps only looks at it.</p>
 <p>The entries of an audience are alternatives: <code class="docutils literal notranslate"><span class="pre">[&quot;family&quot;,</span> <span class="pre">&quot;accepted:notes.ai&quot;]</span></code> is on
 for the family, and for whoever accepted <code class="docutils literal notranslate"><span class="pre">notes.ai</span></code>.</p>
 <p>Pure functions and one dataclass, no web imports, so the config model, the
@@ -547,8 +562,14 @@ middleware, the CLI and the tests read features the same way.</p>
 <tr class="row-even"><td><p><a class="reference internal" href="#enlace_auth.features.enabled_features" title="enlace_auth.features.enabled_features"><code class="xref py py-obj docutils literal notranslate"><span class="pre">enabled_features</span></code></a>(features, principal, *[, ...])</p></td>
 <td><p>The names of <em>features</em> (<code class="docutils literal notranslate"><span class="pre">{feature:</span> <span class="pre">audience}</span></code>) that admit <em>principal</em>.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#enlace_auth.features.parse_features" title="enlace_auth.features.parse_features"><code class="xref py py-obj docutils literal notranslate"><span class="pre">parse_features</span></code></a>(raw, *, rings[, ...])</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#enlace_auth.features.load_resolvers" title="enlace_auth.features.load_resolvers"><code class="xref py py-obj docutils literal notranslate"><span class="pre">load_resolvers</span></code></a>(names)</p></td>
+<td><p>The resolvers of <code class="docutils literal notranslate"><span class="pre">[auth.feature_resolvers]</span></code>, imported: <code class="docutils literal notranslate"><span class="pre">{kind:</span> <span class="pre">resolver}</span></code>.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#enlace_auth.features.parse_features" title="enlace_auth.features.parse_features"><code class="xref py py-obj docutils literal notranslate"><span class="pre">parse_features</span></code></a>(raw, *, rings[, ...])</p></td>
 <td><p>An app's <code class="docutils literal notranslate"><span class="pre">[features]</span></code> as <code class="docutils literal notranslate"><span class="pre">{feature:</span> <span class="pre">audience}</span></code>, plus the problems found.</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#enlace_auth.features.parse_resolver_names" title="enlace_auth.features.parse_resolver_names"><code class="xref py py-obj docutils literal notranslate"><span class="pre">parse_resolver_names</span></code></a>(raw)</p></td>
+<td><p>Validate <code class="docutils literal notranslate"><span class="pre">[auth.feature_resolvers]</span></code> (<code class="docutils literal notranslate"><span class="pre">{kind:</span> <span class="pre">&quot;module:object&quot;}</span></code>), or <code class="docutils literal notranslate"><span class="pre">ValueError</span></code> naming the entry.</p></td>
 </tr>
 <tr class="row-even"><td><p><a class="reference internal" href="#enlace_auth.features.parse_rings" title="enlace_auth.features.parse_rings"><code class="xref py py-obj docutils literal notranslate"><span class="pre">parse_rings</span></code></a>(raw, *[, groups])</p></td>
 <td><p>Validate <code class="docutils literal notranslate"><span class="pre">[auth.rings]</span></code> into <code class="docutils literal notranslate"><span class="pre">{ring:</span> <span class="pre">audience}</span></code>, each audience containing every ring above it (innermost first), or <code class="docutils literal notranslate"><span class="pre">ValueError</span></code> naming the entry.</p></td>
@@ -619,7 +640,8 @@ plus <code class="docutils literal notranslate"><span class="pre">&quot;admins&q
 <p>No email (no account) is admitted by nothing. <code class="docutils literal notranslate"><span class="pre">&#64;x</span></code> is a group of the
 principal, <code class="docutils literal notranslate"><span class="pre">*</span></code> any account, an email compares in every spelling
 (case, Unicode and punycode domain), <code class="docutils literal notranslate"><span class="pre">kind:value</span></code> asks <code class="docutils literal notranslate"><span class="pre">resolvers[kind]</span></code>
-(absent: no). A resolver that raises admits nobody (fail closed).</p>
+(absent: no). Only <code class="docutils literal notranslate"><span class="pre">True</span></code> is a yes. A resolver that raises admits nobody (fail
+closed), and the log names its kind and the error’s type.</p>
 <div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="n">ann</span> <span class="o">=</span> <span class="n">Principal</span><span class="p">(</span><span class="s2">"Ann@x.io"</span><span class="p">,</span> <span class="nb">frozenset</span><span class="p">({</span><span class="s2">"family"</span><span class="p">}))</span>
 <span class="gp">&gt;&gt;&gt; </span><span class="n">admits</span><span class="p">((</span><span class="s2">"@family"</span><span class="p">,),</span> <span class="n">ann</span><span class="p">),</span> <span class="n">admits</span><span class="p">((</span><span class="s2">"ann@x.io"</span><span class="p">,),</span> <span class="n">ann</span><span class="p">)</span>
 <span class="go">(True, True)</span>
@@ -654,6 +676,27 @@ principal, <code class="docutils literal notranslate"><span class="pre">*</span>
 </dd></dl>
 
 <dl class="py function">
+<dt class="sig sig-object py" id="enlace_auth.features.load_resolvers">
+<span class="sig-prename descclassname"><span class="pre">enlace_auth.features.</span></span><span class="sig-name descname"><span class="pre">load_resolvers</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">names</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/enlace_auth/features.html#load_resolvers"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#enlace_auth.features.load_resolvers" title="Link to this definition">#</a></dt>
+<dd><p>The resolvers of <code class="docutils literal notranslate"><span class="pre">[auth.feature_resolvers]</span></code>, imported: <code class="docutils literal notranslate"><span class="pre">{kind:</span> <span class="pre">resolver}</span></code>.</p>
+<p><code class="docutils literal notranslate"><span class="pre">ValueError</span></code> for a table that <a class="reference internal" href="#enlace_auth.features.parse_resolver_names" title="enlace_auth.features.parse_resolver_names"><code class="xref py py-func docutils literal notranslate"><span class="pre">parse_resolver_names()</span></code></a> refuses, and never for
+what a module does: one that is missing, breaks while it is imported, or could give
+no answer is logged and admits nobody.</p>
+<div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="n">tier</span> <span class="o">=</span> <span class="n">load_resolvers</span><span class="p">({</span><span class="s2">"tier"</span><span class="p">:</span> <span class="s2">"no_such_package:has_tier"</span><span class="p">})[</span><span class="s2">"tier"</span><span class="p">]</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">tier</span><span class="p">(</span><span class="s2">"pro"</span><span class="p">,</span> <span class="n">Principal</span><span class="p">(</span><span class="s2">"ann@x.io"</span><span class="p">),</span> <span class="p">(</span><span class="s2">"notes"</span><span class="p">,</span> <span class="s2">"studio"</span><span class="p">))</span>
+<span class="go">False</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">tier</span><span class="o">.</span><span class="n">problem</span><span class="p">(</span><span class="s2">"pro"</span><span class="p">)</span>
+<span class="go">'its resolver no_such_package:has_tier cannot be imported (ModuleNotFoundError)'</span>
+</pre></div>
+</div>
+<dl class="field-list simple">
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">dict</span></code></a>[<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">str</span></code></a>, <a class="reference external" href="https://docs.python.org/3/library/collections.abc.html#collections.abc.Callable" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">Callable</span></code></a>[[<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">str</span></code></a>, <a class="reference internal" href="#enlace_auth.features.Principal" title="enlace_auth.features.Principal"><code class="xref py py-class docutils literal notranslate"><span class="pre">Principal</span></code></a>, <a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#tuple" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">tuple</span></code></a>], <a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">bool</span></code></a>]]</span></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
 <dt class="sig sig-object py" id="enlace_auth.features.parse_features">
 <span class="sig-prename descclassname"><span class="pre">enlace_auth.features.</span></span><span class="sig-name descname"><span class="pre">parse_features</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">raw</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">rings</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">default_ring</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">where</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'[features]'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">kinds</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">()</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">app</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">''</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/enlace_auth/features.html#parse_features"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#enlace_auth.features.parse_features" title="Link to this definition">#</a></dt>
 <dd><p>An app’s <code class="docutils literal notranslate"><span class="pre">[features]</span></code> as <code class="docutils literal notranslate"><span class="pre">{feature:</span> <span class="pre">audience}</span></code>, plus the problems found.</p>
@@ -670,13 +713,34 @@ so one app’s typo cannot stop the platform (the <code class="docutils literal 
 <span class="gp">... </span>    <span class="p">{</span><span class="s2">"cam"</span><span class="p">:</span> <span class="s2">"family"</span><span class="p">,</span> <span class="s2">"daw"</span><span class="p">:</span> <span class="p">[</span><span class="s2">"owner"</span><span class="p">,</span> <span class="s2">"bob@x.io"</span><span class="p">],</span> <span class="s2">"x"</span><span class="p">:</span> <span class="s2">"nope"</span><span class="p">},</span> <span class="n">rings</span><span class="o">=</span><span class="n">rings</span><span class="p">)</span>
 <span class="gp">&gt;&gt;&gt; </span><span class="n">feats</span><span class="p">[</span><span class="s2">"cam"</span><span class="p">],</span> <span class="n">feats</span><span class="p">[</span><span class="s2">"daw"</span><span class="p">],</span> <span class="n">feats</span><span class="p">[</span><span class="s2">"x"</span><span class="p">]</span>
 <span class="go">(('@admins', '@family'), ('@admins', 'bob@x.io'), ())</span>
-<span class="gp">&gt;&gt;&gt; </span><span class="n">problems</span>
-<span class="go">["[features] 'x': 'nope' names no ring in [auth.rings] (known: owner, family)"]</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="nb">print</span><span class="p">(</span><span class="n">problems</span><span class="p">[</span><span class="mi">0</span><span class="p">])</span>
+<span class="go">[features] 'x': 'nope' names no ring in [auth.rings] (known: owner, family);</span>
+<span class="go">it admits nobody</span>
 </pre></div>
 </div>
 <dl class="field-list simple">
 <dt class="field-odd">Return type<span class="colon">:</span></dt>
 <dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#tuple" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">tuple</span></code></a>[<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">dict</span></code></a>[<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">str</span></code></a>, <a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#tuple" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">tuple</span></code></a>[<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">str</span></code></a>, <a class="reference external" href="https://docs.python.org/3/builtins/constants.html#Ellipsis" title="(in Python v3.15)"><code class="xref py py-data docutils literal notranslate"><span class="pre">...</span></code></a>]], <a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">list</span></code></a>[<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">str</span></code></a>]]</span></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="enlace_auth.features.parse_resolver_names">
+<span class="sig-prename descclassname"><span class="pre">enlace_auth.features.</span></span><span class="sig-name descname"><span class="pre">parse_resolver_names</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">raw</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/enlace_auth/features.html#parse_resolver_names"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#enlace_auth.features.parse_resolver_names" title="Link to this definition">#</a></dt>
+<dd><p>Validate <code class="docutils literal notranslate"><span class="pre">[auth.feature_resolvers]</span></code> (<code class="docutils literal notranslate"><span class="pre">{kind:</span> <span class="pre">&quot;module:object&quot;}</span></code>), or
+<code class="docutils literal notranslate"><span class="pre">ValueError</span></code> naming the entry. Nothing is imported.</p>
+<div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="n">parse_resolver_names</span><span class="p">({</span><span class="s2">"tier"</span><span class="p">:</span> <span class="s2">"acme_billing.features:has_tier"</span><span class="p">})</span>
+<span class="go">{'tier': 'acme_billing.features:has_tier'}</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">parse_resolver_names</span><span class="p">({</span><span class="s2">"accepted"</span><span class="p">:</span> <span class="s2">"acme:yes"</span><span class="p">})</span>
+<span class="gt">Traceback (most recent call last):</span>
+<span class="c">...</span>
+<span class="gr">ValueError</span>: <span class="n">[auth.feature_resolvers] 'accepted' is built in: choose another name</span>
+</pre></div>
+</div>
+<dl class="field-list simple">
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">dict</span></code></a>[<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">str</span></code></a>, <a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">str</span></code></a>]</span></p>
 </dd>
 </dl>
 </dd></dl>
@@ -760,7 +824,9 @@ every ring above it (innermost first), or <code class="docutils literal notransl
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.features.Resolver"><code class="docutils literal notranslate"><span class="pre">Resolver</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.features.admits"><code class="docutils literal notranslate"><span class="pre">admits()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.features.enabled_features"><code class="docutils literal notranslate"><span class="pre">enabled_features()</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.features.load_resolvers"><code class="docutils literal notranslate"><span class="pre">load_resolvers()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.features.parse_features"><code class="docutils literal notranslate"><span class="pre">parse_features()</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.features.parse_resolver_names"><code class="docutils literal notranslate"><span class="pre">parse_resolver_names()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.features.parse_rings"><code class="docutils literal notranslate"><span class="pre">parse_rings()</span></code></a></li>
 </ul>
   </nav></div>

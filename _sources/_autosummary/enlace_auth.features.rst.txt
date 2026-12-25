@@ -18,7 +18,9 @@ enlace\_auth.features
    
       admits
       enabled_features
+      load_resolvers
       parse_features
+      parse_resolver_names
       parse_rings
    
    .. rubric:: Classes

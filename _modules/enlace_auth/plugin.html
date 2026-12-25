@@ -41,7 +41,7 @@
   <link rel="preload" as="script" href="../../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../../_static/documentation_options.js?v=77e645f5"></script>
+    <script src="../../_static/documentation_options.js?v=1513c57e"></script>
     <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -411,7 +411,7 @@ window.runMermaid = runMermaid;</script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.1.139" />
+  <meta name="docsearch:version" content="0.1.140" />
   
     
     <script src="../../_static/searchtools.js"></script>
@@ -759,6 +759,7 @@ window.runMermaid = runMermaid;</script>
     <span class="n">Principal</span><span class="p">,</span>
     <span class="n">Resolver</span><span class="p">,</span>
     <span class="n">enabled_features</span><span class="p">,</span>
+    <span class="n">load_resolvers</span><span class="p">,</span>
     <span class="n">parse_features</span><span class="p">,</span>
 <span class="p">)</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.groups</span><span class="w"> </span><span class="kn">import</span> <span class="n">expand_groups</span><span class="p">,</span> <span class="n">is_group_ref</span>
@@ -1279,7 +1280,7 @@ window.runMermaid = runMermaid;</script>
             <span class="n">app</span><span class="o">=</span><span class="n">app</span><span class="o">.</span><span class="n">name</span><span class="p">,</span>
         <span class="p">)</span>
         <span class="k">for</span> <span class="n">problem</span> <span class="ow">in</span> <span class="n">problems</span><span class="p">:</span>
-            <span class="n">_logger</span><span class="o">.</span><span class="n">warning</span><span class="p">(</span><span class="s2">"enlace_auth: </span><span class="si">%s</span><span class="s2">; that feature admits nobody"</span><span class="p">,</span> <span class="n">problem</span><span class="p">)</span>
+            <span class="n">_logger</span><span class="o">.</span><span class="n">warning</span><span class="p">(</span><span class="s2">"enlace_auth: </span><span class="si">%s</span><span class="s2">"</span><span class="p">,</span> <span class="n">problem</span><span class="p">)</span>
         <span class="k">if</span> <span class="n">table</span> <span class="ow">and</span> <span class="p">(</span><span class="n">problem</span> <span class="o">:=</span> <span class="n">no_person_problem</span><span class="p">(</span><span class="n">app</span><span class="p">)):</span>
             <span class="n">_logger</span><span class="o">.</span><span class="n">warning</span><span class="p">(</span><span class="s2">"enlace_auth: </span><span class="si">%s</span><span class="s2">"</span><span class="p">,</span> <span class="n">problem</span><span class="p">)</span>
             <span class="n">table</span> <span class="o">=</span> <span class="p">{}</span>
@@ -1325,20 +1326,19 @@ window.runMermaid = runMermaid;</script>
     <span class="p">)</span>
 
 
-<span class="c1">#: The audience resolvers every platform has (``kind -&gt; Resolver``, see</span>
-<span class="c1">#: :mod:`enlace_auth.features`): none. Read only through :func:`feature_resolvers`.</span>
-<span class="n">FEATURE_RESOLVERS</span><span class="p">:</span> <span class="n">Mapping</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Resolver</span><span class="p">]</span> <span class="o">=</span> <span class="p">{}</span>
-
-
-<span class="k">def</span><span class="w"> </span><span class="nf">feature_resolvers</span><span class="p">(</span><span class="n">conditions</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Mapping</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Resolver</span><span class="p">]:</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">feature_resolvers</span><span class="p">(</span>
+    <span class="n">conditions</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">named</span><span class="p">:</span> <span class="n">Mapping</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="p">{}</span>
+<span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Mapping</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Resolver</span><span class="p">]:</span>
 <span class="w">    </span><span class="sd">"""The audience resolvers of a platform with *conditions*</span>
 <span class="sd">    (:func:`~enlace_auth.conditions.service.load_conditions`): ``accepted:&lt;condition&gt;``</span>
-<span class="sd">    is there while ``[auth.conditions]`` is on, and says why when it cannot be read."""</span>
+<span class="sd">    is there while ``[auth.conditions]`` is on, and says why when it cannot be read.</span>
+<span class="sd">    *named* are those of ``[auth.feature_resolvers]``, imported here."""</span>
+    <span class="n">resolvers</span> <span class="o">=</span> <span class="n">load_resolvers</span><span class="p">(</span><span class="n">named</span><span class="p">)</span>
     <span class="k">if</span> <span class="n">conditions</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
-        <span class="k">return</span> <span class="n">FEATURE_RESOLVERS</span>
+        <span class="k">return</span> <span class="n">resolvers</span>
     <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.conditions.service</span><span class="w"> </span><span class="kn">import</span> <span class="n">Accepted</span>
 
-    <span class="k">return</span> <span class="p">{</span><span class="o">**</span><span class="n">FEATURE_RESOLVERS</span><span class="p">,</span> <span class="s2">"accepted"</span><span class="p">:</span> <span class="n">Accepted</span><span class="p">(</span><span class="n">conditions</span><span class="p">)}</span>
+    <span class="k">return</span> <span class="p">{</span><span class="o">**</span><span class="n">resolvers</span><span class="p">,</span> <span class="s2">"accepted"</span><span class="p">:</span> <span class="n">Accepted</span><span class="p">(</span><span class="n">conditions</span><span class="p">)}</span>
 
 
 <span class="k">def</span><span class="w"> </span><span class="nf">platform_conditions</span><span class="p">(</span><span class="n">config</span><span class="p">,</span> <span class="n">auth_cfg</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">signing_key</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">read_only</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">):</span>
@@ -1354,17 +1354,18 @@ window.runMermaid = runMermaid;</script>
     <span class="p">)</span>
 
 
-<span class="k">def</span><span class="w"> </span><span class="nf">platform_features_of</span><span class="p">(</span><span class="n">config</span><span class="p">,</span> <span class="n">auth_cfg</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">rules</span><span class="o">=</span><span class="p">(),</span> <span class="n">grants</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">conditions</span><span class="o">=</span><span class="kc">None</span><span class="p">):</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">platform_features_of</span><span class="p">(</span><span class="n">config</span><span class="p">,</span> <span class="n">auth_cfg</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">resolvers</span><span class="p">,</span> <span class="n">rules</span><span class="o">=</span><span class="p">(),</span> <span class="n">grants</span><span class="o">=</span><span class="kc">None</span><span class="p">):</span>
 <span class="w">    </span><span class="sd">"""The platform's one ``features_of``: its apps' ``[features]`` against its rings</span>
-<span class="sd">    and resolvers. Called by :func:`wire` (with the gate's rules and grants) and by</span>
-<span class="sd">    the ``enlace-auth features`` CLI (without), so both answer alike."""</span>
+<span class="sd">    and its *resolvers* (:func:`feature_resolvers`). Called by :func:`wire` (with the</span>
+<span class="sd">    gate's rules and grants) and by the ``enlace-auth features`` CLI (without), so both</span>
+<span class="sd">    answer alike."""</span>
     <span class="k">return</span> <span class="n">features_resolver</span><span class="p">(</span>
         <span class="nb">getattr</span><span class="p">(</span><span class="n">config</span><span class="p">,</span> <span class="s2">"apps"</span><span class="p">,</span> <span class="p">[]),</span>
         <span class="n">rings</span><span class="o">=</span><span class="n">auth_cfg</span><span class="o">.</span><span class="n">resolved_rings</span><span class="p">,</span>
         <span class="n">default_ring</span><span class="o">=</span><span class="n">auth_cfg</span><span class="o">.</span><span class="n">resolved_default_ring</span><span class="p">,</span>
         <span class="n">rules</span><span class="o">=</span><span class="n">rules</span><span class="p">,</span>
         <span class="n">grants</span><span class="o">=</span><span class="n">grants</span><span class="p">,</span>
-        <span class="n">resolvers</span><span class="o">=</span><span class="n">feature_resolvers</span><span class="p">(</span><span class="n">conditions</span><span class="p">),</span>
+        <span class="n">resolvers</span><span class="o">=</span><span class="n">resolvers</span><span class="p">,</span>
     <span class="p">)</span>
 
 
@@ -2331,9 +2332,9 @@ window.runMermaid = runMermaid;</script>
     <span class="n">features_of</span> <span class="o">=</span> <span class="n">platform_features_of</span><span class="p">(</span>
         <span class="n">config</span><span class="p">,</span>
         <span class="n">auth_cfg</span><span class="p">,</span>
+        <span class="n">resolvers</span><span class="o">=</span><span class="n">feature_resolvers</span><span class="p">(</span><span class="n">conditions</span><span class="p">,</span> <span class="n">named</span><span class="o">=</span><span class="n">auth_cfg</span><span class="o">.</span><span class="n">feature_resolvers</span><span class="p">),</span>
         <span class="n">rules</span><span class="o">=</span><span class="n">access_rules</span><span class="p">,</span>
         <span class="n">grants</span><span class="o">=</span><span class="n">grants_resolver</span><span class="p">,</span>
-        <span class="n">conditions</span><span class="o">=</span><span class="n">conditions</span><span class="p">,</span>
     <span class="p">)</span>
 
     <span class="c1"># One hook for every path that changes an account's credentials: browser</span>

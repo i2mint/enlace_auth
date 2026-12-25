@@ -45,15 +45,33 @@ grant): an entry `kind:value` (`pct:10`, `tier:pro`) is decided by
 `resolvers[kind](value, principal, key)`, where `key` is `(app, feature)` so a
 canary can hash per feature (each experiment gets its own slice, not the same users
 every time). An entry with no resolver matches nobody, and [`parse_features()`](#enlace_auth.features.parse_features)
-reports it, as it does a value that the resolver’s own `problem(value, key)` (if it
-has one) finds wrong. One that reads something for each answer can have
-`once(principal)` too: the resolver for one request, which may remember what it read.
+reports it. An entry that the resolver’s own `problem(value, key)`, if it has one,
+says anything against is reported and left out. When `problem` itself fails, that is
+reported and the resolver is asked all the same. One that reads something for each
+answer can have `once(principal)` too: the resolver for one request, which may
+remember what it read.
 The platform’s resolvers are assembled in one place,
 `enlace_auth.plugin.feature_resolvers()`, which the gate and the CLI share. One
 ships: `accepted:<condition>`, for who accepted it and has not taken it back
-([`enlace_auth.conditions.service.Accepted`](enlace_auth.conditions.service.html.md#enlace_auth.conditions.service.Accepted), with `[auth.conditions]` on). When
-a paid tier comes (it needs the host’s billing), it is named there from config
-(`[auth.feature_resolvers] tier = "module:callable"`), not by editing the plugin.
+([`enlace_auth.conditions.service.Accepted`](enlace_auth.conditions.service.html.md#enlace_auth.conditions.service.Accepted), with `[auth.conditions]` on). The
+others are named in `platform.toml`, never in an `app.toml`, since they are code
+that runs in the gate’s own process and is told who asks:
+
+```default
+[auth.feature_resolvers]
+tier = "acme_billing.features:has_tier"     # module:object, installed there
+```
+
+They are imported once, at start ([`load_resolvers()`](#enlace_auth.features.load_resolvers)). One that cannot be used
+admits nobody, and the log says why. A resolver answers `True` or it admits nobody:
+anything else (a coroutine, a count) is no answer. It is asked in the event loop, at
+each request to an app with such a feature and at each `/auth/whoami?app=` about one:
+it must be quick, and keep what it reads. What it keeps under an address is its own
+package’s to erase: the deletion of an account does not reach it.
+
+Any app may write its kind, and so learn its answer about whoever visits; so may any
+page of the same origin, through `/auth/whoami?app=`. `key[0]` is the app asked
+about, not the page that asks: one meant for some apps only looks at it.
 
 The entries of an audience are alternatives: `["family", "accepted:notes.ai"]` is on
 for the family, and for whoever accepted `notes.ai`.
@@ -73,7 +91,9 @@ middleware, the CLI and the tests read features the same way.
 | [`admits`](#enlace_auth.features.admits)(audience, principal, \*[, key, resolvers])   | Whether *audience* (a parsed one: no ring names left) admits *principal*.                                                                          |
 |------------------------------------------------------------------------------------------------------|----------------------------------------------------------------------------------------------------------------------------------------------------|
 | [`enabled_features`](#enlace_auth.features.enabled_features)(features, principal, \*[, ...])    | The names of *features* (`{feature: audience}`) that admit *principal*.                                                                            |
+| [`load_resolvers`](#enlace_auth.features.load_resolvers)(names)                               | The resolvers of `[auth.feature_resolvers]`, imported: `{kind: resolver}`.                                                                         |
 | [`parse_features`](#enlace_auth.features.parse_features)(raw, \*, rings[, ...])               | An app's `[features]` as `{feature: audience}`, plus the problems found.                                                                           |
+| [`parse_resolver_names`](#enlace_auth.features.parse_resolver_names)(raw)                           | Validate `[auth.feature_resolvers]` (`{kind: "module:object"}`), or `ValueError` naming the entry.                                                 |
 | [`parse_rings`](#enlace_auth.features.parse_rings)(raw, \*[, groups])                      | Validate `[auth.rings]` into `{ring: audience}`, each audience containing every ring above it (innermost first), or `ValueError` naming the entry. |
 
 ### Classes
@@ -122,7 +142,8 @@ Whether *audience* (a parsed one: no ring names left) admits *principal*.
 No email (no account) is admitted by nothing. `@x` is a group of the
 principal, `*` any account, an email compares in every spelling
 (case, Unicode and punycode domain), `kind:value` asks `resolvers[kind]`
-(absent: no). A resolver that raises admits nobody (fail closed).
+(absent: no). Only `True` is a yes. A resolver that raises admits nobody (fail
+closed), and the log names its kind and the error’s type.
 
 ```pycon
 >>> ann = Principal("Ann@x.io", frozenset({"family"}))
@@ -151,6 +172,25 @@ The names of *features* (`{feature: audience}`) that admit *principal*.
 * **Return type:**
   [`frozenset`](https://docs.python.org/3/builtins/stdtypes.html#frozenset)
 
+### enlace_auth.features.load_resolvers(names)
+
+The resolvers of `[auth.feature_resolvers]`, imported: `{kind: resolver}`.
+
+`ValueError` for a table that [`parse_resolver_names()`](#enlace_auth.features.parse_resolver_names) refuses, and never for
+what a module does: one that is missing, breaks while it is imported, or could give
+no answer is logged and admits nobody.
+
+```pycon
+>>> tier = load_resolvers({"tier": "no_such_package:has_tier"})["tier"]
+>>> tier("pro", Principal("ann@x.io"), ("notes", "studio"))
+False
+>>> tier.problem("pro")
+'its resolver no_such_package:has_tier cannot be imported (ModuleNotFoundError)'
+```
+
+* **Return type:**
+  [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`Callable`](https://docs.python.org/3/library/collections.abc.html#collections.abc.Callable)[[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`Principal`](#enlace_auth.features.Principal), [`tuple`](https://docs.python.org/3/builtins/stdtypes.html#tuple)], [`bool`](https://docs.python.org/3/builtins/functions.html#bool)]]
+
 ### enlace_auth.features.parse_features(raw, `*`, rings, default_ring=None, where='[features]', kinds=(), app='')
 
 An app’s `[features]` as `{feature: audience}`, plus the problems found.
@@ -170,12 +210,30 @@ so one app’s typo cannot stop the platform (the `allowed_users` rule).
 ...     {"cam": "family", "daw": ["owner", "bob@x.io"], "x": "nope"}, rings=rings)
 >>> feats["cam"], feats["daw"], feats["x"]
 (('@admins', '@family'), ('@admins', 'bob@x.io'), ())
->>> problems
-["[features] 'x': 'nope' names no ring in [auth.rings] (known: owner, family)"]
+>>> print(problems[0])
+[features] 'x': 'nope' names no ring in [auth.rings] (known: owner, family);
+it admits nobody
 ```
 
 * **Return type:**
   [`tuple`](https://docs.python.org/3/builtins/stdtypes.html#tuple)[[`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`tuple`](https://docs.python.org/3/builtins/stdtypes.html#tuple)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`...`](https://docs.python.org/3/builtins/constants.html#Ellipsis)]], [`list`](https://docs.python.org/3/builtins/stdtypes.html#list)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str)]]
+
+### enlace_auth.features.parse_resolver_names(raw)
+
+Validate `[auth.feature_resolvers]` (`{kind: "module:object"}`), or
+`ValueError` naming the entry. Nothing is imported.
+
+```pycon
+>>> parse_resolver_names({"tier": "acme_billing.features:has_tier"})
+{'tier': 'acme_billing.features:has_tier'}
+>>> parse_resolver_names({"accepted": "acme:yes"})
+Traceback (most recent call last):
+...
+ValueError: [auth.feature_resolvers] 'accepted' is built in: choose another name
+```
+
+* **Return type:**
+  [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)]
 
 ### enlace_auth.features.parse_rings(raw, `*`, groups={})
 

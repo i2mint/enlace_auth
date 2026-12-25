@@ -41,7 +41,7 @@
   <link rel="preload" as="script" href="../../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../../_static/documentation_options.js?v=77e645f5"></script>
+    <script src="../../_static/documentation_options.js?v=1513c57e"></script>
     <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -411,7 +411,7 @@ window.runMermaid = runMermaid;</script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.1.139" />
+  <meta name="docsearch:version" content="0.1.140" />
   
     
     <script src="../../_static/searchtools.js"></script>
@@ -753,15 +753,31 @@ window.runMermaid = runMermaid;</script>
 <span class="sd">``resolvers[kind](value, principal, key)``, where ``key`` is ``(app, feature)`` so a</span>
 <span class="sd">canary can hash per feature (each experiment gets its own slice, not the same users</span>
 <span class="sd">every time). An entry with no resolver matches nobody, and :func:`parse_features`</span>
-<span class="sd">reports it, as it does a value that the resolver's own ``problem(value, key)`` (if it</span>
-<span class="sd">has one) finds wrong. One that reads something for each answer can have</span>
-<span class="sd">``once(principal)`` too: the resolver for one request, which may remember what it read.</span>
+<span class="sd">reports it. An entry that the resolver's own ``problem(value, key)``, if it has one,</span>
+<span class="sd">says anything against is reported and left out. When ``problem`` itself fails, that is</span>
+<span class="sd">reported and the resolver is asked all the same. One that reads something for each</span>
+<span class="sd">answer can have ``once(principal)`` too: the resolver for one request, which may</span>
+<span class="sd">remember what it read.</span>
 <span class="sd">The platform's resolvers are assembled in one place,</span>
 <span class="sd">:func:`enlace_auth.plugin.feature_resolvers`, which the gate and the CLI share. One</span>
 <span class="sd">ships: ``accepted:&lt;condition&gt;``, for who accepted it and has not taken it back</span>
-<span class="sd">(:class:`enlace_auth.conditions.service.Accepted`, with ``[auth.conditions]`` on). When</span>
-<span class="sd">a paid tier comes (it needs the host's billing), it is named there from config</span>
-<span class="sd">(``[auth.feature_resolvers] tier = "module:callable"``), not by editing the plugin.</span>
+<span class="sd">(:class:`enlace_auth.conditions.service.Accepted`, with ``[auth.conditions]`` on). The</span>
+<span class="sd">others are named in ``platform.toml``, never in an ``app.toml``, since they are code</span>
+<span class="sd">that runs in the gate's own process and is told who asks::</span>
+
+<span class="sd">    [auth.feature_resolvers]</span>
+<span class="sd">    tier = "acme_billing.features:has_tier"     # module:object, installed there</span>
+
+<span class="sd">They are imported once, at start (:func:`load_resolvers`). One that cannot be used</span>
+<span class="sd">admits nobody, and the log says why. A resolver answers ``True`` or it admits nobody:</span>
+<span class="sd">anything else (a coroutine, a count) is no answer. It is asked in the event loop, at</span>
+<span class="sd">each request to an app with such a feature and at each ``/auth/whoami?app=`` about one:</span>
+<span class="sd">it must be quick, and keep what it reads. What it keeps under an address is its own</span>
+<span class="sd">package's to erase: the deletion of an account does not reach it.</span>
+
+<span class="sd">Any app may write its kind, and so learn its answer about whoever visits; so may any</span>
+<span class="sd">page of the same origin, through ``/auth/whoami?app=``. ``key[0]`` is the app asked</span>
+<span class="sd">about, not the page that asks: one meant for some apps only looks at it.</span>
 
 <span class="sd">The entries of an audience are alternatives: ``["family", "accepted:notes.ai"]`` is on</span>
 <span class="sd">for the family, and for whoever accepted ``notes.ai``.</span>
@@ -772,7 +788,11 @@ window.runMermaid = runMermaid;</script>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">__future__</span><span class="w"> </span><span class="kn">import</span> <span class="n">annotations</span>
 
+<span class="kn">import</span><span class="w"> </span><span class="nn">inspect</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">logging</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">pkgutil</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">re</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">time</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">collections.abc</span><span class="w"> </span><span class="kn">import</span> <span class="n">Callable</span><span class="p">,</span> <span class="n">Iterable</span><span class="p">,</span> <span class="n">Mapping</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">dataclasses</span><span class="w"> </span><span class="kn">import</span> <span class="n">dataclass</span><span class="p">,</span> <span class="n">field</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Optional</span>
@@ -787,9 +807,13 @@ window.runMermaid = runMermaid;</script>
     <span class="s2">"Resolver"</span><span class="p">,</span>
     <span class="s2">"admits"</span><span class="p">,</span>
     <span class="s2">"enabled_features"</span><span class="p">,</span>
+    <span class="s2">"load_resolvers"</span><span class="p">,</span>
     <span class="s2">"parse_features"</span><span class="p">,</span>
+    <span class="s2">"parse_resolver_names"</span><span class="p">,</span>
     <span class="s2">"parse_rings"</span><span class="p">,</span>
 <span class="p">]</span>
+
+<span class="n">_logger</span> <span class="o">=</span> <span class="n">logging</span><span class="o">.</span><span class="n">getLogger</span><span class="p">(</span><span class="s2">"enlace_auth"</span><span class="p">)</span>
 
 <span class="c1">#: every signed-in account</span>
 <span class="n">ANY_ACCOUNT</span> <span class="o">=</span> <span class="s2">"*"</span>
@@ -799,7 +823,16 @@ window.runMermaid = runMermaid;</script>
     <span class="s2">"everyone"</span><span class="p">:</span> <span class="p">(</span><span class="n">ANY_ACCOUNT</span><span class="p">,),</span>
 <span class="p">}</span>
 <span class="n">_NAME_RE</span> <span class="o">=</span> <span class="n">re</span><span class="o">.</span><span class="n">compile</span><span class="p">(</span><span class="sa">r</span><span class="s2">"^[a-z0-9][a-z0-9_-]*$"</span><span class="p">)</span>
-<span class="n">_KIND_RE</span> <span class="o">=</span> <span class="n">re</span><span class="o">.</span><span class="n">compile</span><span class="p">(</span><span class="sa">r</span><span class="s2">"^([a-z][a-z0-9_]*):(.+)$"</span><span class="p">)</span>
+<span class="n">_KIND_NAME_RE</span> <span class="o">=</span> <span class="n">re</span><span class="o">.</span><span class="n">compile</span><span class="p">(</span><span class="sa">r</span><span class="s2">"[a-z][a-z0-9_]*"</span><span class="p">)</span>
+<span class="n">_KIND_RE</span> <span class="o">=</span> <span class="n">re</span><span class="o">.</span><span class="n">compile</span><span class="p">(</span><span class="sa">rf</span><span class="s2">"^(</span><span class="si">{</span><span class="n">_KIND_NAME_RE</span><span class="o">.</span><span class="n">pattern</span><span class="si">}</span><span class="s2">):(.+)$"</span><span class="p">)</span>
+<span class="c1">#: Whatever the code of a resolver does; a script exits.</span>
+<span class="n">_ITS_FAILURES</span> <span class="o">=</span> <span class="p">(</span><span class="ne">Exception</span><span class="p">,</span> <span class="ne">SystemExit</span><span class="p">)</span>
+<span class="c1">#: What a resolver does wrong is asked for at each request, and said this often.</span>
+<span class="n">_SAY_AGAIN_AFTER</span> <span class="o">=</span> <span class="mf">60.0</span>
+<span class="n">_last_said</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">tuple</span><span class="p">,</span> <span class="nb">float</span><span class="p">]</span> <span class="o">=</span> <span class="p">{}</span>
+<span class="n">_OBJECT_RE</span> <span class="o">=</span> <span class="n">re</span><span class="o">.</span><span class="n">compile</span><span class="p">(</span><span class="sa">r</span><span class="s2">"[\w.]+:[\w.]+"</span><span class="p">)</span>
+<span class="c1">#: kinds that enlace_auth decides itself: a platform cannot name another resolver</span>
+<span class="n">BUILT_IN_KINDS</span> <span class="o">=</span> <span class="nb">frozenset</span><span class="p">({</span><span class="s2">"accepted"</span><span class="p">})</span>
 
 
 <div class="viewcode-block" id="Principal">
@@ -833,6 +866,102 @@ window.runMermaid = runMermaid;</script>
 
 <span class="c1">#: ``(value, principal, (app, feature)) -&gt; bool``, for an entry ``kind:value``</span>
 <span class="n">Resolver</span> <span class="o">=</span> <span class="n">Callable</span><span class="p">[[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Principal</span><span class="p">,</span> <span class="nb">tuple</span><span class="p">],</span> <span class="nb">bool</span><span class="p">]</span>
+
+
+<div class="viewcode-block" id="parse_resolver_names">
+<a class="viewcode-back" href="../../_autosummary/enlace_auth.features.html#enlace_auth.features.parse_resolver_names">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">parse_resolver_names</span><span class="p">(</span><span class="n">raw</span><span class="p">:</span> <span class="n">Mapping</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">str</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">str</span><span class="p">]:</span>
+<span class="w">    </span><span class="sd">"""Validate ``[auth.feature_resolvers]`` (``{kind: "module:object"}``), or</span>
+<span class="sd">    ``ValueError`` naming the entry. Nothing is imported.</span>
+
+<span class="sd">    &gt;&gt;&gt; parse_resolver_names({"tier": "acme_billing.features:has_tier"})</span>
+<span class="sd">    {'tier': 'acme_billing.features:has_tier'}</span>
+<span class="sd">    &gt;&gt;&gt; parse_resolver_names({"accepted": "acme:yes"})</span>
+<span class="sd">    Traceback (most recent call last):</span>
+<span class="sd">    ...</span>
+<span class="sd">    ValueError: [auth.feature_resolvers] 'accepted' is built in: choose another name</span>
+<span class="sd">    """</span>
+    <span class="k">for</span> <span class="n">kind</span><span class="p">,</span> <span class="n">name</span> <span class="ow">in</span> <span class="n">raw</span><span class="o">.</span><span class="n">items</span><span class="p">():</span>
+        <span class="n">where</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"[auth.feature_resolvers] </span><span class="si">{</span><span class="n">kind</span><span class="si">!r}</span><span class="s2">"</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="n">_KIND_NAME_RE</span><span class="o">.</span><span class="n">fullmatch</span><span class="p">(</span><span class="n">kind</span><span class="p">):</span>
+            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
+                <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">where</span><span class="si">}</span><span class="s2">: a kind is lowercase letters, digits and '_', and starts "</span>
+                <span class="s2">"with a letter"</span>
+            <span class="p">)</span>
+        <span class="k">if</span> <span class="n">kind</span> <span class="ow">in</span> <span class="n">BUILT_IN_KINDS</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">where</span><span class="si">}</span><span class="s2"> is built in: choose another name"</span><span class="p">)</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="n">_OBJECT_RE</span><span class="o">.</span><span class="n">fullmatch</span><span class="p">(</span><span class="n">name</span><span class="p">):</span>
+            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">where</span><span class="si">}</span><span class="s2">: </span><span class="si">{</span><span class="n">name</span><span class="si">!r}</span><span class="s2"> is not written 'module:object'"</span><span class="p">)</span>
+    <span class="k">return</span> <span class="nb">dict</span><span class="p">(</span><span class="n">raw</span><span class="p">)</span></div>
+
+
+
+<span class="k">class</span><span class="w"> </span><span class="nc">_Unusable</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""In the place of a resolver that cannot be used: it admits nobody, and says why</span>
+<span class="sd">    of every entry that names it."""</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">why</span><span class="p">:</span> <span class="nb">str</span><span class="p">):</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_why</span> <span class="o">=</span> <span class="n">why</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="fm">__call__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">value</span><span class="p">,</span> <span class="n">principal</span><span class="p">,</span> <span class="n">key</span><span class="o">=</span><span class="p">())</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+        <span class="k">return</span> <span class="kc">False</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">problem</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">value</span><span class="p">,</span> <span class="n">key</span><span class="o">=</span><span class="p">())</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_why</span>
+
+
+<div class="viewcode-block" id="load_resolvers">
+<a class="viewcode-back" href="../../_autosummary/enlace_auth.features.html#enlace_auth.features.load_resolvers">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">load_resolvers</span><span class="p">(</span><span class="n">names</span><span class="p">:</span> <span class="n">Mapping</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">str</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Resolver</span><span class="p">]:</span>
+<span class="w">    </span><span class="sd">"""The resolvers of ``[auth.feature_resolvers]``, imported: ``{kind: resolver}``.</span>
+
+<span class="sd">    ``ValueError`` for a table that :func:`parse_resolver_names` refuses, and never for</span>
+<span class="sd">    what a module does: one that is missing, breaks while it is imported, or could give</span>
+<span class="sd">    no answer is logged and admits nobody.</span>
+
+<span class="sd">    &gt;&gt;&gt; tier = load_resolvers({"tier": "no_such_package:has_tier"})["tier"]</span>
+<span class="sd">    &gt;&gt;&gt; tier("pro", Principal("ann@x.io"), ("notes", "studio"))</span>
+<span class="sd">    False</span>
+<span class="sd">    &gt;&gt;&gt; tier.problem("pro")</span>
+<span class="sd">    'its resolver no_such_package:has_tier cannot be imported (ModuleNotFoundError)'</span>
+<span class="sd">    """</span>
+    <span class="n">out</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Resolver</span><span class="p">]</span> <span class="o">=</span> <span class="p">{}</span>
+    <span class="k">for</span> <span class="n">kind</span><span class="p">,</span> <span class="n">name</span> <span class="ow">in</span> <span class="n">parse_resolver_names</span><span class="p">(</span><span class="n">names</span><span class="p">)</span><span class="o">.</span><span class="n">items</span><span class="p">():</span>
+        <span class="k">try</span><span class="p">:</span>
+            <span class="n">found</span> <span class="o">=</span> <span class="n">pkgutil</span><span class="o">.</span><span class="n">resolve_name</span><span class="p">(</span><span class="n">name</span><span class="p">)</span>
+            <span class="n">why</span> <span class="o">=</span> <span class="n">_no_resolver</span><span class="p">(</span><span class="n">found</span><span class="p">)</span>
+        <span class="k">except</span> <span class="n">_ITS_FAILURES</span> <span class="k">as</span> <span class="n">error</span><span class="p">:</span>
+            <span class="n">_logger</span><span class="o">.</span><span class="n">debug</span><span class="p">(</span><span class="s2">"enlace_auth: </span><span class="si">%s</span><span class="s2">"</span><span class="p">,</span> <span class="n">name</span><span class="p">,</span> <span class="n">exc_info</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+            <span class="n">why</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"cannot be imported (</span><span class="si">{</span><span class="nb">type</span><span class="p">(</span><span class="n">error</span><span class="p">)</span><span class="o">.</span><span class="vm">__name__</span><span class="si">}</span><span class="s2">)"</span>
+        <span class="k">if</span> <span class="n">why</span><span class="p">:</span>
+            <span class="n">why</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"its resolver </span><span class="si">{</span><span class="n">name</span><span class="si">}</span><span class="s2"> </span><span class="si">{</span><span class="n">why</span><span class="si">}</span><span class="s2">"</span>
+            <span class="n">_logger</span><span class="o">.</span><span class="n">error</span><span class="p">(</span><span class="s2">"enlace_auth: [auth.feature_resolvers] </span><span class="si">%r</span><span class="s2">: </span><span class="si">%s</span><span class="s2">"</span><span class="p">,</span> <span class="n">kind</span><span class="p">,</span> <span class="n">why</span><span class="p">)</span>
+            <span class="n">found</span> <span class="o">=</span> <span class="n">_Unusable</span><span class="p">(</span><span class="n">why</span><span class="p">)</span>
+        <span class="n">out</span><span class="p">[</span><span class="n">kind</span><span class="p">]</span> <span class="o">=</span> <span class="n">found</span>
+    <span class="k">return</span> <span class="n">out</span></div>
+
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_no_resolver</span><span class="p">(</span><span class="n">found</span><span class="p">:</span> <span class="nb">object</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]:</span>
+<span class="w">    </span><span class="sd">"""Why *found* could never answer as a resolver does; ``None`` when it could."""</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="nb">callable</span><span class="p">(</span><span class="n">found</span><span class="p">):</span>
+        <span class="k">return</span> <span class="s2">"is not callable"</span>
+    <span class="k">if</span> <span class="n">inspect</span><span class="o">.</span><span class="n">isclass</span><span class="p">(</span><span class="n">found</span><span class="p">):</span>
+        <span class="k">return</span> <span class="s2">"is a class: name an instance of it"</span>
+    <span class="k">if</span> <span class="nb">any</span><span class="p">(</span>
+        <span class="n">inspect</span><span class="o">.</span><span class="n">iscoroutinefunction</span><span class="p">(</span><span class="n">f</span><span class="p">)</span>
+        <span class="k">for</span> <span class="n">f</span> <span class="ow">in</span> <span class="p">(</span><span class="n">found</span><span class="p">,</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">found</span><span class="p">,</span> <span class="s2">"__call__"</span><span class="p">,</span> <span class="kc">None</span><span class="p">))</span>
+    <span class="p">):</span>
+        <span class="k">return</span> <span class="s2">"is async: a resolver answers at once"</span>
+    <span class="k">try</span><span class="p">:</span>
+        <span class="c1"># As it is called: a decorator may hand the function more than it is given.</span>
+        <span class="n">signature</span> <span class="o">=</span> <span class="n">inspect</span><span class="o">.</span><span class="n">signature</span><span class="p">(</span><span class="n">found</span><span class="p">,</span> <span class="n">follow_wrapped</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span>
+        <span class="n">signature</span><span class="o">.</span><span class="n">bind</span><span class="p">(</span><span class="s2">"value"</span><span class="p">,</span> <span class="n">Principal</span><span class="p">(),</span> <span class="p">(</span><span class="s2">"app"</span><span class="p">,</span> <span class="s2">"feature"</span><span class="p">))</span>
+    <span class="k">except</span> <span class="ne">TypeError</span><span class="p">:</span>
+        <span class="k">return</span> <span class="s2">"is not called with (value, principal, key)"</span>
+    <span class="k">except</span> <span class="ne">ValueError</span><span class="p">:</span>  <span class="c1"># no signature to look at (C code)</span>
+        <span class="k">pass</span>
+    <span class="k">return</span> <span class="kc">None</span>
 
 
 <span class="k">def</span><span class="w"> </span><span class="nf">_entry_problem</span><span class="p">(</span><span class="n">entry</span><span class="p">:</span> <span class="nb">object</span><span class="p">,</span> <span class="n">groups</span><span class="p">:</span> <span class="n">Mapping</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">object</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]:</span>
@@ -921,8 +1050,9 @@ window.runMermaid = runMermaid;</script>
 <span class="sd">    ...     {"cam": "family", "daw": ["owner", "bob@x.io"], "x": "nope"}, rings=rings)</span>
 <span class="sd">    &gt;&gt;&gt; feats["cam"], feats["daw"], feats["x"]</span>
 <span class="sd">    (('@admins', '@family'), ('@admins', 'bob@x.io'), ())</span>
-<span class="sd">    &gt;&gt;&gt; problems</span>
-<span class="sd">    ["[features] 'x': 'nope' names no ring in [auth.rings] (known: owner, family)"]</span>
+<span class="sd">    &gt;&gt;&gt; print(problems[0])  # doctest: +NORMALIZE_WHITESPACE</span>
+<span class="sd">    [features] 'x': 'nope' names no ring in [auth.rings] (known: owner, family);</span>
+<span class="sd">    it admits nobody</span>
 <span class="sd">    """</span>
     <span class="n">problems</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="p">[]</span>
     <span class="k">if</span> <span class="n">raw</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
@@ -941,7 +1071,9 @@ window.runMermaid = runMermaid;</script>
         <span class="k">elif</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">value</span><span class="p">,</span> <span class="nb">str</span><span class="p">):</span>
             <span class="n">value</span> <span class="o">=</span> <span class="p">[</span><span class="n">value</span><span class="p">]</span>
         <span class="k">if</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">value</span><span class="p">,</span> <span class="p">(</span><span class="nb">list</span><span class="p">,</span> <span class="nb">tuple</span><span class="p">)):</span>
-            <span class="n">problems</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">at</span><span class="si">}</span><span class="s2">: </span><span class="si">{</span><span class="n">value</span><span class="si">!r}</span><span class="s2"> is not a ring, a list or a boolean"</span><span class="p">)</span>
+            <span class="n">problems</span><span class="o">.</span><span class="n">append</span><span class="p">(</span>
+                <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">at</span><span class="si">}</span><span class="s2">: </span><span class="si">{</span><span class="n">value</span><span class="si">!r}</span><span class="s2"> is not a ring, a list or a boolean; it admits nobody"</span>
+            <span class="p">)</span>
             <span class="n">out</span><span class="p">[</span><span class="nb">str</span><span class="p">(</span><span class="n">feature</span><span class="p">)]</span> <span class="o">=</span> <span class="p">()</span>
             <span class="k">continue</span>
         <span class="n">audience</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="p">[]</span>
@@ -960,12 +1092,55 @@ window.runMermaid = runMermaid;</script>
 
 
 
+<span class="k">def</span><span class="w"> </span><span class="nf">_resolver_problem</span><span class="p">(</span><span class="n">resolver</span><span class="p">,</span> <span class="n">value</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">key</span><span class="p">:</span> <span class="nb">tuple</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]:</span>
+<span class="w">    </span><span class="sd">"""What *resolver* says against an entry of its kind; ``None`` for nothing."""</span>
+    <span class="n">problem_of</span> <span class="o">=</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">resolver</span><span class="p">,</span> <span class="s2">"problem"</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span>
+    <span class="n">wrong</span> <span class="o">=</span> <span class="n">problem_of</span><span class="p">(</span><span class="n">value</span><span class="p">,</span> <span class="n">key</span><span class="p">)</span> <span class="k">if</span> <span class="n">problem_of</span> <span class="k">else</span> <span class="kc">None</span>
+    <span class="k">if</span> <span class="n">inspect</span><span class="o">.</span><span class="n">isawaitable</span><span class="p">(</span><span class="n">wrong</span><span class="p">):</span>
+        <span class="k">raise</span> <span class="ne">TypeError</span><span class="p">(</span><span class="s2">"problem() is async: it has said nothing yet"</span><span class="p">)</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="n">wrong</span><span class="p">:</span>
+        <span class="k">return</span> <span class="kc">None</span>
+    <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">wrong</span><span class="p">,</span> <span class="nb">str</span><span class="p">):</span>
+        <span class="k">return</span> <span class="n">wrong</span>
+    <span class="k">return</span> <span class="sa">f</span><span class="s2">"its resolver says so, with a </span><span class="si">{</span><span class="nb">type</span><span class="p">(</span><span class="n">wrong</span><span class="p">)</span><span class="o">.</span><span class="vm">__name__</span><span class="si">}</span><span class="s2"> and not a text"</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_say</span><span class="p">(</span><span class="n">kind</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">key</span><span class="p">:</span> <span class="nb">tuple</span><span class="p">,</span> <span class="n">wrong</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Log what the resolver of *kind* does wrong, once in a while and naming nobody."""</span>
+    <span class="n">said</span><span class="p">,</span> <span class="n">now</span> <span class="o">=</span> <span class="p">(</span><span class="n">kind</span><span class="p">,</span> <span class="n">key</span><span class="p">,</span> <span class="n">wrong</span><span class="p">),</span> <span class="n">time</span><span class="o">.</span><span class="n">monotonic</span><span class="p">()</span>
+    <span class="k">if</span> <span class="n">now</span> <span class="o">-</span> <span class="n">_last_said</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">said</span><span class="p">,</span> <span class="o">-</span><span class="n">_SAY_AGAIN_AFTER</span><span class="p">)</span> <span class="o">&gt;=</span> <span class="n">_SAY_AGAIN_AFTER</span><span class="p">:</span>
+        <span class="n">_last_said</span><span class="p">[</span><span class="n">said</span><span class="p">]</span> <span class="o">=</span> <span class="n">now</span>
+        <span class="n">_logger</span><span class="o">.</span><span class="n">warning</span><span class="p">(</span>
+            <span class="s2">"enlace_auth: the resolver of </span><span class="si">%r</span><span class="s2"> </span><span class="si">%s</span><span class="s2"> for </span><span class="si">%r</span><span class="s2">: it admits nobody"</span><span class="p">,</span>
+            <span class="n">kind</span><span class="p">,</span>
+            <span class="n">wrong</span><span class="p">,</span>
+            <span class="n">key</span><span class="p">,</span>
+        <span class="p">)</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_is_yes</span><span class="p">(</span><span class="n">kind</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">value</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">principal</span><span class="p">,</span> <span class="n">key</span><span class="p">:</span> <span class="nb">tuple</span><span class="p">,</span> <span class="n">resolvers</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Whether the resolver of *kind* answers ``True``. Never raises."""</span>
+    <span class="k">try</span><span class="p">:</span>
+        <span class="n">resolver</span> <span class="o">=</span> <span class="n">resolvers</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">kind</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">resolver</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="k">return</span> <span class="kc">False</span>
+        <span class="n">answer</span> <span class="o">=</span> <span class="n">resolver</span><span class="p">(</span><span class="n">value</span><span class="p">,</span> <span class="n">principal</span><span class="p">,</span> <span class="n">key</span><span class="p">)</span>
+    <span class="k">except</span> <span class="n">_ITS_FAILURES</span> <span class="k">as</span> <span class="n">error</span><span class="p">:</span>  <span class="c1"># fail closed, never break a request</span>
+        <span class="n">_say</span><span class="p">(</span><span class="n">kind</span><span class="p">,</span> <span class="n">key</span><span class="p">,</span> <span class="sa">f</span><span class="s2">"failed (</span><span class="si">{</span><span class="nb">type</span><span class="p">(</span><span class="n">error</span><span class="p">)</span><span class="o">.</span><span class="vm">__name__</span><span class="si">}</span><span class="s2">)"</span><span class="p">)</span>
+        <span class="k">return</span> <span class="kc">False</span>
+    <span class="k">if</span> <span class="n">answer</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">True</span> <span class="ow">and</span> <span class="n">answer</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">False</span><span class="p">:</span>
+        <span class="n">_say</span><span class="p">(</span><span class="n">kind</span><span class="p">,</span> <span class="n">key</span><span class="p">,</span> <span class="sa">f</span><span class="s2">"answered with a </span><span class="si">{</span><span class="nb">type</span><span class="p">(</span><span class="n">answer</span><span class="p">)</span><span class="o">.</span><span class="vm">__name__</span><span class="si">}</span><span class="s2">, not True or False"</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">answer</span> <span class="ow">is</span> <span class="kc">True</span>
+
+
 <span class="k">def</span><span class="w"> </span><span class="nf">_feature_entry</span><span class="p">(</span>
     <span class="n">entry</span><span class="p">,</span> <span class="n">rings</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">at</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">problems</span><span class="p">:</span> <span class="nb">list</span><span class="p">,</span> <span class="n">kinds</span><span class="p">:</span> <span class="n">Mapping</span><span class="p">,</span> <span class="n">key</span><span class="p">:</span> <span class="nb">tuple</span>
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">]:</span>
 <span class="w">    </span><span class="sd">"""One ``[features]`` list entry as audience entries (a ring expands)."""</span>
     <span class="k">if</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">entry</span><span class="p">,</span> <span class="nb">str</span><span class="p">)</span> <span class="ow">or</span> <span class="ow">not</span> <span class="n">entry</span><span class="o">.</span><span class="n">strip</span><span class="p">():</span>
-        <span class="n">problems</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">at</span><span class="si">}</span><span class="s2">: </span><span class="si">{</span><span class="n">entry</span><span class="si">!r}</span><span class="s2"> is not a ring, @group, email or '*'"</span><span class="p">)</span>
+        <span class="n">problems</span><span class="o">.</span><span class="n">append</span><span class="p">(</span>
+            <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">at</span><span class="si">}</span><span class="s2">: </span><span class="si">{</span><span class="n">entry</span><span class="si">!r}</span><span class="s2"> is not a ring, @group, email or '*'; it admits nobody"</span>
+        <span class="p">)</span>
         <span class="k">return</span> <span class="p">[]</span>
     <span class="n">entry</span> <span class="o">=</span> <span class="n">entry</span><span class="o">.</span><span class="n">strip</span><span class="p">()</span>
     <span class="k">if</span> <span class="n">m</span> <span class="o">:=</span> <span class="n">_KIND_RE</span><span class="o">.</span><span class="n">match</span><span class="p">(</span><span class="n">entry</span><span class="p">):</span>
@@ -973,25 +1148,33 @@ window.runMermaid = runMermaid;</script>
         <span class="k">if</span> <span class="n">kind</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">kinds</span><span class="p">:</span>
             <span class="n">wrong</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"no resolver for </span><span class="si">{</span><span class="n">kind</span><span class="si">!r}</span><span class="s2"> is wired"</span>
         <span class="k">else</span><span class="p">:</span>
-            <span class="n">problem_of</span> <span class="o">=</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">kinds</span><span class="p">[</span><span class="n">kind</span><span class="p">],</span> <span class="s2">"problem"</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span>
             <span class="k">try</span><span class="p">:</span>
-                <span class="n">wrong</span> <span class="o">=</span> <span class="n">problem_of</span><span class="p">(</span><span class="n">value</span><span class="p">,</span> <span class="n">key</span><span class="p">)</span> <span class="k">if</span> <span class="n">problem_of</span> <span class="k">else</span> <span class="kc">None</span>
-            <span class="k">except</span> <span class="ne">Exception</span> <span class="k">as</span> <span class="n">e</span><span class="p">:</span>  <span class="c1"># noqa: BLE001 - it is asked again at each request</span>
-                <span class="n">wrong</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"its resolver failed (</span><span class="si">{</span><span class="nb">type</span><span class="p">(</span><span class="n">e</span><span class="p">)</span><span class="o">.</span><span class="vm">__name__</span><span class="si">}</span><span class="s2">)"</span>
+                <span class="n">wrong</span> <span class="o">=</span> <span class="n">_resolver_problem</span><span class="p">(</span><span class="n">kinds</span><span class="p">[</span><span class="n">kind</span><span class="p">],</span> <span class="n">value</span><span class="p">,</span> <span class="n">key</span><span class="p">)</span>
+            <span class="k">except</span> <span class="n">_ITS_FAILURES</span> <span class="k">as</span> <span class="n">error</span><span class="p">:</span>
+                <span class="n">failed</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"its resolver failed (</span><span class="si">{</span><span class="nb">type</span><span class="p">(</span><span class="n">error</span><span class="p">)</span><span class="o">.</span><span class="vm">__name__</span><span class="si">}</span><span class="s2">) when asked"</span>
+                <span class="n">problems</span><span class="o">.</span><span class="n">append</span><span class="p">(</span>
+                    <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">at</span><span class="si">}</span><span class="s2">: </span><span class="si">{</span><span class="n">entry</span><span class="si">!r}</span><span class="s2">: </span><span class="si">{</span><span class="n">failed</span><span class="si">}</span><span class="s2"> what is wrong with it; it is asked "</span>
+                    <span class="s2">"at each request all the same"</span>
+                <span class="p">)</span>
+                <span class="k">return</span> <span class="p">[</span><span class="n">entry</span><span class="p">]</span>
         <span class="k">if</span> <span class="n">wrong</span><span class="p">:</span>
             <span class="n">problems</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">at</span><span class="si">}</span><span class="s2">: </span><span class="si">{</span><span class="n">entry</span><span class="si">!r}</span><span class="s2">: </span><span class="si">{</span><span class="n">wrong</span><span class="si">}</span><span class="s2">; it admits nobody"</span><span class="p">)</span>
+            <span class="k">return</span> <span class="p">[]</span>
         <span class="k">return</span> <span class="p">[</span><span class="n">entry</span><span class="p">]</span>
     <span class="k">if</span> <span class="n">entry</span> <span class="o">==</span> <span class="n">ANY_ACCOUNT</span> <span class="ow">or</span> <span class="n">is_group_ref</span><span class="p">(</span><span class="n">entry</span><span class="p">):</span>
         <span class="k">return</span> <span class="p">[</span><span class="n">entry</span><span class="p">]</span>
     <span class="k">if</span> <span class="s2">"@"</span> <span class="ow">in</span> <span class="n">entry</span><span class="p">:</span>  <span class="c1"># an email</span>
         <span class="k">if</span> <span class="n">problem</span> <span class="o">:=</span> <span class="n">bare_address_problem</span><span class="p">(</span><span class="n">entry</span><span class="p">):</span>
-            <span class="n">problems</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">at</span><span class="si">}</span><span class="s2">: </span><span class="si">{</span><span class="n">entry</span><span class="si">!r}</span><span class="s2"> is </span><span class="si">{</span><span class="n">problem</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+            <span class="n">problems</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">at</span><span class="si">}</span><span class="s2">: </span><span class="si">{</span><span class="n">entry</span><span class="si">!r}</span><span class="s2"> is </span><span class="si">{</span><span class="n">problem</span><span class="si">}</span><span class="s2">; it admits nobody"</span><span class="p">)</span>
             <span class="k">return</span> <span class="p">[]</span>
         <span class="k">return</span> <span class="p">[</span><span class="n">entry</span><span class="p">]</span>
     <span class="k">if</span> <span class="n">entry</span> <span class="ow">in</span> <span class="n">rings</span><span class="p">:</span>
         <span class="k">return</span> <span class="nb">list</span><span class="p">(</span><span class="n">rings</span><span class="p">[</span><span class="n">entry</span><span class="p">])</span>
     <span class="n">known</span> <span class="o">=</span> <span class="s2">", "</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">rings</span><span class="p">)</span> <span class="ow">or</span> <span class="s2">"none"</span>
-    <span class="n">problems</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">at</span><span class="si">}</span><span class="s2">: </span><span class="si">{</span><span class="n">entry</span><span class="si">!r}</span><span class="s2"> names no ring in [auth.rings] (known: </span><span class="si">{</span><span class="n">known</span><span class="si">}</span><span class="s2">)"</span><span class="p">)</span>
+    <span class="n">problems</span><span class="o">.</span><span class="n">append</span><span class="p">(</span>
+        <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">at</span><span class="si">}</span><span class="s2">: </span><span class="si">{</span><span class="n">entry</span><span class="si">!r}</span><span class="s2"> names no ring in [auth.rings] (known: </span><span class="si">{</span><span class="n">known</span><span class="si">}</span><span class="s2">); it admits "</span>
+        <span class="s2">"nobody"</span>
+    <span class="p">)</span>
     <span class="k">return</span> <span class="p">[]</span>
 
 
@@ -1009,7 +1192,8 @@ window.runMermaid = runMermaid;</script>
 <span class="sd">    No email (no account) is admitted by nothing. ``@x`` is a group of the</span>
 <span class="sd">    principal, ``*`` any account, an email compares in every spelling</span>
 <span class="sd">    (case, Unicode and punycode domain), ``kind:value`` asks ``resolvers[kind]``</span>
-<span class="sd">    (absent: no). A resolver that raises admits nobody (fail closed).</span>
+<span class="sd">    (absent: no). Only ``True`` is a yes. A resolver that raises admits nobody (fail</span>
+<span class="sd">    closed), and the log names its kind and the error's type.</span>
 
 <span class="sd">    &gt;&gt;&gt; ann = Principal("Ann@x.io", frozenset({"family"}))</span>
 <span class="sd">    &gt;&gt;&gt; admits(("@family",), ann), admits(("ann@x.io",), ann)</span>
@@ -1031,12 +1215,8 @@ window.runMermaid = runMermaid;</script>
                 <span class="k">return</span> <span class="kc">True</span>
             <span class="k">continue</span>
         <span class="k">if</span> <span class="n">m</span> <span class="o">:=</span> <span class="n">_KIND_RE</span><span class="o">.</span><span class="n">match</span><span class="p">(</span><span class="n">entry</span><span class="p">):</span>
-            <span class="k">try</span><span class="p">:</span>
-                <span class="n">resolver</span> <span class="o">=</span> <span class="n">resolvers</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">m</span><span class="o">.</span><span class="n">group</span><span class="p">(</span><span class="mi">1</span><span class="p">))</span>
-                <span class="k">if</span> <span class="n">resolver</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">resolver</span><span class="p">(</span><span class="n">m</span><span class="o">.</span><span class="n">group</span><span class="p">(</span><span class="mi">2</span><span class="p">),</span> <span class="n">principal</span><span class="p">,</span> <span class="n">key</span><span class="p">):</span>
-                    <span class="k">return</span> <span class="kc">True</span>
-            <span class="k">except</span> <span class="ne">Exception</span><span class="p">:</span>  <span class="c1"># noqa: BLE001 - fail closed, never break a request</span>
-                <span class="k">pass</span>
+            <span class="k">if</span> <span class="n">_is_yes</span><span class="p">(</span><span class="n">m</span><span class="o">.</span><span class="n">group</span><span class="p">(</span><span class="mi">1</span><span class="p">),</span> <span class="n">m</span><span class="o">.</span><span class="n">group</span><span class="p">(</span><span class="mi">2</span><span class="p">),</span> <span class="n">principal</span><span class="p">,</span> <span class="n">key</span><span class="p">,</span> <span class="n">resolvers</span><span class="p">):</span>
+                <span class="k">return</span> <span class="kc">True</span>
             <span class="k">continue</span>
         <span class="k">if</span> <span class="n">spellings</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
             <span class="n">spellings</span> <span class="o">=</span> <span class="p">{</span><span class="n">s</span><span class="o">.</span><span class="n">lower</span><span class="p">()</span> <span class="k">for</span> <span class="n">s</span> <span class="ow">in</span> <span class="n">account_spellings</span><span class="p">(</span><span class="n">principal</span><span class="o">.</span><span class="n">email</span><span class="p">)}</span>
@@ -1058,7 +1238,10 @@ window.runMermaid = runMermaid;</script>
         <span class="k">if</span> <span class="n">kind</span> <span class="ow">not</span> <span class="ow">in</span> <span class="bp">self</span><span class="p">:</span>
             <span class="n">resolver</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_resolvers</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">kind</span><span class="p">,</span> <span class="n">default</span><span class="p">)</span>
             <span class="n">once</span> <span class="o">=</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">resolver</span><span class="p">,</span> <span class="s2">"once"</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span>
-            <span class="bp">self</span><span class="p">[</span><span class="n">kind</span><span class="p">]</span> <span class="o">=</span> <span class="n">once</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_principal</span><span class="p">)</span> <span class="k">if</span> <span class="n">once</span> <span class="k">else</span> <span class="n">resolver</span>
+            <span class="n">found</span> <span class="o">=</span> <span class="n">once</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_principal</span><span class="p">)</span> <span class="k">if</span> <span class="n">once</span> <span class="k">else</span> <span class="n">resolver</span>
+            <span class="k">if</span> <span class="n">once</span> <span class="ow">and</span> <span class="ow">not</span> <span class="nb">callable</span><span class="p">(</span><span class="n">found</span><span class="p">):</span>
+                <span class="k">raise</span> <span class="ne">TypeError</span><span class="p">(</span><span class="s2">"once() gave no resolver"</span><span class="p">)</span>
+            <span class="bp">self</span><span class="p">[</span><span class="n">kind</span><span class="p">]</span> <span class="o">=</span> <span class="n">found</span>
         <span class="k">return</span> <span class="bp">self</span><span class="p">[</span><span class="n">kind</span><span class="p">]</span>
 
 

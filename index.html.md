@@ -440,6 +440,17 @@ A team listed once in `platform.toml` (`[auth.groups] acme = ["ann@acme.com", "b
 
 **Features and release rings.** Part of an app can be for fewer people than the app: `platform.toml` names rings once, innermost first, each containing the ones above it (`[auth.rings] owner = ["@admins"]`, `family = ["@family"]`, …, `everyone = ["*"]`; `[auth] default_ring`), and an app’s `app.toml` names who gets each feature (`[features] camera_describe = "family"`, a list of rings, `@groups` and emails, `true` for the default ring, `false` for nobody). The app’s backend reads `request.state.features`, its page `GET /auth/whoami?app=<app>` (`features`, present only when the app declares the table). An undeclared feature is off and an unknown ring admits nobody. `enlace-auth features APP --email E` prints who gets what. Entries `kind:value` are decided by a resolver: `accepted:<condition>` (who accepted it, with `[auth.conditions]`) is the one that ships. See `enlace_auth.features`.
 
+**A kind of your own** (a paid tier, one visitor in ten) is named in `platform.toml`:
+
+```toml
+[auth.feature_resolvers]
+tier = "acme_billing.features:has_tier"   # then an app writes studio = "tier:pro"
+```
+
+`has_tier(value, principal, key)` gets `"pro"`, who asks (`principal.email`, `principal.groups`) and `(app, feature)`, and answers `True`; any other answer admits nobody. It is code that runs in the gate’s own process and is told who visits, so an `app.toml` can use a kind but never name its code. It is imported once at start, from a package installed in the platform’s environment (a file beside the apps folder is not enough: `enlace-auth features` would not find it), and asked at each request of a signed-in account to an app with such a feature, and by `GET /auth/whoami?app=`: make it quick. When it cannot be imported, is async, or fails, that kind admits nobody, the rest goes on, and the log says why. An object with a `problem(value, key)` method can say at start what is wrong with an entry, which is then left out (`enlace-auth features` prints it).
+
+Who learns the answer: every app may write the kind and so learns it about its visitors, and any page of the same origin can ask `/auth/whoami?app=`. `key[0]` is the app asked about; a resolver meant for some apps answers for those only. What a resolver keeps under an address is its own package’s to erase: deleting an account does not reach it.
+
 A signed-in user who is not on `allowed_users` (or an active grant) gets a **403** (a 403 page in a browser, JSON `{"auth": "forbidden"}` otherwise), not the sign-in redirect or a 401; a signed-out request still gets the redirect or 401. This is `AccessRule.deny_signed_in`, now `True` by default for every rule (it was admin-only). Upgrade note: a frontend that treats any 401 as “go sign in” will now see a 403 for a signed-in user who lacks access, and should show a “not allowed for this account” message instead.
 
 On top of that baseline you can grant access **at runtime — no redeploy** — from
