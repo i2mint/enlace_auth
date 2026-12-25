@@ -117,7 +117,10 @@ def make_conditions_router(
 
     def _left(ids, subject: str, action: Optional[str] = None) -> list[str]:
         """Those of *ids* still to accept; what is asked each time, for *action*."""
-        rights = conditions.rights(subject, action) if action else {}
+        try:
+            rights = conditions.rights(subject, action) if action else {}
+        except OSError:
+            raise _unreadable() from None
         return [
             c for c in ids if c not in rights and not answers.has_accepted(subject, c)
         ]
@@ -248,25 +251,41 @@ def make_conditions_router(
             return None
         acts: dict[str, list[dict[str, Any]]] = {}
         for fact in sorted(facts, key=lambda f: f.at, reverse=True):
-            if fact.type == "accepted":
-                act = {"at": fact.at, "version": fact.version, "action": fact.action}
+            if fact.type == "accepted" and fact.use_ref:
+                act = {
+                    "at": fact.at,
+                    "version": fact.version,
+                    "action": getattr(fact, "action", None),
+                }
                 acts.setdefault(fact.condition, []).append(act)
         return acts
+
+    def _rights(subject: str) -> Optional[dict[str, Any]]:
+        """What they accepted for one act and have not done, by condition; ``None`` when
+        that cannot be read (or by an older enlace_conditions)."""
+        try:
+            return conditions.rights(subject)
+        except Exception:  # noqa: BLE001 - the page says so, and shows the rest
+            _logger.exception("enlace_auth: the rights of an account cannot be read")
+            return None
 
     def _mine(subject: str, languages: Iterable[str]) -> list[dict[str, Any]]:
         out, standing = [], _standing(subject)
         history = _history(subject)
         own, papers = history or ({}, {})
-        names = sorted({*standing, *papers})
+        acts = _acts(subject)
+        names = sorted({*standing, *papers, *(acts or ())})
         each_time = {n for n in names if n in registry and registry[n].mode != "once"}
-        rights = conditions.rights(subject) if each_time else {}
-        acts = _acts(subject) if each_time else {}
+        rights = _rights(subject) if each_time else {}
         for name in names:
             stands, condition = standing.get(name, Standing()), registry.get(name)
             signed = papers.get(name, [])
-            if condition is None and not signed:
+            did = None if acts is None else acts.get(name, [])
+            if name in each_time and rights is None:
+                did = None
+            if condition is None and not signed and not did:
                 continue
-            accepted = name in rights or answers.has_accepted(subject, name)
+            accepted = name in (rights or ()) or answers.has_accepted(subject, name)
             here = own.get(name) if signed else stands
             if history is None or not accepted:
                 here = None
@@ -286,12 +305,9 @@ def make_conditions_router(
                     #: For what is asked each time: accepted, and not used yet.
                     "accepted": accepted,
                     "each_time": name in each_time,
-                    #: For that, each acceptance (null: cannot be read now); else none.
-                    "acts": []
-                    if name not in each_time
-                    else None
-                    if acts is None
-                    else acts.get(name, []),
+                    #: Each acceptance for one act, also when it is asked otherwise by
+                    #: now; null when that cannot be read.
+                    "acts": did,
                     "taken_back_at": stands.at if stands.withdrawn else None,
                     "revocable": bool(condition and condition.revocable),
                     #: What of it is their own doing; null when only a paper counts,

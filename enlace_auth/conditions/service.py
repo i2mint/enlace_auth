@@ -248,7 +248,8 @@ class AppConditions:
         and the right to it, which this uses up; else why not.
 
         For the code of *app*, about conditions of its own that are asked each time. No
-        right is used up unless all of them are there: the act was not done.
+        right is used up unless all of them are there: the act was not done. (Each has
+        its own hour: one that ends between the two takes the other with it.)
         """
         from enlace_conditions import PathRules
 
@@ -260,12 +261,18 @@ class AppConditions:
         asked = self._make(lambda _: PathRules(require=conditions))
         if not email:
             return self._refusal(app, asked, "/", email=None)
-        with self.lock():
+
+        def look() -> tuple[list, Optional[Refusal]]:
             rights = self.rights(self.subject(email), action)
             uses = [rights[c] for c in conditions if c in rights]
-            refusal = self._refusal(
-                app, asked, "/", email=email, action=action, uses=uses
-            )
+            how = dict(email=email, action=action, uses=uses)
+            return uses, self._refusal(app, asked, "/", **how)
+
+        # The lock is everybody's: whoever has nothing to use up does not wait for it.
+        if refusal := look()[1]:
+            return refusal
+        with self.lock():
+            uses, refusal = look()
             if refusal is not None:
                 return refusal
             for use in uses:
@@ -277,13 +284,8 @@ class AppConditions:
     def rights(self, subject: str, action: Optional[str] = None) -> dict[str, Any]:
         """What *subject* accepted for one act (this *action*, or any) and has not done,
         by condition. Only what counts for the words in force now."""
-        now, found = self.answers.now(), {}
-        for use in self.answers.open_uses(subject):
-            declared = self.registry.get(use.condition)
-            floor = declared and declared.floor(now)
-            if floor and use.version >= floor and action in (None, use.action):
-                found[use.condition] = use
-        return found
+        uses = self.answers.open_uses(subject, action=action)
+        return {use.condition: use for use in uses}
 
     def accept_for(self, subject: str, action: str, *, condition: str, **shown) -> None:
         """Record that *subject* accepted *condition* for one *action*. Under the lock,

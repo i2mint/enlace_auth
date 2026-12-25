@@ -257,32 +257,32 @@ form.addEventListener('submit', async (e) => {{
     return _page(say["ask_title"], body, lang=lang)
 
 
-def _each_time(c: Mapping[str, Any], say: Mapping[str, str]) -> Iterable[str]:
-    """The lines on what is asked each time: where it stands, then the last acts."""
-    yield say["each_time"]
-    if c["accepted"]:
-        yield say["not_used"]
-    elif c["taken_back_at"]:
-        yield say["taken_back"].format(day=c["taken_back_at"][:10])
-    if c["acts"] is None:
-        yield say["no_acts"]
-    for act in (c["acts"] or ())[:_ACTS_SHOWN]:
-        yield say["one_act"].format(
-            day=act["at"][:10], version=act["version"], action=act["action"] or "?"
-        )
-
-
-def _what_was_said(c: Mapping[str, Any], say: Mapping[str, str]) -> Iterable[str]:
-    """The lines on one condition: what they accepted, then what was recorded for them."""
+def _where_it_stands(c: Mapping[str, Any], say: Mapping[str, str]) -> Iterable[str]:
+    """The lines on whether a condition is accepted now, and since when."""
     if c["each_time"]:
-        yield from _each_time(c, say)
-        return
-    if not c["accepted"]:
+        yield say["each_time"]
+        if c["accepted"]:
+            yield say["not_used"]
+        elif c["taken_back_at"]:
+            yield say["taken_back"].format(day=c["taken_back_at"][:10])
+        if c["acts"] is None:
+            yield say["no_acts"]
+    elif not c["accepted"]:
         yield say["lapsed"]
     elif here := c["accepted_here"]:
         yield say["accepted_on"].format(day=here["at"][:10], version=here["version"])
     elif c["papers"] is None:
         yield say["no_details"]
+
+
+def _what_was_said(c: Mapping[str, Any], say: Mapping[str, str]) -> Iterable[str]:
+    """The lines on one condition: where it stands, the last acts it was accepted for,
+    then what was recorded for them."""
+    yield from _where_it_stands(c, say)
+    for act in (c["acts"] or ())[:_ACTS_SHOWN]:
+        yield say["one_act"].format(
+            day=act["at"][:10], version=act["version"], action=act["action"] or "?"
+        )
     for paper in c["papers"] or ():
         signed = say["on_paper"].format(
             day=paper["signed_on"], version=paper["version"]

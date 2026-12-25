@@ -153,6 +153,58 @@ def test_it_is_for_that_act_and_that_person(make):
     assert _post(client, "publish/4").status_code == 200
 
 
+def test_a_right_that_waits_is_in_nobodys_way(make):
+    client = sign_in(make())
+    _open(client, _asked(client, "publish/4", "notes.each"))
+    url = _asked(client, "publish/5", "notes.each")
+    assert _open(client, url).json() == {"ok": True, "left": []}
+    assert _post(client, "publish/5").status_code == 200
+    assert _post(client, "publish/4").status_code == 200
+
+
+def test_rights_that_are_over_are_removed_when_somebody_accepts(make, monkeypatch):
+    from enlace_conditions import Conditions
+
+    cleared = []
+    monkeypatch.setattr(Conditions, "clear_uses", lambda self: cleared.append(1))
+    client = sign_in(make())
+    _open(client, _asked(client, "publish/4", "notes.each"))
+    assert cleared == [1]
+
+
+def test_a_right_that_ends_while_it_is_claimed_does_not_count(make, monkeypatch):
+    from enlace_conditions import Conditions
+
+    client = sign_in(make())
+    _open(client, _asked(client, "publish/4", "notes.each"))
+    monkeypatch.setattr(Conditions, "claim_use", lambda self, ref, **mine: None)
+    assert _post(client, "publish/4").status_code == 503
+
+
+def test_who_has_nothing_to_use_up_takes_no_turn(make):
+    """The lock is one for all accounts: a refused request does without it."""
+    from enlace_auth.locks import file_lock
+
+    client = sign_in(make())
+    _open(client, _asked(client, "publish/4", "notes.each"))
+    headers, got = token(client), []
+
+    def post(act):
+        r = client.post(f"/api/notes/publish/{act}", headers=headers)
+        got.append(r.status_code)
+
+    refused, goes = (threading.Thread(target=post, args=(n,)) for n in (5, 4))
+    with file_lock(make.root / "platform" / "conditions", folder=True)():
+        refused.start()
+        refused.join(20)
+        assert got == [403]
+        goes.start()
+        goes.join(0.5)
+        assert got == [403]  # it waits for its turn
+    goes.join(20)
+    assert got == [403, 200]
+
+
 def test_the_answer_is_recorded_with_its_act(make):
     client = sign_in(make())
     _open(client, _asked(client, "publish/4", "notes.each"))
@@ -222,6 +274,21 @@ def test_the_person_sees_each_act_they_accepted(make):
     assert "version 1 : publish:5" in page and "version 1 : publish:4" in page
 
 
+def test_acts_are_still_listed_when_it_is_asked_otherwise(make):
+    client = sign_in(make())
+    _open(client, _asked(client, "publish/4", "notes.each"))
+    words = make.words / "each.toml"
+    words.write_text(words.read_text().replace('mode = "per_use"\n', ""))
+    ann = sign_in(make())
+    [mine] = ann.get("/auth/conditions/mine").json()["conditions"]
+    assert mine["each_time"] is False and mine["acts"][0]["action"] == "publish:4"
+    assert "version 1: publish:4" in ann.get("/auth/conditions").text
+    words.unlink()
+    ann = sign_in(make())
+    page = ann.get("/auth/conditions").text
+    assert "<h2>notes.each</h2>" in page and "version 1: publish:4" in page
+
+
 def test_the_page_lists_the_last_acts_and_leads_to_all():
     from enlace_auth.conditions.pages import render_mine_page
 
@@ -239,6 +306,9 @@ def test_the_page_lists_the_last_acts_and_leads_to_all():
     assert '<a href="/auth/conditions/mine">All of them (30)</a>' in page
     page = render_mine_page(lang="en", mine=[{**mine, "acts": None}])
     assert "When and for what cannot be shown now." in page
+    paper = {"version": 1, "signed_on": "2026-01-02", "recorded_at": None}
+    page = render_mine_page(lang="en", mine=[{**mine, "papers": [paper]}])
+    assert "Signed on paper on 2026-01-02" in page and "publish:30<" in page
 
 
 def test_words_that_changed_since_are_asked_again(make):
@@ -253,6 +323,46 @@ def test_words_that_changed_since_are_asked_again(make):
     assert page.status_code == 200 and "New." in page.text  # not sent round for ever
     _open(client, url)
     assert _post(client, "publish/4").status_code == 200
+
+
+def test_a_version_that_was_taken_out_is_asked_again(make):
+    words = make.words / "each.toml"
+    before = words.read_text()
+    words.write_text(
+        before
+        + '[[versions]]\nversion = 2\nmaterial = false\ntexts = { en = "Newer." }\n'
+    )
+    client = sign_in(make())
+    _open(client, _asked(client, "publish/4", "notes.each"))
+    words.write_text(before)
+    client = sign_in(make())
+    page = _open(client, _asked(client, "publish/4", "notes.each"), accept=False)
+    assert page.status_code == 200 and "Publish this one." in page.text
+    # What they accepted under it is still theirs to see.
+    [mine] = client.get("/auth/conditions/mine").json()["conditions"]
+    assert [(a["version"], a["action"]) for a in mine["acts"]] == [(2, "publish:4")]
+    _open(client, _asked(client, "publish/4", "notes.each"))
+    assert _post(client, "publish/4").status_code == 200
+
+
+@pytest.mark.parametrize("what", ["open_uses", "facts"])
+def test_the_page_of_what_was_accepted_opens_when_acts_cannot_be_read(
+    make, monkeypatch, what
+):
+    from enlace_conditions import Conditions, Ledger
+
+    client = sign_in(make())
+    _open(client, _asked(client, "publish/4", "notes.each"))
+    assert client.get("/auth/conditions/mine").status_code == 200  # and is kept
+
+    def fails(self, subject, **_):
+        raise PermissionError("no")
+
+    monkeypatch.setattr(Conditions if what == "open_uses" else Ledger, what, fails)
+    [mine] = client.get("/auth/conditions/mine").json()["conditions"]
+    assert mine["acts"] is None
+    page = client.get("/auth/conditions", headers=HTML)
+    assert page.status_code == 200 and "cannot be shown now" in page.text
 
 
 def test_a_right_goes_with_its_account(make):
@@ -301,7 +411,6 @@ def test_many_at_once_and_one_goes_through(make):
     "method, path, said",
     [
         ("GET", "/api/notes/publish/4", "in answer to a GET"),
-        ("HEAD", "/api/notes/publish/4", None),
         ("POST", "/api/notes/odd/two%20words", "names an act by"),
         ("POST", "/api/notes/odd/share:bob@example.com", "names an act by"),
         ("POST", "/api/notes/once", "it is asked once: use require"),
@@ -312,12 +421,22 @@ def test_a_mistake_of_the_app_keeps_everybody_out(make, caplog, method, path, sa
     client = sign_in(make())
     _open(client, _asked(client, "publish/4", "notes.each"))
     r = client.request(method, path, headers=token(client))
-    if said is None:  # FastAPI answers a HEAD itself: no route was asked
-        assert r.status_code in (405, 503)
-    else:
-        assert (r.status_code, r.json()["auth"]) == (503, "conditions_unavailable")
-        assert said in caplog.text
+    assert (r.status_code, r.json()["auth"]) == (503, "conditions_unavailable")
+    assert said in caplog.text
     assert _post(client, "publish/4").status_code == 200  # and used nothing up
+
+
+@pytest.mark.parametrize("method", [None, "GET", "HEAD", "OPTIONS"])
+def test_not_where_nothing_changes(method):
+    from fastapi import HTTPException
+
+    from enlace_auth.conditions.backend import HereAndNow
+
+    accepted = SimpleNamespace(claim=lambda app, conditions, **_: None)
+    here = HereAndNow(accepted, app="notes", email=ANN, method=method)
+    with pytest.raises(HTTPException) as refused:
+        here.require_use("notes.each", action="publish:4")
+    assert refused.value.status_code == 503
 
 
 def test_not_over_a_websocket(make, caplog):
