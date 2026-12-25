@@ -53,7 +53,9 @@ Design notes:
 from __future__ import annotations
 
 import logging
+import re
 from dataclasses import dataclass
+from itertools import accumulate
 from types import MappingProxyType
 from typing import Any, Callable, Iterable, Mapping, Optional
 from urllib.parse import unquote
@@ -297,19 +299,67 @@ def _sign_in_origins(scope, cookie_domain: Optional[str]) -> Optional[tuple[str,
     return None
 
 
-def _host_only_clears(scope, cookie_domain: Optional[str], name: str) -> list[str]:
-    """What ends a host-only *name* cookie on an app host that sends its visitor away.
+#: How many segments of a refused page's path a hidden cookie is looked for under, and
+#: how many bytes of ``Set-Cookie`` that may take (a proxy's buffer can be 4 KB). What
+#: this does not reach is stopped by the sign-in page, which sends nobody back twice.
+_CLEAR_DEPTH = 4
+_CLEAR_BYTES = 3000
+_COOKIE_PATH = re.compile(r"[A-Za-z0-9._~%!$&'()*+,=:@/-]+")
 
-    One from before *cookie_domain* was set is sent ahead of the domain's own, and the
-    gate reads the first. When it no longer opens the app, the parent, where the person
-    is signed in, sends them straight back, and so on without end. Only this host can
-    clear it. The domain's cookie is another one, and stays.
+
+def _cookie_paths(scope) -> list[str]:
+    """Every ``Path`` a cookie sent with this request can have, but the deepest.
+
+    >>> _cookie_paths({"raw_path": b"/notes/page"})
+    ['/', '/notes', '/notes/', '/notes/page', '/notes/page/']
     """
-    if name not in _get_cookies(scope) or not _sign_in_origins(scope, cookie_domain):
-        return []
-    from enlace_auth.auth.cookie_policy import CookiePolicy
+    raw = (scope.get("raw_path") or b"/").decode("latin-1").partition("?")[0]
+    paths = ["/"]
+    for segment in raw.split("/")[1 : _CLEAR_DEPTH + 1]:
+        here = paths[-1] + segment
+        if not segment or not _COOKIE_PATH.fullmatch(here):
+            break
+        paths += [here, here + "/"]
+    return paths
 
-    return CookiePolicy(secure=_is_https(scope)).clear_headers(name)
+
+def _stale_cookie_clears(scope, cookie_domain: Optional[str], name: str) -> list[str]:
+    """What ends the *name* cookie that this host refuses, on its way to the sign-in.
+
+    The gate reads the first cookie of a name. When that one no longer opens the app and
+    hides a good one behind it, the parent, where the person is signed in, sends them
+    straight back, and so on without end. One from before *cookie_domain* was set is
+    host-only. When the request carries several, the first can also have a
+    longer path or another ``Domain``, so every place it can have come from is cleared,
+    except the one sign-in uses: ``Path=/`` on *cookie_domain*, which always stays.
+    """
+    from enlace_auth.auth.cookie_policy import (
+        CookiePolicy,
+        cookies_named,
+        host_within,
+        request_host,
+    )
+
+    headers = scope.get("headers", [])
+    host, carried = request_host(headers), len(cookies_named(headers, name))
+    if not carried or not cookie_domain or not host_within(host, cookie_domain):
+        return []
+    secure = _is_https(scope)
+    if carried == 1:
+        # Nothing is hidden. On the parent, signing in replaces it.
+        return [] if host == cookie_domain else CookiePolicy(secure).clear_headers(name)
+    labels = host.split(".")
+    domains = [".".join(labels[i:]) for i in range(len(labels) - 1)]
+    clears = []
+    for path in _cookie_paths(scope):
+        clears += CookiePolicy(secure).clear_headers(name, path=path)
+        clears += [
+            CookiePolicy(secure, domain).clear_headers(name, path=path)[1]
+            for domain in domains
+            if (path, domain) != ("/", cookie_domain)
+        ]
+    room = accumulate(len("set-cookie: ") + len(c) + 2 for c in clears)
+    return [c for c, used in zip(clears, room) if used <= _CLEAR_BYTES]
 
 
 def _redirect_target(
@@ -765,7 +815,7 @@ class PlatformAuthMiddleware:
                 target = _redirect_target(
                     scope, self._login_redirect, cookie_domain=self._cookie_domain
                 )
-            clears = _host_only_clears(scope, self._cookie_domain, refused)
+            clears = _stale_cookie_clears(scope, self._cookie_domain, refused)
             await _send_redirect(send, target, set_cookies=clears)
             return
         await _send_json_response(

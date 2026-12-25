@@ -53,13 +53,18 @@ from functools import partial
 from itertools import islice
 from pathlib import PurePath
 from typing import Any, Callable, Mapping, MutableMapping, Optional
-from urllib.parse import urlencode
+from urllib.parse import urlencode, urlsplit
 
 from fastapi import APIRouter, Form, HTTPException, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 
 from enlace_auth.auth import pages
-from enlace_auth.auth.cookie_policy import SessionCookies
+from enlace_auth.auth.cookie_policy import (
+    SessionCookies,
+    host_within,
+    request_host,
+    request_port,
+)
 from enlace_auth.auth.cookies import sign_cookie, verify_cookie
 from enlace_auth.auth.revocation import (
     RevocationUnknown,
@@ -279,6 +284,7 @@ def make_oauth_server_router(
     current_identity: Optional[Callable[[Request], Optional[Identity]]] = None,
     login_url: Optional[Callable[[str], str]] = None,
     may_authorize: Optional[MayAuthorize] = None,
+    cookie_domain: Optional[str] = None,
 ) -> APIRouter:
     """Build the OAuth 2.1 authorization-server router (see the module docstring).
 
@@ -286,6 +292,10 @@ def make_oauth_server_router(
     derived from each request's base URL (so the same code serves any domain). The
     consent step reuses the platform session — an unauthenticated ``/authorize``
     redirects to ``/auth/login`` and returns.
+
+    *cookie_domain* is the platform's ``[auth] cookie_domain``: an app host under it
+    also receives the session, but the consent page is the issuer's alone, so a request
+    for it on an app host is sent there, and a decision posted to one is refused.
 
     *refresh_store* backs the ``refresh_token`` grant. Supply it and clients renew
     their own access tokens in the background, unattended; omit it and this server
@@ -681,6 +691,16 @@ def make_oauth_server_router(
     def _issuer(request: Request) -> str:
         return (issuer or str(request.base_url)).rstrip("/")
 
+    def _consent_home(request: Request) -> Optional[str]:
+        """Where the consent page is, when this request came to an app host instead."""
+        host = request_host(request.headers)
+        if host == cookie_domain or not host_within(host, cookie_domain):
+            return None
+        port = request_port(request.headers)
+        parent = f"https://{cookie_domain}" + (f":{port}" if port else "")
+        home = (issuer or parent).rstrip("/")
+        return None if urlsplit(home).hostname == host else home
+
     def _current_session(request: Request) -> tuple[Optional[str], Optional[str]]:
         """Return ``(session_id, email)`` when signed in, else ``(None, None)``."""
         sid = session_cookies.session_id(request.headers)
@@ -992,6 +1012,10 @@ def make_oauth_server_router(
 
     @router.get("/auth/oauth/authorize", include_in_schema=False)
     async def authorize(request: Request):
+        if home := _consent_home(request):
+            return RedirectResponse(
+                f"{home}/auth/oauth/authorize?{request.url.query}", status_code=302
+            )
         params, lang = dict(request.query_params), _lang(request)
         auth, err = _validate_authorize(params, lang=lang)
         if err is not None:
@@ -1056,6 +1080,8 @@ def make_oauth_server_router(
         csrf: str = Form(...),
         decision: str = Form(...),
     ):
+        if _consent_home(request):
+            return JSONResponse({"error": "access_denied"}, status_code=403)
         session_read_at = _now()
         who = _identity(request)
         if who is None:

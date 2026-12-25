@@ -24,6 +24,7 @@ it creates the account.
 from __future__ import annotations
 
 import functools
+import hashlib
 import logging
 import math
 import time
@@ -89,6 +90,10 @@ _SAY_AGAIN_AFTER = 300
 
 #: A page is in the browser's language: a cache keeps one of each.
 _BY_LANGUAGE = {"Vary": "Accept-Language"}
+
+#: Where a sign-in page just sent someone back to, and for how long that counts.
+_TRIED_COOKIE = "enlace_sent_back"
+_TRIED_SECONDS = 10
 
 
 @functools.lru_cache(maxsize=1)
@@ -227,6 +232,33 @@ def make_auth_router(
         return pages.safe_next(
             request.query_params.get("next"), cookie_domain=cookie_domain
         )
+
+    def _back_again(
+        request: Request, next_url: str, *, refused: bool
+    ) -> Optional[RedirectResponse]:
+        """Send a visitor who is already in back to *next_url*; None if just tried.
+
+        A page that refuses what this page accepts (this host and that one, or that
+        path, read different cookies) sends them back here at once. The second time
+        they get the form: a browser would otherwise follow the two without end.
+        *refused* says that a page sent them (a link to the sign-in page is no try).
+        """
+        tried = hashlib.sha256(next_url.encode("utf-8", "replace")).hexdigest()[:16]
+        if refused and tried in cookies_named(request.headers, _TRIED_COOKIE):
+            return None
+        response = RedirectResponse(next_url, status_code=303)
+        if not refused:
+            return response
+        response.set_cookie(
+            _TRIED_COOKIE,
+            tried,
+            max_age=_TRIED_SECONDS,
+            path=request.url.path,
+            secure=secure_cookies,
+            httponly=True,
+            samesite="lax",
+        )
+        return response
 
     def _lang(request: Request) -> str:
         return pick_lang(request.headers.get("accept-language"))
@@ -386,8 +418,7 @@ def make_auth_router(
             password_hash=shared_password_for(app),
             signing_key=signing_key,
             max_age=session_max_age,
-        ):
-            response = RedirectResponse(next_url, status_code=303)
+        ) and (response := _back_again(request, next_url, refused=True)):
             cookies.move_to_domain(
                 request, response, pass_name, shared_pass, max_age=session_max_age
             )
@@ -491,8 +522,11 @@ def make_auth_router(
     async def login_page(request: Request):
         """Serve the sign-in form. Honors ``?next=``; skipped if already in."""
         next_url = _safe_next(request)
-        if getattr(request.state, "user_id", None):
-            response = RedirectResponse(next_url, status_code=303)
+        if getattr(request.state, "user_id", None) and (
+            response := _back_again(
+                request, next_url, refused="login_required" in request.query_params
+            )
+        ):
             # The cookie the gate authenticated (the first), never a duplicate a
             # sibling host planted after it.
             if token := first_cookie(request.headers, cookie_name):
