@@ -74,7 +74,13 @@ def make_conditions_router(
     *rate_limiter* (``allow(key, *, limit, window)``) bounds how often one account may
     answer: each answer is kept for good. The default counts in memory, per process.
     """
-    from enlace_conditions import NotAcceptable, UnreadableLedger
+    from enlace_conditions import (
+        NotAcceptable,
+        Standing,
+        UnreadableLedger,
+        fold,
+        is_accepted,
+    )
 
     router = APIRouter(prefix=CONDITIONS_PATH, route_class=RefusalRoute)
     answers, registry = conditions.answers, conditions.registry
@@ -107,10 +113,7 @@ def make_conditions_router(
         try:
             return conditions.ledger.standing(subject)
         except (UnreadableLedger, OSError):  # a file of another system user, say
-            _logger.exception("enlace_auth: what an account accepted cannot be read")
-            raise HTTPException(
-                status_code=503, detail="What you accepted cannot be read now"
-            ) from None
+            raise _unreadable() from None
 
     def _left(ids, subject: str) -> list[str]:
         return [c for c in ids if not answers.has_accepted(subject, c)]
@@ -204,16 +207,52 @@ def make_conditions_router(
         now = registry[condition].current(answers.now()).version
         return before is not None and before < now
 
+    def _history(subject: str) -> Optional[tuple[dict[str, Any], dict[str, list]]]:
+        """The papers recorded for them, by condition, whether one counts or not; and
+        where they stand without those, if there are any.
+
+        ``None`` when that cannot be read. Where they stand may be known all the same:
+        it counts, so the page goes on and it can be taken back.
+        """
+        papers: dict[str, list] = {}
+        if not conditions.lists_papers:
+            return {}, papers
+        try:
+            for paper in answers.papers(subject):
+                papers.setdefault(paper.condition, []).append(paper)
+            if not papers:
+                return {}, papers
+            facts = conditions.ledger.facts(subject)
+        except (UnreadableLedger, OSError):
+            _logger.exception("enlace_auth: the papers of an account cannot be read")
+            return None
+        own = [fact for fact in facts if fact.type != "recorded_offline"]
+        return fold(own, registry=registry), papers
+
+    def _counts(subject: str, condition, stands) -> bool:
+        """Whether that standing is an acceptance that counts now."""
+        restricted = answers.restricted(subject)
+        return is_accepted(condition, stands, now=answers.now(), restricted=restricted)
+
     def _mine(subject: str, languages: Iterable[str]) -> list[dict[str, Any]]:
-        out = []
-        for name, stands in sorted(_standing(subject).items()):
-            condition = registry.get(name)
-            if condition is None:
+        out, standing = [], _standing(subject)
+        history = _history(subject)
+        own, papers = history or ({}, {})
+        for name in sorted({*standing, *papers}):
+            stands, condition = standing.get(name, Standing()), registry.get(name)
+            signed = papers.get(name, [])
+            if condition is None and not signed:
                 continue
-            version = stands.version or condition.versions[-1].version
+            accepted = answers.has_accepted(subject, name)
+            here = own.get(name) if signed else stands
+            if history is None or not accepted:
+                here = None
+            elif signed and not _counts(subject, condition, here):
+                here = None
             try:
+                version = stands.version or condition.versions[-1].version
                 title = _show(name, version, languages)["title"]
-            except KeyError:  # a version that is no longer published
+            except (AttributeError, KeyError):  # it, or this version, is gone
                 title = None
             out.append(
                 {
@@ -221,8 +260,22 @@ def make_conditions_router(
                     "title": title,
                     "version": stands.version,
                     "at": stands.at,
-                    "accepted": answers.has_accepted(subject, name),
-                    "revocable": condition.revocable,
+                    "accepted": accepted,
+                    "revocable": bool(condition and condition.revocable),
+                    #: What of it is their own doing; null when only a paper counts.
+                    "accepted_here": here and {"version": here.version, "at": here.at},
+                    #: All that an admin recorded for them, whether it counts or not;
+                    #: null when that cannot be read now.
+                    "papers": None
+                    if history is None
+                    else [
+                        {
+                            "version": paper.version,
+                            "signed_on": paper.at[:10],
+                            "recorded_at": paper.recorded_at,
+                        }
+                        for paper in signed
+                    ],
                 }
             )
         return out
@@ -329,6 +382,12 @@ def make_conditions_router(
         return {"ok": True}
 
     return router
+
+
+def _unreadable() -> HTTPException:
+    """For an error being handled: what an account accepted could not be read."""
+    _logger.exception("enlace_auth: what an account accepted cannot be read")
+    return HTTPException(status_code=503, detail="What you accepted cannot be read now")
 
 
 def _not_recorded() -> HTTPException:

@@ -2016,6 +2016,14 @@ def wire(parent: "FastAPI", config) -> None:
         handles=handles,
     )
     parent.include_router(admin_router)
+    if conditions and conditions.ledger and conditions.lists_papers:
+        from enlace_auth.conditions.admin import make_papers_router
+
+        parent.include_router(
+            make_papers_router(
+                conditions, user_store=user_backend, admin_emails=admin_emails
+            )
+        )
     if admin_emails:
         from enlace_auth.admin.routes import make_admin_ui_router
 

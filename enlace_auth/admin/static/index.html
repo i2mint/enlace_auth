@@ -69,6 +69,10 @@
     margin-right: 6px;
   }
   .row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .field { display: flex; flex-direction: column; gap: 4px; color: var(--muted); font-size: 13px; max-width: 100%; }
+  .field select, .field input[type=date] { font-size: 14px; padding: 5px 8px; max-width: 100%;
+    border: 1px solid var(--border); border-radius: 5px; }
+  #papers-section .row { align-items: flex-end; margin-bottom: 12px; }
   .flash {
     padding: 8px 12px;
     border-radius: 5px;
@@ -161,6 +165,27 @@
   </div>
   <table id="blocked">
     <thead><tr><th>Username</th><th>Since</th><th>Reason</th><th class="actions">Actions</th></tr></thead>
+    <tbody></tbody>
+  </table>
+</section>
+
+<section id="papers-section" hidden>
+  <h2>Agreements signed on paper</h2>
+  <p class="muted-line">The file stays on this device: only its fingerprint (SHA-256) is recorded, with the day it was signed, who records it and when. Keep the file: without it the fingerprint proves nothing. Check first that the paper has the words of that version, and that this person may sign it. A record cannot be changed or removed on this page. The person sees it on their own page.</p>
+  <div class="row">
+    <label class="field">Account <input id="p-email" type="email" placeholder="account email" autocomplete="off" /></label>
+    <button id="p-show" class="ghost">Show its papers</button>
+  </div>
+  <div class="row">
+    <label class="field">Agreement <select id="p-condition"></select></label>
+    <label class="field">Version <select id="p-version"></select></label>
+    <label class="field">Signed on <input id="p-signed" type="date" /></label>
+    <label class="field">Signed file <input id="p-file" type="file" /></label>
+    <button id="p-record">Record</button>
+  </div>
+  <table id="papers">
+    <caption class="muted-line" id="p-whose"></caption>
+    <thead><tr><th>Agreement</th><th>Signed on</th><th>Recorded</th></tr></thead>
     <tbody></tbody>
   </table>
 </section>
@@ -699,9 +724,121 @@ document.querySelector("#blocked").addEventListener("click", async (ev) => {
   }
 });
 
+// -- Agreements signed on paper ([auth.conditions])
+let agreements = [];
+const paperField = (name) => document.getElementById("p-" + name);
+const choices = (options) => options.map(
+  ([value, text]) => `<option value="${escapeHtml(value)}">${escapeHtml(text)}</option>`
+).join("");
+
+function nameOf(agreement) {
+  const title = agreement.versions[agreement.versions.length - 1].title;
+  return title ? `${title} (${agreement.condition})` : agreement.condition;
+}
+
+async function loadAgreements() {
+  const section = document.getElementById("papers-section");
+  try {
+    agreements = (await api("GET", "/papers")).agreements;
+  } catch (e) {
+    agreements = [];  // conditions are off on this platform (404)
+  }
+  section.hidden = !agreements.length;
+  // Chosen by hand, like the version: a record cannot be corrected.
+  paperField("condition").innerHTML = choices([["", "Choose"],
+    ...agreements.map(a => [a.condition, nameOf(a)])]);
+  showVersions();
+}
+
+function showVersions() {
+  const chosen = agreements.find(a => a.condition === paperField("condition").value);
+  const since = (v) => v.in_force_from ? `from ${v.in_force_from}` : "no date given";
+  const versions = (chosen ? chosen.versions : []).map(v =>
+    [v.version, `${v.version} (${since(v)})`]);
+  // Chosen by hand: the paper may well be older than the newest words.
+  paperField("version").innerHTML = choices([["", "Choose"], ...versions.reverse()]);
+}
+paperField("condition").addEventListener("change", showVersions);
+
+function showPapers(answer) {
+  const rows = answer.papers.map(p => `
+    <tr>
+      <td>${escapeHtml(p.title || p.condition)}, version ${escapeHtml(p.version)}<br /><code>${escapeHtml(p.file.slice(0, 19))}…</code></td>
+      <td>${escapeHtml(p.signed_on)}</td>
+      <td>${escapeHtml((p.recorded_at || "").slice(0, 10))} by ${p.recorded_by ? `<code>${escapeHtml(p.recorded_by)}</code>` : "somebody not listed as an admin"}</td>
+    </tr>`);
+  paperField("whose").textContent = `Papers of ${answer.email}`;
+  document.querySelector("#papers tbody").innerHTML = rows.join("") ||
+    '<tr><td colspan="3" style="color:var(--muted)">No paper is recorded.</td></tr>';
+}
+paperField("email").addEventListener("input", () => {  // rows of another account
+  paperField("whose").textContent = "";
+  document.querySelector("#papers tbody").innerHTML = "";
+});
+
+async function sha256Of(file) {
+  if (!(window.crypto && crypto.subtle)) {
+    throw new Error("this browser reads a file's fingerprint only on an https page");
+  }
+  if (!file.size) throw new Error("this file is empty");
+  const hash = await crypto.subtle.digest("SHA-256", await file.arrayBuffer());
+  return [...new Uint8Array(hash)].map(b => b.toString(16).padStart(2, "0")).join("");
+}
+
+paperField("show").addEventListener("click", async () => {
+  const email = paperField("email").value.trim();
+  if (!email) {
+    flash("Account email required.", false);
+    return;
+  }
+  try {
+    showPapers(await api("GET", `/papers/${encodeURIComponent(email)}`));
+  } catch (e) {
+    flash("Its papers cannot be shown: " + e.message, false);
+  }
+});
+
+paperField("record").addEventListener("click", async () => {
+  const email = paperField("email").value.trim();
+  const file = paperField("file").files[0];
+  const signedOn = paperField("signed").value;  // empty too for a day typed in part
+  const agreement = agreements.find(a => a.condition === paperField("condition").value);
+  if (!email || !agreement || !file || !signedOn || !paperField("version").value) {
+    flash("Account email, agreement, version, the day it was signed and the signed file required.", false);
+    return;
+  }
+  const button = paperField("record");
+  button.disabled = true;
+  try {
+    const account = await api("GET", `/papers/${encodeURIComponent(email)}`);
+    showPapers(account);
+    const paper = {
+      account_made_at: account.account_made_at,
+      condition: paperField("condition").value,
+      version: Number(paperField("version").value),
+      signed_on: signedOn,
+      file_sha256: await sha256Of(file),
+    };
+    if (!confirm(
+      `Record that ${account.email} signed ${nameOf(agreement)}, version ${paper.version}, on ${signedOn}?\n\n` +
+      `File: ${file.name}\n\nDoes the paper have the words of that version? ` +
+      "This cannot be changed or removed on this page.")) return;
+    const answer = await api("POST", `/papers/${encodeURIComponent(account.email)}`, paper);
+    showPapers(answer);
+    flash(answer.new ? `Recorded for ${answer.email}. Keep the file.`
+      : `This paper was recorded for ${answer.email} already: nothing changed.`);
+    paperField("file").value = "";
+  } catch (e) {
+    flash("Not recorded: " + e.message, false);
+  } finally {
+    button.disabled = false;
+  }
+});
+
 loadWhoami();
 loadUsers();
 loadHandles();
+loadAgreements();
 loadApps();
 </script>
 </body>
