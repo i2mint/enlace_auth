@@ -21,6 +21,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from enlace_auth.admin.routes import account_key, admin_check, existing_account
 from enlace_auth.conditions.service import AppConditions
+from enlace_auth.emails import account_spellings
 from enlace_auth.refusals import RefusalRoute
 
 _logger = logging.getLogger("enlace_auth")
@@ -85,7 +86,9 @@ def make_papers_router(
     def _account(email: str) -> tuple[str, str]:
         """The account that *email* names, and when it was made, or 404."""
         account = existing_account(email, user_store)
-        return account, str((user_store.get(account) or {}).get("created_at") or "")
+        record = user_store.get(account)
+        made_at = record.get("created_at") if isinstance(record, dict) else None
+        return account, str(made_at or "")
 
     def _shown(account: str, made_at: str) -> dict[str, Any]:
         """An account with its papers."""
@@ -168,7 +171,7 @@ def make_papers_router(
         try:
             with conditions.lock():
                 account, made_at = _account(email)
-                if account.lower() == me.lower():
+                if account.lower() in {me.lower(), *account_spellings(me)}:
                     raise HTTPException(
                         422, "Another admin records your paper, or accept on the page"
                     )
@@ -178,17 +181,23 @@ def make_papers_router(
                     )
                 subject, file = conditions.subject(account), paper_ref(body.file_sha256)
                 # What cannot be read is not added to: it would not count.
-                days = {
-                    paper.at[:10]
+                same = [
+                    paper
                     for paper in answers.papers(subject)
-                    if (paper.condition, paper.version, paper.evidence_ref)
-                    == (body.condition, body.version, file)
-                }
-                if days - {body.signed_on}:
-                    raise HTTPException(
-                        409, f"This file is recorded already, signed on {min(days)}"
-                    )
-                if not days:
+                    if paper.evidence_ref == file
+                ]
+                for paper in same:  # one file: signed once, with one version's words
+                    if paper.at[:10] != body.signed_on or (
+                        paper.condition == body.condition
+                        and paper.version != body.version
+                    ):
+                        raise HTTPException(
+                            409,
+                            f"This file is recorded already: {paper.condition}, "
+                            f"version {paper.version}, signed on {paper.at[:10]}",
+                        )
+                known = any(paper.condition == body.condition for paper in same)
+                if not known:
                     answers.record_offline(
                         subject,
                         condition=body.condition,
@@ -197,7 +206,7 @@ def make_papers_router(
                         evidence_ref=file,
                         actor=conditions.subject(me),
                     )
-                return {"ok": True, "new": not days, **_shown(account, made_at)}
+                return {"ok": True, "new": not known, **_shown(account, made_at)}
         except NotAcceptable:
             raise HTTPException(
                 422, "This account cannot sign that agreement"

@@ -731,6 +731,11 @@ const choices = (options) => options.map(
   ([value, text]) => `<option value="${escapeHtml(value)}">${escapeHtml(text)}</option>`
 ).join("");
 
+function nameOf(agreement) {
+  const title = agreement.versions[agreement.versions.length - 1].title;
+  return title ? `${title} (${agreement.condition})` : agreement.condition;
+}
+
 async function loadAgreements() {
   const section = document.getElementById("papers-section");
   try {
@@ -739,17 +744,17 @@ async function loadAgreements() {
     agreements = [];  // conditions are off on this platform (404)
   }
   section.hidden = !agreements.length;
-  paperField("condition").innerHTML = choices(agreements.map(a => {
-    const title = a.versions[a.versions.length - 1].title;
-    return [a.condition, title ? `${title} (${a.condition})` : a.condition];
-  }));
+  // Chosen by hand, like the version: a record cannot be corrected.
+  paperField("condition").innerHTML = choices([["", "Choose"],
+    ...agreements.map(a => [a.condition, nameOf(a)])]);
   showVersions();
 }
 
 function showVersions() {
   const chosen = agreements.find(a => a.condition === paperField("condition").value);
+  const since = (v) => v.in_force_from ? `from ${v.in_force_from}` : "no date given";
   const versions = (chosen ? chosen.versions : []).map(v =>
-    [v.version, v.in_force_from ? `${v.version} (from ${v.in_force_from})` : v.version]);
+    [v.version, `${v.version} (${since(v)})`]);
   // Chosen by hand: the paper may well be older than the newest words.
   paperField("version").innerHTML = choices([["", "Choose"], ...versions.reverse()]);
 }
@@ -797,8 +802,9 @@ paperField("record").addEventListener("click", async () => {
   const email = paperField("email").value.trim();
   const file = paperField("file").files[0];
   const signedOn = paperField("signed").value;  // empty too for a day typed in part
-  if (!email || !file || !signedOn || !paperField("version").value) {
-    flash("Account email, version, the day it was signed and the signed file required.", false);
+  const agreement = agreements.find(a => a.condition === paperField("condition").value);
+  if (!email || !agreement || !file || !signedOn || !paperField("version").value) {
+    flash("Account email, agreement, version, the day it was signed and the signed file required.", false);
     return;
   }
   const button = paperField("record");
@@ -814,7 +820,7 @@ paperField("record").addEventListener("click", async () => {
       file_sha256: await sha256Of(file),
     };
     if (!confirm(
-      `Record that ${account.email} signed "${paper.condition}", version ${paper.version}, on ${signedOn}?\n\n` +
+      `Record that ${account.email} signed ${nameOf(agreement)}, version ${paper.version}, on ${signedOn}?\n\n` +
       `File: ${file.name}\n\nDoes the paper have the words of that version? ` +
       "This cannot be changed or removed on this page.")) return;
     const answer = await api("POST", `/papers/${encodeURIComponent(account.email)}`, paper);

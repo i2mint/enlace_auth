@@ -79,7 +79,11 @@ def test_a_paper_is_recorded_and_its_file_stays_here(base, tmp_path, width):
         sent, asked, answers = [], [], [False, True]
         page.on(
             "request",
-            lambda r: sent.append(r.post_data) if "/papers/" in r.url else None,
+            lambda r: (
+                sent.append(r.post_data)
+                if "/papers/" in r.url and r.method == "POST"
+                else None
+            ),
         )
 
         def answer(dialog):
@@ -91,11 +95,12 @@ def test_a_paper_is_recorded_and_its_file_stays_here(base, tmp_path, width):
         expect(section).to_be_visible()
         options = page.locator("#p-condition option")
         expect(options).to_have_text(
-            ["family title (notes.family)", "terms title (notes.terms)"]
+            ["Choose", "family title (notes.family)", "terms title (notes.terms)"]
         )
         page.get_by_label("Account", exact=True).fill(ANN)
         page.get_by_role("button", name="Show its papers").click()
-        expect(section).to_contain_text(f"No paper is recorded for {ANN}")
+        expect(section).to_contain_text(f"Papers of {ANN}")
+        expect(section).to_contain_text("No paper is recorded.")
         page.get_by_label("Agreement", exact=True).select_option("notes.terms")
         page.get_by_label("Version", exact=True).select_option("1")
         page.get_by_label("Signed on", exact=True).fill("2026-01-05")
@@ -103,9 +108,9 @@ def test_a_paper_is_recorded_and_its_file_stays_here(base, tmp_path, width):
         record.click()  # no file yet
         expect(page.locator("#flash")).to_contain_text("required")
         page.get_by_label("Signed file").set_input_files(file)
-        sent.clear()
         record.click()  # and "no"
         expect(record).to_be_enabled()
+        page.wait_for_timeout(200)
         assert sent == [] and "cannot be changed or removed" in asked[0]
         assert all(said in asked[0] for said in (ANN, "notes.terms", "2026-01-05"))
         record.click()  # and "yes"
@@ -113,8 +118,9 @@ def test_a_paper_is_recorded_and_its_file_stays_here(base, tmp_path, width):
         expect(rows).to_have_count(1)
         expect(rows).to_contain_text("terms title, version 1")
         expect(rows).to_contain_text(BOSS)
-        expect(rows).to_contain_text("yes")
-        assert [json.loads(body) for body in sent] == [
+        [paper] = [json.loads(body) for body in sent]
+        assert paper.pop("account_made_at")
+        assert [paper] == [
             {
                 "condition": "notes.terms",
                 "version": 1,

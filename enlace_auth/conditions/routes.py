@@ -207,46 +207,52 @@ def make_conditions_router(
         now = registry[condition].current(answers.now()).version
         return before is not None and before < now
 
-    def _history(subject: str) -> tuple[dict[str, Any], dict[str, list[dict]]]:
-        """Where they stand by what they did themselves, papers aside; and every paper
-        recorded for them, by condition, whether it counts or not."""
+    def _history(subject: str) -> Optional[tuple[dict[str, Any], dict[str, list]]]:
+        """The papers recorded for them, by condition, whether one counts or not; and
+        where they stand without those, if there are any.
+
+        ``None`` when that cannot be read. Where they stand may be known all the same:
+        it counts, so the page goes on and it can be taken back.
+        """
+        papers: dict[str, list] = {}
+        if not conditions.lists_papers:
+            return {}, papers
         try:
+            for paper in answers.papers(subject):
+                papers.setdefault(paper.condition, []).append(paper)
+            if not papers:
+                return {}, papers
             facts = conditions.ledger.facts(subject)
         except (UnreadableLedger, OSError):
-            raise _unreadable() from None
-        papers: dict[str, list[dict]] = {}
-        own = []
-        for fact in sorted(facts, key=lambda f: f.at):
-            if fact.type != "recorded_offline":
-                own.append(fact)
-                continue
-            papers.setdefault(fact.condition, []).append(
-                {
-                    "version": fact.version,
-                    "signed_on": fact.at[:10],
-                    "recorded_at": fact.recorded_at,
-                }
-            )
+            _logger.exception("enlace_auth: the papers of an account cannot be read")
+            return None
+        own = [fact for fact in facts if fact.type != "recorded_offline"]
         return fold(own, registry=registry), papers
 
-    def _accepted_here(subject: str, condition, own) -> Optional[dict[str, Any]]:
-        """What they accepted themselves, when that counts now without any paper."""
-        counts = is_accepted(
-            condition, own, now=answers.now(), restricted=answers.restricted(subject)
-        )
-        return {"version": own.version, "at": own.at} if counts else None
+    def _counts(subject: str, condition, stands) -> bool:
+        """Whether that standing is an acceptance that counts now."""
+        restricted = answers.restricted(subject)
+        return is_accepted(condition, stands, now=answers.now(), restricted=restricted)
 
     def _mine(subject: str, languages: Iterable[str]) -> list[dict[str, Any]]:
         out, standing = [], _standing(subject)
-        own, papers = _history(subject)
+        history = _history(subject)
+        own, papers = history or ({}, {})
         for name in sorted({*standing, *papers}):
             stands, condition = standing.get(name, Standing()), registry.get(name)
-            if condition is None:
+            signed = papers.get(name, [])
+            if condition is None and not signed:
                 continue
-            version = stands.version or condition.versions[-1].version
+            accepted = answers.has_accepted(subject, name)
+            here = own.get(name) if signed else stands
+            if history is None or not accepted:
+                here = None
+            elif signed and not _counts(subject, condition, here):
+                here = None
             try:
+                version = stands.version or condition.versions[-1].version
                 title = _show(name, version, languages)["title"]
-            except KeyError:  # a version that is no longer published
+            except (AttributeError, KeyError):  # it, or this version, is gone
                 title = None
             out.append(
                 {
@@ -254,12 +260,22 @@ def make_conditions_router(
                     "title": title,
                     "version": stands.version,
                     "at": stands.at,
-                    "accepted": answers.has_accepted(subject, name),
-                    "revocable": condition.revocable,
+                    "accepted": accepted,
+                    "revocable": bool(condition and condition.revocable),
                     #: What of it is their own doing; null when only a paper counts.
-                    "accepted_here": _accepted_here(subject, condition, own.get(name)),
-                    #: All that an admin recorded for them, whether it counts or not.
-                    "papers": papers.get(name, []),
+                    "accepted_here": here and {"version": here.version, "at": here.at},
+                    #: All that an admin recorded for them, whether it counts or not;
+                    #: null when that cannot be read now.
+                    "papers": None
+                    if history is None
+                    else [
+                        {
+                            "version": paper.version,
+                            "signed_on": paper.at[:10],
+                            "recorded_at": paper.recorded_at,
+                        }
+                        for paper in signed
+                    ],
                 }
             )
         return out

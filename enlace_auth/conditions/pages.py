@@ -44,8 +44,10 @@ _EN = {
     "mine_title": "What you accepted",
     "mine_none": "You have not been asked to accept anything.",
     "accepted_on": "Accepted on {day}, version {version}.",
-    "on_paper": "Signed on paper on {day}, version {version}. Recorded here by an administrator on {recorded}.",
+    "on_paper": "Signed on paper on {day}, version {version}.",
+    "paper_recorded": "Recorded here by an administrator on {day}.",
     "wrong_paper": "If you did not sign this, or something in it is wrong, tell whoever runs this site.",
+    "no_details": "Accepted. When and how cannot be shown now.",
     "lapsed": "Not accepted now.",
     "withdraw": "Withdraw",
     "account": "Your account",
@@ -77,8 +79,10 @@ _FR = {
     "mine_title": "Ce que vous avez accepté",
     "mine_none": "On ne vous a rien demandé d'accepter.",
     "accepted_on": "Accepté le {day}, version {version}.",
-    "on_paper": "Signé sur papier le {day}, version {version}. Enregistré ici par un administrateur le {recorded}.",
+    "on_paper": "Signé sur papier le {day}, version {version}.",
+    "paper_recorded": "Enregistré ici par un administrateur le {day}.",
     "wrong_paper": "Si vous n'avez pas signé ceci, ou si quelque chose est inexact, dites-le au responsable de ce site.",
+    "no_details": "Accepté. Quand et comment ne peut pas être affiché pour l'instant.",
     "lapsed": "Non accepté à ce jour.",
     "withdraw": "Retirer",
     "account": "Votre compte",
@@ -236,12 +240,15 @@ def _what_was_said(c: Mapping[str, Any], say: Mapping[str, str]) -> Iterable[str
         yield say["lapsed"]
     elif here := c["accepted_here"]:
         yield say["accepted_on"].format(day=here["at"][:10], version=here["version"])
-    for paper in c["papers"]:
-        yield say["on_paper"].format(
-            day=paper["signed_on"],
-            version=paper["version"],
-            recorded=(paper["recorded_at"] or "")[:10],
+    elif c["papers"] is None:
+        yield say["no_details"]
+    for paper in c["papers"] or ():
+        signed = say["on_paper"].format(
+            day=paper["signed_on"], version=paper["version"]
         )
+        when = paper["recorded_at"]  # an imported one need not say
+        recorded = when and say["paper_recorded"].format(day=when[:10])
+        yield " ".join(filter(None, (signed, recorded)))
     if c["papers"]:
         yield say["wrong_paper"]
 

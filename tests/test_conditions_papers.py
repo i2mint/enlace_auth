@@ -371,6 +371,41 @@ def test_a_paper_is_not_older_than_its_words(make_platform):  # noqa: F811
     assert _record(boss, version=2, signed_on="2026-03-01").status_code == 200
 
 
+def test_one_file_is_for_one_version_and_one_day(make_platform):  # noqa: F811
+    words = make_platform.words / "family.toml"
+    newer = '[[versions]]\nversion = 2\nmaterial = true\ntexts = { en = "New." }\n'
+    words.write_text(words.read_text() + newer)
+    boss = _admin(make_platform)
+    assert _record(boss).status_code == 200
+    for changed in (
+        {"version": 2},
+        {"condition": "notes.terms", "signed_on": "2026-01-06"},
+    ):
+        r = _record(boss, **changed)
+        assert r.status_code == 409 and "notes.family, version 1" in r.text
+    # One paper may hold two agreements.
+    assert _record(boss, condition="notes.terms").json()["new"] is True
+    assert len(_facts(make_platform)) == 2
+
+
+def test_a_paper_is_shown_when_its_agreement_or_its_day_is_gone(make_platform):  # noqa: F811
+    assert _record(_admin(make_platform)).status_code == 200
+    [fact] = (make_platform.root / "platform" / "conditions").glob("ledger/*/*.json")
+    fact.write_text(json.dumps({**json.loads(fact.read_text()), "recorded_at": None}))
+    page = sign_in(make_platform()).get("/auth/conditions").text
+    assert "version 1.</p>" in page and "Recorded here" not in page
+    (make_platform.words / "family.toml").unlink()
+    ann = sign_in(make_platform({"rules": {}}))
+    [mine] = ann.get("/auth/conditions/mine").json()["conditions"]
+    assert (mine["accepted"], mine["revocable"], len(mine["papers"])) == (
+        False,
+        False,
+        1,
+    )
+    page = ann.get("/auth/conditions").text
+    assert "<h2>notes.family</h2>" in page and "Signed on paper on 2026-01-05" in page
+
+
 def test_nobody_records_a_paper_of_their_own(make_platform):  # noqa: F811
     boss = _admin(make_platform)
     r = _record(boss, "Boss@example.com")
@@ -402,15 +437,61 @@ def test_facts_that_cannot_be_read_are_not_added_to(make_platform):  # noqa: F81
     assert [f.name for f in fact.parent.iterdir()] == [fact.name]
 
 
+def test_what_counts_can_be_taken_back_when_its_details_cannot_be_read(
+    make_platform,  # noqa: F811
+    monkeypatch,
+):
+    from tests.test_conditions import _accept_all
+
+    words = make_platform.words / "terms.toml"
+    words.write_text(
+        words.read_text().replace("[[versions]]", "revocable = true\n[[versions]]", 1)
+    )
+    ann = sign_in(make_platform())
+    _accept_all(ann)
+
+    def damaged(self, subject):
+        raise ec.UnreadableLedger("damaged")
+
+    monkeypatch.setattr(ec.Ledger, "facts", damaged)
+    [mine] = ann.get("/auth/conditions/mine").json()["conditions"]
+    assert (mine["accepted"], mine["papers"]) == (True, None)
+    page = ann.get("/auth/conditions").text
+    assert "When and how cannot be shown now." in page
+    assert 'data-condition="notes.terms"' in page  # the button
+
+
+def test_the_command_takes_a_wrong_paper_away(make_platform, tmp_path):  # noqa: F811
+    from enlace_auth.__main__ import forget_conditions
+
+    boss = _admin(make_platform, {"rules": {}, "keep_facts": True})
+    assert _record(boss).status_code == 200
+    data = (make_platform.root / "platform").as_posix()
+    for keep, left in (("true", 1), ("false", 0)):
+        toml = tmp_path / f"{keep}.toml"
+        toml.write_text(
+            f'[auth]\nenabled = true\n[auth.stores]\npath = "{data}"\n'
+            f"[auth.conditions]\nkeep_facts = {keep}\n"
+        )
+        forget_conditions(ANN, toml=str(toml))
+        assert len(_facts(make_platform)) == left
+
+
 def test_an_older_enlace_conditions_stops_nothing(make_platform, monkeypatch):  # noqa: F811
     from tests.test_conditions import _accept_all
 
+    def fold(facts, *, _now=ec.fold):  # it took no registry then
+        return _now(facts)
+
     monkeypatch.delattr(ec.Conditions, "papers")
+    monkeypatch.setattr(ec, "fold", fold)
     boss = _admin(make_platform)
     assert boss.get(PAPERS).status_code == 404
     ann = sign_in(make_platform())
     _accept_all(ann)
     assert ann.get("/auth/conditions").status_code == 200
+    [mine] = ann.get("/auth/conditions/mine").json()["conditions"]
+    assert mine["accepted_here"] and mine["papers"] == []
 
 
 @pytest.mark.parametrize("off", [False, {"enabled": False}])
