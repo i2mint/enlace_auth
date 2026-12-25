@@ -632,7 +632,10 @@ def forget_conditions(email: str, *, toml: str = "platform.toml"):
         )
         sys.exit(1)
     elif auth.conditions.keep_facts:
-        print(f"{email}: {answered} condition(s), kept without a name (keep_facts).")
+        print(
+            f"{email}: {answered} condition(s), kept without a name, or what each "
+            "was for (keep_facts)."
+        )
     else:
         print(f"Removed what {email} answered to {answered} condition(s).")
 

@@ -622,8 +622,9 @@ class ConditionsConfig(_StrictModel):
     keep_facts: StrictBool = Field(
         default=False,
         description=(
-            "Keep who accepted what (under a name that is no address) when an account "
-            "is deleted. An account made again with that address has then accepted it."
+            "Keep who accepted what (under a name that is no address, and without the "
+            "act it was for) when an account is deleted. An account made again with "
+            "that address has then accepted it."
         ),
     )
 

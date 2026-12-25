@@ -66,6 +66,8 @@ class Ask:
     #: For a connector: its name, and where a no is told to the application.
     connector: Optional[str] = None
     not_now: Optional[str] = None
+    #: The one act that what is asked each time is accepted for.
+    action: Optional[str] = None
 
 
 class AppConditions:
@@ -234,20 +236,86 @@ class AppConditions:
         asked = PathRules(require=conditions)
         return self._refusal(asking, self._make(lambda _: asked), "/", email=email)
 
-    def why_not_asked(self, condition: str) -> Optional[str]:
-        """Why nobody could be asked for *condition*; ``None`` when they can."""
+    def claim(
+        self,
+        app: str,
+        conditions: Iterable[str],
+        *,
+        action: str,
+        email: Optional[str],
+    ) -> Optional[Refusal]:
+        """``None`` when *email* accepted all of these *conditions* for this *action*,
+        and the right to it, which this uses up; else why not.
+
+        For the code of *app*, about conditions of its own that are asked each time. No
+        right is used up unless all of them are there: the act was not done.
+        """
+        from enlace_conditions import PathRules
+
+        conditions = tuple(dict.fromkeys(conditions))
+        for condition in conditions:
+            if problem := self._not_for(app, condition, kind=None, mode="per_use"):
+                _logger.error("enlace_auth: %r requires %s", app, problem)
+                return Refusal("unavailable")
+        asked = self._make(lambda _: PathRules(require=conditions))
+        if not email:
+            return self._refusal(app, asked, "/", email=None)
+        with self.lock():
+            rights = self.rights(self.subject(email), action)
+            uses = [rights[c] for c in conditions if c in rights]
+            refusal = self._refusal(
+                app, asked, "/", email=email, action=action, uses=uses
+            )
+            if refusal is not None:
+                return refusal
+            for use in uses:
+                mine = dict(subject=use.subject, action=action)
+                if self.answers.claim_use(use.use_ref, **mine) is None:
+                    return Refusal("unavailable")  # its time was over just now
+        return None
+
+    def rights(self, subject: str, action: Optional[str] = None) -> dict[str, Any]:
+        """What *subject* accepted for one act (this *action*, or any) and has not done,
+        by condition. Only what counts for the words in force now."""
+        now, found = self.answers.now(), {}
+        for use in self.answers.open_uses(subject):
+            declared = self.registry.get(use.condition)
+            floor = declared and declared.floor(now)
+            if floor and use.version >= floor and action in (None, use.action):
+                found[use.condition] = use
+        return found
+
+    def accept_for(self, subject: str, action: str, *, condition: str, **shown) -> None:
+        """Record that *subject* accepted *condition* for one *action*. Under the lock,
+        once :meth:`rights` said that there is none yet."""
+        try:
+            self.answers.clear_uses()
+        except Exception:  # noqa: BLE001 - what is over is not in anybody's way
+            _logger.exception("enlace_auth: rights that are over cannot be removed")
+        use_ref = self.answers.mint_use(subject, condition, action=action)
+        self.answers.accept(subject, condition=condition, use_ref=use_ref, **shown)
+
+    def why_not_asked(self, condition: str, *, mode: str = "once") -> Optional[str]:
+        """Why nobody could be asked for *condition*, once for all or each time;
+        ``None`` when they can."""
         if self.ledger is None:
             return f"{condition}, but [auth.conditions] {self.problem}"
         declared = self.registry.get(condition)
         if declared is None:
             return f"{condition}, and no condition is declared by that name"
-        if declared.mode != "once":
-            return f"{condition}, which is asked each time: that cannot be required yet"
+        if declared.mode != mode:
+            return (
+                f"{condition}, which is asked each time: only require_use asks for it"
+                if mode == "once"
+                else f"{condition} each time, but it is asked once: use require"
+            )
         if declared.current(self.answers.now()) is None:
             return f"{condition}, and none of its versions is in force yet"
         return None
 
-    def _not_for(self, app: str, condition: str, *, kind: Optional[str]):
+    def _not_for(
+        self, app: str, condition: str, *, kind: Optional[str], mode: str = "once"
+    ) -> Optional[str]:
         """Why the code of *app* cannot require *condition*; ``None`` when it can."""
         if self.ledger is None:
             return self.why_not_asked(condition)
@@ -261,12 +329,16 @@ class AppConditions:
             )
         if kind is not None and declared.kind != kind:
             return f"{condition} as a {kind}, but it is declared as {declared.kind}"
-        return self.why_not_asked(condition)
+        return self.why_not_asked(condition, mode=mode)
 
-    def _refusal(self, app, conditions, asked: str, *, email) -> Optional[Refusal]:
-        """What *conditions* answer to whoever has the account *email*, or to nobody."""
+    def _refusal(
+        self, app, conditions, asked: str, *, email, action=None, uses=()
+    ) -> Optional[Refusal]:
+        """What *conditions* answer to whoever has the account *email*, or to nobody.
+        For one *action*, *uses* are the rights to it."""
         subject = self.subject(email) if email else None
-        decision = conditions.decide(subject, asked, allowed=True)
+        act = {} if action is None else {"action": action, "uses": uses}
+        decision = conditions.decide(subject, asked, allowed=True, **act)
         if decision.outcome == "allow":
             return None
         if decision.outcome == "pending":
@@ -278,6 +350,7 @@ class AppConditions:
                     app=app,
                     require=tuple(p.condition for p in decision.pending),
                     offer=tuple(p.condition for p in decision.offered),
+                    action=action,
                 ),
             )
         if decision.code == "sign_in":

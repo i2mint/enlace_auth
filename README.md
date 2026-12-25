@@ -236,7 +236,7 @@ It needs the `enlace_conditions` package, which is not on PyPI yet, and a key of
 - **When something is wrong** (no package, no key, a file or a rule that cannot be read), the apps with rules answer 503 and the others go on. The log says why. A rule for a name that is no app is only logged.
 - **An agreement signed on paper** is recorded in the dashboard (`/_admin/`, or `POST /_admin/api/papers/{email}`, after a `GET` that says which account that is): which agreement and version, the day it was signed, and the fingerprint (SHA-256) of the signed file. The ledger keeps those, with who recorded it (a keyed hash of their account) and when.
   - The file stays with the admin, who keeps it: nothing here knows where it is, so nothing here deletes it with the account.
-  - Only an agreement that stays once accepted (`kind = "agreement"`, not `revocable`), signed once those words were in force. What a person may take back is theirs to give. Nobody records a paper of their own.
+  - Only an agreement that stays once accepted (`kind = "agreement"`, not `revocable`), signed once those words were in force (give each later version its `effective_from`: without one, any day is taken). What a person may take back is theirs to give. Nobody records a paper of their own.
   - A record is never changed or removed there, the same paper recorded again changes nothing, and the same file under another day, or for another version of the agreement, is refused. To take away a wrong one, `enlace-auth forget-conditions` erases all that the account answered, which is then asked again (with `keep_facts` it erases nothing: run it with `--toml` and a copy of `platform.toml` that says `keep_facts = false`).
   - The person sees every paper recorded for them on `/auth/conditions`, when it was recorded, and that they can say it is wrong.
   - The admin sees the papers, not what the person answered on the page. The hash of an admin stays in what they recorded when their own account is deleted. Whether somebody may sign (a minor, say) is for the admin to check.
@@ -259,8 +259,22 @@ It needs the `enlace_conditions` package, which is not on PyPI yet, and a key of
   ```
 
   Whoever has not accepted gets the gate's own answer: a browser is sent to the page that asks for just that, anything else gets the 403 with `accept_url`. An app may name its own conditions (`notes.*`), and any that its rules name; another one, or one of the wrong kind, answers 503 and the log says why. `require_purposes` takes only conditions with `kind = "purpose"`: put it where the data is used, so that taking the consent back holds from the next request. A form that a page posts gets the 403 as JSON, like the path rules' own: ask on the page that holds the form too. If the app has a handler of its own for `HTTPException`, it must pass `exc.headers` on: the gate knows the refusal by them, and without them the person gets a bare refusal and is never asked (the log says so). Without FastAPI: `request.state.conditions.require("notes.ai")`, and answer with the `status_code` and the `headers` of the exception it raises; it is `None` when `[auth.conditions]` is off, which is a no. An app that runs in a process of its own (`mode = "process"`) has no `request.state` from the platform, so there these answer 503: use path rules.
+- **Asked each time.** A condition declared with `mode = "per_use"` is accepted for one act. The route asks right before it acts, once nothing else can refuse:
+
+  ```python
+  from enlace_auth.conditions import require_use
+
+  @app.post("/albums/{id}/publish")
+  def publish(id: int, request: Request):
+      ...                                                              # may they? is it complete?
+      require_use(request, "notes.publish", action=f"publish:{id}")    # the right is used up here
+      ...                                                              # publish it
+  ```
+
+  The page that sent the request gets the 403 with `accept_url`. It goes there with `&next=<its own address>` added, and sends its request again when the person is back: that goes through once. The right is for that person and that `action`, lasts an hour, and ends when they withdraw. The `action` is an id (letters, digits and `:._/-`) that the page shows, "For this one time only: publish:42". It is kept with the answer in the ledger, and whoever sees the address of the page that asks can read it: name nobody in it. An app may ask this for its own conditions only, and not in answer to a `GET` or a websocket (503, and the log says why). A path rule, a connector or an `accepted:` feature cannot ask each time.
+
+  So the ledger has a dated list of what each person accepted this way, for as long as the account is there: nothing in it expires. The person sees it on `/auth/conditions`. Your privacy notice has to say so. When the account is deleted, the list goes, or loses the `action`s with `keep_facts`.
 - **Connectors** (the authorization server below) carry a token and no session, so the gate cannot ask them. Name what they need for each one, in `[auth.oauth_server.resource_conditions]`: the person accepts it on the way to the consent screen. The page that asks names the connector when `resource_display_names` does, and "Don't connect" on it sends the application `error=access_denied`, as a no on the consent screen does. The rules of an app do not hold for its connector unless they are written there too, and a connector on a public app that has a rule gets 401, since nobody is signed in to accept it: write such an app's rules on the paths its pages use, not on `/`.
-- A condition asked each time (`mode = "per_use"`) cannot be used in a rule yet, nor required by an app's code (503).
 
 ### OAuth 2.1 authorization server (MCP connectors)
 

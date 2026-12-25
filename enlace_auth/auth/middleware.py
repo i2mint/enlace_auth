@@ -556,6 +556,7 @@ class PlatformAuthMiddleware:
             self._conditions,
             app=rule.app_id,
             email=email if isinstance(email, str) and email else None,
+            method=scope.get("method"),
         )
         scope["state"]["conditions"] = here
         asked = dict(scope)  # as it came: an app may write to its own
