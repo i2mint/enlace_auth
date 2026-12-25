@@ -44,6 +44,7 @@ _EN = {
     "mine_title": "What you accepted",
     "mine_none": "You have not been asked to accept anything.",
     "accepted_on": "Accepted on {day}, version {version}.",
+    "on_paper": "Signed on paper on {day}, version {version}. Recorded here by an administrator on {recorded}.",
     "lapsed": "Not accepted now.",
     "withdraw": "Withdraw",
     "account": "Your account",
@@ -75,6 +76,7 @@ _FR = {
     "mine_title": "Ce que vous avez accepté",
     "mine_none": "On ne vous a rien demandé d'accepter.",
     "accepted_on": "Accepté le {day}, version {version}.",
+    "on_paper": "Signé sur papier le {day}, version {version}. Enregistré ici par un administrateur le {recorded}.",
     "lapsed": "Non accepté à ce jour.",
     "withdraw": "Retirer",
     "account": "Votre compte",
@@ -231,11 +233,15 @@ def render_mine_page(*, lang: str, mine: Iterable[Mapping[str, Any]]) -> str:
     say = texts(lang)
     items = ""
     for c in mine:
+        paper = c.get("recorded_at")
+        state = say["on_paper" if paper else "accepted_on"] if c["accepted"] else None
         items += fill_template(
             '<section class="cond"><h2>{title}</h2><p>{state}</p>',
             title=c["title"] or c["condition"],
-            state=say["accepted_on"].format(day=c["at"][:10], version=c["version"])
-            if c["accepted"]
+            state=state.format(
+                day=c["at"][:10], version=c["version"], recorded=(paper or "")[:10]
+            )
+            if state
             else say["lapsed"],
         )
         if c["accepted"] and c["revocable"]:

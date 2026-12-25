@@ -24,6 +24,9 @@ Endpoints (all under ``/_admin/api/``):
 - ``POST   /handles/blocked`` — block a name nobody holds publicly
 - ``DELETE /handles/blocked/{handle}`` — lift a block
 
+With ``[auth.conditions]`` on, :mod:`enlace_auth.conditions.admin` adds ``/papers``:
+agreements that were signed on paper.
+
 A minimal HTML dashboard is also mounted at ``GET /_admin/`` (and
 ``/_admin/index.html``); it consumes the JSON endpoints above. The HTML
 lives next to this file at ``static/index.html`` and is served via
@@ -51,6 +54,7 @@ import logging
 import threading
 import time
 from collections.abc import Iterable, Mapping, MutableMapping
+from functools import partial
 from importlib.resources import files
 from typing import Annotated, Any, Optional
 
@@ -144,6 +148,41 @@ class _CreateGrantBody(EndDateBody):
     app_id: str
     email: _NamedAddress
     note: Optional[str] = None
+
+
+def admin_check(admin_emails: Iterable[str]):
+    """``require_admin(request) -> email``: the admin who asks, in lower case, or 403.
+
+    Defense in depth: the gate should have refused anybody else already, but a
+    misconfigured access rule shouldn't expose admin.
+    """
+    admins = frozenset(e.lower() for e in admin_emails)
+
+    def require_admin(request: Request) -> str:
+        email = getattr(request.state, "user_email", None) or ""
+        if email.lower() not in admins:
+            raise HTTPException(status_code=403, detail="Admin only")
+        return email.lower()
+
+    return require_admin
+
+
+def account_key(email: str, user_store: Mapping) -> str:
+    """The key of the account a path's *email* names, in either spelling.
+
+    A punycode domain and its Unicode form are one mailbox; the admin may
+    type either, while the account is keyed in the one that made it. An
+    exact match wins. Falls back to the lowercased path (then a 404).
+    """
+    return resolve_account(email, user_store.__contains__) or email.lower()
+
+
+def existing_account(email: str, user_store: Mapping) -> str:
+    """The key of the account that *email* names (:func:`account_key`), or 404."""
+    target = account_key(email, user_store)
+    if target not in user_store:
+        raise HTTPException(status_code=404, detail="User not found")
+    return target
 
 
 def make_admin_router(
@@ -299,13 +338,7 @@ def make_admin_router(
 
     router = APIRouter(prefix="/_admin/api", route_class=RefusalRoute)
 
-    def _require_admin(request: Request) -> str:
-        email = getattr(request.state, "user_email", None) or ""
-        if email.lower() not in admin_set:
-            # Defense in depth — the middleware should have already blocked
-            # this, but a misconfigured access rule shouldn't expose admin.
-            raise HTTPException(status_code=403, detail="Admin only")
-        return email.lower()
+    _require_admin = admin_check(admin_set)
 
     @router.get("/users")
     async def list_users(request: Request) -> dict[str, Any]:
@@ -361,14 +394,7 @@ def make_admin_router(
             ) from None
         return {"ok": True, "email": email}
 
-    def _account_key(email: str) -> str:
-        """The key of the account a path's *email* names, in either spelling.
-
-        A punycode domain and its Unicode form are one mailbox; the admin may
-        type either, while the account is keyed in the one that made it. An
-        exact match wins. Falls back to the lowercased path (then a 404).
-        """
-        return resolve_account(email, user_store.__contains__) or email.lower()
+    _account_key = partial(account_key, user_store=user_store)
 
     #: Held from the look for another admin to the end of what was decided on it: two
     #: admins who remove each other at once would leave none.
@@ -433,11 +459,7 @@ def make_admin_router(
         failed = sorted(what for what, n in removed.items() if n is None)
         return {"ok": not failed, "email": target, "removed": removed, "failed": failed}
 
-    def _existing_account(email: str) -> str:
-        target = _account_key(email)
-        if target not in user_store:
-            raise HTTPException(status_code=404, detail="User not found")
-        return target
+    _existing_account = partial(existing_account, user_store=user_store)
 
     @router.post("/users/{email}/sign-out")
     async def sign_out_everywhere(email: str, request: Request) -> dict[str, Any]:

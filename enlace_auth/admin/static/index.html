@@ -69,6 +69,10 @@
     margin-right: 6px;
   }
   .row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .field { display: flex; flex-direction: column; gap: 4px; color: var(--muted); font-size: 13px; max-width: 100%; }
+  .field select, .field input[type=date] { font-size: 14px; padding: 5px 8px; max-width: 100%;
+    border: 1px solid var(--border); border-radius: 5px; }
+  #papers-section .row { align-items: flex-end; margin-bottom: 12px; }
   .flash {
     padding: 8px 12px;
     border-radius: 5px;
@@ -161,6 +165,26 @@
   </div>
   <table id="blocked">
     <thead><tr><th>Username</th><th>Since</th><th>Reason</th><th class="actions">Actions</th></tr></thead>
+    <tbody></tbody>
+  </table>
+</section>
+
+<section id="papers-section" hidden>
+  <h2>Agreements signed on paper</h2>
+  <p class="muted-line">The file stays on this device: only its fingerprint (SHA-256) is recorded, with the day it was signed, who records it and when. Keep the file: without it the fingerprint proves nothing. A record cannot be changed or removed here.</p>
+  <div class="row">
+    <label class="field">Account <input id="p-email" type="email" placeholder="account email" autocomplete="off" /></label>
+    <button id="p-show" class="ghost">Show its papers</button>
+  </div>
+  <div class="row">
+    <label class="field">Agreement <select id="p-condition"></select></label>
+    <label class="field">Version <select id="p-version"></select></label>
+    <label class="field">Signed on <input id="p-signed" type="date" /></label>
+    <label class="field">Signed file <input id="p-file" type="file" /></label>
+    <button id="p-record">Record</button>
+  </div>
+  <table id="papers">
+    <thead><tr><th>Agreement</th><th>Signed on</th><th>Recorded</th><th>Counts now</th></tr></thead>
     <tbody></tbody>
   </table>
 </section>
@@ -699,9 +723,103 @@ document.querySelector("#blocked").addEventListener("click", async (ev) => {
   }
 });
 
+// -- Agreements signed on paper ([auth.conditions])
+let agreements = [];
+const paperField = (name) => document.getElementById("p-" + name);
+const choices = (options) => options.map(
+  ([value, text]) => `<option value="${escapeHtml(value)}">${escapeHtml(text)}</option>`
+).join("");
+
+async function loadAgreements() {
+  const section = document.getElementById("papers-section");
+  try {
+    agreements = (await api("GET", "/papers")).agreements;
+  } catch (e) {
+    agreements = [];  // conditions are off on this platform (404)
+  }
+  section.hidden = !agreements.length;
+  paperField("condition").innerHTML = choices(agreements.map(a => {
+    const title = a.versions[a.versions.length - 1].title;
+    return [a.condition, title ? `${title} (${a.condition})` : a.condition];
+  }));
+  showVersions();
+}
+
+function showVersions() {
+  const chosen = agreements.find(a => a.condition === paperField("condition").value);
+  const versions = chosen ? chosen.versions.map(v => v.version).reverse() : [];
+  paperField("version").innerHTML = choices(versions.map(v => [v, v]));
+}
+paperField("condition").addEventListener("change", showVersions);
+
+function showPapers(answer) {
+  const rows = answer.papers.map(p => `
+    <tr>
+      <td>${escapeHtml(p.title || p.condition)}, version ${escapeHtml(p.version)}<br /><code>${escapeHtml(p.file.slice(0, 19))}…</code></td>
+      <td>${escapeHtml(p.signed_on)}</td>
+      <td>${escapeHtml((p.recorded_at || "").slice(0, 10))} by ${p.recorded_by ? `<code>${escapeHtml(p.recorded_by)}</code>` : "somebody who is not an admin now"}</td>
+      <td>${p.counts ? '<span class="badge active">yes</span>' : '<span class="badge expired">no: taken back since, or the words have changed</span>'}</td>
+    </tr>`);
+  document.querySelector("#papers tbody").innerHTML = rows.join("") ||
+    `<tr><td colspan="4" style="color:var(--muted)">No paper is recorded for ${escapeHtml(answer.email)}.</td></tr>`;
+}
+
+async function sha256Of(file) {
+  if (!(window.crypto && crypto.subtle)) {
+    throw new Error("this browser reads a file's fingerprint only on an https page");
+  }
+  if (!file.size) throw new Error("this file is empty");
+  const hash = await crypto.subtle.digest("SHA-256", await file.arrayBuffer());
+  return [...new Uint8Array(hash)].map(b => b.toString(16).padStart(2, "0")).join("");
+}
+
+paperField("show").addEventListener("click", async () => {
+  const email = paperField("email").value.trim();
+  if (!email) {
+    flash("Account email required.", false);
+    return;
+  }
+  try {
+    showPapers(await api("GET", `/papers/${encodeURIComponent(email)}`));
+  } catch (e) {
+    flash("Its papers cannot be shown: " + e.message, false);
+  }
+});
+
+paperField("record").addEventListener("click", async () => {
+  const email = paperField("email").value.trim();
+  const file = paperField("file").files[0];
+  const signedOn = paperField("signed").value;  // empty too for a day typed in part
+  if (!email || !file || !signedOn) {
+    flash("Account email, the day it was signed and the signed file required.", false);
+    return;
+  }
+  const button = paperField("record");
+  button.disabled = true;
+  try {
+    const paper = {
+      condition: paperField("condition").value,
+      version: Number(paperField("version").value),
+      signed_on: signedOn,
+      file_sha256: await sha256Of(file),
+    };
+    if (!confirm(
+      `Record that ${email} signed "${paper.condition}", version ${paper.version}, on ${signedOn}?\n\n` +
+      `File: ${file.name}\n\nThis cannot be changed or removed afterwards.`)) return;
+    showPapers(await api("POST", `/papers/${encodeURIComponent(email)}`, paper));
+    flash(`Recorded for ${email}. Keep the file.`);
+    paperField("file").value = "";
+  } catch (e) {
+    flash("Not recorded: " + e.message, false);
+  } finally {
+    button.disabled = false;
+  }
+});
+
 loadWhoami();
 loadUsers();
 loadHandles();
+loadAgreements();
 loadApps();
 </script>
 </body>

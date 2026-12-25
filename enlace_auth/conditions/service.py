@@ -169,6 +169,12 @@ class AppConditions:
                 "enlace_auth: [auth.signup] terms_condition %r: %s", condition, problem
             )
 
+    @property
+    def keeps_papers(self) -> bool:
+        """Whether the installed ``enlace_conditions`` can list what was signed on
+        paper. An older one cannot, and everything else goes on without."""
+        return hasattr(self.answers, "papers")
+
     # --- the gate
 
     def check(

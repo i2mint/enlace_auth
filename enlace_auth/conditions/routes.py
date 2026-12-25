@@ -204,8 +204,19 @@ def make_conditions_router(
         now = registry[condition].current(answers.now()).version
         return before is not None and before < now
 
+    def _recorded(subject: str) -> dict[str, Optional[str]]:
+        """When each paper of theirs was recorded, by the name of its fact."""
+        if not conditions.keeps_papers:
+            return {}
+        try:
+            papers = answers.papers(subject)
+        except (UnreadableLedger, OSError):  # where they stand was worked out before
+            _logger.exception("enlace_auth: the papers of an account cannot be read")
+            return {}
+        return {p.fact.event_id: p.fact.recorded_at for p in papers}
+
     def _mine(subject: str, languages: Iterable[str]) -> list[dict[str, Any]]:
-        out = []
+        out, recorded = [], _recorded(subject)
         for name, stands in sorted(_standing(subject).items()):
             condition = registry.get(name)
             if condition is None:
@@ -223,6 +234,8 @@ def make_conditions_router(
                     "at": stands.at,
                     "accepted": answers.has_accepted(subject, name),
                     "revocable": condition.revocable,
+                    #: When it was recorded, for what was signed on paper; else null.
+                    "recorded_at": recorded.get(stands.event_id),
                 }
             )
         return out
