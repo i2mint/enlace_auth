@@ -73,7 +73,7 @@ mode 0600) and reuses it thereafter, so tokens stay verifiable across restarts.
 Signs JWTs (RS256) and publishes the public half as a one-key JWKS for the
 connector’s verifier to fetch.
 
-### enlace_auth.auth.oauth_server.make_oauth_server_router(`*`, session_store, signing_key, cookie_name, session_max_age, client_store, code_store, keys, issuer=None, refresh_store=None, claim_once=None, release_claim=None, consent_claim_once=None, is_active=None, access_token_ttl=3600, refresh_token_ttl=2592000, refresh_reuse_grace=60, refresh_reuse_detection=86400, refresh_family_max_lifetime=7776000, client_ttl=15552000, code_ttl=120, consent_ttl=600, scopes_supported=('mcp:read',), require_consent=True, resource_allowlist=None, allow_unlisted_resources=False, resource_display_names=None, conditions=None, current_identity=None, login_url=None, may_authorize=None)
+### enlace_auth.auth.oauth_server.make_oauth_server_router(`*`, session_store, signing_key, cookie_name, session_max_age, client_store, code_store, keys, issuer=None, refresh_store=None, claim_once=None, release_claim=None, consent_claim_once=None, is_active=None, access_token_ttl=3600, refresh_token_ttl=2592000, refresh_reuse_grace=60, refresh_reuse_detection=86400, refresh_family_max_lifetime=7776000, client_ttl=15552000, code_ttl=120, consent_ttl=600, scopes_supported=('mcp:read',), require_consent=True, resource_allowlist=None, allow_unlisted_resources=False, resource_display_names=None, conditions=None, current_identity=None, login_url=None, may_authorize=None, cookie_domain=None)
 
 Build the OAuth 2.1 authorization-server router (see the module docstring).
 
@@ -81,6 +81,10 @@ Build the OAuth 2.1 authorization-server router (see the module docstring).
 derived from each request’s base URL (so the same code serves any domain). The
 consent step reuses the platform session — an unauthenticated `/authorize`
 redirects to `/auth/login` and returns.
+
+*cookie_domain* is the platform’s `[auth] cookie_domain`: an app host under it
+also receives the session, but the consent page is the issuer’s alone, so a request
+for it on an app host is sent there, and a decision posted to one is refused.
 
 *refresh_store* backs the `refresh_token` grant. Supply it and clients renew
 their own access tokens in the background, unattended; omit it and this server

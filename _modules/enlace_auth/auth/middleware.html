@@ -41,7 +41,7 @@
   <link rel="preload" as="script" href="../../../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../../../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../../../_static/documentation_options.js?v=3b84622e"></script>
+    <script src="../../../_static/documentation_options.js?v=d39ec1ec"></script>
     <script src="../../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -411,7 +411,7 @@ window.runMermaid = runMermaid;</script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.1.137" />
+  <meta name="docsearch:version" content="0.1.138" />
   
     
     <script src="../../../_static/searchtools.js"></script>
@@ -767,7 +767,9 @@ window.runMermaid = runMermaid;</script>
 <span class="kn">from</span><span class="w"> </span><span class="nn">__future__</span><span class="w"> </span><span class="kn">import</span> <span class="n">annotations</span>
 
 <span class="kn">import</span><span class="w"> </span><span class="nn">logging</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">re</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">dataclasses</span><span class="w"> </span><span class="kn">import</span> <span class="n">dataclass</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">itertools</span><span class="w"> </span><span class="kn">import</span> <span class="n">accumulate</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">types</span><span class="w"> </span><span class="kn">import</span> <span class="n">MappingProxyType</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Any</span><span class="p">,</span> <span class="n">Callable</span><span class="p">,</span> <span class="n">Iterable</span><span class="p">,</span> <span class="n">Mapping</span><span class="p">,</span> <span class="n">Optional</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">urllib.parse</span><span class="w"> </span><span class="kn">import</span> <span class="n">unquote</span>
@@ -1014,19 +1016,67 @@ window.runMermaid = runMermaid;</script>
     <span class="k">return</span> <span class="kc">None</span>
 
 
-<span class="k">def</span><span class="w"> </span><span class="nf">_host_only_clears</span><span class="p">(</span><span class="n">scope</span><span class="p">,</span> <span class="n">cookie_domain</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">],</span> <span class="n">name</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">]:</span>
-<span class="w">    </span><span class="sd">"""What ends a host-only *name* cookie on an app host that sends its visitor away.</span>
+<span class="c1">#: How many segments of a refused page's path a hidden cookie is looked for under, and</span>
+<span class="c1">#: how many bytes of ``Set-Cookie`` that may take (a proxy's buffer can be 4 KB). What</span>
+<span class="c1">#: this does not reach is stopped by the sign-in page, which sends nobody back twice.</span>
+<span class="n">_CLEAR_DEPTH</span> <span class="o">=</span> <span class="mi">4</span>
+<span class="n">_CLEAR_BYTES</span> <span class="o">=</span> <span class="mi">3000</span>
+<span class="n">_COOKIE_PATH</span> <span class="o">=</span> <span class="n">re</span><span class="o">.</span><span class="n">compile</span><span class="p">(</span><span class="sa">r</span><span class="s2">"[A-Za-z0-9._~%!$&amp;'()*+,=:@/-]+"</span><span class="p">)</span>
 
-<span class="sd">    One from before *cookie_domain* was set is sent ahead of the domain's own, and the</span>
-<span class="sd">    gate reads the first. When it no longer opens the app, the parent, where the person</span>
-<span class="sd">    is signed in, sends them straight back, and so on without end. Only this host can</span>
-<span class="sd">    clear it. The domain's cookie is another one, and stays.</span>
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_cookie_paths</span><span class="p">(</span><span class="n">scope</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">]:</span>
+<span class="w">    </span><span class="sd">"""Every ``Path`` a cookie sent with this request can have, but the deepest.</span>
+
+<span class="sd">    &gt;&gt;&gt; _cookie_paths({"raw_path": b"/notes/page"})</span>
+<span class="sd">    ['/', '/notes', '/notes/', '/notes/page', '/notes/page/']</span>
 <span class="sd">    """</span>
-    <span class="k">if</span> <span class="n">name</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">_get_cookies</span><span class="p">(</span><span class="n">scope</span><span class="p">)</span> <span class="ow">or</span> <span class="ow">not</span> <span class="n">_sign_in_origins</span><span class="p">(</span><span class="n">scope</span><span class="p">,</span> <span class="n">cookie_domain</span><span class="p">):</span>
-        <span class="k">return</span> <span class="p">[]</span>
-    <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.auth.cookie_policy</span><span class="w"> </span><span class="kn">import</span> <span class="n">CookiePolicy</span>
+    <span class="n">raw</span> <span class="o">=</span> <span class="p">(</span><span class="n">scope</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"raw_path"</span><span class="p">)</span> <span class="ow">or</span> <span class="sa">b</span><span class="s2">"/"</span><span class="p">)</span><span class="o">.</span><span class="n">decode</span><span class="p">(</span><span class="s2">"latin-1"</span><span class="p">)</span><span class="o">.</span><span class="n">partition</span><span class="p">(</span><span class="s2">"?"</span><span class="p">)[</span><span class="mi">0</span><span class="p">]</span>
+    <span class="n">paths</span> <span class="o">=</span> <span class="p">[</span><span class="s2">"/"</span><span class="p">]</span>
+    <span class="k">for</span> <span class="n">segment</span> <span class="ow">in</span> <span class="n">raw</span><span class="o">.</span><span class="n">split</span><span class="p">(</span><span class="s2">"/"</span><span class="p">)[</span><span class="mi">1</span> <span class="p">:</span> <span class="n">_CLEAR_DEPTH</span> <span class="o">+</span> <span class="mi">1</span><span class="p">]:</span>
+        <span class="n">here</span> <span class="o">=</span> <span class="n">paths</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">]</span> <span class="o">+</span> <span class="n">segment</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="n">segment</span> <span class="ow">or</span> <span class="ow">not</span> <span class="n">_COOKIE_PATH</span><span class="o">.</span><span class="n">fullmatch</span><span class="p">(</span><span class="n">here</span><span class="p">):</span>
+            <span class="k">break</span>
+        <span class="n">paths</span> <span class="o">+=</span> <span class="p">[</span><span class="n">here</span><span class="p">,</span> <span class="n">here</span> <span class="o">+</span> <span class="s2">"/"</span><span class="p">]</span>
+    <span class="k">return</span> <span class="n">paths</span>
 
-    <span class="k">return</span> <span class="n">CookiePolicy</span><span class="p">(</span><span class="n">secure</span><span class="o">=</span><span class="n">_is_https</span><span class="p">(</span><span class="n">scope</span><span class="p">))</span><span class="o">.</span><span class="n">clear_headers</span><span class="p">(</span><span class="n">name</span><span class="p">)</span>
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_stale_cookie_clears</span><span class="p">(</span><span class="n">scope</span><span class="p">,</span> <span class="n">cookie_domain</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">],</span> <span class="n">name</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">]:</span>
+<span class="w">    </span><span class="sd">"""What ends the *name* cookie that this host refuses, on its way to the sign-in.</span>
+
+<span class="sd">    The gate reads the first cookie of a name. When that one no longer opens the app and</span>
+<span class="sd">    hides a good one behind it, the parent, where the person is signed in, sends them</span>
+<span class="sd">    straight back, and so on without end. One from before *cookie_domain* was set is</span>
+<span class="sd">    host-only. When the request carries several, the first can also have a</span>
+<span class="sd">    longer path or another ``Domain``, so every place it can have come from is cleared,</span>
+<span class="sd">    except the one sign-in uses: ``Path=/`` on *cookie_domain*, which always stays.</span>
+<span class="sd">    """</span>
+    <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.auth.cookie_policy</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
+        <span class="n">CookiePolicy</span><span class="p">,</span>
+        <span class="n">cookies_named</span><span class="p">,</span>
+        <span class="n">host_within</span><span class="p">,</span>
+        <span class="n">request_host</span><span class="p">,</span>
+    <span class="p">)</span>
+
+    <span class="n">headers</span> <span class="o">=</span> <span class="n">scope</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"headers"</span><span class="p">,</span> <span class="p">[])</span>
+    <span class="n">host</span><span class="p">,</span> <span class="n">carried</span> <span class="o">=</span> <span class="n">request_host</span><span class="p">(</span><span class="n">headers</span><span class="p">),</span> <span class="nb">len</span><span class="p">(</span><span class="n">cookies_named</span><span class="p">(</span><span class="n">headers</span><span class="p">,</span> <span class="n">name</span><span class="p">))</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="n">carried</span> <span class="ow">or</span> <span class="ow">not</span> <span class="n">cookie_domain</span> <span class="ow">or</span> <span class="ow">not</span> <span class="n">host_within</span><span class="p">(</span><span class="n">host</span><span class="p">,</span> <span class="n">cookie_domain</span><span class="p">):</span>
+        <span class="k">return</span> <span class="p">[]</span>
+    <span class="n">secure</span> <span class="o">=</span> <span class="n">_is_https</span><span class="p">(</span><span class="n">scope</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">carried</span> <span class="o">==</span> <span class="mi">1</span><span class="p">:</span>
+        <span class="c1"># Nothing is hidden. On the parent, signing in replaces it.</span>
+        <span class="k">return</span> <span class="p">[]</span> <span class="k">if</span> <span class="n">host</span> <span class="o">==</span> <span class="n">cookie_domain</span> <span class="k">else</span> <span class="n">CookiePolicy</span><span class="p">(</span><span class="n">secure</span><span class="p">)</span><span class="o">.</span><span class="n">clear_headers</span><span class="p">(</span><span class="n">name</span><span class="p">)</span>
+    <span class="n">labels</span> <span class="o">=</span> <span class="n">host</span><span class="o">.</span><span class="n">split</span><span class="p">(</span><span class="s2">"."</span><span class="p">)</span>
+    <span class="n">domains</span> <span class="o">=</span> <span class="p">[</span><span class="s2">"."</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">labels</span><span class="p">[</span><span class="n">i</span><span class="p">:])</span> <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="nb">len</span><span class="p">(</span><span class="n">labels</span><span class="p">)</span> <span class="o">-</span> <span class="mi">1</span><span class="p">)]</span>
+    <span class="n">clears</span> <span class="o">=</span> <span class="p">[]</span>
+    <span class="k">for</span> <span class="n">path</span> <span class="ow">in</span> <span class="n">_cookie_paths</span><span class="p">(</span><span class="n">scope</span><span class="p">):</span>
+        <span class="n">clears</span> <span class="o">+=</span> <span class="n">CookiePolicy</span><span class="p">(</span><span class="n">secure</span><span class="p">)</span><span class="o">.</span><span class="n">clear_headers</span><span class="p">(</span><span class="n">name</span><span class="p">,</span> <span class="n">path</span><span class="o">=</span><span class="n">path</span><span class="p">)</span>
+        <span class="n">clears</span> <span class="o">+=</span> <span class="p">[</span>
+            <span class="n">CookiePolicy</span><span class="p">(</span><span class="n">secure</span><span class="p">,</span> <span class="n">domain</span><span class="p">)</span><span class="o">.</span><span class="n">clear_headers</span><span class="p">(</span><span class="n">name</span><span class="p">,</span> <span class="n">path</span><span class="o">=</span><span class="n">path</span><span class="p">)[</span><span class="mi">1</span><span class="p">]</span>
+            <span class="k">for</span> <span class="n">domain</span> <span class="ow">in</span> <span class="n">domains</span>
+            <span class="k">if</span> <span class="p">(</span><span class="n">path</span><span class="p">,</span> <span class="n">domain</span><span class="p">)</span> <span class="o">!=</span> <span class="p">(</span><span class="s2">"/"</span><span class="p">,</span> <span class="n">cookie_domain</span><span class="p">)</span>
+        <span class="p">]</span>
+    <span class="n">room</span> <span class="o">=</span> <span class="n">accumulate</span><span class="p">(</span><span class="nb">len</span><span class="p">(</span><span class="s2">"set-cookie: "</span><span class="p">)</span> <span class="o">+</span> <span class="nb">len</span><span class="p">(</span><span class="n">c</span><span class="p">)</span> <span class="o">+</span> <span class="mi">2</span> <span class="k">for</span> <span class="n">c</span> <span class="ow">in</span> <span class="n">clears</span><span class="p">)</span>
+    <span class="k">return</span> <span class="p">[</span><span class="n">c</span> <span class="k">for</span> <span class="n">c</span><span class="p">,</span> <span class="n">used</span> <span class="ow">in</span> <span class="nb">zip</span><span class="p">(</span><span class="n">clears</span><span class="p">,</span> <span class="n">room</span><span class="p">)</span> <span class="k">if</span> <span class="n">used</span> <span class="o">&lt;=</span> <span class="n">_CLEAR_BYTES</span><span class="p">]</span>
 
 
 <span class="k">def</span><span class="w"> </span><span class="nf">_redirect_target</span><span class="p">(</span>
@@ -1490,7 +1540,7 @@ window.runMermaid = runMermaid;</script>
                 <span class="n">target</span> <span class="o">=</span> <span class="n">_redirect_target</span><span class="p">(</span>
                     <span class="n">scope</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">_login_redirect</span><span class="p">,</span> <span class="n">cookie_domain</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">_cookie_domain</span>
                 <span class="p">)</span>
-            <span class="n">clears</span> <span class="o">=</span> <span class="n">_host_only_clears</span><span class="p">(</span><span class="n">scope</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">_cookie_domain</span><span class="p">,</span> <span class="n">refused</span><span class="p">)</span>
+            <span class="n">clears</span> <span class="o">=</span> <span class="n">_stale_cookie_clears</span><span class="p">(</span><span class="n">scope</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">_cookie_domain</span><span class="p">,</span> <span class="n">refused</span><span class="p">)</span>
             <span class="k">await</span> <span class="n">_send_redirect</span><span class="p">(</span><span class="n">send</span><span class="p">,</span> <span class="n">target</span><span class="p">,</span> <span class="n">set_cookies</span><span class="o">=</span><span class="n">clears</span><span class="p">)</span>
             <span class="k">return</span>
         <span class="k">await</span> <span class="n">_send_json_response</span><span class="p">(</span>
