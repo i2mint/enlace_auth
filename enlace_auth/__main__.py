@@ -1327,6 +1327,9 @@ def features(
     if asks:
         out["accepted_in"] = str(ledger_folder(auth.stores.path))
     if email:
+        if any(":" in e for audience in table.values() for e in audience):
+            # A resolver is told the account's own name, as the gate tells it.
+            email = _account_named(email, auth.stores.path)
         if asks and conditions.ledger is not None:
             email, answered, problem = _who_accepted(
                 email, conditions, auth.stores.path
@@ -1335,9 +1338,6 @@ def features(
                 problems.append(problem)
             else:
                 out["answers_on_record"] = answered
-        elif any(":" in e for audience in table.values() for e in audience):
-            # A resolver is told the account's own name, as the gate tells it.
-            email = _account_named(email, auth.stores.path)
         groups_of = user_groups_resolver(auth.groups, platform_admin_emails(auth))
         principal = Principal(email, frozenset(groups_of(email)))
         out["email"] = email

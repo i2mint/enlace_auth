@@ -17,7 +17,12 @@ from starlette.testclient import TestClient
 
 from enlace_auth import plugin as auth_plugin
 from enlace_auth.config import AuthConfig
-from enlace_auth.features import Principal, admits
+from enlace_auth.features import (
+    Principal,
+    admits,
+    enabled_features,
+    parse_features,
+)
 from enlace_auth.plugin import feature_resolvers
 from tests.test_admin import _SIGNING_KEY, _csrf, _register
 
@@ -123,6 +128,11 @@ text = "yes"
 """
 
 
+class Tier:
+    def __call__(self, value, principal, key):
+        return True
+
+
 @pytest.fixture
 def make_platform(tmp_path, monkeypatch):
     """``make(**auth)``: a platform with one app, and ``shop_billing`` installed."""
@@ -132,6 +142,7 @@ def make_platform(tmp_path, monkeypatch):
     (packages / "shop_script.py").write_text("raise SystemExit('usage: ...')\n")
     monkeypatch.syspath_prepend(packages)
     monkeypatch.setenv("ENLACE_SIGNING_KEY", _SIGNING_KEY)
+    monkeypatch.setattr("enlace_auth.features._last_said", {})
     app = tmp_path / "apps" / "notes"
     app.mkdir(parents=True)
     (app / "server.py").write_text(_SERVER)
@@ -285,6 +296,40 @@ def test_an_answer_that_is_no_boolean_is_said_once_in_a_while(caplog, monkeypatc
     assert len(said()) == 1
 
 
+@pytest.mark.parametrize("wrong", [["no tier max"], ValueError("no"), True, b"no"])
+def test_an_objection_that_is_no_text_leaves_the_entry_out_too(wrong):
+    class Kind(Tier):
+        def problem(self, value, key):
+            return wrong
+
+    table, [said] = parse_features({"x": "tier:max"}, rings={}, kinds={"tier": Kind()})
+    assert table == {"x": ()} and type(wrong).__name__ in said
+
+
+@pytest.mark.parametrize("nothing", [None, "", False, []])
+def test_an_empty_answer_is_no_objection(nothing):
+    class Kind(Tier):
+        def problem(self, value, key):
+            return nothing
+
+    table, said = parse_features({"x": "tier:max"}, rings={}, kinds={"tier": Kind()})
+    assert (table, said) == ({"x": ("tier:max",)}, [])
+
+
+def test_once_that_gives_no_resolver_is_said(caplog, monkeypatch):
+    monkeypatch.setattr("enlace_auth.features._last_said", {})
+
+    class Kind(Tier):
+        def once(self, principal):
+            return None
+
+    on = enabled_features(
+        {"x": ("tier:pro",)}, Principal(ANN), app="notes", resolvers={"tier": Kind()}
+    )
+    assert on == frozenset()
+    assert "the resolver of 'tier' failed (TypeError)" in caplog.text
+
+
 def test_the_kind_that_ships_cannot_be_replaced_from_code_either():
     with pytest.raises(ValueError, match="built in"):
         feature_resolvers(named={"accepted": "shop_billing:has_tier"})
@@ -324,10 +369,14 @@ def test_the_command_answers_as_the_server(make_platform, tmp_path, capsys):
     out = ask("shop_billing:has_tier")
     assert out["enabled"] == ["all", "studio"] and out["problems"] == []
     # Written another way, it is the same account: the resolver is told its own name.
-    sys.modules["shop_billing"].asked.clear()
-    out = ask("shop_billing:has_tier", email=" Ann@X.io")
-    assert (out["email"], out["enabled"]) == (ANN, ["all", "studio"])
-    assert {who for _, who, _ in sys.modules["shop_billing"].asked} == {ANN}
+    app = tmp_path / "apps" / "notes" / "app.toml"
+    for more in ("", 'album = "accepted:notes.family"\n'):
+        app.write_text(_FEATURES + more)
+        sys.modules["shop_billing"].asked.clear()
+        out = ask("shop_billing:has_tier", email=" Ann@X.io")
+        assert (out["email"], out["enabled"]) == (ANN, ["all", "studio"])
+        assert {who for _, who, _ in sys.modules["shop_billing"].asked} == {ANN}
+    app.write_text(_FEATURES)
     out = ask("shop_billing:text")
     assert out["enabled"] == ["all"]
     assert all("is not callable; it admits nobody" in p for p in out["problems"])

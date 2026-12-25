@@ -364,9 +364,13 @@ def _resolver_problem(resolver, value: str, key: tuple) -> Optional[str]:
     """What *resolver* says against an entry of its kind; ``None`` for nothing."""
     problem_of = getattr(resolver, "problem", None)
     wrong = problem_of(value, key) if problem_of else None
-    if wrong is None or isinstance(wrong, str):
-        return wrong or None
-    raise TypeError("a problem is a text")
+    if inspect.isawaitable(wrong):
+        raise TypeError("problem() is async: it has said nothing yet")
+    if not wrong:
+        return None
+    if isinstance(wrong, str):
+        return wrong
+    return f"its resolver says so, with a {type(wrong).__name__} and not a text"
 
 
 def _say(kind: str, key: tuple, wrong: str) -> None:
@@ -499,7 +503,10 @@ class _OneReading(dict):
         if kind not in self:
             resolver = self._resolvers.get(kind, default)
             once = getattr(resolver, "once", None)
-            self[kind] = once(self._principal) if once else resolver
+            found = once(self._principal) if once else resolver
+            if once and not callable(found):
+                raise TypeError("once() gave no resolver")
+            self[kind] = found
         return self[kind]
 
 
