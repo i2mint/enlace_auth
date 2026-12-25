@@ -44,7 +44,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../_static/documentation_options.js?v=1513c57e"></script>
+    <script src="../_static/documentation_options.js?v=8693cb0d"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -58,7 +58,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.1.140" />
+  <meta name="docsearch:version" content="0.1.142" />
   
     
     <script src="../_static/searchtools.js"></script>
@@ -350,6 +350,7 @@
 </ul>
 </details></li>
 <li class="toctree-l2 current active has-children"><a class="reference internal" href="enlace_auth.conditions.html">enlace_auth.conditions</a><details open="open"><summary><span class="toctree-toggle" role="presentation"><i class="fa-solid fa-chevron-down"></i></span></summary><ul class="current">
+<li class="toctree-l3"><a class="reference internal" href="enlace_auth.conditions.admin.html">enlace_auth.conditions.admin</a></li>
 <li class="toctree-l3"><a class="reference internal" href="enlace_auth.conditions.backend.html">enlace_auth.conditions.backend</a></li>
 <li class="toctree-l3"><a class="reference internal" href="enlace_auth.conditions.connectors.html">enlace_auth.conditions.connectors</a></li>
 <li class="toctree-l3"><a class="reference internal" href="enlace_auth.conditions.pages.html">enlace_auth.conditions.pages</a></li>
@@ -621,6 +622,13 @@ account’s date still tells which one it was, once the condition can be read.</
 </dl>
 </dd></dl>
 
+<dl class="py property">
+<dt class="sig sig-object py" id="enlace_auth.conditions.service.AppConditions.lists_papers">
+<span class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">lists_papers</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><span class="pre">bool</span></a></span><a class="headerlink" href="#enlace_auth.conditions.service.AppConditions.lists_papers" title="Link to this definition">#</a></dt>
+<dd><p>Whether the installed <code class="docutils literal notranslate"><span class="pre">enlace_conditions</span></code> can list what was signed on
+paper. An older one cannot, and everything else goes on without.</p>
+</dd></dl>
+
 <dl class="py attribute">
 <dt class="sig sig-object py" id="enlace_auth.conditions.service.AppConditions.lock">
 <span class="sig-name descname"><span class="pre">lock</span></span><a class="headerlink" href="#enlace_auth.conditions.service.AppConditions.lock" title="Link to this definition">#</a></dt>
@@ -882,6 +890,7 @@ if there is one.</p>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.conditions.service.AppConditions.check"><code class="docutils literal notranslate"><span class="pre">AppConditions.check()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.conditions.service.AppConditions.check_terms"><code class="docutils literal notranslate"><span class="pre">AppConditions.check_terms()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.conditions.service.AppConditions.in_force"><code class="docutils literal notranslate"><span class="pre">AppConditions.in_force()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.conditions.service.AppConditions.lists_papers"><code class="docutils literal notranslate"><span class="pre">AppConditions.lists_papers</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.conditions.service.AppConditions.lock"><code class="docutils literal notranslate"><span class="pre">AppConditions.lock</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.conditions.service.AppConditions.missing"><code class="docutils literal notranslate"><span class="pre">AppConditions.missing()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.conditions.service.AppConditions.missing_of"><code class="docutils literal notranslate"><span class="pre">AppConditions.missing_of()</span></code></a></li>

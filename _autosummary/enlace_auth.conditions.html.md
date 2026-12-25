@@ -47,9 +47,10 @@ request. Put it where the data is *used*, not only where it is collected.
 
 ### Modules
 
-| [`backend`](enlace_auth.conditions.backend.html.md#module-enlace_auth.conditions.backend)       | What an app's own backend asks about conditions: `request.state.conditions`.   |
-|------------------------------------------------------------------------------------------------------|--------------------------------------------------------------------------------|
-| [`connectors`](enlace_auth.conditions.connectors.html.md#module-enlace_auth.conditions.connectors) | What must be accepted before a connector gets a token.                         |
-| [`pages`](enlace_auth.conditions.pages.html.md#module-enlace_auth.conditions.pages)           | The two pages of conditions: what is asked before an app opens, and what was.  |
-| [`routes`](enlace_auth.conditions.routes.html.md#module-enlace_auth.conditions.routes)         | `/auth/conditions`: read what is asked, accept it, see it again, take it back. |
-| [`service`](enlace_auth.conditions.service.html.md#module-enlace_auth.conditions.service)       | From `[auth.conditions]` to the check that the gate makes for each request.    |
+| [`admin`](enlace_auth.conditions.admin.html.md#module-enlace_auth.conditions.admin)           | `/_admin/api/papers`: an agreement that was signed on paper, recorded by an admin.   |
+|------------------------------------------------------------------------------------------------------|--------------------------------------------------------------------------------------|
+| [`backend`](enlace_auth.conditions.backend.html.md#module-enlace_auth.conditions.backend)       | What an app's own backend asks about conditions: `request.state.conditions`.         |
+| [`connectors`](enlace_auth.conditions.connectors.html.md#module-enlace_auth.conditions.connectors) | What must be accepted before a connector gets a token.                               |
+| [`pages`](enlace_auth.conditions.pages.html.md#module-enlace_auth.conditions.pages)           | The two pages of conditions: what is asked before an app opens, and what was.        |
+| [`routes`](enlace_auth.conditions.routes.html.md#module-enlace_auth.conditions.routes)         | `/auth/conditions`: read what is asked, accept it, see it again, take it back.       |
+| [`service`](enlace_auth.conditions.service.html.md#module-enlace_auth.conditions.service)       | From `[auth.conditions]` to the check that the gate makes for each request.          |

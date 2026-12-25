@@ -41,7 +41,7 @@
   <link rel="preload" as="script" href="../../../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../../../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../../../_static/documentation_options.js?v=1513c57e"></script>
+    <script src="../../../_static/documentation_options.js?v=8693cb0d"></script>
     <script src="../../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -411,7 +411,7 @@ window.runMermaid = runMermaid;</script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.1.140" />
+  <meta name="docsearch:version" content="0.1.142" />
   
     
     <script src="../../../_static/searchtools.js"></script>
@@ -738,6 +738,9 @@ window.runMermaid = runMermaid;</script>
 <span class="sd">- ``POST   /handles/blocked`` — block a name nobody holds publicly</span>
 <span class="sd">- ``DELETE /handles/blocked/{handle}`` — lift a block</span>
 
+<span class="sd">With ``[auth.conditions]`` on, :mod:`enlace_auth.conditions.admin` adds ``/papers``:</span>
+<span class="sd">agreements that were signed on paper.</span>
+
 <span class="sd">A minimal HTML dashboard is also mounted at ``GET /_admin/`` (and</span>
 <span class="sd">``/_admin/index.html``); it consumes the JSON endpoints above. The HTML</span>
 <span class="sd">lives next to this file at ``static/index.html`` and is served via</span>
@@ -765,6 +768,7 @@ window.runMermaid = runMermaid;</script>
 <span class="kn">import</span><span class="w"> </span><span class="nn">threading</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">time</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">collections.abc</span><span class="w"> </span><span class="kn">import</span> <span class="n">Iterable</span><span class="p">,</span> <span class="n">Mapping</span><span class="p">,</span> <span class="n">MutableMapping</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">functools</span><span class="w"> </span><span class="kn">import</span> <span class="n">partial</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">importlib.resources</span><span class="w"> </span><span class="kn">import</span> <span class="n">files</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Annotated</span><span class="p">,</span> <span class="n">Any</span><span class="p">,</span> <span class="n">Optional</span>
 
@@ -858,6 +862,50 @@ window.runMermaid = runMermaid;</script>
     <span class="n">app_id</span><span class="p">:</span> <span class="nb">str</span>
     <span class="n">email</span><span class="p">:</span> <span class="n">_NamedAddress</span>
     <span class="n">note</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span>
+
+
+<div class="viewcode-block" id="admin_check">
+<a class="viewcode-back" href="../../../_autosummary/enlace_auth.admin.routes.html#enlace_auth.admin.admin_check">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">admin_check</span><span class="p">(</span><span class="n">admin_emails</span><span class="p">:</span> <span class="n">Iterable</span><span class="p">[</span><span class="nb">str</span><span class="p">]):</span>
+<span class="w">    </span><span class="sd">"""``require_admin(request) -&gt; email``: the admin who asks, in lower case, or 403.</span>
+
+<span class="sd">    Defense in depth: the gate should have refused anybody else already, but a</span>
+<span class="sd">    misconfigured access rule shouldn't expose admin.</span>
+<span class="sd">    """</span>
+    <span class="n">admins</span> <span class="o">=</span> <span class="nb">frozenset</span><span class="p">(</span><span class="n">e</span><span class="o">.</span><span class="n">lower</span><span class="p">()</span> <span class="k">for</span> <span class="n">e</span> <span class="ow">in</span> <span class="n">admin_emails</span><span class="p">)</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">require_admin</span><span class="p">(</span><span class="n">request</span><span class="p">:</span> <span class="n">Request</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+        <span class="n">email</span> <span class="o">=</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">request</span><span class="o">.</span><span class="n">state</span><span class="p">,</span> <span class="s2">"user_email"</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span> <span class="ow">or</span> <span class="s2">""</span>
+        <span class="k">if</span> <span class="n">email</span><span class="o">.</span><span class="n">lower</span><span class="p">()</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">admins</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="n">HTTPException</span><span class="p">(</span><span class="n">status_code</span><span class="o">=</span><span class="mi">403</span><span class="p">,</span> <span class="n">detail</span><span class="o">=</span><span class="s2">"Admin only"</span><span class="p">)</span>
+        <span class="k">return</span> <span class="n">email</span><span class="o">.</span><span class="n">lower</span><span class="p">()</span>
+
+    <span class="k">return</span> <span class="n">require_admin</span></div>
+
+
+
+<div class="viewcode-block" id="account_key">
+<a class="viewcode-back" href="../../../_autosummary/enlace_auth.admin.routes.html#enlace_auth.admin.account_key">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">account_key</span><span class="p">(</span><span class="n">email</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">user_store</span><span class="p">:</span> <span class="n">Mapping</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""The key of the account a path's *email* names, in either spelling.</span>
+
+<span class="sd">    A punycode domain and its Unicode form are one mailbox; the admin may</span>
+<span class="sd">    type either, while the account is keyed in the one that made it. An</span>
+<span class="sd">    exact match wins. Falls back to the lowercased path (then a 404).</span>
+<span class="sd">    """</span>
+    <span class="k">return</span> <span class="n">resolve_account</span><span class="p">(</span><span class="n">email</span><span class="p">,</span> <span class="n">user_store</span><span class="o">.</span><span class="fm">__contains__</span><span class="p">)</span> <span class="ow">or</span> <span class="n">email</span><span class="o">.</span><span class="n">lower</span><span class="p">()</span></div>
+
+
+
+<div class="viewcode-block" id="existing_account">
+<a class="viewcode-back" href="../../../_autosummary/enlace_auth.admin.routes.html#enlace_auth.admin.existing_account">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">existing_account</span><span class="p">(</span><span class="n">email</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">user_store</span><span class="p">:</span> <span class="n">Mapping</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""The key of the account that *email* names (:func:`account_key`), or 404."""</span>
+    <span class="n">target</span> <span class="o">=</span> <span class="n">account_key</span><span class="p">(</span><span class="n">email</span><span class="p">,</span> <span class="n">user_store</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">target</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">user_store</span><span class="p">:</span>
+        <span class="k">raise</span> <span class="n">HTTPException</span><span class="p">(</span><span class="n">status_code</span><span class="o">=</span><span class="mi">404</span><span class="p">,</span> <span class="n">detail</span><span class="o">=</span><span class="s2">"User not found"</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">target</span></div>
+
 
 
 <div class="viewcode-block" id="make_admin_router">
@@ -1015,13 +1063,7 @@ window.runMermaid = runMermaid;</script>
 
     <span class="n">router</span> <span class="o">=</span> <span class="n">APIRouter</span><span class="p">(</span><span class="n">prefix</span><span class="o">=</span><span class="s2">"/_admin/api"</span><span class="p">,</span> <span class="n">route_class</span><span class="o">=</span><span class="n">RefusalRoute</span><span class="p">)</span>
 
-    <span class="k">def</span><span class="w"> </span><span class="nf">_require_admin</span><span class="p">(</span><span class="n">request</span><span class="p">:</span> <span class="n">Request</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
-        <span class="n">email</span> <span class="o">=</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">request</span><span class="o">.</span><span class="n">state</span><span class="p">,</span> <span class="s2">"user_email"</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span> <span class="ow">or</span> <span class="s2">""</span>
-        <span class="k">if</span> <span class="n">email</span><span class="o">.</span><span class="n">lower</span><span class="p">()</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">admin_set</span><span class="p">:</span>
-            <span class="c1"># Defense in depth — the middleware should have already blocked</span>
-            <span class="c1"># this, but a misconfigured access rule shouldn't expose admin.</span>
-            <span class="k">raise</span> <span class="n">HTTPException</span><span class="p">(</span><span class="n">status_code</span><span class="o">=</span><span class="mi">403</span><span class="p">,</span> <span class="n">detail</span><span class="o">=</span><span class="s2">"Admin only"</span><span class="p">)</span>
-        <span class="k">return</span> <span class="n">email</span><span class="o">.</span><span class="n">lower</span><span class="p">()</span>
+    <span class="n">_require_admin</span> <span class="o">=</span> <span class="n">admin_check</span><span class="p">(</span><span class="n">admin_set</span><span class="p">)</span>
 
     <span class="nd">@router</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"/users"</span><span class="p">)</span>
     <span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">list_users</span><span class="p">(</span><span class="n">request</span><span class="p">:</span> <span class="n">Request</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]:</span>
@@ -1077,14 +1119,7 @@ window.runMermaid = runMermaid;</script>
             <span class="p">)</span> <span class="kn">from</span><span class="w"> </span><span class="kc">None</span>
         <span class="k">return</span> <span class="p">{</span><span class="s2">"ok"</span><span class="p">:</span> <span class="kc">True</span><span class="p">,</span> <span class="s2">"email"</span><span class="p">:</span> <span class="n">email</span><span class="p">}</span>
 
-    <span class="k">def</span><span class="w"> </span><span class="nf">_account_key</span><span class="p">(</span><span class="n">email</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
-<span class="w">        </span><span class="sd">"""The key of the account a path's *email* names, in either spelling.</span>
-
-<span class="sd">        A punycode domain and its Unicode form are one mailbox; the admin may</span>
-<span class="sd">        type either, while the account is keyed in the one that made it. An</span>
-<span class="sd">        exact match wins. Falls back to the lowercased path (then a 404).</span>
-<span class="sd">        """</span>
-        <span class="k">return</span> <span class="n">resolve_account</span><span class="p">(</span><span class="n">email</span><span class="p">,</span> <span class="n">user_store</span><span class="o">.</span><span class="fm">__contains__</span><span class="p">)</span> <span class="ow">or</span> <span class="n">email</span><span class="o">.</span><span class="n">lower</span><span class="p">()</span>
+    <span class="n">_account_key</span> <span class="o">=</span> <span class="n">partial</span><span class="p">(</span><span class="n">account_key</span><span class="p">,</span> <span class="n">user_store</span><span class="o">=</span><span class="n">user_store</span><span class="p">)</span>
 
     <span class="c1">#: Held from the look for another admin to the end of what was decided on it: two</span>
     <span class="c1">#: admins who remove each other at once would leave none.</span>
@@ -1149,11 +1184,7 @@ window.runMermaid = runMermaid;</script>
         <span class="n">failed</span> <span class="o">=</span> <span class="nb">sorted</span><span class="p">(</span><span class="n">what</span> <span class="k">for</span> <span class="n">what</span><span class="p">,</span> <span class="n">n</span> <span class="ow">in</span> <span class="n">removed</span><span class="o">.</span><span class="n">items</span><span class="p">()</span> <span class="k">if</span> <span class="n">n</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">)</span>
         <span class="k">return</span> <span class="p">{</span><span class="s2">"ok"</span><span class="p">:</span> <span class="ow">not</span> <span class="n">failed</span><span class="p">,</span> <span class="s2">"email"</span><span class="p">:</span> <span class="n">target</span><span class="p">,</span> <span class="s2">"removed"</span><span class="p">:</span> <span class="n">removed</span><span class="p">,</span> <span class="s2">"failed"</span><span class="p">:</span> <span class="n">failed</span><span class="p">}</span>
 
-    <span class="k">def</span><span class="w"> </span><span class="nf">_existing_account</span><span class="p">(</span><span class="n">email</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
-        <span class="n">target</span> <span class="o">=</span> <span class="n">_account_key</span><span class="p">(</span><span class="n">email</span><span class="p">)</span>
-        <span class="k">if</span> <span class="n">target</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">user_store</span><span class="p">:</span>
-            <span class="k">raise</span> <span class="n">HTTPException</span><span class="p">(</span><span class="n">status_code</span><span class="o">=</span><span class="mi">404</span><span class="p">,</span> <span class="n">detail</span><span class="o">=</span><span class="s2">"User not found"</span><span class="p">)</span>
-        <span class="k">return</span> <span class="n">target</span>
+    <span class="n">_existing_account</span> <span class="o">=</span> <span class="n">partial</span><span class="p">(</span><span class="n">existing_account</span><span class="p">,</span> <span class="n">user_store</span><span class="o">=</span><span class="n">user_store</span><span class="p">)</span>
 
     <span class="nd">@router</span><span class="o">.</span><span class="n">post</span><span class="p">(</span><span class="s2">"/users/</span><span class="si">{email}</span><span class="s2">/sign-out"</span><span class="p">)</span>
     <span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">sign_out_everywhere</span><span class="p">(</span><span class="n">email</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">request</span><span class="p">:</span> <span class="n">Request</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]:</span>

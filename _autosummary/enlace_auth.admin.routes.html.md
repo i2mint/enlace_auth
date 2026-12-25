@@ -26,6 +26,9 @@ Endpoints (all under `/_admin/api/`):
 - `POST   /handles/blocked` — block a name nobody holds publicly
 - `DELETE /handles/blocked/{handle}` — lift a block
 
+With `[auth.conditions]` on, [`enlace_auth.conditions.admin`](enlace_auth.conditions.admin.html.md#module-enlace_auth.conditions.admin) adds `/papers`:
+agreements that were signed on paper.
+
 A minimal HTML dashboard is also mounted at `GET /_admin/` (and
 `/_admin/index.html`); it consumes the JSON endpoints above. The HTML
 lives next to this file at `static/index.html` and is served via
@@ -47,9 +50,37 @@ Runtime grants are ADDITIVE on top of each app’s static `app.toml`
 
 ### Functions
 
-| [`make_admin_router`](#enlace_auth.admin.routes.make_admin_router)(\*, user_store, session_store)   | Build a FastAPI router exposing `/_admin/api/*` endpoints.     |
-|-----------------------------------------------------------------------------------------------------|----------------------------------------------------------------|
-| [`make_admin_ui_router`](#enlace_auth.admin.routes.make_admin_ui_router)()                             | Build a FastAPI router that serves the bundled HTML dashboard. |
+| [`account_key`](#enlace_auth.admin.routes.account_key)(email, user_store)                   | The key of the account a path's *email* names, in either spelling.                                                  |
+|---------------------------------------------------------------------------------------------------|---------------------------------------------------------------------------------------------------------------------|
+| [`admin_check`](#enlace_auth.admin.routes.admin_check)(admin_emails)                        | `require_admin(request) -> email`: the admin who asks, in lower case, or 403.                                       |
+| [`existing_account`](#enlace_auth.admin.routes.existing_account)(email, user_store)              | The key of the account that *email* names ([`account_key()`](#enlace_auth.admin.routes.account_key)), or 404. |
+| [`make_admin_router`](#enlace_auth.admin.routes.make_admin_router)(\*, user_store, session_store) | Build a FastAPI router exposing `/_admin/api/*` endpoints.                                                          |
+| [`make_admin_ui_router`](#enlace_auth.admin.routes.make_admin_ui_router)()                           | Build a FastAPI router that serves the bundled HTML dashboard.                                                      |
+
+### enlace_auth.admin.routes.account_key(email, user_store)
+
+The key of the account a path’s *email* names, in either spelling.
+
+A punycode domain and its Unicode form are one mailbox; the admin may
+type either, while the account is keyed in the one that made it. An
+exact match wins. Falls back to the lowercased path (then a 404).
+
+* **Return type:**
+  [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)
+
+### enlace_auth.admin.routes.admin_check(admin_emails)
+
+`require_admin(request) -> email`: the admin who asks, in lower case, or 403.
+
+Defense in depth: the gate should have refused anybody else already, but a
+misconfigured access rule shouldn’t expose admin.
+
+### enlace_auth.admin.routes.existing_account(email, user_store)
+
+The key of the account that *email* names ([`account_key()`](#enlace_auth.admin.routes.account_key)), or 404.
+
+* **Return type:**
+  [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)
 
 ### enlace_auth.admin.routes.make_admin_router(\*, user_store, session_store, admin_emails=(), apps=(), grant_store=None, protected_user_apps=(), share_store=None, store_apps=(), signing_key=None, reset_link_ttl=259200, resource_allowlist=None, oauth_server_enabled=False, public_base_url=None, on_credentials_changed=None, count_passkeys=<function <lambda>>, delete_account=None, handles=None)
 

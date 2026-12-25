@@ -44,7 +44,7 @@
   <link rel="preload" as="script" href="_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="_static/documentation_options.js?v=1513c57e"></script>
+    <script src="_static/documentation_options.js?v=8693cb0d"></script>
     <script src="_static/doctools.js?v=fd6eb6e6"></script>
     <script src="_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="_static/clipboard.min.js?v=a7894cd8"></script>
@@ -57,7 +57,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.1.140" />
+  <meta name="docsearch:version" content="0.1.142" />
   
     
     <script src="_static/searchtools.js"></script>
@@ -565,6 +565,15 @@ skill<span class="w"> </span>link-skills<span class="w"> </span><span class="s2"
 <li><p><strong>Rules add up.</strong> A deeper prefix adds to those above it, under every prefix the app is served at (<code class="docutils literal notranslate"><span class="pre">/notes/</span></code>, <code class="docutils literal notranslate"><span class="pre">/api/notes/</span></code>, its store). <code class="docutils literal notranslate"><span class="pre">offer</span></code> is shown apart, unticked, and never needed: a consent to a use of data that the page can do without belongs there.</p></li>
 <li><p><strong><code class="docutils literal notranslate"><span class="pre">/auth/conditions</span></code></strong> shows an account what it accepted, and lets it withdraw what can be withdrawn. <code class="docutils literal notranslate"><span class="pre">GET</span> <span class="pre">/auth/conditions/mine</span></code> is the same as JSON.</p></li>
 <li><p><strong>When something is wrong</strong> (no package, no key, a file or a rule that cannot be read), the apps with rules answer 503 and the others go on. The log says why. A rule for a name that is no app is only logged.</p></li>
+<li><p><strong>An agreement signed on paper</strong> is recorded in the dashboard (<code class="docutils literal notranslate"><span class="pre">/_admin/</span></code>, or <code class="docutils literal notranslate"><span class="pre">POST</span> <span class="pre">/_admin/api/papers/{email}</span></code>, after a <code class="docutils literal notranslate"><span class="pre">GET</span></code> that says which account that is): which agreement and version, the day it was signed, and the fingerprint (SHA-256) of the signed file. The ledger keeps those, with who recorded it (a keyed hash of their account) and when.</p>
+<ul class="simple">
+<li><p>The file stays with the admin, who keeps it: nothing here knows where it is, so nothing here deletes it with the account.</p></li>
+<li><p>Only an agreement that stays once accepted (<code class="docutils literal notranslate"><span class="pre">kind</span> <span class="pre">=</span> <span class="pre">&quot;agreement&quot;</span></code>, not <code class="docutils literal notranslate"><span class="pre">revocable</span></code>), signed once those words were in force. What a person may take back is theirs to give. Nobody records a paper of their own.</p></li>
+<li><p>A record is never changed or removed there, the same paper recorded again changes nothing, and the same file under another day, or for another version of the agreement, is refused. To take away a wrong one, <code class="docutils literal notranslate"><span class="pre">enlace-auth</span> <span class="pre">forget-conditions</span></code> erases all that the account answered, which is then asked again (with <code class="docutils literal notranslate"><span class="pre">keep_facts</span></code> it erases nothing: run it with <code class="docutils literal notranslate"><span class="pre">--toml</span></code> and a copy of <code class="docutils literal notranslate"><span class="pre">platform.toml</span></code> that says <code class="docutils literal notranslate"><span class="pre">keep_facts</span> <span class="pre">=</span> <span class="pre">false</span></code>).</p></li>
+<li><p>The person sees every paper recorded for them on <code class="docutils literal notranslate"><span class="pre">/auth/conditions</span></code>, when it was recorded, and that they can say it is wrong.</p></li>
+<li><p>The admin sees the papers, not what the person answered on the page. The hash of an admin stays in what they recorded when their own account is deleted. Whether somebody may sign (a minor, say) is for the admin to check.</p></li>
+</ul>
+</li>
 <li><p><strong>Deleting an account</strong> removes what it accepted, also while <code class="docutils literal notranslate"><span class="pre">[auth.conditions]</span></code> is off. If that cannot be done (no key, no package), the answer names <code class="docutils literal notranslate"><span class="pre">conditions</span></code> under <code class="docutils literal notranslate"><span class="pre">failed</span></code>: put it right, then finish the deletion as for any other step. (<code class="docutils literal notranslate"><span class="pre">enlace-auth</span> <span class="pre">forget-conditions</span> <span class="pre">EMAIL</span></code> removes only what an account accepted; it exits with 1 when nothing is recorded, which is also so of an account that never accepted anything.) A record made with another key cannot be found. Set <code class="docutils literal notranslate"><span class="pre">keep_facts</span> <span class="pre">=</span> <span class="pre">true</span></code> to keep it, without a name, when your retention rule asks for proof: an account made again with that address has then accepted it.</p></li>
 <li><p><strong>An <code class="docutils literal notranslate"><span class="pre">offer</span></code> is only shown beside something to accept.</strong> Alone, it stops nobody and is not shown.</p></li>
 <li><p><strong>A feature for who accepted.</strong> <code class="docutils literal notranslate"><span class="pre">[features]</span> <span class="pre">ai_tips</span> <span class="pre">=</span> <span class="pre">&quot;accepted:notes.ai&quot;</span></code> in the app’s <code class="docutils literal notranslate"><span class="pre">app.toml</span></code> turns the feature on for the accounts whose acceptance of <code class="docutils literal notranslate"><span class="pre">notes.ai</span></code> counts now, and off from the next request once they take it back. The app’s own rules must ask for <code class="docutils literal notranslate"><span class="pre">notes.ai</span></code>, or offer it beside one they ask for; any other name admits nobody, and the log and <code class="docutils literal notranslate"><span class="pre">enlace-auth</span> <span class="pre">features</span></code> say why. <strong>Ask for it on a path of its own</strong>, <code class="docutils literal notranslate"><span class="pre">&quot;/ai/&quot;</span> <span class="pre">=</span> <span class="pre">[&quot;notes.ai&quot;]</span></code>: whoever goes there can accept it, now or later. Declare it with <code class="docutils literal notranslate"><span class="pre">kind</span> <span class="pre">=</span> <span class="pre">&quot;purpose&quot;</span></code> (or <code class="docutils literal notranslate"><span class="pre">revocable</span> <span class="pre">=</span> <span class="pre">true</span></code>), or it cannot be taken back. An <code class="docutils literal notranslate"><span class="pre">offer</span></code> is no place for it: it is made once, beside something still to accept, so whoever said no, or accepted older words, may never see it again.</p></li>
@@ -851,7 +860,7 @@ python<span class="w"> </span>-m<span class="w"> </span>pytest<span class="w"> <
 </section>
 </section>
 
-<p class="epythet-provenance" style="font-size:.8em;opacity:.65;margin-top:2.5em;text-align:right">built 2026-12-25 23:10 UTC from <a href="https://github.com/i2mint/enlace_auth/commit/9c8e0fe8a738ae46d15c7dc073e5336cd21c91d5">9c8e0fe</a> (main) · enlace_auth 0.1.140 · <a href="about-this-build.html">about this build</a></p>
+<p class="epythet-provenance" style="font-size:.8em;opacity:.65;margin-top:2.5em;text-align:right">built 2026-12-25 23:35 UTC from <a href="https://github.com/i2mint/enlace_auth/commit/8dbaf46af1ba7c5afdaf1d079a9d962cbc23cfd5">8dbaf46</a> (main) · enlace_auth 0.1.142 · <a href="about-this-build.html">about this build</a></p>
 
                 </article>
               

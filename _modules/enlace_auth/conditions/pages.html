@@ -41,7 +41,7 @@
   <link rel="preload" as="script" href="../../../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../../../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../../../_static/documentation_options.js?v=1513c57e"></script>
+    <script src="../../../_static/documentation_options.js?v=8693cb0d"></script>
     <script src="../../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -411,7 +411,7 @@ window.runMermaid = runMermaid;</script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.1.140" />
+  <meta name="docsearch:version" content="0.1.142" />
   
     
     <script src="../../../_static/searchtools.js"></script>
@@ -758,6 +758,10 @@ window.runMermaid = runMermaid;</script>
     <span class="s2">"mine_title"</span><span class="p">:</span> <span class="s2">"What you accepted"</span><span class="p">,</span>
     <span class="s2">"mine_none"</span><span class="p">:</span> <span class="s2">"You have not been asked to accept anything."</span><span class="p">,</span>
     <span class="s2">"accepted_on"</span><span class="p">:</span> <span class="s2">"Accepted on </span><span class="si">{day}</span><span class="s2">, version </span><span class="si">{version}</span><span class="s2">."</span><span class="p">,</span>
+    <span class="s2">"on_paper"</span><span class="p">:</span> <span class="s2">"Signed on paper on </span><span class="si">{day}</span><span class="s2">, version </span><span class="si">{version}</span><span class="s2">."</span><span class="p">,</span>
+    <span class="s2">"paper_recorded"</span><span class="p">:</span> <span class="s2">"Recorded here by an administrator on </span><span class="si">{day}</span><span class="s2">."</span><span class="p">,</span>
+    <span class="s2">"wrong_paper"</span><span class="p">:</span> <span class="s2">"If you did not sign this, or something in it is wrong, tell whoever runs this site."</span><span class="p">,</span>
+    <span class="s2">"no_details"</span><span class="p">:</span> <span class="s2">"Accepted. When and how cannot be shown now."</span><span class="p">,</span>
     <span class="s2">"lapsed"</span><span class="p">:</span> <span class="s2">"Not accepted now."</span><span class="p">,</span>
     <span class="s2">"withdraw"</span><span class="p">:</span> <span class="s2">"Withdraw"</span><span class="p">,</span>
     <span class="s2">"account"</span><span class="p">:</span> <span class="s2">"Your account"</span><span class="p">,</span>
@@ -789,6 +793,10 @@ window.runMermaid = runMermaid;</script>
     <span class="s2">"mine_title"</span><span class="p">:</span> <span class="s2">"Ce que vous avez accepté"</span><span class="p">,</span>
     <span class="s2">"mine_none"</span><span class="p">:</span> <span class="s2">"On ne vous a rien demandé d'accepter."</span><span class="p">,</span>
     <span class="s2">"accepted_on"</span><span class="p">:</span> <span class="s2">"Accepté le </span><span class="si">{day}</span><span class="s2">, version </span><span class="si">{version}</span><span class="s2">."</span><span class="p">,</span>
+    <span class="s2">"on_paper"</span><span class="p">:</span> <span class="s2">"Signé sur papier le </span><span class="si">{day}</span><span class="s2">, version </span><span class="si">{version}</span><span class="s2">."</span><span class="p">,</span>
+    <span class="s2">"paper_recorded"</span><span class="p">:</span> <span class="s2">"Enregistré ici par un administrateur le </span><span class="si">{day}</span><span class="s2">."</span><span class="p">,</span>
+    <span class="s2">"wrong_paper"</span><span class="p">:</span> <span class="s2">"Si vous n'avez pas signé ceci, ou si quelque chose est inexact, dites-le au responsable de ce site."</span><span class="p">,</span>
+    <span class="s2">"no_details"</span><span class="p">:</span> <span class="s2">"Accepté. Quand et comment ne peut pas être affiché pour l'instant."</span><span class="p">,</span>
     <span class="s2">"lapsed"</span><span class="p">:</span> <span class="s2">"Non accepté à ce jour."</span><span class="p">,</span>
     <span class="s2">"withdraw"</span><span class="p">:</span> <span class="s2">"Retirer"</span><span class="p">,</span>
     <span class="s2">"account"</span><span class="p">:</span> <span class="s2">"Votre compte"</span><span class="p">,</span>
@@ -946,6 +954,25 @@ window.runMermaid = runMermaid;</script>
 
 
 
+<span class="k">def</span><span class="w"> </span><span class="nf">_what_was_said</span><span class="p">(</span><span class="n">c</span><span class="p">:</span> <span class="n">Mapping</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">],</span> <span class="n">say</span><span class="p">:</span> <span class="n">Mapping</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">str</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="n">Iterable</span><span class="p">[</span><span class="nb">str</span><span class="p">]:</span>
+<span class="w">    </span><span class="sd">"""The lines on one condition: what they accepted, then what was recorded for them."""</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="n">c</span><span class="p">[</span><span class="s2">"accepted"</span><span class="p">]:</span>
+        <span class="k">yield</span> <span class="n">say</span><span class="p">[</span><span class="s2">"lapsed"</span><span class="p">]</span>
+    <span class="k">elif</span> <span class="n">here</span> <span class="o">:=</span> <span class="n">c</span><span class="p">[</span><span class="s2">"accepted_here"</span><span class="p">]:</span>
+        <span class="k">yield</span> <span class="n">say</span><span class="p">[</span><span class="s2">"accepted_on"</span><span class="p">]</span><span class="o">.</span><span class="n">format</span><span class="p">(</span><span class="n">day</span><span class="o">=</span><span class="n">here</span><span class="p">[</span><span class="s2">"at"</span><span class="p">][:</span><span class="mi">10</span><span class="p">],</span> <span class="n">version</span><span class="o">=</span><span class="n">here</span><span class="p">[</span><span class="s2">"version"</span><span class="p">])</span>
+    <span class="k">elif</span> <span class="n">c</span><span class="p">[</span><span class="s2">"papers"</span><span class="p">]</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="k">yield</span> <span class="n">say</span><span class="p">[</span><span class="s2">"no_details"</span><span class="p">]</span>
+    <span class="k">for</span> <span class="n">paper</span> <span class="ow">in</span> <span class="n">c</span><span class="p">[</span><span class="s2">"papers"</span><span class="p">]</span> <span class="ow">or</span> <span class="p">():</span>
+        <span class="n">signed</span> <span class="o">=</span> <span class="n">say</span><span class="p">[</span><span class="s2">"on_paper"</span><span class="p">]</span><span class="o">.</span><span class="n">format</span><span class="p">(</span>
+            <span class="n">day</span><span class="o">=</span><span class="n">paper</span><span class="p">[</span><span class="s2">"signed_on"</span><span class="p">],</span> <span class="n">version</span><span class="o">=</span><span class="n">paper</span><span class="p">[</span><span class="s2">"version"</span><span class="p">]</span>
+        <span class="p">)</span>
+        <span class="n">when</span> <span class="o">=</span> <span class="n">paper</span><span class="p">[</span><span class="s2">"recorded_at"</span><span class="p">]</span>  <span class="c1"># an imported one need not say</span>
+        <span class="n">recorded</span> <span class="o">=</span> <span class="n">when</span> <span class="ow">and</span> <span class="n">say</span><span class="p">[</span><span class="s2">"paper_recorded"</span><span class="p">]</span><span class="o">.</span><span class="n">format</span><span class="p">(</span><span class="n">day</span><span class="o">=</span><span class="n">when</span><span class="p">[:</span><span class="mi">10</span><span class="p">])</span>
+        <span class="k">yield</span> <span class="s2">" "</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="nb">filter</span><span class="p">(</span><span class="kc">None</span><span class="p">,</span> <span class="p">(</span><span class="n">signed</span><span class="p">,</span> <span class="n">recorded</span><span class="p">)))</span>
+    <span class="k">if</span> <span class="n">c</span><span class="p">[</span><span class="s2">"papers"</span><span class="p">]:</span>
+        <span class="k">yield</span> <span class="n">say</span><span class="p">[</span><span class="s2">"wrong_paper"</span><span class="p">]</span>
+
+
 <div class="viewcode-block" id="render_mine_page">
 <a class="viewcode-back" href="../../../_autosummary/enlace_auth.conditions.pages.html#enlace_auth.conditions.pages.render_mine_page">[docs]</a>
 <span class="k">def</span><span class="w"> </span><span class="nf">render_mine_page</span><span class="p">(</span><span class="o">*</span><span class="p">,</span> <span class="n">lang</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">mine</span><span class="p">:</span> <span class="n">Iterable</span><span class="p">[</span><span class="n">Mapping</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]])</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
@@ -954,12 +981,10 @@ window.runMermaid = runMermaid;</script>
     <span class="n">items</span> <span class="o">=</span> <span class="s2">""</span>
     <span class="k">for</span> <span class="n">c</span> <span class="ow">in</span> <span class="n">mine</span><span class="p">:</span>
         <span class="n">items</span> <span class="o">+=</span> <span class="n">fill_template</span><span class="p">(</span>
-            <span class="s1">'&lt;section class="cond"&gt;&lt;h2&gt;</span><span class="si">{title}</span><span class="s1">&lt;/h2&gt;&lt;p&gt;</span><span class="si">{state}</span><span class="s1">&lt;/p&gt;'</span><span class="p">,</span>
-            <span class="n">title</span><span class="o">=</span><span class="n">c</span><span class="p">[</span><span class="s2">"title"</span><span class="p">]</span> <span class="ow">or</span> <span class="n">c</span><span class="p">[</span><span class="s2">"condition"</span><span class="p">],</span>
-            <span class="n">state</span><span class="o">=</span><span class="n">say</span><span class="p">[</span><span class="s2">"accepted_on"</span><span class="p">]</span><span class="o">.</span><span class="n">format</span><span class="p">(</span><span class="n">day</span><span class="o">=</span><span class="n">c</span><span class="p">[</span><span class="s2">"at"</span><span class="p">][:</span><span class="mi">10</span><span class="p">],</span> <span class="n">version</span><span class="o">=</span><span class="n">c</span><span class="p">[</span><span class="s2">"version"</span><span class="p">])</span>
-            <span class="k">if</span> <span class="n">c</span><span class="p">[</span><span class="s2">"accepted"</span><span class="p">]</span>
-            <span class="k">else</span> <span class="n">say</span><span class="p">[</span><span class="s2">"lapsed"</span><span class="p">],</span>
+            <span class="s1">'&lt;section class="cond"&gt;&lt;h2&gt;</span><span class="si">{title}</span><span class="s1">&lt;/h2&gt;'</span><span class="p">,</span> <span class="n">title</span><span class="o">=</span><span class="n">c</span><span class="p">[</span><span class="s2">"title"</span><span class="p">]</span> <span class="ow">or</span> <span class="n">c</span><span class="p">[</span><span class="s2">"condition"</span><span class="p">]</span>
         <span class="p">)</span>
+        <span class="k">for</span> <span class="n">line</span> <span class="ow">in</span> <span class="n">_what_was_said</span><span class="p">(</span><span class="n">c</span><span class="p">,</span> <span class="n">say</span><span class="p">):</span>
+            <span class="n">items</span> <span class="o">+=</span> <span class="n">fill_template</span><span class="p">(</span><span class="s2">"&lt;p&gt;</span><span class="si">{line}</span><span class="s2">&lt;/p&gt;"</span><span class="p">,</span> <span class="n">line</span><span class="o">=</span><span class="n">line</span><span class="p">)</span>
         <span class="k">if</span> <span class="n">c</span><span class="p">[</span><span class="s2">"accepted"</span><span class="p">]</span> <span class="ow">and</span> <span class="n">c</span><span class="p">[</span><span class="s2">"revocable"</span><span class="p">]:</span>
             <span class="n">items</span> <span class="o">+=</span> <span class="n">fill_template</span><span class="p">(</span>
                 <span class="s1">'&lt;button type="button" data-condition="</span><span class="si">{id}</span><span class="s1">"&gt;</span><span class="si">{withdraw}</span><span class="s1">&lt;/button&gt;'</span><span class="p">,</span>

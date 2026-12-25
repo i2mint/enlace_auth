@@ -1,0 +1,12 @@
+enlace\_auth.conditions.admin
+=============================
+
+.. automodule:: enlace_auth.conditions.admin
+
+   
+   .. rubric:: Functions
+
+   .. autosummary::
+   
+      make_papers_router
+   

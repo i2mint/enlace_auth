@@ -33,6 +33,7 @@
 - [enlace_auth.auth.shares](_autosummary/enlace_auth.auth.shares.html.md): Owner-granted data shares: let named users at one user’s per-user data in one app.
 - [enlace_auth.auth.step_up](_autosummary/enlace_auth.auth.step_up.html.md): Step-up proofs and step-up requests, independent of how the person confirmed.
 - [enlace_auth.conditions](_autosummary/enlace_auth.conditions.html.md): Conditions to accept before an app opens: the gate’s third answer.
+- [enlace_auth.conditions.admin](_autosummary/enlace_auth.conditions.admin.html.md): /&#95;admin/api/papers: an agreement that was signed on paper, recorded by an admin.
 - [enlace_auth.conditions.backend](_autosummary/enlace_auth.conditions.backend.html.md): What an app’s own backend asks about conditions: request.state.conditions.
 - [enlace_auth.conditions.connectors](_autosummary/enlace_auth.conditions.connectors.html.md): What must be accepted before a connector gets a token.
 - [enlace_auth.conditions.pages](_autosummary/enlace_auth.conditions.pages.html.md): The two pages of conditions: what is asked before an app opens, and what was.
@@ -78,7 +79,7 @@
 - [enlace_auth.stores.scope](_autosummary/enlace_auth.stores.scope.html.md): Which keys of a per-user store a scoped share reaches.
 - [enlace_auth.stores.validation](_autosummary/enlace_auth.stores.validation.html.md): Key sanitization for user-supplied store keys.
 - [For AI agents](ai-agents.html.md): enlace_auth ships artifacts for coding agents alongside its code. This page lists
-- [About this build](about-this-build.html.md): This documentation was built on 2026-12-25 23:10 UTC from commit 9c8e0fe on branch main, for enlace&#95;...
+- [About this build](about-this-build.html.md): This documentation was built on 2026-12-25 23:35 UTC from commit 8dbaf46 on branch main, for enlace&#95;...
 
 ## Optional
 

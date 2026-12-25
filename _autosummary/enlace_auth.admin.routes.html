@@ -44,7 +44,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../_static/documentation_options.js?v=1513c57e"></script>
+    <script src="../_static/documentation_options.js?v=8693cb0d"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -58,7 +58,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.1.140" />
+  <meta name="docsearch:version" content="0.1.142" />
   
     
     <script src="../_static/searchtools.js"></script>
@@ -350,6 +350,7 @@
 </ul>
 </details></li>
 <li class="toctree-l2 has-children"><a class="reference internal" href="enlace_auth.conditions.html">enlace_auth.conditions</a><details><summary><span class="toctree-toggle" role="presentation"><i class="fa-solid fa-chevron-down"></i></span></summary><ul>
+<li class="toctree-l3"><a class="reference internal" href="enlace_auth.conditions.admin.html">enlace_auth.conditions.admin</a></li>
 <li class="toctree-l3"><a class="reference internal" href="enlace_auth.conditions.backend.html">enlace_auth.conditions.backend</a></li>
 <li class="toctree-l3"><a class="reference internal" href="enlace_auth.conditions.connectors.html">enlace_auth.conditions.connectors</a></li>
 <li class="toctree-l3"><a class="reference internal" href="enlace_auth.conditions.pages.html">enlace_auth.conditions.pages</a></li>
@@ -499,6 +500,8 @@ delivers the link by hand.</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">POST</span>&#160;&#160; <span class="pre">/handles/blocked</span></code> — block a name nobody holds publicly</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">DELETE</span> <span class="pre">/handles/blocked/{handle}</span></code> — lift a block</p></li>
 </ul>
+<p>With <code class="docutils literal notranslate"><span class="pre">[auth.conditions]</span></code> on, <a class="reference internal" href="enlace_auth.conditions.admin.html#module-enlace_auth.conditions.admin" title="enlace_auth.conditions.admin"><code class="xref py py-mod docutils literal notranslate"><span class="pre">enlace_auth.conditions.admin</span></code></a> adds <code class="docutils literal notranslate"><span class="pre">/papers</span></code>:
+agreements that were signed on paper.</p>
 <p>A minimal HTML dashboard is also mounted at <code class="docutils literal notranslate"><span class="pre">GET</span> <span class="pre">/_admin/</span></code> (and
 <code class="docutils literal notranslate"><span class="pre">/_admin/index.html</span></code>); it consumes the JSON endpoints above. The HTML
 lives next to this file at <code class="docutils literal notranslate"><span class="pre">static/index.html</span></code> and is served via
@@ -518,15 +521,59 @@ reaches this router, the caller is an admin.</p></li>
 <p class="rubric">Functions</p>
 <div class="pst-scrollable-table-container"><table class="autosummary longtable table">
 <tbody>
-<tr class="row-odd"><td><p><a class="reference internal" href="#enlace_auth.admin.routes.make_admin_router" title="enlace_auth.admin.routes.make_admin_router"><code class="xref py py-obj docutils literal notranslate"><span class="pre">make_admin_router</span></code></a>(*, user_store, session_store)</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#enlace_auth.admin.routes.account_key" title="enlace_auth.admin.routes.account_key"><code class="xref py py-obj docutils literal notranslate"><span class="pre">account_key</span></code></a>(email, user_store)</p></td>
+<td><p>The key of the account a path's <em>email</em> names, in either spelling.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#enlace_auth.admin.routes.admin_check" title="enlace_auth.admin.routes.admin_check"><code class="xref py py-obj docutils literal notranslate"><span class="pre">admin_check</span></code></a>(admin_emails)</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">require_admin(request)</span> <span class="pre">-&gt;</span> <span class="pre">email</span></code>: the admin who asks, in lower case, or 403.</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#enlace_auth.admin.routes.existing_account" title="enlace_auth.admin.routes.existing_account"><code class="xref py py-obj docutils literal notranslate"><span class="pre">existing_account</span></code></a>(email, user_store)</p></td>
+<td><p>The key of the account that <em>email</em> names (<a class="reference internal" href="#enlace_auth.admin.routes.account_key" title="enlace_auth.admin.routes.account_key"><code class="xref py py-func docutils literal notranslate"><span class="pre">account_key()</span></code></a>), or 404.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#enlace_auth.admin.routes.make_admin_router" title="enlace_auth.admin.routes.make_admin_router"><code class="xref py py-obj docutils literal notranslate"><span class="pre">make_admin_router</span></code></a>(*, user_store, session_store)</p></td>
 <td><p>Build a FastAPI router exposing <code class="docutils literal notranslate"><span class="pre">/_admin/api/*</span></code> endpoints.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#enlace_auth.admin.routes.make_admin_ui_router" title="enlace_auth.admin.routes.make_admin_ui_router"><code class="xref py py-obj docutils literal notranslate"><span class="pre">make_admin_ui_router</span></code></a>()</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#enlace_auth.admin.routes.make_admin_ui_router" title="enlace_auth.admin.routes.make_admin_ui_router"><code class="xref py py-obj docutils literal notranslate"><span class="pre">make_admin_ui_router</span></code></a>()</p></td>
 <td><p>Build a FastAPI router that serves the bundled HTML dashboard.</p></td>
 </tr>
 </tbody>
 </table>
 </div>
+<dl class="py function">
+<dt class="sig sig-object py" id="enlace_auth.admin.routes.account_key">
+<span class="sig-prename descclassname"><span class="pre">enlace_auth.admin.routes.</span></span><span class="sig-name descname"><span class="pre">account_key</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">email</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">user_store</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/enlace_auth/admin/routes.html#account_key"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#enlace_auth.admin.routes.account_key" title="Link to this definition">#</a></dt>
+<dd><p>The key of the account a path’s <em>email</em> names, in either spelling.</p>
+<p>A punycode domain and its Unicode form are one mailbox; the admin may
+type either, while the account is keyed in the one that made it. An
+exact match wins. Falls back to the lowercased path (then a 404).</p>
+<dl class="field-list simple">
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">str</span></code></a></span></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="enlace_auth.admin.routes.admin_check">
+<span class="sig-prename descclassname"><span class="pre">enlace_auth.admin.routes.</span></span><span class="sig-name descname"><span class="pre">admin_check</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">admin_emails</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/enlace_auth/admin/routes.html#admin_check"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#enlace_auth.admin.routes.admin_check" title="Link to this definition">#</a></dt>
+<dd><p><code class="docutils literal notranslate"><span class="pre">require_admin(request)</span> <span class="pre">-&gt;</span> <span class="pre">email</span></code>: the admin who asks, in lower case, or 403.</p>
+<p>Defense in depth: the gate should have refused anybody else already, but a
+misconfigured access rule shouldn’t expose admin.</p>
+<dl class="field-list simple">
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="enlace_auth.admin.routes.existing_account">
+<span class="sig-prename descclassname"><span class="pre">enlace_auth.admin.routes.</span></span><span class="sig-name descname"><span class="pre">existing_account</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">email</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">user_store</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/enlace_auth/admin/routes.html#existing_account"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#enlace_auth.admin.routes.existing_account" title="Link to this definition">#</a></dt>
+<dd><p>The key of the account that <em>email</em> names (<a class="reference internal" href="#enlace_auth.admin.routes.account_key" title="enlace_auth.admin.routes.account_key"><code class="xref py py-func docutils literal notranslate"><span class="pre">account_key()</span></code></a>), or 404.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">str</span></code></a></span></p>
+</dd>
+</dl>
+</dd></dl>
+
 <dl class="py function">
 <dt class="sig sig-object py" id="enlace_auth.admin.routes.make_admin_router">
 <span class="sig-prename descclassname"><span class="pre">enlace_auth.admin.routes.</span></span><span class="sig-name descname"><span class="pre">make_admin_router</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">*</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">user_store</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">session_store</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">admin_emails</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">()</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">apps</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">()</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">grant_store</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">protected_user_apps</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">()</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">share_store</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">store_apps</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">()</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">signing_key</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">reset_link_ttl</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">259200</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">resource_allowlist</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">oauth_server_enabled</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">public_base_url</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">on_credentials_changed</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">count_passkeys</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">&lt;function</span> <span class="pre">&lt;lambda&gt;&gt;</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">delete_account</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">handles</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/enlace_auth/admin/routes.html#make_admin_router"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#enlace_auth.admin.routes.make_admin_router" title="Link to this definition">#</a></dt>
@@ -637,6 +684,9 @@ middleware before they ever reach this handler.</p>
   </div>
   <nav id="pst-page-toc-nav" class="page-toc" aria-labelledby="pst-page-navigation-heading-2">
     <ul class="pst-show_toc_level nav section-nav flex-column">
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.admin.routes.account_key"><code class="docutils literal notranslate"><span class="pre">account_key()</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.admin.routes.admin_check"><code class="docutils literal notranslate"><span class="pre">admin_check()</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.admin.routes.existing_account"><code class="docutils literal notranslate"><span class="pre">existing_account()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.admin.routes.make_admin_router"><code class="docutils literal notranslate"><span class="pre">make_admin_router()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.admin.routes.make_admin_ui_router"><code class="docutils literal notranslate"><span class="pre">make_admin_ui_router()</span></code></a></li>
 </ul>

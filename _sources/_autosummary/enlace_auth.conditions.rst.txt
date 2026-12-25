@@ -17,6 +17,7 @@ enlace\_auth.conditions
    :toctree:
    :recursive:
 
+   admin
    backend
    connectors
    pages

@@ -8,6 +8,9 @@ enlace\_auth.admin.routes
 
    .. autosummary::
    
+      account_key
+      admin_check
+      existing_account
       make_admin_router
       make_admin_ui_router
    

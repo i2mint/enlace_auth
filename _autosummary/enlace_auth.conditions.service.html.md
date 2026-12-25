@@ -104,6 +104,11 @@ account’s date still tells which one it was, once the condition can be read.
 * **Return type:**
   [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)
 
+#### *property* lists_papers *: [bool](https://docs.python.org/3/builtins/functions.html#bool)*
+
+Whether the installed `enlace_conditions` can list what was signed on
+paper. An older one cannot, and everything else goes on without.
+
 #### lock
 
 Held from reading what somebody answered to writing what follows.
