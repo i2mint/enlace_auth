@@ -1898,6 +1898,7 @@ def wire(parent: "FastAPI", config) -> None:
                 is_active=_make_is_active(user_backend),
                 keys=OAuthKeys(osc.key_dir),
                 issuer=osc.issuer,
+                cookie_domain=auth_cfg.cookie_domain,
                 access_token_ttl=osc.access_token_ttl_seconds,
                 refresh_token_ttl=osc.refresh_token_ttl_seconds,
                 refresh_reuse_grace=osc.refresh_reuse_grace_seconds,

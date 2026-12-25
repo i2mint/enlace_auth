@@ -232,8 +232,195 @@ def test_an_app_host_ends_the_host_only_cookie_it_refuses(platform, app, name):
         headers={"accept": "text/html", "cookie": f"{name}=dead; {name}=domain-one"},
     )
     assert r.status_code == 303
-    (clear,) = _session_cookies(r, name)
-    assert "Max-Age=0" in clear and "Domain=" not in clear
+    clears = _session_cookies(r, name)
+    assert all("Max-Age=0" in c for c in clears)
+    at_root = [c for c in clears if "; Path=/;" in c]
+    assert [c for c in at_root if "Domain=" not in c]
+    # The one sign-in uses is never touched.
+    assert not [c for c in at_root if c.endswith(f"Domain={DOMAIN}")]
+
+
+def test_a_refused_cookie_that_hides_nothing_gets_one_host_only_clear(platform):
+    r = platform(base_url=APP_HOST).get(
+        "/priv/page", headers={"accept": "text/html", "cookie": "enlace_session=dead"}
+    )
+    (clear,) = _session_cookies(r)
+    assert "; Path=/;" in clear and "Max-Age=0" in clear and "Domain=" not in clear
+
+
+def test_the_clears_stay_small_whatever_the_address(platform):
+    for path in (
+        "/priv/page",
+        "/priv/" + "/".join(["s" * 80] * 6),
+        "/priv/" + "s" * 9000,
+    ):
+        r = platform(base_url=APP_HOST).get(
+            path,
+            headers={
+                "accept": "text/html",
+                "cookie": "enlace_session=a; enlace_session=b",
+            },
+        )
+        assert _session_cookies(r)
+        assert sum(len(c) + 14 for c in _session_cookies(r)) <= 3000
+
+
+class _Browser:
+    """One cookie jar across the platform's hosts, sent as a browser sends it: the
+    longest path first, then the oldest."""
+
+    def __init__(self, platform):
+        self._clients = {h: platform(base_url=h) for h in (PARENT, APP_HOST)}
+        self.jar: dict[tuple, str] = {}
+
+    def keep(self, header: str, host: str):
+        pair, *attrs = [part.strip() for part in header.split(";")]
+        name, _, value = pair.partition("=")
+        attrs = dict(a.partition("=")[::2] for a in attrs)
+        domain = attrs.get("Domain", "")
+        if domain and not (host == domain or host.endswith("." + domain)):
+            return
+        key = (name, domain or f"only:{host}", attrs["Path"])
+        if attrs.get("Max-Age") == "0":
+            self.jar.pop(key, None)
+        else:
+            self.jar[key] = value
+
+    def _sent(self, host: str, path: str) -> str:
+        def matches(key):
+            _, domain, at = key
+            on_host = domain == f"only:{host}" or f".{host}".endswith(f".{domain}")
+            on_path = path == at or path.startswith(at.rstrip("/") + "/")
+            return on_host and on_path
+
+        sent = sorted(filter(matches, self.jar), key=lambda k: -len(k[2]))
+        return "; ".join(f"{k[0]}={self.jar[k]}" for k in sent)
+
+    def visit(self, url: str, *, hops: int = 6):
+        """``(where, answer)`` *url* ends at, or None when it is still redirecting."""
+        for _ in range(hops):
+            parts = urlsplit(url)
+            client = self._clients[f"{parts.scheme}://{parts.netloc}"]
+            client.cookies.clear()
+            headers = {"accept": "text/html"}
+            if sent := self._sent(parts.netloc, parts.path):
+                headers["cookie"] = sent
+            r = client.get(
+                f"{parts.path}?{parts.query}" if parts.query else parts.path,
+                headers=headers,
+            )
+            for header in r.headers.get_list("set-cookie"):
+                self.keep(header, parts.netloc)
+            if r.status_code not in (302, 303, 307):
+                return f"{parts.scheme}://{parts.netloc}{parts.path}", r
+            to = r.headers["location"]
+            url = to if "://" in to else f"{parts.scheme}://{parts.netloc}{to}"
+        return None
+
+
+@pytest.mark.parametrize("start", [APP_HOST, PARENT])
+@pytest.mark.parametrize(
+    "attrs",
+    [
+        "Path=/",
+        "Path=/priv",
+        "Path=/priv/",
+        "Path=/api/priv/page",
+        "Path=/api",
+        f"Path=/api/priv; Domain={DOMAIN}",
+        "Path=/api; Domain=example.com",
+        "Path=/; Domain=example.com",
+    ],
+)
+def test_a_dead_cookie_never_sends_a_signed_in_person_round_and_round(
+    platform, start, attrs
+):
+    browser = _Browser(platform)
+    browser.keep(f"enlace_session=dead; {attrs}", urlsplit(start).netloc)
+    good = _set_cookie(_login(platform()))
+    browser.keep(good, DOMAIN)
+    for page in ("/priv/page", "/api/priv/page"):
+        ended = browser.visit(f"{start}{page}")
+        assert ended is not None, "still redirecting"
+        assert ended[0] == f"{start}{page}", "asked to sign in again"
+    assert ended[1].json() == {"ok": True}
+    # The sign-in itself is still there.
+    assert browser.jar[("enlace_session", DOMAIN, "/")] in good
+
+
+@pytest.mark.parametrize("cookie_domain", [DOMAIN, None])
+@pytest.mark.parametrize("app, name", [("priv", "enlace_session"), ("shr", None)])
+def test_a_page_that_keeps_refusing_ends_at_the_form(
+    platform, cookie_domain, app, name
+):
+    """Whatever the cookie that a page refuses (here one that no clear can name), its
+    visitor sees the form the second time, not an endless redirect."""
+    browser = _Browser(lambda **kw: platform(cookie_domain=cookie_domain, **kw))
+    signed_in = platform(cookie_domain=cookie_domain)
+    if app == "priv":
+        browser.keep(_set_cookie(_login(signed_in)), DOMAIN)
+    else:
+        name = "shared_auth_shr"
+        r = signed_in.post(
+            "/auth/shared-login",
+            json={"app": "shr", "password": "open-sesame-long-enough"},
+            headers=_csrf(signed_in),
+        )
+        browser.keep(_set_cookie(r, name), DOMAIN)
+    sent = browser._sent
+
+    def with_more(host, path):
+        # The dead cookie at the page; at the form, a stray copy of the form's own.
+        dead = path.startswith(f"/api/{app}")
+        return (f"{name}=dead; " if dead else "enlace_sent_back=x; ") + sent(host, path)
+
+    browser._sent = with_more
+    where, answer = browser.visit(f"{PARENT}/api/{app}/page")
+    form = "/auth/login" if app == "priv" else "/auth/shared-login"
+    assert (where, answer.status_code) == (f"{PARENT}{form}", 200)
+    # Another page is not held up by it.
+    browser._sent = sent
+    where, answer = browser.visit(f"{PARENT}/api/{app}/page")
+    assert answer.json() == {"ok": True}
+
+
+def test_a_link_to_the_sign_in_page_opens_as_often_as_one_likes(platform):
+    client = platform()
+    _login(client)
+    client.get("/auth/login?login_required=1&next=/priv/page")
+    for _ in range(3):
+        r = client.get("/auth/login?next=/priv/page")
+        assert (r.status_code, r.headers["location"]) == (303, "/priv/page")
+
+
+def test_the_consent_page_is_on_the_parent_only(platform, tmp_path):
+    oauth = {
+        "enabled": True,
+        "issuer": PARENT,
+        "key_dir": str(tmp_path / "keys"),
+        "resource_allowlist": {f"{PARENT}/api/c/mcp": [USER]},
+    }
+    there = platform(base_url=APP_HOST, oauth_server=oauth)
+    r = there.get("/auth/oauth/authorize", params={"client_id": "x", "state": "a b"})
+    assert r.status_code == 302
+    assert r.headers["location"] == (
+        f"{PARENT}/auth/oauth/authorize?client_id=x&state=a+b"
+    ) or r.headers["location"].endswith("/auth/oauth/authorize?client_id=x&state=a%20b")
+    form = dict.fromkeys(
+        ("client_id", "redirect_uri", "code_challenge", "csrf", "decision"), "x"
+    )
+    assert there.post("/auth/oauth/authorize", data=form).status_code == 403
+    # With no issuer set, the parent is on the port the request came to.
+    ported = platform(
+        base_url=f"{APP_HOST}:8443", oauth_server={**oauth, "issuer": None}
+    )
+    to = ported.get("/auth/oauth/authorize?x=1").headers["location"]
+    assert to == f"{PARENT}:8443/auth/oauth/authorize?x=1"
+    # On the parent, and on a host outside the domain, it answers as before.
+    for base in (PARENT, "https://10.0.0.5"):
+        here = platform(base_url=base, oauth_server=oauth)
+        assert here.get("/auth/oauth/authorize").status_code == 400
+        assert here.post("/auth/oauth/authorize", data=form).status_code == 401
 
 
 def test_the_parent_and_a_visitor_without_the_cookie_get_no_clear(platform):
