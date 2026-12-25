@@ -39,9 +39,11 @@ grant): an entry ``kind:value`` (``pct:10``, ``tier:pro``) is decided by
 ``resolvers[kind](value, principal, key)``, where ``key`` is ``(app, feature)`` so a
 canary can hash per feature (each experiment gets its own slice, not the same users
 every time). An entry with no resolver matches nobody, and :func:`parse_features`
-reports it, as it does a value that the resolver's own ``problem(value, key)`` (if it
-has one) finds wrong. One that reads something for each answer can have
-``once(principal)`` too: the resolver for one request, which may remember what it read.
+reports it. An entry that the resolver's own ``problem(value, key)``, if it has one,
+says anything against is reported and left out. When ``problem`` itself fails, that is
+reported and the resolver is asked all the same. One that reads something for each
+answer can have ``once(principal)`` too: the resolver for one request, which may
+remember what it read.
 The platform's resolvers are assembled in one place,
 :func:`enlace_auth.plugin.feature_resolvers`, which the gate and the CLI share. One
 ships: ``accepted:<condition>``, for who accepted it and has not taken it back
@@ -54,10 +56,14 @@ that runs in the gate's own process and is told who asks::
 
 They are imported once, at start (:func:`load_resolvers`). One that cannot be used
 admits nobody, and the log says why. A resolver answers ``True`` or it admits nobody:
-anything else (a coroutine, a count) is no answer. It is asked at each request to an
-app with such a feature, in the event loop: it must be quick, and keep what it reads.
-Any app may write its kind, and so learn its answer about whoever visits: one meant for
-some apps only looks at ``key[0]``, and says so in ``problem``.
+anything else (a coroutine, a count) is no answer. It is asked in the event loop, at
+each request to an app with such a feature and at each ``/auth/whoami?app=`` about one:
+it must be quick, and keep what it reads. What it keeps under an address is its own
+package's to erase: the deletion of an account does not reach it.
+
+Any app may write its kind, and so learn its answer about whoever visits; so may any
+page of the same origin, through ``/auth/whoami?app=``. ``key[0]`` is the app asked
+about, not the page that asks: one meant for some apps only looks at it.
 
 The entries of an audience are alternatives: ``["family", "accepted:notes.ai"]`` is on
 for the family, and for whoever accepted ``notes.ai``.
@@ -72,6 +78,7 @@ import inspect
 import logging
 import pkgutil
 import re
+import time
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
 from typing import Optional
@@ -102,8 +109,13 @@ DEFAULT_RINGS: Mapping[str, tuple[str, ...]] = {
     "everyone": (ANY_ACCOUNT,),
 }
 _NAME_RE = re.compile(r"^[a-z0-9][a-z0-9_-]*$")
-_KIND_RE = re.compile(r"^([a-z][a-z0-9_]*):(.+)$")
 _KIND_NAME_RE = re.compile(r"[a-z][a-z0-9_]*")
+_KIND_RE = re.compile(rf"^({_KIND_NAME_RE.pattern}):(.+)$")
+#: Whatever the code of a resolver does; a script exits.
+_ITS_FAILURES = (Exception, SystemExit)
+#: What a resolver does wrong is asked for at each request, and said this often.
+_SAY_AGAIN_AFTER = 60.0
+_last_said: dict[tuple, float] = {}
 _OBJECT_RE = re.compile(r"[\w.]+:[\w.]+")
 #: kinds that enlace_auth decides itself: a platform cannot name another resolver
 BUILT_IN_KINDS = frozenset({"accepted"})
@@ -178,8 +190,9 @@ class _Unusable:
 def load_resolvers(names: Mapping[str, str]) -> dict[str, Resolver]:
     """The resolvers of ``[auth.feature_resolvers]``, imported: ``{kind: resolver}``.
 
-    It never raises for what a module does. One that is missing, breaks while it is
-    imported, or could give no answer is logged and admits nobody.
+    ``ValueError`` for a table that :func:`parse_resolver_names` refuses, and never for
+    what a module does: one that is missing, breaks while it is imported, or could give
+    no answer is logged and admits nobody.
 
     >>> tier = load_resolvers({"tier": "no_such_package:has_tier"})["tier"]
     >>> tier("pro", Principal("ann@x.io"), ("notes", "studio"))
@@ -188,11 +201,11 @@ def load_resolvers(names: Mapping[str, str]) -> dict[str, Resolver]:
     'its resolver no_such_package:has_tier cannot be imported (ModuleNotFoundError)'
     """
     out: dict[str, Resolver] = {}
-    for kind, name in names.items():
+    for kind, name in parse_resolver_names(names).items():
         try:
             found = pkgutil.resolve_name(name)
             why = _no_resolver(found)
-        except (Exception, SystemExit) as error:  # noqa: BLE001 - a script exits
+        except _ITS_FAILURES as error:
             _logger.debug("enlace_auth: %s", name, exc_info=True)
             why = f"cannot be imported ({type(error).__name__})"
         if why:
@@ -215,7 +228,9 @@ def _no_resolver(found: object) -> Optional[str]:
     ):
         return "is async: a resolver answers at once"
     try:
-        inspect.signature(found).bind("value", Principal(), ("app", "feature"))
+        # As it is called: a decorator may hand the function more than it is given.
+        signature = inspect.signature(found, follow_wrapped=False)
+        signature.bind("value", Principal(), ("app", "feature"))
     except TypeError:
         return "is not called with (value, principal, key)"
     except ValueError:  # no signature to look at (C code)
@@ -304,8 +319,9 @@ def parse_features(
     ...     {"cam": "family", "daw": ["owner", "bob@x.io"], "x": "nope"}, rings=rings)
     >>> feats["cam"], feats["daw"], feats["x"]
     (('@admins', '@family'), ('@admins', 'bob@x.io'), ())
-    >>> problems
-    ["[features] 'x': 'nope' names no ring in [auth.rings] (known: owner, family)"]
+    >>> print(problems[0])  # doctest: +NORMALIZE_WHITESPACE
+    [features] 'x': 'nope' names no ring in [auth.rings] (known: owner, family);
+    it admits nobody
     """
     problems: list[str] = []
     if raw is None:
@@ -324,7 +340,9 @@ def parse_features(
         elif isinstance(value, str):
             value = [value]
         if not isinstance(value, (list, tuple)):
-            problems.append(f"{at}: {value!r} is not a ring, a list or a boolean")
+            problems.append(
+                f"{at}: {value!r} is not a ring, a list or a boolean; it admits nobody"
+            )
             out[str(feature)] = ()
             continue
         audience: list[str] = []
@@ -342,12 +360,51 @@ def parse_features(
     return out, problems
 
 
+def _resolver_problem(resolver, value: str, key: tuple) -> Optional[str]:
+    """What *resolver* says against an entry of its kind; ``None`` for nothing."""
+    problem_of = getattr(resolver, "problem", None)
+    wrong = problem_of(value, key) if problem_of else None
+    if wrong is None or isinstance(wrong, str):
+        return wrong or None
+    raise TypeError("a problem is a text")
+
+
+def _say(kind: str, key: tuple, wrong: str) -> None:
+    """Log what the resolver of *kind* does wrong, once in a while and naming nobody."""
+    said, now = (kind, key, wrong), time.monotonic()
+    if now - _last_said.get(said, -_SAY_AGAIN_AFTER) >= _SAY_AGAIN_AFTER:
+        _last_said[said] = now
+        _logger.warning(
+            "enlace_auth: the resolver of %r %s for %r: it admits nobody",
+            kind,
+            wrong,
+            key,
+        )
+
+
+def _is_yes(kind: str, value: str, principal, key: tuple, resolvers) -> bool:
+    """Whether the resolver of *kind* answers ``True``. Never raises."""
+    try:
+        resolver = resolvers.get(kind)
+        if resolver is None:
+            return False
+        answer = resolver(value, principal, key)
+    except _ITS_FAILURES as error:  # fail closed, never break a request
+        _say(kind, key, f"failed ({type(error).__name__})")
+        return False
+    if answer is not True and answer is not False:
+        _say(kind, key, f"answered with a {type(answer).__name__}, not True or False")
+    return answer is True
+
+
 def _feature_entry(
     entry, rings, *, at: str, problems: list, kinds: Mapping, key: tuple
 ) -> list[str]:
     """One ``[features]`` list entry as audience entries (a ring expands)."""
     if not isinstance(entry, str) or not entry.strip():
-        problems.append(f"{at}: {entry!r} is not a ring, @group, email or '*'")
+        problems.append(
+            f"{at}: {entry!r} is not a ring, @group, email or '*'; it admits nobody"
+        )
         return []
     entry = entry.strip()
     if m := _KIND_RE.match(entry):
@@ -355,25 +412,33 @@ def _feature_entry(
         if kind not in kinds:
             wrong = f"no resolver for {kind!r} is wired"
         else:
-            problem_of = getattr(kinds[kind], "problem", None)
             try:
-                wrong = problem_of(value, key) if problem_of else None
-            except Exception as e:  # noqa: BLE001 - it is asked again at each request
-                wrong = f"its resolver failed ({type(e).__name__})"
+                wrong = _resolver_problem(kinds[kind], value, key)
+            except _ITS_FAILURES as error:
+                failed = f"its resolver failed ({type(error).__name__}) when asked"
+                problems.append(
+                    f"{at}: {entry!r}: {failed} what is wrong with it; it is asked "
+                    "at each request all the same"
+                )
+                return [entry]
         if wrong:
             problems.append(f"{at}: {entry!r}: {wrong}; it admits nobody")
+            return []
         return [entry]
     if entry == ANY_ACCOUNT or is_group_ref(entry):
         return [entry]
     if "@" in entry:  # an email
         if problem := bare_address_problem(entry):
-            problems.append(f"{at}: {entry!r} is {problem}")
+            problems.append(f"{at}: {entry!r} is {problem}; it admits nobody")
             return []
         return [entry]
     if entry in rings:
         return list(rings[entry])
     known = ", ".join(rings) or "none"
-    problems.append(f"{at}: {entry!r} names no ring in [auth.rings] (known: {known})")
+    problems.append(
+        f"{at}: {entry!r} names no ring in [auth.rings] (known: {known}); it admits "
+        "nobody"
+    )
     return []
 
 
@@ -412,19 +477,8 @@ def admits(
                 return True
             continue
         if m := _KIND_RE.match(entry):
-            try:
-                resolver = resolvers.get(m.group(1))
-                if resolver is not None:
-                    if resolver(m.group(2), principal, key) is True:
-                        return True
-            except Exception as error:  # noqa: BLE001 - fail closed, never break a request
-                _logger.warning(
-                    "enlace_auth: the resolver of %r failed (%s) for %r: it admits "
-                    "nobody",
-                    m.group(1),
-                    type(error).__name__,
-                    key,
-                )
+            if _is_yes(m.group(1), m.group(2), principal, key, resolvers):
+                return True
             continue
         if spellings is None:
             spellings = {s.lower() for s in account_spellings(principal.email)}

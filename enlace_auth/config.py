@@ -757,8 +757,9 @@ class AuthConfig(_StrictModel):
         description=(
             "Who decides an entry 'kind:value' of an app's [features]: "
             "[auth.feature_resolvers] tier = 'acme_billing.features:has_tier' names "
-            "an object of a package installed beside the platform, imported at start "
-            "and called as (value, principal, (app, feature)) -> bool. See "
+            "an object of a package the platform has installed, imported at start "
+            "and called as (value, principal, (app, feature)) -> bool. It is told the "
+            "address and the groups of whoever visits. See "
             "enlace_auth.features."
         ),
     )
