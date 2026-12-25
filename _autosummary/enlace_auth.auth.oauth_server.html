@@ -44,7 +44,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../_static/documentation_options.js?v=d39ec1ec"></script>
+    <script src="../_static/documentation_options.js?v=77e645f5"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -58,7 +58,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.1.138" />
+  <meta name="docsearch:version" content="0.1.139" />
   
     
     <script src="../_static/searchtools.js"></script>
@@ -652,7 +652,7 @@ resource, and must know each of its spellings themselves.</p>
 default reads the platform session cookie (<em>cookie_name</em>, <em>session_store</em>);
 its binding is the session id.</p></li>
 <li><p><em>login_url</em> <code class="docutils literal notranslate"><span class="pre">(next)</span> <span class="pre">-&gt;</span> <span class="pre">url</span></code>: where an unauthenticated <code class="docutils literal notranslate"><span class="pre">/authorize</span></code> is
-sent. The default is <code class="docutils literal notranslate"><span class="pre">/auth/login?next=...</span></code>.</p></li>
+sent. The default is <code class="docutils literal notranslate"><span class="pre">/auth/login?login_required=1&amp;next=...</span></code>.</p></li>
 <li><p><em>may_authorize</em> <code class="docutils literal notranslate"><span class="pre">(email,</span> <span class="pre">resource,</span> <span class="pre">binding)</span> <span class="pre">-&gt;</span> <span class="pre">reason</span> <span class="pre">|</span> <span class="pre">None</span></code>: why an
 identity may NOT hold a token for a resource, or <code class="docutils literal notranslate"><span class="pre">None</span></code>. Consulted at the
 consent page, the consent submit, the code exchange and every refresh

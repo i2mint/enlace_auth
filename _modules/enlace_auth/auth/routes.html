@@ -41,7 +41,7 @@
   <link rel="preload" as="script" href="../../../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../../../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../../../_static/documentation_options.js?v=d39ec1ec"></script>
+    <script src="../../../_static/documentation_options.js?v=77e645f5"></script>
     <script src="../../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -411,7 +411,7 @@ window.runMermaid = runMermaid;</script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.1.138" />
+  <meta name="docsearch:version" content="0.1.139" />
   
     
     <script src="../../../_static/searchtools.js"></script>
@@ -768,7 +768,11 @@ window.runMermaid = runMermaid;</script>
 <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.auth.cookies</span><span class="w"> </span><span class="kn">import</span> <span class="n">sign_cookie</span><span class="p">,</span> <span class="n">verify_cookie</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.auth.email</span><span class="w"> </span><span class="kn">import</span> <span class="n">EmailSender</span><span class="p">,</span> <span class="n">make_console_sender</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.auth.link_previews</span><span class="w"> </span><span class="kn">import</span> <span class="n">LinkPreviews</span><span class="p">,</span> <span class="n">head_tags</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.auth.middleware</span><span class="w"> </span><span class="kn">import</span> <span class="n">holds_shared_pass</span><span class="p">,</span> <span class="n">shared_cookie_name</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.auth.middleware</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
+    <span class="n">holds_shared_pass</span><span class="p">,</span>
+    <span class="n">other_cookie_clears</span><span class="p">,</span>
+    <span class="n">shared_cookie_name</span><span class="p">,</span>
+<span class="p">)</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.auth.passwords</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
     <span class="n">hash_password</span><span class="p">,</span>
     <span class="n">in_password_thread</span><span class="p">,</span>
@@ -789,6 +793,7 @@ window.runMermaid = runMermaid;</script>
     <span class="n">shared_password_fingerprint</span><span class="p">,</span>
 <span class="p">)</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.auth.sessions</span><span class="w"> </span><span class="kn">import</span> <span class="n">SessionStore</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.auth.step_up</span><span class="w"> </span><span class="kn">import</span> <span class="n">same_account</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.features</span><span class="w"> </span><span class="kn">import</span> <span class="n">Principal</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.ratelimit</span><span class="w"> </span><span class="kn">import</span> <span class="n">AccountKey</span><span class="p">,</span> <span class="n">FailureLimit</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.refusals</span><span class="w"> </span><span class="kn">import</span> <span class="n">RefusalRoute</span>
@@ -989,6 +994,18 @@ window.runMermaid = runMermaid;</script>
         <span class="n">session</span> <span class="o">=</span> <span class="n">session_store</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">session_id</span><span class="p">)</span> <span class="k">if</span> <span class="n">session_id</span> <span class="k">else</span> <span class="kc">None</span>
         <span class="n">email</span> <span class="o">=</span> <span class="p">(</span><span class="n">session</span> <span class="ow">or</span> <span class="p">{})</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"email"</span><span class="p">)</span>
         <span class="k">return</span> <span class="p">(</span><span class="n">session_id</span><span class="p">,</span> <span class="n">email</span><span class="p">)</span> <span class="k">if</span> <span class="n">email</span> <span class="k">else</span> <span class="p">(</span><span class="kc">None</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">_several_accounts</span><span class="p">(</span><span class="n">request</span><span class="p">:</span> <span class="n">Request</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Whether this browser holds live sessions of more than one account, on a host</span>
+<span class="sd">        where the first would be put on the whole domain."""</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="n">cookies</span><span class="o">.</span><span class="n">domain_for</span><span class="p">(</span><span class="n">request_host</span><span class="p">(</span><span class="n">request</span><span class="o">.</span><span class="n">headers</span><span class="p">)):</span>
+            <span class="k">return</span> <span class="kc">False</span>
+        <span class="n">held</span> <span class="o">=</span> <span class="nb">map</span><span class="p">(</span><span class="n">session_cookies</span><span class="o">.</span><span class="n">verify</span><span class="p">,</span> <span class="n">cookies_named</span><span class="p">(</span><span class="n">request</span><span class="o">.</span><span class="n">headers</span><span class="p">,</span> <span class="n">cookie_name</span><span class="p">))</span>
+        <span class="n">sessions</span> <span class="o">=</span> <span class="p">[</span><span class="n">s</span> <span class="k">for</span> <span class="n">sid</span> <span class="ow">in</span> <span class="n">held</span> <span class="k">if</span> <span class="n">sid</span> <span class="ow">and</span> <span class="p">(</span><span class="n">s</span> <span class="o">:=</span> <span class="n">session_store</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">sid</span><span class="p">))]</span>
+        <span class="k">return</span> <span class="nb">any</span><span class="p">(</span>
+            <span class="ow">not</span> <span class="n">same_account</span><span class="p">(</span><span class="n">sessions</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"email"</span><span class="p">),</span> <span class="n">other</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"email"</span><span class="p">))</span>
+            <span class="k">for</span> <span class="n">other</span> <span class="ow">in</span> <span class="n">sessions</span><span class="p">[</span><span class="mi">1</span><span class="p">:]</span>
+        <span class="p">)</span>
 
     <span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">_matches</span><span class="p">(</span><span class="n">password</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">hashed</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">],</span> <span class="o">*</span><span class="p">,</span> <span class="n">counts</span><span class="p">:</span> <span class="n">Counts</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
 <span class="w">        </span><span class="sd">"""Whether *password* is the one of *hashed*; 429 when one of *counts* is over.</span>
@@ -1238,9 +1255,17 @@ window.runMermaid = runMermaid;</script>
     <span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">login_page</span><span class="p">(</span><span class="n">request</span><span class="p">:</span> <span class="n">Request</span><span class="p">):</span>
 <span class="w">        </span><span class="sd">"""Serve the sign-in form. Honors ``?next=``; skipped if already in."""</span>
         <span class="n">next_url</span> <span class="o">=</span> <span class="n">_safe_next</span><span class="p">(</span><span class="n">request</span><span class="p">)</span>
-        <span class="k">if</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">request</span><span class="o">.</span><span class="n">state</span><span class="p">,</span> <span class="s2">"user_id"</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span> <span class="ow">and</span> <span class="p">(</span>
-            <span class="n">response</span> <span class="o">:=</span> <span class="n">_back_again</span><span class="p">(</span>
-                <span class="n">request</span><span class="p">,</span> <span class="n">next_url</span><span class="p">,</span> <span class="n">refused</span><span class="o">=</span><span class="s2">"login_required"</span> <span class="ow">in</span> <span class="n">request</span><span class="o">.</span><span class="n">query_params</span>
+        <span class="n">signed_in</span> <span class="o">=</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">request</span><span class="o">.</span><span class="n">state</span><span class="p">,</span> <span class="s2">"user_id"</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span>
+        <span class="c1"># Two accounts in one browser: which one the person means is theirs to say, so</span>
+        <span class="c1"># neither is put on the domain. All of them end here, and they sign in once.</span>
+        <span class="n">unsure</span> <span class="o">=</span> <span class="nb">bool</span><span class="p">(</span><span class="n">signed_in</span><span class="p">)</span> <span class="ow">and</span> <span class="n">_several_accounts</span><span class="p">(</span><span class="n">request</span><span class="p">)</span>
+        <span class="k">if</span> <span class="p">(</span>
+            <span class="n">signed_in</span>
+            <span class="ow">and</span> <span class="ow">not</span> <span class="n">unsure</span>
+            <span class="ow">and</span> <span class="p">(</span>
+                <span class="n">response</span> <span class="o">:=</span> <span class="n">_back_again</span><span class="p">(</span>
+                    <span class="n">request</span><span class="p">,</span> <span class="n">next_url</span><span class="p">,</span> <span class="n">refused</span><span class="o">=</span><span class="s2">"login_required"</span> <span class="ow">in</span> <span class="n">request</span><span class="o">.</span><span class="n">query_params</span>
+                <span class="p">)</span>
             <span class="p">)</span>
         <span class="p">):</span>
             <span class="c1"># The cookie the gate authenticated (the first), never a duplicate a</span>
@@ -1252,7 +1277,7 @@ window.runMermaid = runMermaid;</script>
             <span class="k">return</span> <span class="n">response</span>
         <span class="n">extras</span> <span class="o">=</span> <span class="n">login_page_extras</span><span class="p">(</span><span class="n">request</span><span class="p">,</span> <span class="n">next_url</span><span class="p">)</span> <span class="k">if</span> <span class="n">login_page_extras</span> <span class="k">else</span> <span class="p">{}</span>
         <span class="n">extras</span> <span class="o">=</span> <span class="p">{</span><span class="s2">"lang"</span><span class="p">:</span> <span class="n">_lang</span><span class="p">(</span><span class="n">request</span><span class="p">),</span> <span class="o">**</span><span class="n">extras</span><span class="p">}</span>
-        <span class="k">return</span> <span class="n">HTMLResponse</span><span class="p">(</span>
+        <span class="n">page</span> <span class="o">=</span> <span class="n">HTMLResponse</span><span class="p">(</span>
             <span class="n">pages</span><span class="o">.</span><span class="n">render_login_page</span><span class="p">(</span>
                 <span class="n">next_url</span><span class="o">=</span><span class="n">next_url</span><span class="p">,</span>
                 <span class="n">head</span><span class="o">=</span><span class="n">head_tags</span><span class="p">(</span><span class="n">previews</span><span class="o">.</span><span class="n">for_next</span><span class="p">(</span><span class="n">next_url</span><span class="p">),</span> <span class="n">base_url</span><span class="o">=</span><span class="n">public_base_url</span><span class="p">),</span>
@@ -1260,6 +1285,13 @@ window.runMermaid = runMermaid;</script>
             <span class="p">),</span>
             <span class="n">headers</span><span class="o">=</span><span class="n">_BY_LANGUAGE</span><span class="p">,</span>
         <span class="p">)</span>
+        <span class="k">if</span> <span class="n">unsure</span><span class="p">:</span>
+            <span class="n">cookies</span><span class="o">.</span><span class="n">clear_cookie</span><span class="p">(</span>
+                <span class="n">page</span><span class="p">,</span>
+                <span class="n">cookie_name</span><span class="p">,</span>
+                <span class="n">also</span><span class="o">=</span><span class="n">other_cookie_clears</span><span class="p">(</span><span class="n">request</span><span class="o">.</span><span class="n">scope</span><span class="p">,</span> <span class="n">cookie_domain</span><span class="p">,</span> <span class="n">cookie_name</span><span class="p">),</span>
+            <span class="p">)</span>
+        <span class="k">return</span> <span class="n">page</span>
 
     <span class="nd">@router</span><span class="o">.</span><span class="n">api_route</span><span class="p">(</span>
         <span class="s2">"/link-previews/</span><span class="si">{name}</span><span class="s2">"</span><span class="p">,</span> <span class="n">methods</span><span class="o">=</span><span class="p">[</span><span class="s2">"GET"</span><span class="p">,</span> <span class="s2">"HEAD"</span><span class="p">],</span> <span class="n">include_in_schema</span><span class="o">=</span><span class="kc">False</span>
@@ -1291,7 +1323,9 @@ window.runMermaid = runMermaid;</script>
         <span class="n">email</span> <span class="o">=</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">request</span><span class="o">.</span><span class="n">state</span><span class="p">,</span> <span class="s2">"user_email"</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span>
         <span class="k">if</span> <span class="ow">not</span> <span class="n">email</span><span class="p">:</span>
             <span class="n">back</span> <span class="o">=</span> <span class="n">quote</span><span class="p">(</span><span class="n">pages</span><span class="o">.</span><span class="n">account_url</span><span class="p">(</span><span class="n">next_url</span><span class="p">),</span> <span class="n">safe</span><span class="o">=</span><span class="s2">""</span><span class="p">)</span>
-            <span class="k">return</span> <span class="n">RedirectResponse</span><span class="p">(</span><span class="sa">f</span><span class="s2">"/auth/login?next=</span><span class="si">{</span><span class="n">back</span><span class="si">}</span><span class="s2">"</span><span class="p">,</span> <span class="n">status_code</span><span class="o">=</span><span class="mi">303</span><span class="p">)</span>
+            <span class="k">return</span> <span class="n">RedirectResponse</span><span class="p">(</span>
+                <span class="sa">f</span><span class="s2">"/auth/login?login_required=1&amp;next=</span><span class="si">{</span><span class="n">back</span><span class="si">}</span><span class="s2">"</span><span class="p">,</span> <span class="n">status_code</span><span class="o">=</span><span class="mi">303</span>
+            <span class="p">)</span>
         <span class="n">extras</span> <span class="o">=</span> <span class="n">account_page_extras</span><span class="p">(</span><span class="n">request</span><span class="p">,</span> <span class="n">email</span><span class="p">)</span> <span class="k">if</span> <span class="n">account_page_extras</span> <span class="k">else</span> <span class="p">{}</span>
         <span class="n">extras</span> <span class="o">=</span> <span class="p">{</span><span class="s2">"lang"</span><span class="p">:</span> <span class="n">_lang</span><span class="p">(</span><span class="n">request</span><span class="p">),</span> <span class="o">**</span><span class="n">extras</span><span class="p">}</span>
         <span class="k">return</span> <span class="n">HTMLResponse</span><span class="p">(</span>

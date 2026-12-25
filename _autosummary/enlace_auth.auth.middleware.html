@@ -44,7 +44,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../_static/documentation_options.js?v=d39ec1ec"></script>
+    <script src="../_static/documentation_options.js?v=77e645f5"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -58,7 +58,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.1.138" />
+  <meta name="docsearch:version" content="0.1.139" />
   
     
     <script src="../_static/searchtools.js"></script>
@@ -527,7 +527,10 @@ CLAUDE.md).</p></li>
 <tr class="row-odd"><td><p><a class="reference internal" href="#enlace_auth.auth.middleware.holds_shared_pass" title="enlace_auth.auth.middleware.holds_shared_pass"><code class="xref py py-obj docutils literal notranslate"><span class="pre">holds_shared_pass</span></code></a>(cookies, *, app_id, ...)</p></td>
 <td><p>Whether <em>cookies</em> open the <code class="docutils literal notranslate"><span class="pre">protected:shared</span></code> app <em>app_id</em>: the gate's check.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#enlace_auth.auth.middleware.shared_cookie_name" title="enlace_auth.auth.middleware.shared_cookie_name"><code class="xref py py-obj docutils literal notranslate"><span class="pre">shared_cookie_name</span></code></a>(app_id)</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#enlace_auth.auth.middleware.other_cookie_clears" title="enlace_auth.auth.middleware.other_cookie_clears"><code class="xref py py-obj docutils literal notranslate"><span class="pre">other_cookie_clears</span></code></a>(scope, cookie_domain, name)</p></td>
+<td><p>What ends the <em>name</em> cookies that can hide the one sign-in uses.</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#enlace_auth.auth.middleware.shared_cookie_name" title="enlace_auth.auth.middleware.shared_cookie_name"><code class="xref py py-obj docutils literal notranslate"><span class="pre">shared_cookie_name</span></code></a>(app_id)</p></td>
 <td><p>The cookie a <code class="docutils literal notranslate"><span class="pre">protected:shared</span></code> app's password form sets.</p></td>
 </tr>
 </tbody>
@@ -607,6 +610,23 @@ when such an app was last deployed.</p>
 </dd></dl>
 
 <dl class="py function">
+<dt class="sig sig-object py" id="enlace_auth.auth.middleware.other_cookie_clears">
+<span class="sig-prename descclassname"><span class="pre">enlace_auth.auth.middleware.</span></span><span class="sig-name descname"><span class="pre">other_cookie_clears</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">scope</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">cookie_domain</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">name</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/enlace_auth/auth/middleware.html#other_cookie_clears"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#enlace_auth.auth.middleware.other_cookie_clears" title="Link to this definition">#</a></dt>
+<dd><p>What ends the <em>name</em> cookies that can hide the one sign-in uses.</p>
+<p>The gate reads the first cookie of a name. When that one no longer opens the app and
+hides a good one behind it, the parent, where the person is signed in, sends them
+straight back, and so on without end. One from before <em>cookie_domain</em> was set is
+host-only. When the request carries several, the first can also have a
+longer path or another <code class="docutils literal notranslate"><span class="pre">Domain</span></code>, so every place it can have come from is cleared,
+except the one sign-in uses: <code class="docutils literal notranslate"><span class="pre">Path=/</span></code> on <em>cookie_domain</em>, which always stays.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">list</span></code></a>[<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">str</span></code></a>]</span></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
 <dt class="sig sig-object py" id="enlace_auth.auth.middleware.shared_cookie_name">
 <span class="sig-prename descclassname"><span class="pre">enlace_auth.auth.middleware.</span></span><span class="sig-name descname"><span class="pre">shared_cookie_name</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">app_id</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/enlace_auth/auth/middleware.html#shared_cookie_name"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#enlace_auth.auth.middleware.shared_cookie_name" title="Link to this definition">#</a></dt>
 <dd><p>The cookie a <code class="docutils literal notranslate"><span class="pre">protected:shared</span></code> app’s password form sets.</p>
@@ -670,6 +690,7 @@ when such an app was last deployed.</p>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.auth.middleware.CSRFMiddleware"><code class="docutils literal notranslate"><span class="pre">CSRFMiddleware</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.auth.middleware.PlatformAuthMiddleware"><code class="docutils literal notranslate"><span class="pre">PlatformAuthMiddleware</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.auth.middleware.holds_shared_pass"><code class="docutils literal notranslate"><span class="pre">holds_shared_pass()</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.auth.middleware.other_cookie_clears"><code class="docutils literal notranslate"><span class="pre">other_cookie_clears()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.auth.middleware.shared_cookie_name"><code class="docutils literal notranslate"><span class="pre">shared_cookie_name()</span></code></a></li>
 </ul>
   </nav></div>

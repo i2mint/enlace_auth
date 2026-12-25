@@ -179,7 +179,7 @@ Three seams let a login other than enlace’s sit in front of this server
   default reads the platform session cookie (*cookie_name*, *session_store*);
   its binding is the session id.
 - *login_url* `(next) -> url`: where an unauthenticated `/authorize` is
-  sent. The default is `/auth/login?next=...`.
+  sent. The default is `/auth/login?login_required=1&next=...`.
 - *may_authorize* `(email, resource, binding) -> reason | None`: why an
   identity may NOT hold a token for a resource, or `None`. Consulted at the
   consent page, the consent submit, the code exchange and every refresh

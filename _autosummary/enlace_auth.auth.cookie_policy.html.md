@@ -52,9 +52,12 @@ The attributes of the platform’s sign-in cookies.
 
 `secure` adds `Secure`; `domain` is `[auth] cookie_domain`.
 
-#### clear_cookie(response, name, `*`, path='/')
+#### clear_cookie(response, name, `*`, path='/', also=())
 
 Append [`clear_headers()`](#enlace_auth.auth.cookie_policy.CookiePolicy.clear_headers) to a Starlette *response*.
+
+*also* are further values that end *name*, at other places; one that would set
+it, or touches another cookie, is refused.
 
 * **Return type:**
   [`None`](https://docs.python.org/3/builtins/constants.html#None)

@@ -9,6 +9,7 @@ enlace\_auth.auth.middleware
    .. autosummary::
    
       holds_shared_pass
+      other_cookie_clears
       shared_cookie_name
    
    .. rubric:: Classes

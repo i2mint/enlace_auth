@@ -54,9 +54,10 @@ Design notes:
 
 ### Functions
 
-| [`holds_shared_pass`](#enlace_auth.auth.middleware.holds_shared_pass)(cookies, \*, app_id, ...)   | Whether *cookies* open the `protected:shared` app *app_id*: the gate's check.   |
-|------------------------------------------------------------------------------------------------|---------------------------------------------------------------------------------|
-| [`shared_cookie_name`](#enlace_auth.auth.middleware.shared_cookie_name)(app_id)                    | The cookie a `protected:shared` app's password form sets.                       |
+| [`holds_shared_pass`](#enlace_auth.auth.middleware.holds_shared_pass)(cookies, \*, app_id, ...)     | Whether *cookies* open the `protected:shared` app *app_id*: the gate's check.   |
+|--------------------------------------------------------------------------------------------------|---------------------------------------------------------------------------------|
+| [`other_cookie_clears`](#enlace_auth.auth.middleware.other_cookie_clears)(scope, cookie_domain, name) | What ends the *name* cookies that can hide the one sign-in uses.                |
+| [`shared_cookie_name`](#enlace_auth.auth.middleware.shared_cookie_name)(app_id)                      | The cookie a `protected:shared` app's password form sets.                       |
 
 ### Classes
 
@@ -113,6 +114,20 @@ when such an app was last deployed.
 
 * **Return type:**
   [`bool`](https://docs.python.org/3/builtins/functions.html#bool)
+
+### enlace_auth.auth.middleware.other_cookie_clears(scope, cookie_domain, name)
+
+What ends the *name* cookies that can hide the one sign-in uses.
+
+The gate reads the first cookie of a name. When that one no longer opens the app and
+hides a good one behind it, the parent, where the person is signed in, sends them
+straight back, and so on without end. One from before *cookie_domain* was set is
+host-only. When the request carries several, the first can also have a
+longer path or another `Domain`, so every place it can have come from is cleared,
+except the one sign-in uses: `Path=/` on *cookie_domain*, which always stays.
+
+* **Return type:**
+  [`list`](https://docs.python.org/3/builtins/stdtypes.html#list)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str)]
 
 ### enlace_auth.auth.middleware.shared_cookie_name(app_id)
 
