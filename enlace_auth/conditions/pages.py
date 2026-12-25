@@ -45,6 +45,7 @@ _EN = {
     "mine_none": "You have not been asked to accept anything.",
     "accepted_on": "Accepted on {day}, version {version}.",
     "on_paper": "Signed on paper on {day}, version {version}. Recorded here by an administrator on {recorded}.",
+    "wrong_paper": "If you did not sign this, or something in it is wrong, tell whoever runs this site.",
     "lapsed": "Not accepted now.",
     "withdraw": "Withdraw",
     "account": "Your account",
@@ -77,6 +78,7 @@ _FR = {
     "mine_none": "On ne vous a rien demandé d'accepter.",
     "accepted_on": "Accepté le {day}, version {version}.",
     "on_paper": "Signé sur papier le {day}, version {version}. Enregistré ici par un administrateur le {recorded}.",
+    "wrong_paper": "Si vous n'avez pas signé ceci, ou si quelque chose est inexact, dites-le au responsable de ce site.",
     "lapsed": "Non accepté à ce jour.",
     "withdraw": "Retirer",
     "account": "Votre compte",
@@ -228,22 +230,32 @@ form.addEventListener('submit', async (e) => {{
     return _page(say["ask_title"], body, lang=lang)
 
 
+def _what_was_said(c: Mapping[str, Any], say: Mapping[str, str]) -> Iterable[str]:
+    """The lines on one condition: what they accepted, then what was recorded for them."""
+    if not c["accepted"]:
+        yield say["lapsed"]
+    elif here := c["accepted_here"]:
+        yield say["accepted_on"].format(day=here["at"][:10], version=here["version"])
+    for paper in c["papers"]:
+        yield say["on_paper"].format(
+            day=paper["signed_on"],
+            version=paper["version"],
+            recorded=(paper["recorded_at"] or "")[:10],
+        )
+    if c["papers"]:
+        yield say["wrong_paper"]
+
+
 def render_mine_page(*, lang: str, mine: Iterable[Mapping[str, Any]]) -> str:
     """What the signed-in account accepted, with a button to take back what can be."""
     say = texts(lang)
     items = ""
     for c in mine:
-        paper = c.get("recorded_at")
-        state = say["on_paper" if paper else "accepted_on"] if c["accepted"] else None
         items += fill_template(
-            '<section class="cond"><h2>{title}</h2><p>{state}</p>',
-            title=c["title"] or c["condition"],
-            state=state.format(
-                day=c["at"][:10], version=c["version"], recorded=(paper or "")[:10]
-            )
-            if state
-            else say["lapsed"],
+            '<section class="cond"><h2>{title}</h2>', title=c["title"] or c["condition"]
         )
+        for line in _what_was_said(c, say):
+            items += fill_template("<p>{line}</p>", line=line)
         if c["accepted"] and c["revocable"]:
             items += fill_template(
                 '<button type="button" data-condition="{id}">{withdraw}</button>',

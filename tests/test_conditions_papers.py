@@ -38,10 +38,14 @@ def _admin(make, *args, email=BOSS, **auth):
     return sign_in(client, email)
 
 
+def _made_at(client, email=ANN):
+    return client.get(f"{PAPERS}/{email}").json().get("account_made_at", "")
+
+
 def _record(client, email=ANN, **changed):
-    return client.post(
-        f"{PAPERS}/{email}", json={**PAPER, **changed}, headers=token(client)
-    )
+    """Look at the papers of the account, then record one, as the dashboard does."""
+    paper = {**PAPER, "account_made_at": _made_at(client, email), **changed}
+    return client.post(f"{PAPERS}/{email}", json=paper, headers=token(client))
 
 
 def _facts(make):
@@ -64,10 +68,11 @@ def test_a_paper_opens_what_it_was_signed_for(make_platform):  # noqa: F811
         "signed_on": "2026-01-05",
         "file": f"sha256:{FILE}",
         "recorded_by": BOSS,
-        "counts": True,
     }
+    assert r.json()["new"] is True
     assert boss.get(f"{PAPERS}/{ANN}").json()["papers"][0]["recorded_at"] == recorded_at
-    assert boss.get(f"{PAPERS}/{BOB}").json() == {"email": BOB, "papers": []}
+    bob = boss.get(f"{PAPERS}/{BOB}").json()
+    assert (bob["email"], bob["papers"]) == (BOB, [])
     # The other condition of that path is still asked, and this one is not.
     asked = sign_in(make_platform()).get("/api/notes/family/1").json()
     assert [p["condition"] for p in asked["pending"]] == ["notes.terms"]
@@ -88,13 +93,20 @@ def test_the_same_paper_again_changes_nothing(make_platform):  # noqa: F811
     first = _record(boss).json()
     before = _facts(make_platform)
     chief = _admin(make_platform, admin_emails=[CHIEF], email=CHIEF)
-    assert _record(chief).json() == first  # who recorded it first stays
+    again = _record(chief).json()
+    assert (first.pop("new"), again.pop("new")) == (True, False)
+    assert again["papers"] == first["papers"]
+    assert again["papers"][0]["recorded_by"] == BOSS  # who recorded it first
     assert _facts(make_platform) == before
     # Nor is there a way to change one, or to take it away.
     for method in ("PUT", "PATCH", "DELETE"):
         r = boss.request(method, f"{PAPERS}/{ANN}", headers=token(boss))
         assert r.status_code == 405
-    assert _record(boss, signed_on="2026-01-06").status_code == 200
+    # One file was signed on one day.
+    r = _record(boss, signed_on="2026-01-06")
+    assert r.status_code == 409 and "signed on 2026-01-05" in r.json()["detail"]
+    assert _facts(make_platform) == before
+    assert _record(boss, file_sha256="b" * 64).status_code == 200
     assert len(_facts(make_platform)) == 2 and before[0] in _facts(make_platform)
 
 
@@ -122,12 +134,13 @@ def test_a_former_admin_is_not_named(make_platform):  # noqa: F811
 
 def test_only_an_admin_with_a_token(make_platform):  # noqa: F811
     ann = sign_in(make_platform())
-    assert _record(ann).status_code == 403
+    assert _record(ann, account_made_at="").status_code == 403
     assert ann.get(PAPERS).status_code == ann.get(f"{PAPERS}/{BOB}").status_code == 403
     nobody = make_platform()
     assert nobody.get(PAPERS).status_code == 401
     boss = _admin(make_platform)
-    assert boss.post(f"{PAPERS}/{ANN}", json=PAPER).status_code == 403
+    paper = {**PAPER, "account_made_at": _made_at(boss)}
+    assert boss.post(f"{PAPERS}/{ANN}", json=paper).status_code == 403
     assert _facts(make_platform) == []
 
 
@@ -137,6 +150,7 @@ def test_only_an_admin_with_a_token(make_platform):  # noqa: F811
         ({"condition": "notes.share"}, "no such agreement"),  # theirs to consent to
         ({"condition": "notes.each"}, "no such agreement"),  # asked each time
         ({"condition": "notes.none"}, "no such agreement"),
+        ({"condition": "notes.back"}, "no such agreement"),  # may be taken back
         ({"version": 2}, "no such agreement"),  # not in force yet
         ({"version": 7}, "no such agreement"),
         ({"signed_on": "2026-02-30"}, "no such day"),
@@ -152,6 +166,10 @@ def test_what_is_no_such_paper_is_refused(make_platform, changed, why):  # noqa:
     (words / "each.toml").write_text(
         'id = "notes.each"\nkind = "agreement"\nmode = "per_use"\n'
         '[[versions]]\nversion = 1\ntexts = { en = "Each time." }\n'
+    )
+    (words / "back.toml").write_text(
+        'id = "notes.back"\nkind = "agreement"\nrevocable = true\n'
+        '[[versions]]\nversion = 1\ntexts = { en = "While you like." }\n'
     )
     (words / "family.toml").write_text(
         (words / "family.toml").read_text()
@@ -171,11 +189,56 @@ def test_only_agreements_are_proposed(make_platform):  # noqa: F811
         "agreements": [
             {
                 "condition": f"notes.{name}",
-                "versions": [{"version": 1, "title": f"{name} title"}],
+                "versions": [
+                    {"version": 1, "title": f"{name} title", "in_force_from": None}
+                ],
             }
             for name in ("family", "terms")
         ]
     }
+
+
+def test_the_routes_ask_for_an_admin_themselves(make_platform):  # noqa: F811
+    """Also when the gate in front of them lets somebody else through."""
+    from types import SimpleNamespace
+
+    from fastapi import FastAPI, Request
+    from fastapi.testclient import TestClient
+
+    from enlace_auth.conditions.admin import make_papers_router
+
+    answers = SimpleNamespace(now=None, papers=None)
+    nothing = SimpleNamespace(answers=answers, registry={})
+    app = FastAPI()
+
+    @app.middleware("http")
+    async def as_somebody(request: Request, call_next):
+        request.state.user_email = request.headers.get("as")
+        return await call_next(request)
+
+    app.include_router(
+        make_papers_router(nothing, user_store={ANN: {}}, admin_emails=[BOSS])
+    )
+    client = TestClient(app)
+    paper = {**PAPER, "account_made_at": ""}
+    for headers in ({"as": ANN}, {}):
+        assert client.get(PAPERS, headers=headers).status_code == 403
+        assert client.get(f"{PAPERS}/{ANN}", headers=headers).status_code == 403
+        r = client.post(f"{PAPERS}/{ANN}", json=paper, headers=headers)
+        assert r.status_code == 403
+    assert client.get(PAPERS, headers={"as": BOSS}).status_code == 200
+
+
+def test_an_account_made_since_with_the_same_address(make_platform):  # noqa: F811
+    boss = _admin(make_platform)
+    seen = _made_at(boss)
+    assert boss.delete(f"/_admin/api/users/{ANN}", headers=token(boss)).json()["ok"]
+    sign_in(make_platform())  # makes the account of that address
+    boss = _admin(make_platform)
+    r = _record(boss, account_made_at=seen)
+    assert r.status_code == 409 and "made since" in r.json()["detail"]
+    assert _facts(make_platform) == []
+    assert _record(boss).status_code == 200
 
 
 def test_an_account_that_is_not_there(make_platform):  # noqa: F811
@@ -219,9 +282,10 @@ def test_a_paper_that_waited_while_its_account_was_deleted_is_refused(
     monkeypatch.setattr(AppConditions, "__init__", slowly)
     late = _admin(make_platform)
     headers, got = token(late), []
+    paper = {**PAPER, "account_made_at": _made_at(late)}
     posting = threading.Thread(
         target=lambda: got.append(
-            late.post(f"{PAPERS}/{ANN}", json=PAPER, headers=headers).status_code
+            late.post(f"{PAPERS}/{ANN}", json=paper, headers=headers).status_code
         )
     )
     posting.start()
@@ -241,7 +305,10 @@ def test_the_dashboard_is_told_nothing_of_what_was_accepted_on_the_page(
     boss = _admin(make_platform)
     assert boss.get(f"{PAPERS}/{ANN}").json()["papers"] == []
     [paper] = _record(boss).json()["papers"]
-    assert paper["counts"] is True
+    assert set(paper) == {
+        *("condition", "title", "version", "signed_on", "file"),
+        *("recorded_at", "recorded_by"),
+    }
 
 
 def test_the_person_sees_that_it_was_a_paper(make_platform):  # noqa: F811
@@ -249,14 +316,66 @@ def test_the_person_sees_that_it_was_a_paper(make_platform):  # noqa: F811
     recorded = _record(boss).json()["papers"][0]["recorded_at"]
     ann = sign_in(make_platform())
     [mine] = ann.get("/auth/conditions/mine").json()["conditions"]
-    assert (mine["accepted"], mine["recorded_at"]) == (True, recorded)
-    day = recorded[:10]
+    assert (mine["accepted"], mine["accepted_here"]) == (True, None)
+    assert mine["papers"] == [
+        {"version": 1, "signed_on": "2026-01-05", "recorded_at": recorded}
+    ]
     page = ann.get("/auth/conditions").text
     assert "Signed on paper on 2026-01-05, version 1." in page
-    assert f"Recorded here by an administrator on {day}." in page
+    assert f"Recorded here by an administrator on {recorded[:10]}." in page
+    assert "If you did not sign this" in page and "Accepted on " not in page
     page = ann.get("/auth/conditions", headers={"Accept-Language": "fr"}).text
     assert "Signé sur papier le 2026-01-05, version 1." in page
+    assert "avez pas signé ceci" in page
     assert BOSS not in page
+
+
+def test_the_person_sees_every_paper_whatever_else_they_accepted(
+    make_platform,  # noqa: F811
+):
+    from tests.test_conditions import _accept_all
+
+    ann = sign_in(make_platform())
+    _accept_all(ann, "/api/notes/family/1")
+    boss = _admin(make_platform)
+    assert _record(boss).status_code == 200
+    second = _record(boss, signed_on="2026-01-06", file_sha256="b" * 64)
+    assert second.status_code == 200
+    page = sign_in(make_platform()).get("/auth/conditions").text
+    assert "Accepted on " in page  # by themselves, which no paper hides
+    assert "on paper on 2026-01-05" in page and "on paper on 2026-01-06" in page
+    words = make_platform.words / "family.toml"
+    newer = '[[versions]]\nversion = 2\nmaterial = true\ntexts = { en = "New." }\n'
+    words.write_text(words.read_text() + newer)
+    page = sign_in(make_platform()).get("/auth/conditions").text
+    assert "Not accepted now." in page and "on paper on 2026-01-05" in page
+    # Accepting the new words shows their day, and the papers stay.
+    _accept_all(sign_in(make_platform()), "/api/notes/family/1")
+    page = sign_in(make_platform()).get("/auth/conditions").text
+    assert "version 2" in page and "on paper on 2026-01-05" in page
+
+
+def test_a_paper_is_not_older_than_its_words(make_platform):  # noqa: F811
+    words = make_platform.words / "family.toml"
+    newer = (
+        "[[versions]]\nversion = 2\nmaterial = true\n"
+        'effective_from = 2026-03-01T00:00:00Z\ntexts = { en = "New." }\n'
+    )
+    words.write_text(words.read_text() + newer)
+    boss = _admin(make_platform)
+    [family, _] = boss.get(PAPERS).json()["agreements"]
+    assert [v["in_force_from"] for v in family["versions"]] == [None, "2026-03-01"]
+    r = _record(boss, version=2, signed_on="2026-02-28")
+    assert r.status_code == 422 and "not in force before 2026-03-01" in r.text
+    assert _facts(make_platform) == []
+    assert _record(boss, version=2, signed_on="2026-03-01").status_code == 200
+
+
+def test_nobody_records_a_paper_of_their_own(make_platform):  # noqa: F811
+    boss = _admin(make_platform)
+    r = _record(boss, "Boss@example.com")
+    assert r.status_code == 422 and "Another admin" in r.text
+    assert _facts(make_platform) == []
 
 
 def test_what_was_accepted_on_the_page_says_so_as_before(make_platform):  # noqa: F811
@@ -265,18 +384,20 @@ def test_what_was_accepted_on_the_page_says_so_as_before(make_platform):  # noqa
     ann = sign_in(make_platform())
     _accept_all(ann)
     [mine] = ann.get("/auth/conditions/mine").json()["conditions"]
-    assert mine["recorded_at"] is None
+    assert mine["accepted_here"] == {"version": 1, "at": mine["at"]}
+    assert mine["papers"] == []
     page = ann.get("/auth/conditions").text
     assert "Accepted on " in page and "on paper" not in page
 
 
 def test_facts_that_cannot_be_read_are_not_added_to(make_platform):  # noqa: F811
     boss = _admin(make_platform)
+    made_at = _made_at(boss)
     assert _record(boss).status_code == 200
     [fact] = (make_platform.root / "platform" / "conditions").glob("ledger/*/*.json")
     fact.write_text("{")
     assert boss.get(f"{PAPERS}/{ANN}").status_code == 503
-    r = _record(boss, condition="notes.terms")
+    r = _record(boss, condition="notes.terms", account_made_at=made_at)
     assert r.status_code == 503 and "cannot be read now" in r.json()["detail"]
     assert [f.name for f in fact.parent.iterdir()] == [fact.name]
 

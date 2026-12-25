@@ -74,7 +74,13 @@ def make_conditions_router(
     *rate_limiter* (``allow(key, *, limit, window)``) bounds how often one account may
     answer: each answer is kept for good. The default counts in memory, per process.
     """
-    from enlace_conditions import NotAcceptable, UnreadableLedger
+    from enlace_conditions import (
+        NotAcceptable,
+        Standing,
+        UnreadableLedger,
+        fold,
+        is_accepted,
+    )
 
     router = APIRouter(prefix=CONDITIONS_PATH, route_class=RefusalRoute)
     answers, registry = conditions.answers, conditions.registry
@@ -107,10 +113,7 @@ def make_conditions_router(
         try:
             return conditions.ledger.standing(subject)
         except (UnreadableLedger, OSError):  # a file of another system user, say
-            _logger.exception("enlace_auth: what an account accepted cannot be read")
-            raise HTTPException(
-                status_code=503, detail="What you accepted cannot be read now"
-            ) from None
+            raise _unreadable() from None
 
     def _left(ids, subject: str) -> list[str]:
         return [c for c in ids if not answers.has_accepted(subject, c)]
@@ -204,21 +207,40 @@ def make_conditions_router(
         now = registry[condition].current(answers.now()).version
         return before is not None and before < now
 
-    def _recorded(subject: str) -> dict[str, Optional[str]]:
-        """When each paper of theirs was recorded, by the name of its fact."""
-        if not conditions.keeps_papers:
-            return {}
+    def _history(subject: str) -> tuple[dict[str, Any], dict[str, list[dict]]]:
+        """Where they stand by what they did themselves, papers aside; and every paper
+        recorded for them, by condition, whether it counts or not."""
         try:
-            papers = answers.papers(subject)
-        except (UnreadableLedger, OSError):  # where they stand was worked out before
-            _logger.exception("enlace_auth: the papers of an account cannot be read")
-            return {}
-        return {p.fact.event_id: p.fact.recorded_at for p in papers}
+            facts = conditions.ledger.facts(subject)
+        except (UnreadableLedger, OSError):
+            raise _unreadable() from None
+        papers: dict[str, list[dict]] = {}
+        own = []
+        for fact in sorted(facts, key=lambda f: f.at):
+            if fact.type != "recorded_offline":
+                own.append(fact)
+                continue
+            papers.setdefault(fact.condition, []).append(
+                {
+                    "version": fact.version,
+                    "signed_on": fact.at[:10],
+                    "recorded_at": fact.recorded_at,
+                }
+            )
+        return fold(own, registry=registry), papers
+
+    def _accepted_here(subject: str, condition, own) -> Optional[dict[str, Any]]:
+        """What they accepted themselves, when that counts now without any paper."""
+        counts = is_accepted(
+            condition, own, now=answers.now(), restricted=answers.restricted(subject)
+        )
+        return {"version": own.version, "at": own.at} if counts else None
 
     def _mine(subject: str, languages: Iterable[str]) -> list[dict[str, Any]]:
-        out, recorded = [], _recorded(subject)
-        for name, stands in sorted(_standing(subject).items()):
-            condition = registry.get(name)
+        out, standing = [], _standing(subject)
+        own, papers = _history(subject)
+        for name in sorted({*standing, *papers}):
+            stands, condition = standing.get(name, Standing()), registry.get(name)
             if condition is None:
                 continue
             version = stands.version or condition.versions[-1].version
@@ -234,8 +256,10 @@ def make_conditions_router(
                     "at": stands.at,
                     "accepted": answers.has_accepted(subject, name),
                     "revocable": condition.revocable,
-                    #: When it was recorded, for what was signed on paper; else null.
-                    "recorded_at": recorded.get(stands.event_id),
+                    #: What of it is their own doing; null when only a paper counts.
+                    "accepted_here": _accepted_here(subject, condition, own.get(name)),
+                    #: All that an admin recorded for them, whether it counts or not.
+                    "papers": papers.get(name, []),
                 }
             )
         return out
@@ -342,6 +366,12 @@ def make_conditions_router(
         return {"ok": True}
 
     return router
+
+
+def _unreadable() -> HTTPException:
+    """For an error being handled: what an account accepted could not be read."""
+    _logger.exception("enlace_auth: what an account accepted cannot be read")
+    return HTTPException(status_code=503, detail="What you accepted cannot be read now")
 
 
 def _not_recorded() -> HTTPException:

@@ -171,7 +171,7 @@
 
 <section id="papers-section" hidden>
   <h2>Agreements signed on paper</h2>
-  <p class="muted-line">The file stays on this device: only its fingerprint (SHA-256) is recorded, with the day it was signed, who records it and when. Keep the file: without it the fingerprint proves nothing. A record cannot be changed or removed here.</p>
+  <p class="muted-line">The file stays on this device: only its fingerprint (SHA-256) is recorded, with the day it was signed, who records it and when. Keep the file: without it the fingerprint proves nothing. Check first that the paper has the words of that version, and that this person may sign it. A record cannot be changed or removed on this page. The person sees it on their own page.</p>
   <div class="row">
     <label class="field">Account <input id="p-email" type="email" placeholder="account email" autocomplete="off" /></label>
     <button id="p-show" class="ghost">Show its papers</button>
@@ -184,7 +184,8 @@
     <button id="p-record">Record</button>
   </div>
   <table id="papers">
-    <thead><tr><th>Agreement</th><th>Signed on</th><th>Recorded</th><th>Counts now</th></tr></thead>
+    <caption class="muted-line" id="p-whose"></caption>
+    <thead><tr><th>Agreement</th><th>Signed on</th><th>Recorded</th></tr></thead>
     <tbody></tbody>
   </table>
 </section>
@@ -747,8 +748,10 @@ async function loadAgreements() {
 
 function showVersions() {
   const chosen = agreements.find(a => a.condition === paperField("condition").value);
-  const versions = chosen ? chosen.versions.map(v => v.version).reverse() : [];
-  paperField("version").innerHTML = choices(versions.map(v => [v, v]));
+  const versions = (chosen ? chosen.versions : []).map(v =>
+    [v.version, v.in_force_from ? `${v.version} (from ${v.in_force_from})` : v.version]);
+  // Chosen by hand: the paper may well be older than the newest words.
+  paperField("version").innerHTML = choices([["", "Choose"], ...versions.reverse()]);
 }
 paperField("condition").addEventListener("change", showVersions);
 
@@ -757,12 +760,16 @@ function showPapers(answer) {
     <tr>
       <td>${escapeHtml(p.title || p.condition)}, version ${escapeHtml(p.version)}<br /><code>${escapeHtml(p.file.slice(0, 19))}…</code></td>
       <td>${escapeHtml(p.signed_on)}</td>
-      <td>${escapeHtml((p.recorded_at || "").slice(0, 10))} by ${p.recorded_by ? `<code>${escapeHtml(p.recorded_by)}</code>` : "somebody who is not an admin now"}</td>
-      <td>${p.counts ? '<span class="badge active">yes</span>' : '<span class="badge expired">no: taken back since, or the words have changed</span>'}</td>
+      <td>${escapeHtml((p.recorded_at || "").slice(0, 10))} by ${p.recorded_by ? `<code>${escapeHtml(p.recorded_by)}</code>` : "somebody not listed as an admin"}</td>
     </tr>`);
+  paperField("whose").textContent = `Papers of ${answer.email}`;
   document.querySelector("#papers tbody").innerHTML = rows.join("") ||
-    `<tr><td colspan="4" style="color:var(--muted)">No paper is recorded for ${escapeHtml(answer.email)}.</td></tr>`;
+    '<tr><td colspan="3" style="color:var(--muted)">No paper is recorded.</td></tr>';
 }
+paperField("email").addEventListener("input", () => {  // rows of another account
+  paperField("whose").textContent = "";
+  document.querySelector("#papers tbody").innerHTML = "";
+});
 
 async function sha256Of(file) {
   if (!(window.crypto && crypto.subtle)) {
@@ -790,24 +797,30 @@ paperField("record").addEventListener("click", async () => {
   const email = paperField("email").value.trim();
   const file = paperField("file").files[0];
   const signedOn = paperField("signed").value;  // empty too for a day typed in part
-  if (!email || !file || !signedOn) {
-    flash("Account email, the day it was signed and the signed file required.", false);
+  if (!email || !file || !signedOn || !paperField("version").value) {
+    flash("Account email, version, the day it was signed and the signed file required.", false);
     return;
   }
   const button = paperField("record");
   button.disabled = true;
   try {
+    const account = await api("GET", `/papers/${encodeURIComponent(email)}`);
+    showPapers(account);
     const paper = {
+      account_made_at: account.account_made_at,
       condition: paperField("condition").value,
       version: Number(paperField("version").value),
       signed_on: signedOn,
       file_sha256: await sha256Of(file),
     };
     if (!confirm(
-      `Record that ${email} signed "${paper.condition}", version ${paper.version}, on ${signedOn}?\n\n` +
-      `File: ${file.name}\n\nThis cannot be changed or removed afterwards.`)) return;
-    showPapers(await api("POST", `/papers/${encodeURIComponent(email)}`, paper));
-    flash(`Recorded for ${email}. Keep the file.`);
+      `Record that ${account.email} signed "${paper.condition}", version ${paper.version}, on ${signedOn}?\n\n` +
+      `File: ${file.name}\n\nDoes the paper have the words of that version? ` +
+      "This cannot be changed or removed on this page.")) return;
+    const answer = await api("POST", `/papers/${encodeURIComponent(account.email)}`, paper);
+    showPapers(answer);
+    flash(answer.new ? `Recorded for ${answer.email}. Keep the file.`
+      : `This paper was recorded for ${answer.email} already: nothing changed.`);
     paperField("file").value = "";
   } catch (e) {
     flash("Not recorded: " + e.message, false);

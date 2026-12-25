@@ -97,6 +97,7 @@ def test_a_paper_is_recorded_and_its_file_stays_here(base, tmp_path, width):
         page.get_by_role("button", name="Show its papers").click()
         expect(section).to_contain_text(f"No paper is recorded for {ANN}")
         page.get_by_label("Agreement", exact=True).select_option("notes.terms")
+        page.get_by_label("Version", exact=True).select_option("1")
         page.get_by_label("Signed on", exact=True).fill("2026-01-05")
         record = page.get_by_role("button", name="Record", exact=True)
         record.click()  # no file yet

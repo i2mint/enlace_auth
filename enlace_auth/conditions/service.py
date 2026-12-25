@@ -170,7 +170,7 @@ class AppConditions:
             )
 
     @property
-    def keeps_papers(self) -> bool:
+    def lists_papers(self) -> bool:
         """Whether the installed ``enlace_conditions`` can list what was signed on
         paper. An older one cannot, and everything else goes on without."""
         return hasattr(self.answers, "papers")
