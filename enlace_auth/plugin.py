@@ -45,6 +45,7 @@ from enlace_auth.features import (
     Principal,
     Resolver,
     enabled_features,
+    load_resolvers,
     parse_features,
 )
 from enlace_auth.groups import expand_groups, is_group_ref
@@ -613,15 +614,19 @@ def no_person_problem(app) -> Optional[str]:
 FEATURE_RESOLVERS: Mapping[str, Resolver] = {}
 
 
-def feature_resolvers(conditions=None) -> Mapping[str, Resolver]:
+def feature_resolvers(
+    conditions=None, *, named: Mapping[str, str] = {}
+) -> Mapping[str, Resolver]:
     """The audience resolvers of a platform with *conditions*
     (:func:`~enlace_auth.conditions.service.load_conditions`): ``accepted:<condition>``
-    is there while ``[auth.conditions]`` is on, and says why when it cannot be read."""
+    is there while ``[auth.conditions]`` is on, and says why when it cannot be read.
+    *named* are those of ``[auth.feature_resolvers]``, imported here."""
+    resolvers = {**FEATURE_RESOLVERS, **load_resolvers(named)}
     if conditions is None:
-        return FEATURE_RESOLVERS
+        return resolvers
     from enlace_auth.conditions.service import Accepted
 
-    return {**FEATURE_RESOLVERS, "accepted": Accepted(conditions)}
+    return {**resolvers, "accepted": Accepted(conditions)}
 
 
 def platform_conditions(config, auth_cfg, *, signing_key: str, read_only: bool = False):
@@ -647,7 +652,7 @@ def platform_features_of(config, auth_cfg, *, rules=(), grants=None, conditions=
         default_ring=auth_cfg.resolved_default_ring,
         rules=rules,
         grants=grants,
-        resolvers=feature_resolvers(conditions),
+        resolvers=feature_resolvers(conditions, named=auth_cfg.feature_resolvers),
     )
 
 

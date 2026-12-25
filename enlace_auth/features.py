@@ -45,9 +45,19 @@ has one) finds wrong. One that reads something for each answer can have
 The platform's resolvers are assembled in one place,
 :func:`enlace_auth.plugin.feature_resolvers`, which the gate and the CLI share. One
 ships: ``accepted:<condition>``, for who accepted it and has not taken it back
-(:class:`enlace_auth.conditions.service.Accepted`, with ``[auth.conditions]`` on). When
-a paid tier comes (it needs the host's billing), it is named there from config
-(``[auth.feature_resolvers] tier = "module:callable"``), not by editing the plugin.
+(:class:`enlace_auth.conditions.service.Accepted`, with ``[auth.conditions]`` on). The
+others are named in ``platform.toml``, never in an ``app.toml``, since they are code
+that runs in the gate's own process and is told who asks::
+
+    [auth.feature_resolvers]
+    tier = "acme_billing.features:has_tier"     # module:object, installed there
+
+They are imported once, at start (:func:`load_resolvers`). One that cannot be used
+admits nobody, and the log says why. A resolver answers ``True`` or it admits nobody:
+anything else (a coroutine, a count) is no answer. It is asked at each request to an
+app with such a feature, in the event loop: it must be quick, and keep what it reads.
+Any app may write its kind, and so learn its answer about whoever visits: one meant for
+some apps only looks at ``key[0]``, and says so in ``problem``.
 
 The entries of an audience are alternatives: ``["family", "accepted:notes.ai"]`` is on
 for the family, and for whoever accepted ``notes.ai``.
@@ -58,6 +68,9 @@ middleware, the CLI and the tests read features the same way.
 
 from __future__ import annotations
 
+import inspect
+import logging
+import pkgutil
 import re
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
@@ -73,9 +86,13 @@ __all__ = [
     "Resolver",
     "admits",
     "enabled_features",
+    "load_resolvers",
     "parse_features",
+    "parse_resolver_names",
     "parse_rings",
 ]
+
+_logger = logging.getLogger("enlace_auth")
 
 #: every signed-in account
 ANY_ACCOUNT = "*"
@@ -86,6 +103,10 @@ DEFAULT_RINGS: Mapping[str, tuple[str, ...]] = {
 }
 _NAME_RE = re.compile(r"^[a-z0-9][a-z0-9_-]*$")
 _KIND_RE = re.compile(r"^([a-z][a-z0-9_]*):(.+)$")
+_KIND_NAME_RE = re.compile(r"[a-z][a-z0-9_]*")
+_OBJECT_RE = re.compile(r"[\w.]+:[\w.]+")
+#: kinds that enlace_auth decides itself: a platform cannot name another resolver
+BUILT_IN_KINDS = frozenset({"accepted"})
 
 
 @dataclass(frozen=True)
@@ -113,6 +134,93 @@ class Principal:
 
 #: ``(value, principal, (app, feature)) -> bool``, for an entry ``kind:value``
 Resolver = Callable[[str, Principal, tuple], bool]
+
+
+def parse_resolver_names(raw: Mapping[str, str]) -> dict[str, str]:
+    """Validate ``[auth.feature_resolvers]`` (``{kind: "module:object"}``), or
+    ``ValueError`` naming the entry. Nothing is imported.
+
+    >>> parse_resolver_names({"tier": "acme_billing.features:has_tier"})
+    {'tier': 'acme_billing.features:has_tier'}
+    >>> parse_resolver_names({"accepted": "acme:yes"})
+    Traceback (most recent call last):
+    ...
+    ValueError: [auth.feature_resolvers] 'accepted' is built in: choose another name
+    """
+    for kind, name in raw.items():
+        where = f"[auth.feature_resolvers] {kind!r}"
+        if not _KIND_NAME_RE.fullmatch(kind):
+            raise ValueError(
+                f"{where}: a kind is lowercase letters, digits and '_', and starts "
+                "with a letter"
+            )
+        if kind in BUILT_IN_KINDS:
+            raise ValueError(f"{where} is built in: choose another name")
+        if not _OBJECT_RE.fullmatch(name):
+            raise ValueError(f"{where}: {name!r} is not written 'module:object'")
+    return dict(raw)
+
+
+class _Unusable:
+    """In the place of a resolver that cannot be used: it admits nobody, and says why
+    of every entry that names it."""
+
+    def __init__(self, why: str):
+        self._why = why
+
+    def __call__(self, value, principal, key=()) -> bool:
+        return False
+
+    def problem(self, value, key=()) -> str:
+        return self._why
+
+
+def load_resolvers(names: Mapping[str, str]) -> dict[str, Resolver]:
+    """The resolvers of ``[auth.feature_resolvers]``, imported: ``{kind: resolver}``.
+
+    It never raises for what a module does. One that is missing, breaks while it is
+    imported, or could give no answer is logged and admits nobody.
+
+    >>> tier = load_resolvers({"tier": "no_such_package:has_tier"})["tier"]
+    >>> tier("pro", Principal("ann@x.io"), ("notes", "studio"))
+    False
+    >>> tier.problem("pro")
+    'its resolver no_such_package:has_tier cannot be imported (ModuleNotFoundError)'
+    """
+    out: dict[str, Resolver] = {}
+    for kind, name in names.items():
+        try:
+            found = pkgutil.resolve_name(name)
+            why = _no_resolver(found)
+        except (Exception, SystemExit) as error:  # noqa: BLE001 - a script exits
+            _logger.debug("enlace_auth: %s", name, exc_info=True)
+            why = f"cannot be imported ({type(error).__name__})"
+        if why:
+            why = f"its resolver {name} {why}"
+            _logger.error("enlace_auth: [auth.feature_resolvers] %r: %s", kind, why)
+            found = _Unusable(why)
+        out[kind] = found
+    return out
+
+
+def _no_resolver(found: object) -> Optional[str]:
+    """Why *found* could never answer as a resolver does; ``None`` when it could."""
+    if not callable(found):
+        return "is not callable"
+    if inspect.isclass(found):
+        return "is a class: name an instance of it"
+    if any(
+        inspect.iscoroutinefunction(f)
+        for f in (found, getattr(found, "__call__", None))
+    ):
+        return "is async: a resolver answers at once"
+    try:
+        inspect.signature(found).bind("value", Principal(), ("app", "feature"))
+    except TypeError:
+        return "is not called with (value, principal, key)"
+    except ValueError:  # no signature to look at (C code)
+        pass
+    return None
 
 
 def _entry_problem(entry: object, groups: Mapping[str, object]) -> Optional[str]:
@@ -281,7 +389,8 @@ def admits(
     No email (no account) is admitted by nothing. ``@x`` is a group of the
     principal, ``*`` any account, an email compares in every spelling
     (case, Unicode and punycode domain), ``kind:value`` asks ``resolvers[kind]``
-    (absent: no). A resolver that raises admits nobody (fail closed).
+    (absent: no). Only ``True`` is a yes. A resolver that raises admits nobody (fail
+    closed), and the log names its kind and the error's type.
 
     >>> ann = Principal("Ann@x.io", frozenset({"family"}))
     >>> admits(("@family",), ann), admits(("ann@x.io",), ann)
@@ -305,10 +414,17 @@ def admits(
         if m := _KIND_RE.match(entry):
             try:
                 resolver = resolvers.get(m.group(1))
-                if resolver is not None and resolver(m.group(2), principal, key):
-                    return True
-            except Exception:  # noqa: BLE001 - fail closed, never break a request
-                pass
+                if resolver is not None:
+                    if resolver(m.group(2), principal, key) is True:
+                        return True
+            except Exception as error:  # noqa: BLE001 - fail closed, never break a request
+                _logger.warning(
+                    "enlace_auth: the resolver of %r failed (%s) for %r: it admits "
+                    "nobody",
+                    m.group(1),
+                    type(error).__name__,
+                    key,
+                )
             continue
         if spellings is None:
             spellings = {s.lower() for s in account_spellings(principal.email)}

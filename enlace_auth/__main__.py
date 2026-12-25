@@ -1270,6 +1270,9 @@ def features(
     from its folder when ``[auth.stores] path`` or ``[auth.conditions] sources`` are
     relative: it prints the folder it reads what was accepted from. It writes nothing.
 
+    The resolvers of ``[auth.feature_resolvers]`` are imported here, and asked with
+    ``--email``: run it in the environment that the server runs in.
+
     Args:
         app: The app's name (its directory).
         email: An account to evaluate.
@@ -1304,7 +1307,7 @@ def features(
         rings=rings,
         default_ring=auth.resolved_default_ring,
         where=f"app {app!r} [features]",
-        kinds=feature_resolvers(conditions),
+        kinds=feature_resolvers(conditions, named=auth.feature_resolvers),
         app=app,
     )
     if table and (problem := no_person_problem(by_name[app])):
