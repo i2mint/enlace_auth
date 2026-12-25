@@ -176,7 +176,7 @@ def test_a_public_app_can_ask_and_then_somebody_must_sign_in(
     r = client.get("/open/x", headers=HTML)
     assert r.status_code == 303 and r.headers["location"].startswith("/auth/login?")
     assert client.get("/auth/conditions?ask=x").headers["location"] == (
-        "/auth/login?next=%2Fauth%2Fconditions%3Fask%3Dx"
+        "/auth/login?login_required=1&next=%2Fauth%2Fconditions%3Fask%3Dx"
     )
     sign_in(client)
     _accept_all(client, "/api/open/x")

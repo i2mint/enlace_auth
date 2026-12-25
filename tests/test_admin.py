@@ -1292,7 +1292,7 @@ def test_the_choose_your_username_page(admin_client):
     r = page.get("/auth/handles/choose", params={"next": "/app/?a=1&b=2"})
     assert r.status_code == 303
     assert r.headers["location"].startswith(
-        "/auth/login?next=%2Fauth%2Fhandles%2Fchoose"
+        "/auth/login?login_required=1&next=%2Fauth%2Fhandles%2Fchoose"
     )
     _seed_account(
         admin_client.user_store_root, "ann@example.com", "annpw1!-long-enough"

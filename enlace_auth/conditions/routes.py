@@ -128,7 +128,8 @@ def make_conditions_router(
         except HTTPException:
             here = CONDITIONS_PATH + (f"?{request.url.query}" if ask else "")
             return RedirectResponse(
-                f"/auth/login?next={quote(here, safe='')}", status_code=303
+                f"/auth/login?login_required=1&next={quote(here, safe='')}",
+                status_code=303,
             )
         if ask is None:
             return _html(render_mine_page(lang=lang, mine=_mine(subject, languages)))

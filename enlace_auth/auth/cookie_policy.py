@@ -28,7 +28,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field
-from typing import Optional
+from typing import Iterable, Optional
 from urllib.parse import urlsplit
 
 from enlace_auth.auth.cookies import sign_cookie, verify_cookie
@@ -253,9 +253,17 @@ class CookiePolicy:
         if self.domain_for(host):
             self.set_cookie(response, name, value, max_age=max_age, host=host)
 
-    def clear_cookie(self, response, name: str, *, path: str = "/") -> None:
-        """Append :meth:`clear_headers` to a Starlette *response*."""
-        for header in self.clear_headers(name, path=path):
+    def clear_cookie(
+        self, response, name: str, *, path: str = "/", also: Iterable[str] = ()
+    ) -> None:
+        """Append :meth:`clear_headers` to a Starlette *response*.
+
+        *also* are further values that end *name*, at other places; one that would set
+        it, or touches another cookie, is refused.
+        """
+        for header in (*self.clear_headers(name, path=path), *also):
+            if not header.startswith(f"{name}=; ") or "; Max-Age=0" not in header:
+                raise ValueError(f"not a clear of the {name!r} cookie: {header!r}")
             response.headers.append("set-cookie", header)
 
 

@@ -54,7 +54,11 @@ from enlace_auth.auth.cookie_policy import (
 from enlace_auth.auth.cookies import sign_cookie, verify_cookie
 from enlace_auth.auth.email import EmailSender, make_console_sender
 from enlace_auth.auth.link_previews import LinkPreviews, head_tags
-from enlace_auth.auth.middleware import holds_shared_pass, shared_cookie_name
+from enlace_auth.auth.middleware import (
+    holds_shared_pass,
+    other_cookie_clears,
+    shared_cookie_name,
+)
 from enlace_auth.auth.passwords import (
     hash_password,
     in_password_thread,
@@ -75,6 +79,7 @@ from enlace_auth.auth.revocation import (
     shared_password_fingerprint,
 )
 from enlace_auth.auth.sessions import SessionStore
+from enlace_auth.auth.step_up import same_account
 from enlace_auth.features import Principal
 from enlace_auth.ratelimit import AccountKey, FailureLimit
 from enlace_auth.refusals import RefusalRoute
@@ -273,6 +278,18 @@ def make_auth_router(
         session = session_store.get(session_id) if session_id else None
         email = (session or {}).get("email")
         return (session_id, email) if email else (None, None)
+
+    def _several_accounts(request: Request) -> bool:
+        """Whether this browser holds live sessions of more than one account, on a host
+        where the first would be put on the whole domain."""
+        if not cookies.domain_for(request_host(request.headers)):
+            return False
+        held = map(session_cookies.verify, cookies_named(request.headers, cookie_name))
+        sessions = [s for sid in held if sid and (s := session_store.get(sid))]
+        return any(
+            not same_account(sessions[0].get("email"), other.get("email"))
+            for other in sessions[1:]
+        )
 
     async def _matches(password: str, hashed: Optional[str], *, counts: Counts) -> bool:
         """Whether *password* is the one of *hashed*; 429 when one of *counts* is over.
@@ -522,9 +539,17 @@ def make_auth_router(
     async def login_page(request: Request):
         """Serve the sign-in form. Honors ``?next=``; skipped if already in."""
         next_url = _safe_next(request)
-        if getattr(request.state, "user_id", None) and (
-            response := _back_again(
-                request, next_url, refused="login_required" in request.query_params
+        signed_in = getattr(request.state, "user_id", None)
+        # Two accounts in one browser: which one the person means is theirs to say, so
+        # neither is put on the domain. All of them end here, and they sign in once.
+        unsure = bool(signed_in) and _several_accounts(request)
+        if (
+            signed_in
+            and not unsure
+            and (
+                response := _back_again(
+                    request, next_url, refused="login_required" in request.query_params
+                )
             )
         ):
             # The cookie the gate authenticated (the first), never a duplicate a
@@ -536,7 +561,7 @@ def make_auth_router(
             return response
         extras = login_page_extras(request, next_url) if login_page_extras else {}
         extras = {"lang": _lang(request), **extras}
-        return HTMLResponse(
+        page = HTMLResponse(
             pages.render_login_page(
                 next_url=next_url,
                 head=head_tags(previews.for_next(next_url), base_url=public_base_url),
@@ -544,6 +569,13 @@ def make_auth_router(
             ),
             headers=_BY_LANGUAGE,
         )
+        if unsure:
+            cookies.clear_cookie(
+                page,
+                cookie_name,
+                also=other_cookie_clears(request.scope, cookie_domain, cookie_name),
+            )
+        return page
 
     @router.api_route(
         "/link-previews/{name}", methods=["GET", "HEAD"], include_in_schema=False
@@ -575,7 +607,9 @@ def make_auth_router(
         email = getattr(request.state, "user_email", None)
         if not email:
             back = quote(pages.account_url(next_url), safe="")
-            return RedirectResponse(f"/auth/login?next={back}", status_code=303)
+            return RedirectResponse(
+                f"/auth/login?login_required=1&next={back}", status_code=303
+            )
         extras = account_page_extras(request, email) if account_page_extras else {}
         extras = {"lang": _lang(request), **extras}
         return HTMLResponse(

@@ -390,7 +390,7 @@ def make_oauth_server_router(
       default reads the platform session cookie (*cookie_name*, *session_store*);
       its binding is the session id.
     - *login_url* ``(next) -> url``: where an unauthenticated ``/authorize`` is
-      sent. The default is ``/auth/login?next=...``.
+      sent. The default is ``/auth/login?login_required=1&next=...``.
     - *may_authorize* ``(email, resource, binding) -> reason | None``: why an
       identity may NOT hold a token for a resource, or ``None``. Consulted at the
       consent page, the consent submit, the code exchange and every refresh
@@ -715,7 +715,7 @@ def make_oauth_server_router(
         return Identity(email=email, binding=sid) if email else None
 
     def _platform_login_url(next_url: str) -> str:
-        return f"/auth/login?{urlencode({'next': next_url})}"
+        return f"/auth/login?{urlencode({'login_required': 1, 'next': next_url})}"
 
     def _platform_may_authorize(
         email: str, resource: str, binding: Optional[str]
