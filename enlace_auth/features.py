@@ -39,15 +39,31 @@ grant): an entry ``kind:value`` (``pct:10``, ``tier:pro``) is decided by
 ``resolvers[kind](value, principal, key)``, where ``key`` is ``(app, feature)`` so a
 canary can hash per feature (each experiment gets its own slice, not the same users
 every time). An entry with no resolver matches nobody, and :func:`parse_features`
-reports it, as it does a value that the resolver's own ``problem(value, key)`` (if it
-has one) finds wrong. One that reads something for each answer can have
-``once(principal)`` too: the resolver for one request, which may remember what it read.
+reports it. An entry that the resolver's own ``problem(value, key)``, if it has one,
+says anything against is reported and left out. When ``problem`` itself fails, that is
+reported and the resolver is asked all the same. One that reads something for each
+answer can have ``once(principal)`` too: the resolver for one request, which may
+remember what it read.
 The platform's resolvers are assembled in one place,
 :func:`enlace_auth.plugin.feature_resolvers`, which the gate and the CLI share. One
 ships: ``accepted:<condition>``, for who accepted it and has not taken it back
-(:class:`enlace_auth.conditions.service.Accepted`, with ``[auth.conditions]`` on). When
-a paid tier comes (it needs the host's billing), it is named there from config
-(``[auth.feature_resolvers] tier = "module:callable"``), not by editing the plugin.
+(:class:`enlace_auth.conditions.service.Accepted`, with ``[auth.conditions]`` on). The
+others are named in ``platform.toml``, never in an ``app.toml``, since they are code
+that runs in the gate's own process and is told who asks::
+
+    [auth.feature_resolvers]
+    tier = "acme_billing.features:has_tier"     # module:object, installed there
+
+They are imported once, at start (:func:`load_resolvers`). One that cannot be used
+admits nobody, and the log says why. A resolver answers ``True`` or it admits nobody:
+anything else (a coroutine, a count) is no answer. It is asked in the event loop, at
+each request to an app with such a feature and at each ``/auth/whoami?app=`` about one:
+it must be quick, and keep what it reads. What it keeps under an address is its own
+package's to erase: the deletion of an account does not reach it.
+
+Any app may write its kind, and so learn its answer about whoever visits; so may any
+page of the same origin, through ``/auth/whoami?app=``. ``key[0]`` is the app asked
+about, not the page that asks: one meant for some apps only looks at it.
 
 The entries of an audience are alternatives: ``["family", "accepted:notes.ai"]`` is on
 for the family, and for whoever accepted ``notes.ai``.
@@ -58,7 +74,11 @@ middleware, the CLI and the tests read features the same way.
 
 from __future__ import annotations
 
+import inspect
+import logging
+import pkgutil
 import re
+import time
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
 from typing import Optional
@@ -73,9 +93,13 @@ __all__ = [
     "Resolver",
     "admits",
     "enabled_features",
+    "load_resolvers",
     "parse_features",
+    "parse_resolver_names",
     "parse_rings",
 ]
+
+_logger = logging.getLogger("enlace_auth")
 
 #: every signed-in account
 ANY_ACCOUNT = "*"
@@ -85,7 +109,16 @@ DEFAULT_RINGS: Mapping[str, tuple[str, ...]] = {
     "everyone": (ANY_ACCOUNT,),
 }
 _NAME_RE = re.compile(r"^[a-z0-9][a-z0-9_-]*$")
-_KIND_RE = re.compile(r"^([a-z][a-z0-9_]*):(.+)$")
+_KIND_NAME_RE = re.compile(r"[a-z][a-z0-9_]*")
+_KIND_RE = re.compile(rf"^({_KIND_NAME_RE.pattern}):(.+)$")
+#: Whatever the code of a resolver does; a script exits.
+_ITS_FAILURES = (Exception, SystemExit)
+#: What a resolver does wrong is asked for at each request, and said this often.
+_SAY_AGAIN_AFTER = 60.0
+_last_said: dict[tuple, float] = {}
+_OBJECT_RE = re.compile(r"[\w.]+:[\w.]+")
+#: kinds that enlace_auth decides itself: a platform cannot name another resolver
+BUILT_IN_KINDS = frozenset({"accepted"})
 
 
 @dataclass(frozen=True)
@@ -113,6 +146,96 @@ class Principal:
 
 #: ``(value, principal, (app, feature)) -> bool``, for an entry ``kind:value``
 Resolver = Callable[[str, Principal, tuple], bool]
+
+
+def parse_resolver_names(raw: Mapping[str, str]) -> dict[str, str]:
+    """Validate ``[auth.feature_resolvers]`` (``{kind: "module:object"}``), or
+    ``ValueError`` naming the entry. Nothing is imported.
+
+    >>> parse_resolver_names({"tier": "acme_billing.features:has_tier"})
+    {'tier': 'acme_billing.features:has_tier'}
+    >>> parse_resolver_names({"accepted": "acme:yes"})
+    Traceback (most recent call last):
+    ...
+    ValueError: [auth.feature_resolvers] 'accepted' is built in: choose another name
+    """
+    for kind, name in raw.items():
+        where = f"[auth.feature_resolvers] {kind!r}"
+        if not _KIND_NAME_RE.fullmatch(kind):
+            raise ValueError(
+                f"{where}: a kind is lowercase letters, digits and '_', and starts "
+                "with a letter"
+            )
+        if kind in BUILT_IN_KINDS:
+            raise ValueError(f"{where} is built in: choose another name")
+        if not _OBJECT_RE.fullmatch(name):
+            raise ValueError(f"{where}: {name!r} is not written 'module:object'")
+    return dict(raw)
+
+
+class _Unusable:
+    """In the place of a resolver that cannot be used: it admits nobody, and says why
+    of every entry that names it."""
+
+    def __init__(self, why: str):
+        self._why = why
+
+    def __call__(self, value, principal, key=()) -> bool:
+        return False
+
+    def problem(self, value, key=()) -> str:
+        return self._why
+
+
+def load_resolvers(names: Mapping[str, str]) -> dict[str, Resolver]:
+    """The resolvers of ``[auth.feature_resolvers]``, imported: ``{kind: resolver}``.
+
+    ``ValueError`` for a table that :func:`parse_resolver_names` refuses, and never for
+    what a module does: one that is missing, breaks while it is imported, or could give
+    no answer is logged and admits nobody.
+
+    >>> tier = load_resolvers({"tier": "no_such_package:has_tier"})["tier"]
+    >>> tier("pro", Principal("ann@x.io"), ("notes", "studio"))
+    False
+    >>> tier.problem("pro")
+    'its resolver no_such_package:has_tier cannot be imported (ModuleNotFoundError)'
+    """
+    out: dict[str, Resolver] = {}
+    for kind, name in parse_resolver_names(names).items():
+        try:
+            found = pkgutil.resolve_name(name)
+            why = _no_resolver(found)
+        except _ITS_FAILURES as error:
+            _logger.debug("enlace_auth: %s", name, exc_info=True)
+            why = f"cannot be imported ({type(error).__name__})"
+        if why:
+            why = f"its resolver {name} {why}"
+            _logger.error("enlace_auth: [auth.feature_resolvers] %r: %s", kind, why)
+            found = _Unusable(why)
+        out[kind] = found
+    return out
+
+
+def _no_resolver(found: object) -> Optional[str]:
+    """Why *found* could never answer as a resolver does; ``None`` when it could."""
+    if not callable(found):
+        return "is not callable"
+    if inspect.isclass(found):
+        return "is a class: name an instance of it"
+    if any(
+        inspect.iscoroutinefunction(f)
+        for f in (found, getattr(found, "__call__", None))
+    ):
+        return "is async: a resolver answers at once"
+    try:
+        # As it is called: a decorator may hand the function more than it is given.
+        signature = inspect.signature(found, follow_wrapped=False)
+        signature.bind("value", Principal(), ("app", "feature"))
+    except TypeError:
+        return "is not called with (value, principal, key)"
+    except ValueError:  # no signature to look at (C code)
+        pass
+    return None
 
 
 def _entry_problem(entry: object, groups: Mapping[str, object]) -> Optional[str]:
@@ -196,8 +319,9 @@ def parse_features(
     ...     {"cam": "family", "daw": ["owner", "bob@x.io"], "x": "nope"}, rings=rings)
     >>> feats["cam"], feats["daw"], feats["x"]
     (('@admins', '@family'), ('@admins', 'bob@x.io'), ())
-    >>> problems
-    ["[features] 'x': 'nope' names no ring in [auth.rings] (known: owner, family)"]
+    >>> print(problems[0])  # doctest: +NORMALIZE_WHITESPACE
+    [features] 'x': 'nope' names no ring in [auth.rings] (known: owner, family);
+    it admits nobody
     """
     problems: list[str] = []
     if raw is None:
@@ -216,7 +340,9 @@ def parse_features(
         elif isinstance(value, str):
             value = [value]
         if not isinstance(value, (list, tuple)):
-            problems.append(f"{at}: {value!r} is not a ring, a list or a boolean")
+            problems.append(
+                f"{at}: {value!r} is not a ring, a list or a boolean; it admits nobody"
+            )
             out[str(feature)] = ()
             continue
         audience: list[str] = []
@@ -234,12 +360,55 @@ def parse_features(
     return out, problems
 
 
+def _resolver_problem(resolver, value: str, key: tuple) -> Optional[str]:
+    """What *resolver* says against an entry of its kind; ``None`` for nothing."""
+    problem_of = getattr(resolver, "problem", None)
+    wrong = problem_of(value, key) if problem_of else None
+    if inspect.isawaitable(wrong):
+        raise TypeError("problem() is async: it has said nothing yet")
+    if not wrong:
+        return None
+    if isinstance(wrong, str):
+        return wrong
+    return f"its resolver says so, with a {type(wrong).__name__} and not a text"
+
+
+def _say(kind: str, key: tuple, wrong: str) -> None:
+    """Log what the resolver of *kind* does wrong, once in a while and naming nobody."""
+    said, now = (kind, key, wrong), time.monotonic()
+    if now - _last_said.get(said, -_SAY_AGAIN_AFTER) >= _SAY_AGAIN_AFTER:
+        _last_said[said] = now
+        _logger.warning(
+            "enlace_auth: the resolver of %r %s for %r: it admits nobody",
+            kind,
+            wrong,
+            key,
+        )
+
+
+def _is_yes(kind: str, value: str, principal, key: tuple, resolvers) -> bool:
+    """Whether the resolver of *kind* answers ``True``. Never raises."""
+    try:
+        resolver = resolvers.get(kind)
+        if resolver is None:
+            return False
+        answer = resolver(value, principal, key)
+    except _ITS_FAILURES as error:  # fail closed, never break a request
+        _say(kind, key, f"failed ({type(error).__name__})")
+        return False
+    if answer is not True and answer is not False:
+        _say(kind, key, f"answered with a {type(answer).__name__}, not True or False")
+    return answer is True
+
+
 def _feature_entry(
     entry, rings, *, at: str, problems: list, kinds: Mapping, key: tuple
 ) -> list[str]:
     """One ``[features]`` list entry as audience entries (a ring expands)."""
     if not isinstance(entry, str) or not entry.strip():
-        problems.append(f"{at}: {entry!r} is not a ring, @group, email or '*'")
+        problems.append(
+            f"{at}: {entry!r} is not a ring, @group, email or '*'; it admits nobody"
+        )
         return []
     entry = entry.strip()
     if m := _KIND_RE.match(entry):
@@ -247,25 +416,33 @@ def _feature_entry(
         if kind not in kinds:
             wrong = f"no resolver for {kind!r} is wired"
         else:
-            problem_of = getattr(kinds[kind], "problem", None)
             try:
-                wrong = problem_of(value, key) if problem_of else None
-            except Exception as e:  # noqa: BLE001 - it is asked again at each request
-                wrong = f"its resolver failed ({type(e).__name__})"
+                wrong = _resolver_problem(kinds[kind], value, key)
+            except _ITS_FAILURES as error:
+                failed = f"its resolver failed ({type(error).__name__}) when asked"
+                problems.append(
+                    f"{at}: {entry!r}: {failed} what is wrong with it; it is asked "
+                    "at each request all the same"
+                )
+                return [entry]
         if wrong:
             problems.append(f"{at}: {entry!r}: {wrong}; it admits nobody")
+            return []
         return [entry]
     if entry == ANY_ACCOUNT or is_group_ref(entry):
         return [entry]
     if "@" in entry:  # an email
         if problem := bare_address_problem(entry):
-            problems.append(f"{at}: {entry!r} is {problem}")
+            problems.append(f"{at}: {entry!r} is {problem}; it admits nobody")
             return []
         return [entry]
     if entry in rings:
         return list(rings[entry])
     known = ", ".join(rings) or "none"
-    problems.append(f"{at}: {entry!r} names no ring in [auth.rings] (known: {known})")
+    problems.append(
+        f"{at}: {entry!r} names no ring in [auth.rings] (known: {known}); it admits "
+        "nobody"
+    )
     return []
 
 
@@ -281,7 +458,8 @@ def admits(
     No email (no account) is admitted by nothing. ``@x`` is a group of the
     principal, ``*`` any account, an email compares in every spelling
     (case, Unicode and punycode domain), ``kind:value`` asks ``resolvers[kind]``
-    (absent: no). A resolver that raises admits nobody (fail closed).
+    (absent: no). Only ``True`` is a yes. A resolver that raises admits nobody (fail
+    closed), and the log names its kind and the error's type.
 
     >>> ann = Principal("Ann@x.io", frozenset({"family"}))
     >>> admits(("@family",), ann), admits(("ann@x.io",), ann)
@@ -303,12 +481,8 @@ def admits(
                 return True
             continue
         if m := _KIND_RE.match(entry):
-            try:
-                resolver = resolvers.get(m.group(1))
-                if resolver is not None and resolver(m.group(2), principal, key):
-                    return True
-            except Exception:  # noqa: BLE001 - fail closed, never break a request
-                pass
+            if _is_yes(m.group(1), m.group(2), principal, key, resolvers):
+                return True
             continue
         if spellings is None:
             spellings = {s.lower() for s in account_spellings(principal.email)}
@@ -329,7 +503,10 @@ class _OneReading(dict):
         if kind not in self:
             resolver = self._resolvers.get(kind, default)
             once = getattr(resolver, "once", None)
-            self[kind] = once(self._principal) if once else resolver
+            found = once(self._principal) if once else resolver
+            if once and not callable(found):
+                raise TypeError("once() gave no resolver")
+            self[kind] = found
         return self[kind]
 
 

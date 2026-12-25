@@ -45,6 +45,7 @@ from enlace_auth.features import (
     Principal,
     Resolver,
     enabled_features,
+    load_resolvers,
     parse_features,
 )
 from enlace_auth.groups import expand_groups, is_group_ref
@@ -562,7 +563,7 @@ def features_resolver(
             app=app.name,
         )
         for problem in problems:
-            _logger.warning("enlace_auth: %s; that feature admits nobody", problem)
+            _logger.warning("enlace_auth: %s", problem)
         if table and (problem := no_person_problem(app)):
             _logger.warning("enlace_auth: %s", problem)
             table = {}
@@ -608,20 +609,19 @@ def no_person_problem(app) -> Optional[str]:
     )
 
 
-#: The audience resolvers every platform has (``kind -> Resolver``, see
-#: :mod:`enlace_auth.features`): none. Read only through :func:`feature_resolvers`.
-FEATURE_RESOLVERS: Mapping[str, Resolver] = {}
-
-
-def feature_resolvers(conditions=None) -> Mapping[str, Resolver]:
+def feature_resolvers(
+    conditions=None, *, named: Mapping[str, str] = {}
+) -> Mapping[str, Resolver]:
     """The audience resolvers of a platform with *conditions*
     (:func:`~enlace_auth.conditions.service.load_conditions`): ``accepted:<condition>``
-    is there while ``[auth.conditions]`` is on, and says why when it cannot be read."""
+    is there while ``[auth.conditions]`` is on, and says why when it cannot be read.
+    *named* are those of ``[auth.feature_resolvers]``, imported here."""
+    resolvers = load_resolvers(named)
     if conditions is None:
-        return FEATURE_RESOLVERS
+        return resolvers
     from enlace_auth.conditions.service import Accepted
 
-    return {**FEATURE_RESOLVERS, "accepted": Accepted(conditions)}
+    return {**resolvers, "accepted": Accepted(conditions)}
 
 
 def platform_conditions(config, auth_cfg, *, signing_key: str, read_only: bool = False):
@@ -637,17 +637,18 @@ def platform_conditions(config, auth_cfg, *, signing_key: str, read_only: bool =
     )
 
 
-def platform_features_of(config, auth_cfg, *, rules=(), grants=None, conditions=None):
+def platform_features_of(config, auth_cfg, *, resolvers, rules=(), grants=None):
     """The platform's one ``features_of``: its apps' ``[features]`` against its rings
-    and resolvers. Called by :func:`wire` (with the gate's rules and grants) and by
-    the ``enlace-auth features`` CLI (without), so both answer alike."""
+    and its *resolvers* (:func:`feature_resolvers`). Called by :func:`wire` (with the
+    gate's rules and grants) and by the ``enlace-auth features`` CLI (without), so both
+    answer alike."""
     return features_resolver(
         getattr(config, "apps", []),
         rings=auth_cfg.resolved_rings,
         default_ring=auth_cfg.resolved_default_ring,
         rules=rules,
         grants=grants,
-        resolvers=feature_resolvers(conditions),
+        resolvers=resolvers,
     )
 
 
@@ -1612,9 +1613,9 @@ def wire(parent: "FastAPI", config) -> None:
     features_of = platform_features_of(
         config,
         auth_cfg,
+        resolvers=feature_resolvers(conditions, named=auth_cfg.feature_resolvers),
         rules=access_rules,
         grants=grants_resolver,
-        conditions=conditions,
     )
 
     # One hook for every path that changes an account's credentials: browser

@@ -37,6 +37,7 @@ Usage::
 
 from __future__ import annotations
 
+import contextlib
 import json as json_module
 import os
 import re
@@ -1270,6 +1271,9 @@ def features(
     from its folder when ``[auth.stores] path`` or ``[auth.conditions] sources`` are
     relative: it prints the folder it reads what was accepted from. It writes nothing.
 
+    The resolvers of ``[auth.feature_resolvers]`` are imported here, and asked with
+    ``--email``: run it in the environment that the server runs in.
+
     Args:
         app: The app's name (its directory).
         email: An account to evaluate.
@@ -1299,12 +1303,13 @@ def features(
     _require_user_gate_for_admins_alias(by_name[app])  # as the server does at start
     # Read as the gate reads them; nothing is signed here, nor written.
     conditions = platform_conditions(config, auth, signing_key="", read_only=True)
+    resolvers = feature_resolvers(conditions, named=auth.feature_resolvers)
     table, problems = parse_features(
         getattr(by_name[app], "features", None),
         rings=rings,
         default_ring=auth.resolved_default_ring,
         where=f"app {app!r} [features]",
-        kinds=feature_resolvers(conditions),
+        kinds=resolvers,
         app=app,
     )
     if table and (problem := no_person_problem(by_name[app])):
@@ -1322,6 +1327,9 @@ def features(
     if asks:
         out["accepted_in"] = str(ledger_folder(auth.stores.path))
     if email:
+        if any(":" in e for audience in table.values() for e in audience):
+            # A resolver is told the account's own name, as the gate tells it.
+            email = _account_named(email, auth.stores.path)
         if asks and conditions.ledger is not None:
             email, answered, problem = _who_accepted(
                 email, conditions, auth.stores.path
@@ -1335,7 +1343,7 @@ def features(
         out["email"] = email
         out["groups"] = sorted(principal.groups)
         # the gate's own resolver
-        features_of = platform_features_of(config, auth, conditions=conditions)
+        features_of = platform_features_of(config, auth, resolvers=resolvers)
         out["enabled"] = sorted(features_of(app, principal))
     if json:
         print(json_module.dumps(out, indent=2))
@@ -1358,6 +1366,24 @@ def features(
             f"{email} (groups: {', '.join(out['groups']) or 'none'}) gets: "
             f"{', '.join(out['enabled']) or 'nothing'}"
         )
+
+
+def _account_named(email: str, stores_path) -> str:
+    """The account that *email* names, exactly as stored; without one, or where the
+    accounts cannot be read, the name that one would get."""
+    from enlace_auth.emails import normalize_email, resolve_account
+    from enlace_auth.stores import make_file_store_factory
+
+    typed, root = email.strip(), Path(stores_path).expanduser()
+    with contextlib.suppress(Exception):  # it only reads, and another name is no error
+        if (root / "users").is_dir():
+            users = make_file_store_factory(str(root))("users")
+            if account := resolve_account(typed, users.__contains__):
+                return account
+    try:
+        return normalize_email(typed)
+    except ValueError:
+        return typed
 
 
 def _who_accepted(

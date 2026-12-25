@@ -25,7 +25,7 @@ from pydantic import (
     model_validator,
 )
 
-from enlace_auth.features import parse_rings
+from enlace_auth.features import parse_resolver_names, parse_rings
 from enlace_auth.groups import expand_groups, parse_groups
 from enlace_auth.resource_policy import (
     check_require_consent,
@@ -752,6 +752,23 @@ class AuthConfig(_StrictModel):
             "innermost ring. What is not ready for everyone ships to this ring."
         ),
     )
+    feature_resolvers: dict[str, str] = Field(
+        default_factory=dict,
+        description=(
+            "Who decides an entry 'kind:value' of an app's [features]: "
+            "[auth.feature_resolvers] tier = 'acme_billing.features:has_tier' names "
+            "an object of a package the platform has installed, imported at start "
+            "and called as (value, principal, (app, feature)) -> bool. It is told the "
+            "address and the groups of whoever visits. See "
+            "enlace_auth.features."
+        ),
+    )
+
+    @field_validator("feature_resolvers")
+    @classmethod
+    def _check_feature_resolvers(cls, names: dict[str, str]) -> dict[str, str]:
+        """Each one a kind of its own, and written ``module:object``."""
+        return parse_resolver_names(names)
 
     @model_validator(mode="after")
     def _check_conditions_are_on(self) -> "AuthConfig":
