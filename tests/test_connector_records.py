@@ -405,8 +405,12 @@ def test_a_revocation_does_all_it_can_and_then_says_what_it_could_not():
 
 
 @pytest.mark.parametrize("seconds, status", [(-1, 200), (0, 400)])
-def test_a_session_from_before_its_time_was_kept(tmp_path, seconds, status):
+def test_a_session_from_before_its_time_was_kept(
+    tmp_path, monkeypatch, seconds, status
+):
     """An older version wrote no ``auth_at``: it is told from when the family ends."""
+    now = oauth_server._now()  # held: no second turns over between two steps
+    monkeypatch.setattr(oauth_server, "_now", lambda: now)
     store: dict = {}
     client, cookie = _build(tmp_path, refresh_store=store)
     cid = _register(client)
