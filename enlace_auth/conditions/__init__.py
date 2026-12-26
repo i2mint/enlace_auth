@@ -10,9 +10,14 @@ this package is what a platform adds: the settings, who is asking, and the pages
 - :mod:`enlace_auth.conditions.routes`: ``/auth/conditions`` and what it posts to;
 - :mod:`enlace_auth.conditions.pages`: the two pages;
 - :mod:`enlace_auth.conditions.backend`: what an app's own code asks,
-  :func:`require_conditions` and :func:`require_purposes`.
+  :func:`require_conditions`, :func:`require_purposes` and :func:`require_use`;
+- :mod:`enlace_auth.conditions.admin`: agreements signed on paper.
 """
 
-from enlace_auth.conditions.backend import require_conditions, require_purposes
+from enlace_auth.conditions.backend import (
+    require_conditions,
+    require_purposes,
+    require_use,
+)
 
-__all__ = ["require_conditions", "require_purposes"]
+__all__ = ["require_conditions", "require_purposes", "require_use"]

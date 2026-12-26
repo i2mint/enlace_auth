@@ -604,6 +604,8 @@ def delete_user(
 def forget_conditions(email: str, *, toml: str = "platform.toml"):
     """Remove what an account accepted (``[auth.conditions]``), and nothing else.
 
+    With ``keep_facts``, only what each was for (its ``action``) is taken out of it.
+
     For an account that was deleted before an unfinished deletion could be finished by
     running ``delete-user`` again. An account that still exists is asked to accept
     everything again. Exits with 1 when nothing is recorded: it never accepted anything,
@@ -632,7 +634,10 @@ def forget_conditions(email: str, *, toml: str = "platform.toml"):
         )
         sys.exit(1)
     elif auth.conditions.keep_facts:
-        print(f"{email}: {answered} condition(s), kept without a name (keep_facts).")
+        print(
+            f"{email}: {answered} condition(s), kept without a name, or what each "
+            "was for (keep_facts)."
+        )
     else:
         print(f"Removed what {email} answered to {answered} condition(s).")
 

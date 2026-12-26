@@ -115,8 +115,15 @@ def make_conditions_router(
         except (UnreadableLedger, OSError):  # a file of another system user, say
             raise _unreadable() from None
 
-    def _left(ids, subject: str) -> list[str]:
-        return [c for c in ids if not answers.has_accepted(subject, c)]
+    def _left(ids, subject: str, action: Optional[str] = None) -> list[str]:
+        """Those of *ids* still to accept; what is asked each time, for *action*."""
+        try:
+            rights = conditions.rights(subject, action) if action else {}
+        except OSError:
+            raise _unreadable() from None
+        return [
+            c for c in ids if c not in rights and not answers.has_accepted(subject, c)
+        ]
 
     def _html(page: str, status: int = 200) -> HTMLResponse:
         return HTMLResponse(page, status_code=status, headers=PRIVATE_PAGE_HEADERS)
@@ -153,7 +160,7 @@ def make_conditions_router(
         if not _can_be_asked(asked):
             return _old(lang, link=(say["continue"], going, True), status=409)
         standing = _standing(subject)
-        left = _left(asked.require, subject)
+        left = _left(asked.require, subject, asked.action)
         if not left:
             return RedirectResponse(going, status_code=303)
         required = [(_shown(c, languages), _changed(c, standing)) for c in left]
@@ -167,6 +174,7 @@ def make_conditions_router(
                 next_url=going,
                 connector=asked.connector,
                 not_now=asked.not_now,
+                action=asked.action,
             )
         )
 
@@ -183,11 +191,11 @@ def make_conditions_router(
         return _html(page, status)
 
     def _can_be_asked(asked: Ask) -> bool:
-        """Whether all of it still is declared, in force and accepted once for all: a
-        question outlives a restart with other files."""
+        """Whether all of it still is declared, in force and accepted as it was asked,
+        once for all or for one act: a question outlives a restart with other files."""
         known = [registry.get(c) for c in (*asked.require, *asked.offer)]
-        now = answers.now()
-        return all(c and c.mode == "once" and c.current(now) for c in known)
+        now, mode = answers.now(), "per_use" if asked.action else "once"
+        return all(c and c.mode == mode and c.current(now) for c in known)
 
     def _show(condition: str, version: int, languages: Iterable[str]) -> dict[str, Any]:
         """A version in the first of *languages* it has words in, else in its own."""
@@ -234,16 +242,50 @@ def make_conditions_router(
         restricted = answers.restricted(subject)
         return is_accepted(condition, stands, now=answers.now(), restricted=restricted)
 
+    def _acts(subject: str) -> Optional[dict[str, list[dict[str, Any]]]]:
+        """What they accepted for one act each, by condition, the last one first."""
+        try:
+            facts = conditions.ledger.facts(subject)
+        except (UnreadableLedger, OSError):
+            _logger.exception("enlace_auth: the acts of an account cannot be read")
+            return None
+        acts: dict[str, list[dict[str, Any]]] = {}
+        for fact in sorted(facts, key=lambda f: f.at, reverse=True):
+            if fact.type == "accepted" and fact.use_ref:
+                act = {
+                    "at": fact.at,
+                    "version": fact.version,
+                    "action": getattr(fact, "action", None),
+                }
+                acts.setdefault(fact.condition, []).append(act)
+        return acts
+
+    def _rights(subject: str) -> Optional[dict[str, Any]]:
+        """What they accepted for one act and have not done, by condition; ``None`` when
+        that cannot be read (or by an older enlace_conditions)."""
+        try:
+            return conditions.rights(subject)
+        except Exception:  # noqa: BLE001 - the page says so, and shows the rest
+            _logger.exception("enlace_auth: the rights of an account cannot be read")
+            return None
+
     def _mine(subject: str, languages: Iterable[str]) -> list[dict[str, Any]]:
         out, standing = [], _standing(subject)
         history = _history(subject)
         own, papers = history or ({}, {})
-        for name in sorted({*standing, *papers}):
+        acts = _acts(subject)
+        names = sorted({*standing, *papers, *(acts or ())})
+        each_time = {n for n in names if n in registry and registry[n].mode != "once"}
+        rights = _rights(subject) if each_time else {}
+        for name in names:
             stands, condition = standing.get(name, Standing()), registry.get(name)
             signed = papers.get(name, [])
-            if condition is None and not signed:
+            did = None if acts is None else acts.get(name, [])
+            if name in each_time and rights is None:
+                did = None
+            if condition is None and not signed and not did:
                 continue
-            accepted = answers.has_accepted(subject, name)
+            accepted = name in (rights or ()) or answers.has_accepted(subject, name)
             here = own.get(name) if signed else stands
             if history is None or not accepted:
                 here = None
@@ -260,9 +302,16 @@ def make_conditions_router(
                     "title": title,
                     "version": stands.version,
                     "at": stands.at,
+                    #: For what is asked each time: accepted, and not used yet.
                     "accepted": accepted,
+                    "each_time": name in each_time,
+                    #: Each acceptance for one act, also when it is asked otherwise by
+                    #: now; null when that cannot be read.
+                    "acts": did,
+                    "taken_back_at": stands.at if stands.withdrawn else None,
                     "revocable": bool(condition and condition.revocable),
-                    #: What of it is their own doing; null when only a paper counts.
+                    #: What of it is their own doing; null when only a paper counts,
+                    #: when nothing does, or when that cannot be read now.
                     "accepted_here": here and {"version": here.version, "at": here.at},
                     #: All that an admin recorded for them, whether it counts or not;
                     #: null when that cannot be read now.
@@ -315,28 +364,33 @@ def make_conditions_router(
                 _check(shown)
             with _recording(request):
                 # A yes and a no at once: the later sees the first.
-                _record(subject, asked.app, body)
-                left = _left(asked.require, subject)  # this too writes to the ledger
+                _record(subject, asked, body)
+                # This too writes to the ledger.
+                left = _left(asked.require, subject, asked.action)
             return {"ok": True, "left": left}
         except NotAcceptable:
             raise HTTPException(status_code=409, detail=_CHANGED) from None
         except OSError:
             raise _not_recorded() from None
 
-    def _record(subject: str, app: str, body: _AcceptBody) -> None:
+    def _record(subject: str, asked: Ask, body: _AcceptBody) -> None:
         _standing(subject)  # what cannot be read is not added to: it would not count
         to_decline = [c for c in body.declined if not _said_no(subject, c)]
-        batch = uuid.uuid4().hex
+        where = dict(context=asked.app, batch_id=uuid.uuid4().hex)
         for shown in body.accepted:
-            if not answers.has_accepted(subject, shown.condition):
-                answers.accept(
-                    subject, **shown.model_dump(), context=app, batch_id=batch
+            if not _left([shown.condition], subject, asked.action):
+                continue
+            if asked.action:
+                conditions.accept_for(
+                    subject, asked.action, **shown.model_dump(), **where
                 )
+            else:
+                answers.accept(subject, **shown.model_dump(), **where)
         for condition in to_decline:
             # Accepted since this was asked, in another tab: this no takes it back.
             back = _to_take_back(subject, condition)
             say_no = answers.withdraw if back else answers.decline
-            say_no(subject, condition, context=app)
+            say_no(subject, condition, context=asked.app)
 
     def _to_take_back(subject: str, condition: str) -> bool:
         """Whether their yes counts now, and is one that a no ends."""

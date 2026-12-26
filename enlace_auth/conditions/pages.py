@@ -48,6 +48,13 @@ _EN = {
     "paper_recorded": "Recorded here by an administrator on {day}.",
     "wrong_paper": "If you did not sign this, or something in it is wrong, tell whoever runs this site.",
     "no_details": "Accepted. When and how cannot be shown now.",
+    "only_once": "For this one time only: {action}",
+    "each_time": "Asked each time.",
+    "not_used": "Accepted, and not used yet.",
+    "taken_back": "Taken back on {day}.",
+    "one_act": "Accepted on {day}, version {version}: {action}",
+    "earlier": "All of them ({count})",
+    "no_acts": "When and for what cannot be shown now.",
     "lapsed": "Not accepted now.",
     "withdraw": "Withdraw",
     "account": "Your account",
@@ -82,11 +89,20 @@ _FR = {
     "on_paper": "Signé sur papier le {day}, version {version}.",
     "paper_recorded": "Enregistré ici par un administrateur le {day}.",
     "wrong_paper": "Si vous n'avez pas signé ceci, ou si quelque chose est inexact, dites-le au responsable de ce site.",
-    "no_details": "Accepté. Quand et comment ne peut pas être affiché pour l'instant.",
+    "no_details": "Accepté. La date et la manière ne peuvent pas être affichées pour l'instant.",
+    "only_once": "Pour cette fois seulement : {action}",
+    "each_time": "Demandé à chaque fois.",
+    "not_used": "Accepté, et pas encore utilisé.",
+    "taken_back": "Retiré le {day}.",
+    "one_act": "Accepté le {day}, version {version} : {action}",
+    "earlier": "Tout afficher ({count})",
+    "no_acts": "Les dates et ce que vous avez accepté ne peuvent pas être affichés pour l'instant.",
     "lapsed": "Non accepté à ce jour.",
     "withdraw": "Retirer",
     "account": "Votre compte",
 }
+#: How many acts the page lists for what is asked each time; ``/mine`` has them all.
+_ACTS_SHOWN = 20
 _LABEL_OF_KIND = {"agreement": "accept", "notice": "read", "purpose": "agree"}
 
 _STYLE = """<style>
@@ -159,11 +175,13 @@ def render_ask_page(
     next_url: str,
     connector: Optional[str] = None,
     not_now: Optional[str] = None,
+    action: Optional[str] = None,
 ) -> str:
     """The page the gate sends to; ``required`` pairs what to show with "again".
 
     On the way to a connector it says so, with the name of the *connector* if it has
     one, and whoever would rather not goes to *not_now*, which tells the application.
+    What is asked for one *action* says which.
     """
     say = texts(lang)
     boxes = "".join(_box(s, lang=lang, required=True, again=a) for s, a in required)
@@ -184,6 +202,11 @@ def render_ask_page(
     head = fill_template(
         "<h1>{title}</h1><p>{intro}</p>", title=say["ask_title"], intro=intro
     )
+    if action:
+        head += fill_template(
+            "<p><strong>{once}</strong></p>",
+            once=say["only_once"].format(action=action),
+        )
     foot = fill_template(
         '<button id="go" type="submit">{go}</button></form>'
         '<div id="msg" class="msg" role="status"></div>'
@@ -234,14 +257,32 @@ form.addEventListener('submit', async (e) => {{
     return _page(say["ask_title"], body, lang=lang)
 
 
-def _what_was_said(c: Mapping[str, Any], say: Mapping[str, str]) -> Iterable[str]:
-    """The lines on one condition: what they accepted, then what was recorded for them."""
-    if not c["accepted"]:
+def _where_it_stands(c: Mapping[str, Any], say: Mapping[str, str]) -> Iterable[str]:
+    """The lines on whether a condition is accepted now, and since when."""
+    if c["each_time"]:
+        yield say["each_time"]
+        if c["accepted"]:
+            yield say["not_used"]
+        elif c["taken_back_at"]:
+            yield say["taken_back"].format(day=c["taken_back_at"][:10])
+        if c["acts"] is None:
+            yield say["no_acts"]
+    elif not c["accepted"]:
         yield say["lapsed"]
     elif here := c["accepted_here"]:
         yield say["accepted_on"].format(day=here["at"][:10], version=here["version"])
     elif c["papers"] is None:
         yield say["no_details"]
+
+
+def _what_was_said(c: Mapping[str, Any], say: Mapping[str, str]) -> Iterable[str]:
+    """The lines on one condition: where it stands, the last acts it was accepted for,
+    then what was recorded for them."""
+    yield from _where_it_stands(c, say)
+    for act in (c["acts"] or ())[:_ACTS_SHOWN]:
+        yield say["one_act"].format(
+            day=act["at"][:10], version=act["version"], action=act["action"] or "?"
+        )
     for paper in c["papers"] or ():
         signed = say["on_paper"].format(
             day=paper["signed_on"], version=paper["version"]
@@ -263,6 +304,11 @@ def render_mine_page(*, lang: str, mine: Iterable[Mapping[str, Any]]) -> str:
         )
         for line in _what_was_said(c, say):
             items += fill_template("<p>{line}</p>", line=line)
+        if len(c["acts"] or ()) > _ACTS_SHOWN:
+            items += fill_template(
+                '<p><a href="/auth/conditions/mine">{all}</a></p>',
+                all=say["earlier"].format(count=len(c["acts"])),
+            )
         if c["accepted"] and c["revocable"]:
             items += fill_template(
                 '<button type="button" data-condition="{id}">{withdraw}</button>',
