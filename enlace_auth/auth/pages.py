@@ -419,22 +419,36 @@ def render_forbidden_page(
 # --------------------------------------------------------------------------
 
 
+#: For a notice above the sign-in form: the link keeps what follows a ``#``, as the form
+#: does, and whoever starts at the field in focus is told of the notice.
+_NOTICE_JS = """
+document.addEventListener('DOMContentLoaded', () => {
+  const again = document.getElementById('again');
+  if (again) again.href = nextUrl(again.getAttribute('href'));
+  const first = document.querySelector('[autofocus]');
+  if (first) first.setAttribute('aria-describedby', 'why');
+});
+"""
+
+
 def refused_notice(*, email: str, next_url: str, lang: str) -> str:
     """For :func:`render_login_page`: *email* is signed in, and the page asked for sent
-    them back all the same (it reads an older cookie of the same name, say)."""
-    return fill_template(
-        '<p id="why">{said} <a href="{next_url}">{again}</a></p>'
-        '<p class="muted">{cookies}</p>',
-        said=t(lang, "in_but_refused").format(email=email),
+    them back all the same (it is not for them, or it reads an older cookie, say)."""
+    said = fill_template(
+        '<p id="why">{said} <a id="again" href="{next_url}">{again}</a></p>'
+        '<p class="muted">{else_}</p>',
+        said=t(lang, "in_but_sent_back").format(email=email),
         next_url=next_url,
         again=t(lang, "try_page_again"),
-        cookies=t(lang, "delete_cookies"),
+        else_=t(lang, "sent_back_again"),
     )
+    return f"{said}<script>{_NOTICE_JS}{_RELOAD_RESTORED_JS}</script>\n"
 
 
 def several_accounts_notice(*, lang: str) -> str:
     """For :func:`render_login_page`: this browser held several accounts."""
-    return fill_template('<p id="why">{said}</p>', said=t(lang, "several_accounts"))
+    said = fill_template('<p id="why">{said}</p>', said=t(lang, "several_accounts"))
+    return f"{said}<script>{_NOTICE_JS}</script>\n"
 
 
 def render_login_page(
@@ -499,8 +513,7 @@ def render_login_page(
     body = f"""<div class="card">
 <h1>{say("sign_in_title")}</h1>
 <p class="sub">{say("sign_in_sub")}</p>
-{notice}
-{passkey_section}
+{notice}{passkey_section}
 {email_section}
 {password_form}
 {_msg_div(error)}

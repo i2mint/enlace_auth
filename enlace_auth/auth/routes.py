@@ -577,7 +577,7 @@ def make_auth_router(
                 **extras,
             ),
             # With a notice it says something of who asks: for no cache, then.
-            headers=_BY_LANGUAGE | ({"Cache-Control": "no-store"} if notice else {}),
+            headers=_BY_LANGUAGE | (pages.PRIVATE_PAGE_HEADERS if notice else {}),
         )
         if unsure:
             cookies.clear_cookie(
