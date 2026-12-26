@@ -131,16 +131,18 @@ def test_what_can_be_taken_back_says_so(make_platform):  # noqa: F811
     assert [i["revocable"] for i in said["offered"]] == [True]
 
 
-def test_what_a_connector_needs_is_asked_on_its_page(make_platform):  # noqa: F811
-    from dataclasses import replace
-
-    from enlace_auth.conditions.service import AppConditions
+@pytest.mark.parametrize("going", ["/x", "/x?" + "a" * 9000], ids=["short", "too-long"])
+def test_what_a_connector_needs_is_asked_on_its_page(make_platform, going):  # noqa: F811
+    from enlace_auth.conditions.connectors import ConnectorConditions
+    from enlace_auth.conditions.service import AppConditions, Refusal
 
     client = sign_in(make_platform())
     key = "conditions-key-32-bytes-minimum!!"
     conditions = AppConditions(tables={}, signing_key=key)
     given = conditions.unseal(_refused(client))
-    ask = conditions.seal(replace(given, connector="Reader", not_now="/no", next="/x"))
+    page = ConnectorConditions(conditions, {}).page
+    url = page(Refusal("pending", ask=given), going, connector="Reader", not_now=going)
+    ask = url.partition("?ask=")[2]
     r = _asked(client, ask)
     assert (r.status_code, r.json()["detail"]["code"]) == (409, "own_page")
     assert "Reader" in client.get(f"/auth/conditions?ask={ask}").text

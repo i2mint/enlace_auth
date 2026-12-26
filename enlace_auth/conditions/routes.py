@@ -199,7 +199,7 @@ def make_conditions_router(
         subject, languages = _me(request), _languages(request)
         lang = pick_lang(request.headers.get("accept-language"))
         given, wrong = _opened(ask, subject)
-        if wrong is None and given.not_now is not None:
+        if wrong is None and given.for_connector:
             wrong = "own_page"
         if wrong:
             raise _not_taken(wrong)
