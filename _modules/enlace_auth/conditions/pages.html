@@ -41,7 +41,7 @@
   <link rel="preload" as="script" href="../../../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../../../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../../../_static/documentation_options.js?v=22eb4f14"></script>
+    <script src="../../../_static/documentation_options.js?v=4d1a5bc0"></script>
     <script src="../../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -411,7 +411,7 @@ window.runMermaid = runMermaid;</script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.1.143" />
+  <meta name="docsearch:version" content="0.1.145" />
   
     
     <script src="../../../_static/searchtools.js"></script>
@@ -750,6 +750,9 @@ window.runMermaid = runMermaid;</script>
     <span class="s2">"changed"</span><span class="p">:</span> <span class="s2">"This page is out of date. Loading it again…"</span><span class="p">,</span>
     <span class="s2">"failed"</span><span class="p">:</span> <span class="s2">"That did not work. Please try again."</span><span class="p">,</span>
     <span class="s2">"slow"</span><span class="p">:</span> <span class="s2">"Too many tries. Wait an hour, then open the page again."</span><span class="p">,</span>
+    <span class="s2">"changed_here"</span><span class="p">:</span> <span class="s2">"These words have changed. Please read them again."</span><span class="p">,</span>
+    <span class="s2">"take_back_any"</span><span class="p">:</span> <span class="s2">"You can take this back at any time, on the page /auth/conditions."</span><span class="p">,</span>
+    <span class="s2">"take_back_once"</span><span class="p">:</span> <span class="s2">"Until it is done, you can take this back on the page /auth/conditions."</span><span class="p">,</span>
     <span class="s2">"old_title"</span><span class="p">:</span> <span class="s2">"This page is out of date"</span><span class="p">,</span>
     <span class="s2">"old_body"</span><span class="p">:</span> <span class="s2">"Open the page you wanted again: it asks what is still to accept."</span><span class="p">,</span>
     <span class="s2">"other_title"</span><span class="p">:</span> <span class="s2">"This was asked of another account"</span><span class="p">,</span>
@@ -790,6 +793,9 @@ window.runMermaid = runMermaid;</script>
     <span class="s2">"changed"</span><span class="p">:</span> <span class="s2">"Cette page n'est plus à jour. Elle se recharge…"</span><span class="p">,</span>
     <span class="s2">"failed"</span><span class="p">:</span> <span class="s2">"Cela n'a pas fonctionné. Réessayez."</span><span class="p">,</span>
     <span class="s2">"slow"</span><span class="p">:</span> <span class="s2">"Trop d'essais. Attendez une heure, puis rouvrez la page."</span><span class="p">,</span>
+    <span class="s2">"changed_here"</span><span class="p">:</span> <span class="s2">"Ce texte a changé. Relisez-le."</span><span class="p">,</span>
+    <span class="s2">"take_back_any"</span><span class="p">:</span> <span class="s2">"Vous pouvez revenir sur ce choix à tout moment, sur la page /auth/conditions."</span><span class="p">,</span>
+    <span class="s2">"take_back_once"</span><span class="p">:</span> <span class="s2">"Tant que ce n'est pas fait, vous pouvez revenir sur ce choix sur la page /auth/conditions."</span><span class="p">,</span>
     <span class="s2">"old_title"</span><span class="p">:</span> <span class="s2">"Cette page n'est plus à jour"</span><span class="p">,</span>
     <span class="s2">"old_body"</span><span class="p">:</span> <span class="s2">"Rouvrez la page voulue : elle demande ce qui reste à accepter."</span><span class="p">,</span>
     <span class="s2">"other_title"</span><span class="p">:</span> <span class="s2">"Ceci a été demandé à un autre compte"</span><span class="p">,</span>
@@ -839,6 +845,37 @@ window.runMermaid = runMermaid;</script>
 
 
 
+<div class="viewcode-block" id="label_of">
+<a class="viewcode-back" href="../../../_autosummary/enlace_auth.conditions.pages.html#enlace_auth.conditions.pages.label_of">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">label_of</span><span class="p">(</span><span class="n">shown</span><span class="p">:</span> <span class="n">Mapping</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">],</span> <span class="o">*</span><span class="p">,</span> <span class="n">lang</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""What the box of a condition says: its own label, or the one of its kind."""</span>
+    <span class="k">return</span> <span class="n">shown</span><span class="p">[</span><span class="s2">"label"</span><span class="p">]</span> <span class="ow">or</span> <span class="n">texts</span><span class="p">(</span><span class="n">lang</span><span class="p">)[</span><span class="n">_LABEL_OF_KIND</span><span class="p">[</span><span class="n">shown</span><span class="p">[</span><span class="s2">"kind"</span><span class="p">]]]</span></div>
+
+
+
+<div class="viewcode-block" id="screen_texts">
+<a class="viewcode-back" href="../../../_autosummary/enlace_auth.conditions.pages.html#enlace_auth.conditions.pages.screen_texts">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">screen_texts</span><span class="p">(</span><span class="n">lang</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">action</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]]:</span>
+<span class="w">    </span><span class="sd">"""The sentences around the boxes, for a page that shows them itself. ``once`` says</span>
+<span class="sd">    for which *action* it is asked, when it is for one."""</span>
+    <span class="n">say</span> <span class="o">=</span> <span class="n">texts</span><span class="p">(</span><span class="n">lang</span><span class="p">)</span>
+    <span class="k">return</span> <span class="p">{</span>
+        <span class="s2">"title"</span><span class="p">:</span> <span class="n">say</span><span class="p">[</span><span class="s2">"ask_title"</span><span class="p">],</span>
+        <span class="s2">"intro"</span><span class="p">:</span> <span class="n">say</span><span class="p">[</span><span class="s2">"ask_intro"</span><span class="p">],</span>
+        <span class="s2">"changed"</span><span class="p">:</span> <span class="n">say</span><span class="p">[</span><span class="s2">"changed_here"</span><span class="p">],</span>
+        <span class="s2">"once"</span><span class="p">:</span> <span class="n">say</span><span class="p">[</span><span class="s2">"only_once"</span><span class="p">]</span><span class="o">.</span><span class="n">format</span><span class="p">(</span><span class="n">action</span><span class="o">=</span><span class="n">action</span><span class="p">)</span> <span class="k">if</span> <span class="n">action</span> <span class="k">else</span> <span class="kc">None</span><span class="p">,</span>
+        <span class="s2">"take_back"</span><span class="p">:</span> <span class="n">say</span><span class="p">[</span><span class="s2">"take_back_once"</span> <span class="k">if</span> <span class="n">action</span> <span class="k">else</span> <span class="s2">"take_back_any"</span><span class="p">],</span>
+        <span class="o">**</span><span class="p">{</span>
+            <span class="n">name</span><span class="p">:</span> <span class="n">say</span><span class="p">[</span><span class="n">name</span><span class="p">]</span>
+            <span class="k">for</span> <span class="n">name</span> <span class="ow">in</span> <span class="p">(</span>
+                <span class="o">*</span><span class="p">(</span><span class="s2">"again"</span><span class="p">,</span> <span class="s2">"offer_title"</span><span class="p">,</span> <span class="s2">"offer_intro"</span><span class="p">,</span> <span class="s2">"continue"</span><span class="p">,</span> <span class="s2">"not_now"</span><span class="p">),</span>
+                <span class="o">*</span><span class="p">(</span><span class="s2">"failed"</span><span class="p">,</span> <span class="s2">"slow"</span><span class="p">),</span>
+            <span class="p">)</span>
+        <span class="p">},</span>
+    <span class="p">}</span></div>
+
+
+
 <span class="k">def</span><span class="w"> </span><span class="nf">_box</span><span class="p">(</span><span class="n">shown</span><span class="p">:</span> <span class="n">Mapping</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">],</span> <span class="o">*</span><span class="p">,</span> <span class="n">lang</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">required</span><span class="p">:</span> <span class="nb">bool</span><span class="p">,</span> <span class="n">again</span><span class="p">:</span> <span class="nb">bool</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""One condition: its words, and a box of its own."""</span>
     <span class="n">say</span> <span class="o">=</span> <span class="n">texts</span><span class="p">(</span><span class="n">lang</span><span class="p">)</span>
@@ -864,21 +901,24 @@ window.runMermaid = runMermaid;</script>
     <span class="p">)</span>
     <span class="k">return</span> <span class="p">(</span>
         <span class="n">fill_template</span><span class="p">(</span>
-            <span class="s1">'&lt;section class="cond" lang="</span><span class="si">{lang}</span><span class="s1">"&gt;&lt;h2&gt;</span><span class="si">{title}</span><span class="s1">&lt;/h2&gt;'</span><span class="p">,</span>
+            <span class="s1">'&lt;section class="cond" lang="</span><span class="si">{lang}</span><span class="s1">"&gt;&lt;h2 id="title-</span><span class="si">{condition}</span><span class="s1">"&gt;</span><span class="si">{title}</span><span class="s1">&lt;/h2&gt;'</span><span class="p">,</span>
             <span class="n">lang</span><span class="o">=</span><span class="n">shown</span><span class="p">[</span><span class="s2">"locale"</span><span class="p">],</span>
+            <span class="n">condition</span><span class="o">=</span><span class="n">shown</span><span class="p">[</span><span class="s2">"condition"</span><span class="p">],</span>
             <span class="n">title</span><span class="o">=</span><span class="n">shown</span><span class="p">[</span><span class="s2">"title"</span><span class="p">]</span> <span class="ow">or</span> <span class="n">shown</span><span class="p">[</span><span class="s2">"condition"</span><span class="p">],</span>
         <span class="p">)</span>
         <span class="o">+</span> <span class="n">note</span>
         <span class="o">+</span> <span class="n">fill_template</span><span class="p">(</span>
             <span class="s1">'&lt;div class="words" tabindex="0"&gt;</span><span class="si">{text}</span><span class="s1">&lt;/div&gt;'</span>
-            <span class="s1">'&lt;label&gt;&lt;input type="checkbox" data-shown="</span><span class="si">{sent}</span><span class="s1">"'</span><span class="p">,</span>
+            <span class="s1">'&lt;label&gt;&lt;input type="checkbox" aria-describedby="title-</span><span class="si">{condition}</span><span class="s1">"'</span>
+            <span class="s1">' data-shown="</span><span class="si">{sent}</span><span class="s1">"'</span><span class="p">,</span>
+            <span class="n">condition</span><span class="o">=</span><span class="n">shown</span><span class="p">[</span><span class="s2">"condition"</span><span class="p">],</span>
             <span class="n">text</span><span class="o">=</span><span class="n">shown</span><span class="p">[</span><span class="s2">"text"</span><span class="p">],</span>
             <span class="n">sent</span><span class="o">=</span><span class="n">json</span><span class="o">.</span><span class="n">dumps</span><span class="p">(</span><span class="n">sent</span><span class="p">),</span>
         <span class="p">)</span>
         <span class="o">+</span> <span class="p">(</span><span class="s2">" required"</span> <span class="k">if</span> <span class="n">required</span> <span class="k">else</span> <span class="s1">' data-offer="1"'</span><span class="p">)</span>
         <span class="o">+</span> <span class="n">fill_template</span><span class="p">(</span>
             <span class="s2">"&gt;&lt;span&gt;</span><span class="si">{label}</span><span class="s2">&lt;/span&gt;&lt;/label&gt;&lt;/section&gt;"</span><span class="p">,</span>
-            <span class="n">label</span><span class="o">=</span><span class="n">shown</span><span class="p">[</span><span class="s2">"label"</span><span class="p">]</span> <span class="ow">or</span> <span class="n">say</span><span class="p">[</span><span class="n">_LABEL_OF_KIND</span><span class="p">[</span><span class="n">shown</span><span class="p">[</span><span class="s2">"kind"</span><span class="p">]]],</span>
+            <span class="n">label</span><span class="o">=</span><span class="n">label_of</span><span class="p">(</span><span class="n">shown</span><span class="p">,</span> <span class="n">lang</span><span class="o">=</span><span class="n">lang</span><span class="p">),</span>
         <span class="p">)</span>
     <span class="p">)</span>
 
@@ -890,13 +930,14 @@ window.runMermaid = runMermaid;</script>
     <span class="n">lang</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
     <span class="n">ask</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
     <span class="n">required</span><span class="p">:</span> <span class="n">Iterable</span><span class="p">[</span><span class="nb">tuple</span><span class="p">[</span><span class="n">Mapping</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">],</span> <span class="nb">bool</span><span class="p">]],</span>
-    <span class="n">offered</span><span class="p">:</span> <span class="n">Iterable</span><span class="p">[</span><span class="n">Mapping</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]],</span>
+    <span class="n">offered</span><span class="p">:</span> <span class="n">Iterable</span><span class="p">[</span><span class="nb">tuple</span><span class="p">[</span><span class="n">Mapping</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">],</span> <span class="nb">bool</span><span class="p">]],</span>
     <span class="n">next_url</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
     <span class="n">connector</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="n">not_now</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="n">action</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
-<span class="w">    </span><span class="sd">"""The page the gate sends to; ``required`` pairs what to show with "again".</span>
+<span class="w">    </span><span class="sd">"""The page the gate sends to; ``required`` and ``offered`` pair what to show with</span>
+<span class="sd">    "again".</span>
 
 <span class="sd">    On the way to a connector it says so, with the name of the *connector* if it has</span>
 <span class="sd">    one, and whoever would rather not goes to *not_now*, which tells the application.</span>
@@ -904,7 +945,7 @@ window.runMermaid = runMermaid;</script>
 <span class="sd">    """</span>
     <span class="n">say</span> <span class="o">=</span> <span class="n">texts</span><span class="p">(</span><span class="n">lang</span><span class="p">)</span>
     <span class="n">boxes</span> <span class="o">=</span> <span class="s2">""</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">_box</span><span class="p">(</span><span class="n">s</span><span class="p">,</span> <span class="n">lang</span><span class="o">=</span><span class="n">lang</span><span class="p">,</span> <span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">again</span><span class="o">=</span><span class="n">a</span><span class="p">)</span> <span class="k">for</span> <span class="n">s</span><span class="p">,</span> <span class="n">a</span> <span class="ow">in</span> <span class="n">required</span><span class="p">)</span>
-    <span class="n">offers</span> <span class="o">=</span> <span class="s2">""</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">_box</span><span class="p">(</span><span class="n">s</span><span class="p">,</span> <span class="n">lang</span><span class="o">=</span><span class="n">lang</span><span class="p">,</span> <span class="n">required</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span> <span class="n">again</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span> <span class="k">for</span> <span class="n">s</span> <span class="ow">in</span> <span class="n">offered</span><span class="p">)</span>
+    <span class="n">offers</span> <span class="o">=</span> <span class="s2">""</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">_box</span><span class="p">(</span><span class="n">s</span><span class="p">,</span> <span class="n">lang</span><span class="o">=</span><span class="n">lang</span><span class="p">,</span> <span class="n">required</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span> <span class="n">again</span><span class="o">=</span><span class="n">a</span><span class="p">)</span> <span class="k">for</span> <span class="n">s</span><span class="p">,</span> <span class="n">a</span> <span class="ow">in</span> <span class="n">offered</span><span class="p">)</span>
     <span class="k">if</span> <span class="n">offers</span><span class="p">:</span>
         <span class="n">offers</span> <span class="o">=</span> <span class="p">(</span>
             <span class="n">fill_template</span><span class="p">(</span>

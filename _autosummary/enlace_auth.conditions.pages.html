@@ -44,7 +44,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../_static/documentation_options.js?v=22eb4f14"></script>
+    <script src="../_static/documentation_options.js?v=4d1a5bc0"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -58,7 +58,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.1.143" />
+  <meta name="docsearch:version" content="0.1.145" />
   
     
     <script src="../_static/searchtools.js"></script>
@@ -482,11 +482,17 @@ so what is recorded is what was on the screen.</p>
 <p class="rubric">Functions</p>
 <div class="pst-scrollable-table-container"><table class="autosummary longtable table">
 <tbody>
-<tr class="row-odd"><td><p><a class="reference internal" href="#enlace_auth.conditions.pages.render_ask_page" title="enlace_auth.conditions.pages.render_ask_page"><code class="xref py py-obj docutils literal notranslate"><span class="pre">render_ask_page</span></code></a>(*, lang, ask, required, ...)</p></td>
-<td><p>The page the gate sends to; <code class="docutils literal notranslate"><span class="pre">required</span></code> pairs what to show with &quot;again&quot;.</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#enlace_auth.conditions.pages.label_of" title="enlace_auth.conditions.pages.label_of"><code class="xref py py-obj docutils literal notranslate"><span class="pre">label_of</span></code></a>(shown, *, lang)</p></td>
+<td><p>What the box of a condition says: its own label, or the one of its kind.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#enlace_auth.conditions.pages.render_mine_page" title="enlace_auth.conditions.pages.render_mine_page"><code class="xref py py-obj docutils literal notranslate"><span class="pre">render_mine_page</span></code></a>(*, lang, mine)</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#enlace_auth.conditions.pages.render_ask_page" title="enlace_auth.conditions.pages.render_ask_page"><code class="xref py py-obj docutils literal notranslate"><span class="pre">render_ask_page</span></code></a>(*, lang, ask, required, ...)</p></td>
+<td><p>The page the gate sends to; <code class="docutils literal notranslate"><span class="pre">required</span></code> and <code class="docutils literal notranslate"><span class="pre">offered</span></code> pair what to show with &quot;again&quot;.</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#enlace_auth.conditions.pages.render_mine_page" title="enlace_auth.conditions.pages.render_mine_page"><code class="xref py py-obj docutils literal notranslate"><span class="pre">render_mine_page</span></code></a>(*, lang, mine)</p></td>
 <td><p>What the signed-in account accepted, with a button to take back what can be.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#enlace_auth.conditions.pages.screen_texts" title="enlace_auth.conditions.pages.screen_texts"><code class="xref py py-obj docutils literal notranslate"><span class="pre">screen_texts</span></code></a>(lang, *, action)</p></td>
+<td><p>The sentences around the boxes, for a page that shows them itself.</p></td>
 </tr>
 <tr class="row-odd"><td><p><a class="reference internal" href="#enlace_auth.conditions.pages.texts" title="enlace_auth.conditions.pages.texts"><code class="xref py py-obj docutils literal notranslate"><span class="pre">texts</span></code></a>(lang)</p></td>
 <td><p>The words of these pages in a language (English when there are none).</p></td>
@@ -495,9 +501,21 @@ so what is recorded is what was on the screen.</p>
 </table>
 </div>
 <dl class="py function">
+<dt class="sig sig-object py" id="enlace_auth.conditions.pages.label_of">
+<span class="sig-prename descclassname"><span class="pre">enlace_auth.conditions.pages.</span></span><span class="sig-name descname"><span class="pre">label_of</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">shown</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">lang</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/enlace_auth/conditions/pages.html#label_of"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#enlace_auth.conditions.pages.label_of" title="Link to this definition">#</a></dt>
+<dd><p>What the box of a condition says: its own label, or the one of its kind.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">str</span></code></a></span></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
 <dt class="sig sig-object py" id="enlace_auth.conditions.pages.render_ask_page">
 <span class="sig-prename descclassname"><span class="pre">enlace_auth.conditions.pages.</span></span><span class="sig-name descname"><span class="pre">render_ask_page</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">lang</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">ask</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">required</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">offered</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">next_url</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">connector</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">not_now</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">action</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/enlace_auth/conditions/pages.html#render_ask_page"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#enlace_auth.conditions.pages.render_ask_page" title="Link to this definition">#</a></dt>
-<dd><p>The page the gate sends to; <code class="docutils literal notranslate"><span class="pre">required</span></code> pairs what to show with “again”.</p>
+<dd><p>The page the gate sends to; <code class="docutils literal notranslate"><span class="pre">required</span></code> and <code class="docutils literal notranslate"><span class="pre">offered</span></code> pair what to show with
+“again”.</p>
 <p>On the way to a connector it says so, with the name of the <em>connector</em> if it has
 one, and whoever would rather not goes to <em>not_now</em>, which tells the application.
 What is asked for one <em>action</em> says which.</p>
@@ -515,6 +533,18 @@ What is asked for one <em>action</em> says which.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Return type<span class="colon">:</span></dt>
 <dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">str</span></code></a></span></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="enlace_auth.conditions.pages.screen_texts">
+<span class="sig-prename descclassname"><span class="pre">enlace_auth.conditions.pages.</span></span><span class="sig-name descname"><span class="pre">screen_texts</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">lang</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">action</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/enlace_auth/conditions/pages.html#screen_texts"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#enlace_auth.conditions.pages.screen_texts" title="Link to this definition">#</a></dt>
+<dd><p>The sentences around the boxes, for a page that shows them itself. <code class="docutils literal notranslate"><span class="pre">once</span></code> says
+for which <em>action</em> it is asked, when it is for one.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">dict</span></code></a>[<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">str</span></code></a>, <a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Optional" title="(in Python v3.15)"><code class="xref py py-data docutils literal notranslate"><span class="pre">Optional</span></code></a>[<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">str</span></code></a>]]</span></p>
 </dd>
 </dl>
 </dd></dl>
@@ -579,8 +609,10 @@ What is asked for one <em>action</em> says which.</p>
   </div>
   <nav id="pst-page-toc-nav" class="page-toc" aria-labelledby="pst-page-navigation-heading-2">
     <ul class="pst-show_toc_level nav section-nav flex-column">
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.conditions.pages.label_of"><code class="docutils literal notranslate"><span class="pre">label_of()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.conditions.pages.render_ask_page"><code class="docutils literal notranslate"><span class="pre">render_ask_page()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.conditions.pages.render_mine_page"><code class="docutils literal notranslate"><span class="pre">render_mine_page()</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.conditions.pages.screen_texts"><code class="docutils literal notranslate"><span class="pre">screen_texts()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.conditions.pages.texts"><code class="docutils literal notranslate"><span class="pre">texts()</span></code></a></li>
 </ul>
   </nav></div>

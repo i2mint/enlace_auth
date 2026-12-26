@@ -44,7 +44,7 @@
   <link rel="preload" as="script" href="_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="_static/documentation_options.js?v=22eb4f14"></script>
+    <script src="_static/documentation_options.js?v=4d1a5bc0"></script>
     <script src="_static/doctools.js?v=fd6eb6e6"></script>
     <script src="_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="_static/clipboard.min.js?v=a7894cd8"></script>
@@ -57,7 +57,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.1.143" />
+  <meta name="docsearch:version" content="0.1.145" />
   
     
     <script src="_static/searchtools.js"></script>
@@ -563,6 +563,7 @@ skill<span class="w"> </span>link-skills<span class="w"> </span><span class="s2"
 <ul>
 <li><p><strong>The gate’s third answer.</strong> Conditions are looked at once the app’s own <code class="docutils literal notranslate"><span class="pre">access</span></code> said yes (a path with a <code class="docutils literal notranslate"><span class="pre">.</span></code> or <code class="docutils literal notranslate"><span class="pre">..</span></code> step is refused with 400 on an app that has rules), so who may not open an app never learns that it has any. A browser is sent to <code class="docutils literal notranslate"><span class="pre">/auth/conditions</span></code>; anything else gets 403 <code class="docutils literal notranslate"><span class="pre">{&quot;auth&quot;:</span> <span class="pre">&quot;conditions_required&quot;,</span> <span class="pre">&quot;pending&quot;:</span> <span class="pre">[...],</span> <span class="pre">&quot;accept_url&quot;:</span> <span class="pre">...}</span></code>. On a public app, a rule means that visitors sign in.</p></li>
 <li><p><strong>Rules add up.</strong> A deeper prefix adds to those above it, under every prefix the app is served at (<code class="docutils literal notranslate"><span class="pre">/notes/</span></code>, <code class="docutils literal notranslate"><span class="pre">/api/notes/</span></code>, its store). <code class="docutils literal notranslate"><span class="pre">offer</span></code> is shown apart, unticked, and never needed: a consent to a use of data that the page can do without belongs there.</p></li>
+<li><p><strong>Asked without leaving the page.</strong> <code class="docutils literal notranslate"><span class="pre">GET</span> <span class="pre">/auth/conditions/asked?ask=&lt;the</span> <span class="pre">ask</span> <span class="pre">of</span> <span class="pre">accept_url&gt;</span></code> says as JSON what that page would show the same person: <code class="docutils literal notranslate"><span class="pre">required</span></code> and <code class="docutils literal notranslate"><span class="pre">offered</span></code> (words, title, label, hashes), and <code class="docutils literal notranslate"><span class="pre">say</span></code>, the sentences around them, in their language. <code class="docutils literal notranslate"><span class="pre">POST</span> <span class="pre">/auth/conditions/accept</span></code> with <code class="docutils literal notranslate"><span class="pre">{ask,</span> <span class="pre">accepted,</span> <span class="pre">declined}</span></code> records the answers. An answer that is not taken is a 409 whose <code class="docutils literal notranslate"><span class="pre">detail.code</span></code> is <code class="docutils literal notranslate"><span class="pre">expired</span></code>, <code class="docutils literal notranslate"><span class="pre">other_account</span></code> or <code class="docutils literal notranslate"><span class="pre">changed</span></code>. What a connector needs is asked on that page only (409, <code class="docutils literal notranslate"><span class="pre">own_page</span></code>). Show all of it, each with an empty box of its own and the offers apart: what is recorded is what was given to show. A browser side, a <code class="docutils literal notranslate"><span class="pre">fetch</span></code> that asks and tries again and a dialog, is in <code class="docutils literal notranslate"><span class="pre">enlace_conditions</span></code> (<code class="docutils literal notranslate"><span class="pre">js/</span></code>); it is not on npm yet.</p></li>
 <li><p><strong><code class="docutils literal notranslate"><span class="pre">/auth/conditions</span></code></strong> shows an account what it accepted, and lets it withdraw what can be withdrawn. <code class="docutils literal notranslate"><span class="pre">GET</span> <span class="pre">/auth/conditions/mine</span></code> is the same as JSON.</p></li>
 <li><p><strong>When something is wrong</strong> (no package, no key, a file or a rule that cannot be read), the apps with rules answer 503 and the others go on. The log says why. A rule for a name that is no app is only logged.</p></li>
 <li><p><strong>An agreement signed on paper</strong> is recorded in the dashboard (<code class="docutils literal notranslate"><span class="pre">/_admin/</span></code>, or <code class="docutils literal notranslate"><span class="pre">POST</span> <span class="pre">/_admin/api/papers/{email}</span></code>, after a <code class="docutils literal notranslate"><span class="pre">GET</span></code> that says which account that is): which agreement and version, the day it was signed, and the fingerprint (SHA-256) of the signed file. The ledger keeps those, with who recorded it (a keyed hash of their account) and when.</p>
@@ -875,7 +876,7 @@ python<span class="w"> </span>-m<span class="w"> </span>pytest<span class="w"> <
 </section>
 </section>
 
-<p class="epythet-provenance" style="font-size:.8em;opacity:.65;margin-top:2.5em;text-align:right">built 2026-12-26 01:02 UTC from <a href="https://github.com/i2mint/enlace_auth/commit/89a8f83a69104adccf7f7976ebe05008c57f84cd">89a8f83</a> (main) · enlace_auth 0.1.143 · <a href="about-this-build.html">about this build</a></p>
+<p class="epythet-provenance" style="font-size:.8em;opacity:.65;margin-top:2.5em;text-align:right">built 2026-12-26 01:23 UTC from <a href="https://github.com/i2mint/enlace_auth/commit/4193d6eede1134c08e5506aaa46af38f459a3366">4193d6e</a> (main) · enlace_auth 0.1.145 · <a href="about-this-build.html">about this build</a></p>
 
                 </article>
               

@@ -41,7 +41,7 @@
   <link rel="preload" as="script" href="../../../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../../../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../../../_static/documentation_options.js?v=22eb4f14"></script>
+    <script src="../../../_static/documentation_options.js?v=4d1a5bc0"></script>
     <script src="../../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -411,7 +411,7 @@ window.runMermaid = runMermaid;</script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.1.143" />
+  <meta name="docsearch:version" content="0.1.145" />
   
     
     <script src="../../../_static/searchtools.js"></script>
@@ -801,7 +801,7 @@ window.runMermaid = runMermaid;</script>
 <span class="sd">        """</span>
         <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.conditions.service</span><span class="w"> </span><span class="kn">import</span> <span class="n">CONDITIONS_PATH</span><span class="p">,</span> <span class="n">LONGEST_ASK</span>
 
-        <span class="n">ask</span> <span class="o">=</span> <span class="n">replace</span><span class="p">(</span><span class="n">refusal</span><span class="o">.</span><span class="n">ask</span><span class="p">,</span> <span class="n">connector</span><span class="o">=</span><span class="n">connector</span><span class="p">)</span>
+        <span class="n">ask</span> <span class="o">=</span> <span class="n">replace</span><span class="p">(</span><span class="n">refusal</span><span class="o">.</span><span class="n">ask</span><span class="p">,</span> <span class="n">for_connector</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">connector</span><span class="o">=</span><span class="n">connector</span><span class="p">)</span>
         <span class="c1"># Too long, it goes without the one, then without both: they accept, and</span>
         <span class="c1"># connect again themselves.</span>
         <span class="k">for</span> <span class="n">kept</span> <span class="ow">in</span> <span class="p">({</span><span class="s2">"next"</span><span class="p">:</span> <span class="n">going</span><span class="p">,</span> <span class="s2">"not_now"</span><span class="p">:</span> <span class="n">not_now</span><span class="p">},</span> <span class="p">{</span><span class="s2">"next"</span><span class="p">:</span> <span class="n">going</span><span class="p">},</span> <span class="p">{}):</span>

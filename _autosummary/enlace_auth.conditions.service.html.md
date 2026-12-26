@@ -210,7 +210,7 @@ Why nobody could be asked for *condition*, once for all or each time;
 * **Return type:**
   [`Optional`](https://docs.python.org/3/library/typing.html#typing.Optional)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str)]
 
-### *class* enlace_auth.conditions.service.Ask(who, app, require, offer=(), next=None, connector=None, not_now=None, action=None)
+### *class* enlace_auth.conditions.service.Ask(who, app, require, offer=(), next=None, for_connector=False, connector=None, not_now=None, action=None)
 
 Bases: [`object`](https://docs.python.org/3/builtins/functions.html#object)
 
@@ -223,9 +223,9 @@ question is part of an address, which ends up in logs and histories.
 
 The one act that what is asked each time is accepted for.
 
-#### connector *: [Optional](https://docs.python.org/3/library/typing.html#typing.Optional)[[str](https://docs.python.org/3/builtins/stdtypes.html#str)]* *= None*
+#### for_connector *: [bool](https://docs.python.org/3/builtins/functions.html#bool)* *= False*
 
-its name, and where a no is told to the application.
+that it is, its name, and where a no is told to the application.
 
 * **Type:**
   For a connector

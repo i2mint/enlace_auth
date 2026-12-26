@@ -8,7 +8,9 @@ enlace\_auth.conditions.pages
 
    .. autosummary::
    
+      label_of
       render_ask_page
       render_mine_page
+      screen_texts
       texts
    

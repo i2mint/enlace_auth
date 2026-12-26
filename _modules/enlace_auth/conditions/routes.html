@@ -41,7 +41,7 @@
   <link rel="preload" as="script" href="../../../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../../../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../../../_static/documentation_options.js?v=22eb4f14"></script>
+    <script src="../../../_static/documentation_options.js?v=4d1a5bc0"></script>
     <script src="../../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -411,7 +411,7 @@ window.runMermaid = runMermaid;</script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.1.143" />
+  <meta name="docsearch:version" content="0.1.145" />
   
     
     <script src="../../../_static/searchtools.js"></script>
@@ -730,7 +730,7 @@ window.runMermaid = runMermaid;</script>
 <span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Any</span><span class="p">,</span> <span class="n">Callable</span><span class="p">,</span> <span class="n">Iterable</span><span class="p">,</span> <span class="n">Optional</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">urllib.parse</span><span class="w"> </span><span class="kn">import</span> <span class="n">quote</span>
 
-<span class="kn">from</span><span class="w"> </span><span class="nn">fastapi</span><span class="w"> </span><span class="kn">import</span> <span class="n">APIRouter</span><span class="p">,</span> <span class="n">HTTPException</span><span class="p">,</span> <span class="n">Request</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">fastapi</span><span class="w"> </span><span class="kn">import</span> <span class="n">APIRouter</span><span class="p">,</span> <span class="n">HTTPException</span><span class="p">,</span> <span class="n">Request</span><span class="p">,</span> <span class="n">Response</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">fastapi.responses</span><span class="w"> </span><span class="kn">import</span> <span class="n">HTMLResponse</span><span class="p">,</span> <span class="n">RedirectResponse</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">pydantic</span><span class="w"> </span><span class="kn">import</span> <span class="n">BaseModel</span><span class="p">,</span> <span class="n">Field</span>
 
@@ -739,7 +739,13 @@ window.runMermaid = runMermaid;</script>
     <span class="n">render_notice_page</span><span class="p">,</span>
     <span class="n">safe_next</span><span class="p">,</span>
 <span class="p">)</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.conditions.pages</span><span class="w"> </span><span class="kn">import</span> <span class="n">render_ask_page</span><span class="p">,</span> <span class="n">render_mine_page</span><span class="p">,</span> <span class="n">texts</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.conditions.pages</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
+    <span class="n">label_of</span><span class="p">,</span>
+    <span class="n">render_ask_page</span><span class="p">,</span>
+    <span class="n">render_mine_page</span><span class="p">,</span>
+    <span class="n">screen_texts</span><span class="p">,</span>
+    <span class="n">texts</span><span class="p">,</span>
+<span class="p">)</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.conditions.service</span><span class="w"> </span><span class="kn">import</span> <span class="n">CONDITIONS_PATH</span><span class="p">,</span> <span class="n">AppConditions</span><span class="p">,</span> <span class="n">Ask</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.ratelimit</span><span class="w"> </span><span class="kn">import</span> <span class="n">AccountKey</span><span class="p">,</span> <span class="n">SlidingWindowLimiter</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.refusals</span><span class="w"> </span><span class="kn">import</span> <span class="n">RefusalRoute</span>
@@ -747,7 +753,13 @@ window.runMermaid = runMermaid;</script>
 
 <span class="n">_logger</span> <span class="o">=</span> <span class="n">logging</span><span class="o">.</span><span class="n">getLogger</span><span class="p">(</span><span class="s2">"enlace_auth"</span><span class="p">)</span>
 <span class="n">_MOST</span> <span class="o">=</span> <span class="mi">100</span>
-<span class="n">_CHANGED</span> <span class="o">=</span> <span class="s2">"These words have changed: open the page again"</span>
+<span class="c1">#: Why an answer or a question is not taken, for the page that asks in its own way.</span>
+<span class="n">_NOT_TAKEN</span> <span class="o">=</span> <span class="p">{</span>
+    <span class="s2">"expired"</span><span class="p">:</span> <span class="s2">"Open the page again"</span><span class="p">,</span>
+    <span class="s2">"other_account"</span><span class="p">:</span> <span class="s2">"This was asked of another account"</span><span class="p">,</span>
+    <span class="s2">"changed"</span><span class="p">:</span> <span class="s2">"These words have changed: open the page again"</span><span class="p">,</span>
+    <span class="s2">"own_page"</span><span class="p">:</span> <span class="s2">"This is asked on a page of its own"</span><span class="p">,</span>
+<span class="p">}</span>
 
 
 <span class="k">class</span><span class="w"> </span><span class="nc">_Shown</span><span class="p">(</span><span class="n">BaseModel</span><span class="p">):</span>
@@ -859,12 +871,12 @@ window.runMermaid = runMermaid;</script>
             <span class="p">)</span>
         <span class="k">if</span> <span class="n">ask</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
             <span class="k">return</span> <span class="n">_html</span><span class="p">(</span><span class="n">render_mine_page</span><span class="p">(</span><span class="n">lang</span><span class="o">=</span><span class="n">lang</span><span class="p">,</span> <span class="n">mine</span><span class="o">=</span><span class="n">_mine</span><span class="p">(</span><span class="n">subject</span><span class="p">,</span> <span class="n">languages</span><span class="p">)))</span>
-        <span class="n">asked</span> <span class="o">=</span> <span class="n">conditions</span><span class="o">.</span><span class="n">unseal</span><span class="p">(</span><span class="n">ask</span><span class="p">)</span>
+        <span class="n">asked</span><span class="p">,</span> <span class="n">wrong</span> <span class="o">=</span> <span class="n">_opened</span><span class="p">(</span><span class="n">ask</span><span class="p">,</span> <span class="n">subject</span><span class="p">)</span>
         <span class="n">say</span> <span class="o">=</span> <span class="n">texts</span><span class="p">(</span><span class="n">lang</span><span class="p">)</span>
         <span class="k">if</span> <span class="n">asked</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
             <span class="k">return</span> <span class="n">_old</span><span class="p">(</span><span class="n">lang</span><span class="p">,</span> <span class="n">link</span><span class="o">=</span><span class="p">(</span><span class="n">say</span><span class="p">[</span><span class="s2">"home"</span><span class="p">],</span> <span class="s2">"/"</span><span class="p">,</span> <span class="kc">True</span><span class="p">),</span> <span class="n">status</span><span class="o">=</span><span class="mi">400</span><span class="p">)</span>
         <span class="n">going</span> <span class="o">=</span> <span class="n">_next</span><span class="p">(</span><span class="n">asked</span><span class="o">.</span><span class="n">next</span> <span class="ow">or</span> <span class="nb">next</span><span class="p">)</span>
-        <span class="k">if</span> <span class="ow">not</span> <span class="n">conditions</span><span class="o">.</span><span class="n">was_asked</span><span class="p">(</span><span class="n">asked</span><span class="p">,</span> <span class="n">subject</span><span class="p">):</span>
+        <span class="k">if</span> <span class="n">wrong</span> <span class="o">==</span> <span class="s2">"other_account"</span><span class="p">:</span>
             <span class="c1"># Links, not a redirect: where two hosts hold two sessions, the gate and</span>
             <span class="c1"># this page would send each other round for ever.</span>
             <span class="n">links</span> <span class="o">=</span> <span class="p">[</span>
@@ -873,14 +885,11 @@ window.runMermaid = runMermaid;</script>
             <span class="p">]</span>
             <span class="n">how</span> <span class="o">=</span> <span class="nb">dict</span><span class="p">(</span><span class="n">status</span><span class="o">=</span><span class="mi">409</span><span class="p">,</span> <span class="n">lang</span><span class="o">=</span><span class="n">lang</span><span class="p">)</span>
             <span class="k">return</span> <span class="n">_notice</span><span class="p">(</span><span class="n">say</span><span class="p">[</span><span class="s2">"other_title"</span><span class="p">],</span> <span class="n">say</span><span class="p">[</span><span class="s2">"other_body"</span><span class="p">],</span> <span class="n">links</span><span class="p">,</span> <span class="o">**</span><span class="n">how</span><span class="p">)</span>
-        <span class="k">if</span> <span class="ow">not</span> <span class="n">_can_be_asked</span><span class="p">(</span><span class="n">asked</span><span class="p">):</span>
+        <span class="k">if</span> <span class="n">wrong</span><span class="p">:</span>
             <span class="k">return</span> <span class="n">_old</span><span class="p">(</span><span class="n">lang</span><span class="p">,</span> <span class="n">link</span><span class="o">=</span><span class="p">(</span><span class="n">say</span><span class="p">[</span><span class="s2">"continue"</span><span class="p">],</span> <span class="n">going</span><span class="p">,</span> <span class="kc">True</span><span class="p">),</span> <span class="n">status</span><span class="o">=</span><span class="mi">409</span><span class="p">)</span>
-        <span class="n">standing</span> <span class="o">=</span> <span class="n">_standing</span><span class="p">(</span><span class="n">subject</span><span class="p">)</span>
-        <span class="n">left</span> <span class="o">=</span> <span class="n">_left</span><span class="p">(</span><span class="n">asked</span><span class="o">.</span><span class="n">require</span><span class="p">,</span> <span class="n">subject</span><span class="p">,</span> <span class="n">asked</span><span class="o">.</span><span class="n">action</span><span class="p">)</span>
-        <span class="k">if</span> <span class="ow">not</span> <span class="n">left</span><span class="p">:</span>
+        <span class="n">required</span><span class="p">,</span> <span class="n">offers</span> <span class="o">=</span> <span class="n">_to_answer</span><span class="p">(</span><span class="n">asked</span><span class="p">,</span> <span class="n">subject</span><span class="p">,</span> <span class="n">languages</span><span class="p">)</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="n">required</span><span class="p">:</span>
             <span class="k">return</span> <span class="n">RedirectResponse</span><span class="p">(</span><span class="n">going</span><span class="p">,</span> <span class="n">status_code</span><span class="o">=</span><span class="mi">303</span><span class="p">)</span>
-        <span class="n">required</span> <span class="o">=</span> <span class="p">[(</span><span class="n">_shown</span><span class="p">(</span><span class="n">c</span><span class="p">,</span> <span class="n">languages</span><span class="p">),</span> <span class="n">_changed</span><span class="p">(</span><span class="n">c</span><span class="p">,</span> <span class="n">standing</span><span class="p">))</span> <span class="k">for</span> <span class="n">c</span> <span class="ow">in</span> <span class="n">left</span><span class="p">]</span>
-        <span class="n">offers</span> <span class="o">=</span> <span class="p">[</span><span class="n">_shown</span><span class="p">(</span><span class="n">c</span><span class="p">,</span> <span class="n">languages</span><span class="p">)</span> <span class="k">for</span> <span class="n">c</span> <span class="ow">in</span> <span class="n">_left</span><span class="p">(</span><span class="n">asked</span><span class="o">.</span><span class="n">offer</span><span class="p">,</span> <span class="n">subject</span><span class="p">)]</span>
         <span class="k">return</span> <span class="n">_html</span><span class="p">(</span>
             <span class="n">render_ask_page</span><span class="p">(</span>
                 <span class="n">lang</span><span class="o">=</span><span class="n">lang</span><span class="p">,</span>
@@ -893,6 +902,55 @@ window.runMermaid = runMermaid;</script>
                 <span class="n">action</span><span class="o">=</span><span class="n">asked</span><span class="o">.</span><span class="n">action</span><span class="p">,</span>
             <span class="p">)</span>
         <span class="p">)</span>
+
+    <span class="nd">@router</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"/asked"</span><span class="p">)</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">what_is_asked</span><span class="p">(</span><span class="n">request</span><span class="p">:</span> <span class="n">Request</span><span class="p">,</span> <span class="n">response</span><span class="p">:</span> <span class="n">Response</span><span class="p">,</span> <span class="n">ask</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""What that page would show, for an app that asks without leaving its own.</span>
+
+<span class="sd">        For the account it was asked of, and nobody else. No answer is recorded. With</span>
+<span class="sd">        nothing left to accept, ``required`` is empty. What a connector needs is asked</span>
+<span class="sd">        on that page only, which says so and tells the application of a no.</span>
+<span class="sd">        """</span>
+        <span class="n">response</span><span class="o">.</span><span class="n">headers</span><span class="o">.</span><span class="n">update</span><span class="p">(</span><span class="n">PRIVATE_PAGE_HEADERS</span><span class="p">)</span>
+        <span class="n">subject</span><span class="p">,</span> <span class="n">languages</span> <span class="o">=</span> <span class="n">_me</span><span class="p">(</span><span class="n">request</span><span class="p">),</span> <span class="n">_languages</span><span class="p">(</span><span class="n">request</span><span class="p">)</span>
+        <span class="n">lang</span> <span class="o">=</span> <span class="n">pick_lang</span><span class="p">(</span><span class="n">request</span><span class="o">.</span><span class="n">headers</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"accept-language"</span><span class="p">))</span>
+        <span class="n">given</span><span class="p">,</span> <span class="n">wrong</span> <span class="o">=</span> <span class="n">_opened</span><span class="p">(</span><span class="n">ask</span><span class="p">,</span> <span class="n">subject</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">wrong</span> <span class="ow">is</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">given</span><span class="o">.</span><span class="n">for_connector</span><span class="p">:</span>
+            <span class="n">wrong</span> <span class="o">=</span> <span class="s2">"own_page"</span>
+        <span class="k">if</span> <span class="n">wrong</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="n">_not_taken</span><span class="p">(</span><span class="n">wrong</span><span class="p">)</span>
+        <span class="n">required</span><span class="p">,</span> <span class="n">offers</span> <span class="o">=</span> <span class="n">_to_answer</span><span class="p">(</span><span class="n">given</span><span class="p">,</span> <span class="n">subject</span><span class="p">,</span> <span class="n">languages</span><span class="p">)</span>
+
+        <span class="k">def</span><span class="w"> </span><span class="nf">item</span><span class="p">(</span><span class="n">shown</span><span class="p">:</span> <span class="nb">dict</span><span class="p">,</span> <span class="n">again</span><span class="p">:</span> <span class="nb">bool</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">:</span>
+            <span class="k">return</span> <span class="p">{</span><span class="o">**</span><span class="n">shown</span><span class="p">,</span> <span class="s2">"label"</span><span class="p">:</span> <span class="n">label_of</span><span class="p">(</span><span class="n">shown</span><span class="p">,</span> <span class="n">lang</span><span class="o">=</span><span class="n">lang</span><span class="p">),</span> <span class="s2">"again"</span><span class="p">:</span> <span class="n">again</span><span class="p">}</span>
+
+        <span class="k">return</span> <span class="p">{</span>
+            <span class="s2">"ask"</span><span class="p">:</span> <span class="n">ask</span><span class="p">,</span>
+            <span class="s2">"lang"</span><span class="p">:</span> <span class="n">lang</span><span class="p">,</span>
+            <span class="s2">"required"</span><span class="p">:</span> <span class="p">[</span><span class="n">item</span><span class="p">(</span><span class="o">*</span><span class="n">one</span><span class="p">)</span> <span class="k">for</span> <span class="n">one</span> <span class="ow">in</span> <span class="n">required</span><span class="p">],</span>
+            <span class="s2">"offered"</span><span class="p">:</span> <span class="p">[</span><span class="n">item</span><span class="p">(</span><span class="o">*</span><span class="n">one</span><span class="p">)</span> <span class="k">for</span> <span class="n">one</span> <span class="ow">in</span> <span class="n">offers</span><span class="p">]</span> <span class="k">if</span> <span class="n">required</span> <span class="k">else</span> <span class="p">[],</span>
+            <span class="s2">"say"</span><span class="p">:</span> <span class="n">screen_texts</span><span class="p">(</span><span class="n">lang</span><span class="p">,</span> <span class="n">action</span><span class="o">=</span><span class="n">given</span><span class="o">.</span><span class="n">action</span><span class="p">),</span>
+        <span class="p">}</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">_opened</span><span class="p">(</span><span class="n">token</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">subject</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">tuple</span><span class="p">[</span><span class="n">Optional</span><span class="p">[</span><span class="n">Ask</span><span class="p">],</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]]:</span>
+<span class="w">        </span><span class="sd">"""What a signed question asked, and why it cannot be answered, if it cannot."""</span>
+        <span class="n">given</span> <span class="o">=</span> <span class="n">conditions</span><span class="o">.</span><span class="n">unseal</span><span class="p">(</span><span class="n">token</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">given</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="k">return</span> <span class="kc">None</span><span class="p">,</span> <span class="s2">"expired"</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="n">conditions</span><span class="o">.</span><span class="n">was_asked</span><span class="p">(</span><span class="n">given</span><span class="p">,</span> <span class="n">subject</span><span class="p">):</span>
+            <span class="k">return</span> <span class="n">given</span><span class="p">,</span> <span class="s2">"other_account"</span>
+        <span class="k">return</span> <span class="n">given</span><span class="p">,</span> <span class="kc">None</span> <span class="k">if</span> <span class="n">_can_be_asked</span><span class="p">(</span><span class="n">given</span><span class="p">)</span> <span class="k">else</span> <span class="s2">"changed"</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">_to_answer</span><span class="p">(</span><span class="n">asked</span><span class="p">:</span> <span class="n">Ask</span><span class="p">,</span> <span class="n">subject</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">languages</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">]):</span>
+<span class="w">        </span><span class="sd">"""What is still to accept, and what is only offered and not refused meanwhile:</span>
+<span class="sd">        each with whether its words have changed since they accepted it."""</span>
+        <span class="n">standing</span> <span class="o">=</span> <span class="n">_standing</span><span class="p">(</span><span class="n">subject</span><span class="p">)</span>
+
+        <span class="k">def</span><span class="w"> </span><span class="nf">show</span><span class="p">(</span><span class="n">ids</span><span class="p">:</span> <span class="n">Iterable</span><span class="p">[</span><span class="nb">str</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="nb">tuple</span><span class="p">[</span><span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">],</span> <span class="nb">bool</span><span class="p">]]:</span>
+            <span class="k">return</span> <span class="p">[(</span><span class="n">_shown</span><span class="p">(</span><span class="n">c</span><span class="p">,</span> <span class="n">languages</span><span class="p">),</span> <span class="n">_changed</span><span class="p">(</span><span class="n">c</span><span class="p">,</span> <span class="n">standing</span><span class="p">))</span> <span class="k">for</span> <span class="n">c</span> <span class="ow">in</span> <span class="n">ids</span><span class="p">]</span>
+
+        <span class="n">offers</span> <span class="o">=</span> <span class="p">[</span><span class="n">c</span> <span class="k">for</span> <span class="n">c</span> <span class="ow">in</span> <span class="n">_left</span><span class="p">(</span><span class="n">asked</span><span class="o">.</span><span class="n">offer</span><span class="p">,</span> <span class="n">subject</span><span class="p">)</span> <span class="k">if</span> <span class="ow">not</span> <span class="n">_said_no</span><span class="p">(</span><span class="n">subject</span><span class="p">,</span> <span class="n">c</span><span class="p">)]</span>
+        <span class="k">return</span> <span class="n">show</span><span class="p">(</span><span class="n">_left</span><span class="p">(</span><span class="n">asked</span><span class="o">.</span><span class="n">require</span><span class="p">,</span> <span class="n">subject</span><span class="p">,</span> <span class="n">asked</span><span class="o">.</span><span class="n">action</span><span class="p">)),</span> <span class="n">show</span><span class="p">(</span><span class="n">offers</span><span class="p">)</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">_old</span><span class="p">(</span><span class="n">lang</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">link</span><span class="p">,</span> <span class="n">status</span><span class="p">:</span> <span class="nb">int</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">HTMLResponse</span><span class="p">:</span>
         <span class="n">say</span><span class="p">,</span> <span class="n">how</span> <span class="o">=</span> <span class="n">texts</span><span class="p">(</span><span class="n">lang</span><span class="p">),</span> <span class="nb">dict</span><span class="p">(</span><span class="n">status</span><span class="o">=</span><span class="n">status</span><span class="p">,</span> <span class="n">lang</span><span class="o">=</span><span class="n">lang</span><span class="p">)</span>
@@ -1050,12 +1108,6 @@ window.runMermaid = runMermaid;</script>
 <span class="w">        </span><span class="sd">"""What this account answered, and whether it counts now."""</span>
         <span class="k">return</span> <span class="p">{</span><span class="s2">"conditions"</span><span class="p">:</span> <span class="n">_mine</span><span class="p">(</span><span class="n">_me</span><span class="p">(</span><span class="n">request</span><span class="p">),</span> <span class="n">_languages</span><span class="p">(</span><span class="n">request</span><span class="p">))}</span>
 
-    <span class="k">def</span><span class="w"> </span><span class="nf">_asked_of</span><span class="p">(</span><span class="n">subject</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">token</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Ask</span><span class="p">:</span>
-        <span class="n">asked</span> <span class="o">=</span> <span class="n">conditions</span><span class="o">.</span><span class="n">unseal</span><span class="p">(</span><span class="n">token</span><span class="p">)</span>
-        <span class="k">if</span> <span class="n">asked</span> <span class="ow">is</span> <span class="kc">None</span> <span class="ow">or</span> <span class="ow">not</span> <span class="n">conditions</span><span class="o">.</span><span class="n">was_asked</span><span class="p">(</span><span class="n">asked</span><span class="p">,</span> <span class="n">subject</span><span class="p">):</span>
-            <span class="k">raise</span> <span class="n">HTTPException</span><span class="p">(</span><span class="n">status_code</span><span class="o">=</span><span class="mi">409</span><span class="p">,</span> <span class="n">detail</span><span class="o">=</span><span class="s2">"Open the page again"</span><span class="p">)</span>
-        <span class="k">return</span> <span class="n">asked</span>
-
     <span class="nd">@router</span><span class="o">.</span><span class="n">post</span><span class="p">(</span><span class="s2">"/accept"</span><span class="p">)</span>
     <span class="k">def</span><span class="w"> </span><span class="nf">accept</span><span class="p">(</span><span class="n">body</span><span class="p">:</span> <span class="n">_AcceptBody</span><span class="p">,</span> <span class="n">request</span><span class="p">:</span> <span class="n">Request</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">:</span>
 <span class="w">        </span><span class="sd">"""Accept what was on the page.</span>
@@ -1065,7 +1117,9 @@ window.runMermaid = runMermaid;</script>
 <span class="sd">        """</span>
         <span class="n">subject</span> <span class="o">=</span> <span class="n">_me</span><span class="p">(</span><span class="n">request</span><span class="p">)</span>
         <span class="n">_limit</span><span class="p">(</span><span class="n">request</span><span class="p">,</span> <span class="n">subject</span><span class="p">)</span>
-        <span class="n">asked</span> <span class="o">=</span> <span class="n">_asked_of</span><span class="p">(</span><span class="n">subject</span><span class="p">,</span> <span class="n">body</span><span class="o">.</span><span class="n">ask</span><span class="p">)</span>
+        <span class="n">asked</span><span class="p">,</span> <span class="n">wrong</span> <span class="o">=</span> <span class="n">_opened</span><span class="p">(</span><span class="n">body</span><span class="o">.</span><span class="n">ask</span><span class="p">,</span> <span class="n">subject</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">wrong</span> <span class="ow">in</span> <span class="p">(</span><span class="s2">"expired"</span><span class="p">,</span> <span class="s2">"other_account"</span><span class="p">):</span>
+            <span class="k">raise</span> <span class="n">_not_taken</span><span class="p">(</span><span class="n">wrong</span><span class="p">)</span>
         <span class="n">given</span> <span class="o">=</span> <span class="p">[</span><span class="n">shown</span><span class="o">.</span><span class="n">condition</span> <span class="k">for</span> <span class="n">shown</span> <span class="ow">in</span> <span class="n">body</span><span class="o">.</span><span class="n">accepted</span><span class="p">]</span>
         <span class="k">if</span> <span class="ow">not</span> <span class="nb">set</span><span class="p">(</span><span class="n">given</span><span class="p">)</span> <span class="o">&lt;=</span> <span class="p">{</span><span class="o">*</span><span class="n">asked</span><span class="o">.</span><span class="n">require</span><span class="p">,</span> <span class="o">*</span><span class="n">asked</span><span class="o">.</span><span class="n">offer</span><span class="p">}</span> <span class="ow">or</span> <span class="ow">not</span> <span class="nb">set</span><span class="p">(</span>
             <span class="n">body</span><span class="o">.</span><span class="n">declined</span>
@@ -1073,8 +1127,8 @@ window.runMermaid = runMermaid;</script>
             <span class="k">raise</span> <span class="n">HTTPException</span><span class="p">(</span><span class="n">status_code</span><span class="o">=</span><span class="mi">403</span><span class="p">,</span> <span class="n">detail</span><span class="o">=</span><span class="s2">"This was not asked of you"</span><span class="p">)</span>
         <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="nb">set</span><span class="p">(</span><span class="n">given</span> <span class="o">+</span> <span class="n">body</span><span class="o">.</span><span class="n">declined</span><span class="p">))</span> <span class="o">&lt;</span> <span class="nb">len</span><span class="p">(</span><span class="n">given</span> <span class="o">+</span> <span class="n">body</span><span class="o">.</span><span class="n">declined</span><span class="p">):</span>
             <span class="k">raise</span> <span class="n">HTTPException</span><span class="p">(</span><span class="n">status_code</span><span class="o">=</span><span class="mi">422</span><span class="p">,</span> <span class="n">detail</span><span class="o">=</span><span class="s2">"One answer to each, please"</span><span class="p">)</span>
-        <span class="k">if</span> <span class="ow">not</span> <span class="n">_can_be_asked</span><span class="p">(</span><span class="n">asked</span><span class="p">):</span>
-            <span class="k">raise</span> <span class="n">HTTPException</span><span class="p">(</span><span class="n">status_code</span><span class="o">=</span><span class="mi">409</span><span class="p">,</span> <span class="n">detail</span><span class="o">=</span><span class="n">_CHANGED</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">wrong</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="n">_not_taken</span><span class="p">(</span><span class="n">wrong</span><span class="p">)</span>
         <span class="k">try</span><span class="p">:</span>
             <span class="k">for</span> <span class="n">shown</span> <span class="ow">in</span> <span class="n">body</span><span class="o">.</span><span class="n">accepted</span><span class="p">:</span>
                 <span class="n">_check</span><span class="p">(</span><span class="n">shown</span><span class="p">)</span>
@@ -1085,7 +1139,7 @@ window.runMermaid = runMermaid;</script>
                 <span class="n">left</span> <span class="o">=</span> <span class="n">_left</span><span class="p">(</span><span class="n">asked</span><span class="o">.</span><span class="n">require</span><span class="p">,</span> <span class="n">subject</span><span class="p">,</span> <span class="n">asked</span><span class="o">.</span><span class="n">action</span><span class="p">)</span>
             <span class="k">return</span> <span class="p">{</span><span class="s2">"ok"</span><span class="p">:</span> <span class="kc">True</span><span class="p">,</span> <span class="s2">"left"</span><span class="p">:</span> <span class="n">left</span><span class="p">}</span>
         <span class="k">except</span> <span class="n">NotAcceptable</span><span class="p">:</span>
-            <span class="k">raise</span> <span class="n">HTTPException</span><span class="p">(</span><span class="n">status_code</span><span class="o">=</span><span class="mi">409</span><span class="p">,</span> <span class="n">detail</span><span class="o">=</span><span class="n">_CHANGED</span><span class="p">)</span> <span class="kn">from</span><span class="w"> </span><span class="kc">None</span>
+            <span class="k">raise</span> <span class="n">_not_taken</span><span class="p">(</span><span class="s2">"changed"</span><span class="p">)</span> <span class="kn">from</span><span class="w"> </span><span class="kc">None</span>
         <span class="k">except</span> <span class="ne">OSError</span><span class="p">:</span>
             <span class="k">raise</span> <span class="n">_not_recorded</span><span class="p">()</span> <span class="kn">from</span><span class="w"> </span><span class="kc">None</span>
 
@@ -1153,6 +1207,12 @@ window.runMermaid = runMermaid;</script>
 
     <span class="k">return</span> <span class="n">router</span></div>
 
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_not_taken</span><span class="p">(</span><span class="n">code</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">HTTPException</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""A 409 that says which of ``_NOT_TAKEN`` it is."""</span>
+    <span class="n">detail</span> <span class="o">=</span> <span class="p">{</span><span class="s2">"code"</span><span class="p">:</span> <span class="n">code</span><span class="p">,</span> <span class="s2">"message"</span><span class="p">:</span> <span class="n">_NOT_TAKEN</span><span class="p">[</span><span class="n">code</span><span class="p">]}</span>
+    <span class="k">return</span> <span class="n">HTTPException</span><span class="p">(</span><span class="mi">409</span><span class="p">,</span> <span class="n">detail</span><span class="p">,</span> <span class="n">headers</span><span class="o">=</span><span class="n">PRIVATE_PAGE_HEADERS</span><span class="p">)</span>
 
 
 <span class="k">def</span><span class="w"> </span><span class="nf">_unreadable</span><span class="p">()</span> <span class="o">-&gt;</span> <span class="n">HTTPException</span><span class="p">:</span>
