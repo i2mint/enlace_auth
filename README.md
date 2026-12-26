@@ -264,11 +264,14 @@ It needs the `enlace_conditions` package, which is not on PyPI yet, and a key of
   ```python
   from enlace_auth.conditions import require_use
 
+
   @app.post("/albums/{id}/publish")
   def publish(id: int, request: Request):
-      ...                                                              # may they? is it complete?
-      require_use(request, "notes.publish", action=f"publish:{id}")    # the right is used up here
-      ...                                                              # publish it
+      ...  # may they? is it complete?
+      require_use(
+          request, "notes.publish", action=f"publish:{id}"
+      )  # the right is used up here
+      ...  # publish it
   ```
 
   The page that sent the request gets the 403 with `accept_url`. It goes there with `&next=<its own address>` added, and sends its request again when the person is back: that goes through once. The right is for that person and that `action`, lasts an hour, and ends when they withdraw (where the condition can be withdrawn). One account may answer 60 times an hour, so it can do 60 such acts an hour at most. The `action` is an id (letters, digits and `:._/-`) that the page shows, "For this one time only: publish:42". It is kept with the answer in the ledger, and whoever sees the address of the page that asks can read it: name nobody in it. An app may ask this for its own conditions only, and not in answer to a `GET` or a websocket (503, and the log says why). A path rule, a connector or an `accepted:` feature cannot ask each time.
