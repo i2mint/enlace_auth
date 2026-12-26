@@ -80,7 +80,7 @@ class ConnectorConditions:
         """
         from enlace_auth.conditions.service import CONDITIONS_PATH, LONGEST_ASK
 
-        ask = replace(refusal.ask, connector=connector)
+        ask = replace(refusal.ask, for_connector=True, connector=connector)
         # Too long, it goes without the one, then without both: they accept, and
         # connect again themselves.
         for kept in ({"next": going, "not_now": not_now}, {"next": going}, {}):

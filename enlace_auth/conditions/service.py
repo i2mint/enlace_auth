@@ -63,7 +63,8 @@ class Ask:
     offer: tuple[str, ...] = ()
     #: Where they were going; ``None`` for a request that no person can be sent back to.
     next: Optional[str] = None
-    #: For a connector: its name, and where a no is told to the application.
+    #: For a connector: that it is, its name, and where a no is told to the application.
+    for_connector: bool = False
     connector: Optional[str] = None
     not_now: Optional[str] = None
     #: The one act that what is asked each time is accepted for.
