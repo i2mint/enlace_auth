@@ -56,6 +56,11 @@ _EN = {
     # the sign-in page's password form, and the account page's own card
     "sign_in_title": "Sign in",
     "sign_in_sub": "Access your apps on this platform.",
+    # why somebody who is signed in sees that form
+    "in_but_sent_back": "You are signed in as {email}, but the page you asked for led back here.",
+    "try_page_again": "Try again",
+    "sent_back_again": "If it does so again, sign in below, with another account if this one has no access. Deleting this site's cookies in your browser can help too.",
+    "several_accounts": "This browser held more than one account here. Sign in again with the one you want to use.",
     "password": "Password",
     "show": "Show",
     "hide": "Hide",
@@ -204,6 +209,10 @@ _FR = {
     "deleted_partly": "Votre compte est supprimé, mais une partie de ses données n'a pas pu l'être. Prévenez le responsable de ce site.",
     "sign_in_title": "Connexion",
     "sign_in_sub": "Accédez à vos applications sur cette plateforme.",
+    "in_but_sent_back": "Le compte {email} est bien connecté, mais la page demandée renvoie ici.",
+    "try_page_again": "Réessayer",
+    "sent_back_again": "Si cela se répète, connectez-vous ci-dessous, avec un autre compte si celui-ci n'a pas accès. Supprimer les cookies de ce site dans votre navigateur peut aussi aider.",
+    "several_accounts": "Ce navigateur avait plusieurs comptes ouverts ici. Connectez-vous de nouveau avec celui que vous voulez utiliser.",
     "password": "Mot de passe",
     "show": "Afficher",
     "hide": "Masquer",

@@ -23,7 +23,7 @@ from enlace_auth import plugin as auth_plugin
 from enlace_auth.auth import hash_password
 from enlace_auth.auth.cookie_policy import CookiePolicy, absolute_next_problem
 from enlace_auth.auth.cookies import verify_cookie
-from enlace_auth.auth.pages import safe_next
+from enlace_auth.auth.pages import PRIVATE_PAGE_HEADERS, safe_next
 from enlace_auth.config import AuthConfig
 from enlace_auth.stores import make_file_store_factory
 
@@ -379,6 +379,14 @@ def test_a_page_that_keeps_refusing_ends_at_the_form(
     where, answer = browser.visit(f"{PARENT}/api/{app}/page")
     form = "/auth/login" if app == "priv" else "/auth/shared-login"
     assert (where, answer.status_code) == (f"{PARENT}{form}", 200)
+    if app == "priv":  # and why they see it, though they are signed in
+        assert f"You are signed in as {USER}, but the page" in answer.text
+        assert ' href="/api/priv/page">Try again</a>' in answer.text
+        assert _is_private(answer)
+        assert "e.persisted" in answer.text  # nor shown again by Back
+        # The way back keeps what follows a "#"; the field in focus names the notice.
+        assert "again.href = nextUrl(" in answer.text
+        assert "setAttribute('aria-describedby', 'why')" in answer.text
     # Another page is not held up by it.
     browser._sent = sent
     where, answer = browser.visit(f"{PARENT}/api/{app}/page")
@@ -412,6 +420,67 @@ def test_a_redirect_to_sign_in_says_that_a_page_sent_the_visitor(module):
     code = re.sub(r"``.*?``", "", source, flags=re.S)
     targets = re.findall(r"""/auth/login\?[^\n]*""", code)
     assert targets and all("login_required" in t for t in targets), targets
+
+
+def _is_private(answer) -> bool:
+    private = {k.lower(): v for k, v in PRIVATE_PAGE_HEADERS.items()}
+    return private.items() <= dict(answer.headers).items()
+
+
+def test_the_form_says_why_only_to_who_is_signed_in(platform):
+    client = platform()
+    asked = "/auth/login?login_required=1&next=/priv/page"
+    for headers in ({}, {"cookie": "enlace_sent_back=x"}):
+        r = client.get(asked, headers=headers)
+        assert 'id="why"' not in r.text and "cache-control" not in r.headers
+    _login(client)
+    client.get(asked)
+    page = client.get(asked, headers={"Accept-Language": "fr"}).text
+    assert f"Le compte {USER} est bien connecté, mais la page" in page
+    assert ' href="/priv/page">Réessayer</a>' in page and "cookies de ce site" in page
+
+
+@pytest.mark.parametrize(
+    "asked, link",
+    [
+        ("javascript:alert(1)", "/"),
+        ("//evil.example", "/"),
+        ("https://evil.example/", "/"),
+        ("/p?b=%22%3E%3Cscript%3E", "/p?b=&quot;&gt;&lt;script&gt;"),
+    ],
+)
+def test_the_way_back_in_the_notice_is_checked_and_escaped(platform, asked, link):
+    client = platform()
+    _login(client)
+    url = f"/auth/login?login_required=1&next={asked}"
+    client.get(url)
+    [found] = re.findall(r'<a id="again" href="([^"]*)">', client.get(url).text)
+    assert found == link
+
+
+def test_the_notice_escapes_the_address_and_is_first_in_every_layout():
+    from enlace_auth.auth.pages import refused_notice, render_login_page
+
+    notice = refused_notice(email="o'b&<c>{x}@example.com", next_url="/", lang="en")
+    assert "as o&#x27;b&amp;&lt;c&gt;{x}@example.com, but" in notice
+    more = dict(email_section="<i>email</i>", passkey_section="<i>key</i>")
+    for sections in ({}, more):
+        page = render_login_page(notice=notice, **sections)
+        assert page.index('id="why"') < page.index('id="email"')
+        assert page.index('id="why"') < page.find("<i>key") % len(page)
+        assert page.replace(notice, "") == render_login_page(**sections)
+
+
+def test_whoever_holds_only_a_shared_password_gets_no_notice(platform):
+    client = platform()
+    client.post(
+        "/auth/shared-login",
+        json={"app": "shr", "password": "open-sesame-long-enough"},
+        headers=_csrf(client),
+    )
+    for _ in range(2):
+        r = client.get("/auth/login?login_required=1&next=/priv/page")
+        assert r.status_code == 200 and 'id="why"' not in r.text
 
 
 def test_a_link_to_the_sign_in_page_opens_as_often_as_one_likes(platform):
@@ -631,6 +700,9 @@ def test_two_accounts_in_one_browser_get_the_form_and_neither_is_moved(
     browser.keep(f"enlace_session={other}; Path=/auth; Domain={DOMAIN}", DOMAIN)
     where, r = browser.visit(f"{PARENT}/auth/login?next=/api/priv/page")
     assert (where, r.status_code) == (f"{PARENT}/auth/login", 200)
+    assert "This browser held more than one account here." in r.text
+    assert "bob@example.com" not in r.text and USER not in r.text
+    assert _is_private(r)
     # Neither is left: whoever it is signs in, and that account is the one used.
     assert not [k for k in browser.jar if k[0] == "enlace_session"]
 

@@ -419,9 +419,42 @@ def render_forbidden_page(
 # --------------------------------------------------------------------------
 
 
+#: For a notice above the sign-in form: the link keeps what follows a ``#``, as the form
+#: does, and whoever starts at the field in focus is told of the notice.
+_NOTICE_JS = """
+document.addEventListener('DOMContentLoaded', () => {
+  const again = document.getElementById('again');
+  if (again) again.href = nextUrl(again.getAttribute('href'));
+  const first = document.querySelector('[autofocus]');
+  if (first) first.setAttribute('aria-describedby', 'why');
+});
+"""
+
+
+def refused_notice(*, email: str, next_url: str, lang: str) -> str:
+    """For :func:`render_login_page`: *email* is signed in, and the page asked for sent
+    them back all the same (it is not for them, or it reads an older cookie, say)."""
+    said = fill_template(
+        '<p id="why">{said} <a id="again" href="{next_url}">{again}</a></p>'
+        '<p class="muted">{else_}</p>',
+        said=t(lang, "in_but_sent_back").format(email=email),
+        next_url=next_url,
+        again=t(lang, "try_page_again"),
+        else_=t(lang, "sent_back_again"),
+    )
+    return f"{said}<script>{_NOTICE_JS}{_RELOAD_RESTORED_JS}</script>\n"
+
+
+def several_accounts_notice(*, lang: str) -> str:
+    """For :func:`render_login_page`: this browser held several accounts."""
+    said = fill_template('<p id="why">{said}</p>', said=t(lang, "several_accounts"))
+    return f"{said}<script>{_NOTICE_JS}</script>\n"
+
+
 def render_login_page(
     *,
     next_url: str = "/",
+    notice: str = "",
     error: Optional[str] = None,
     show_register_hint: bool = True,
     email_section: str = "",
@@ -436,6 +469,8 @@ def render_login_page(
     Args:
         next_url: where to send the browser after a successful login. Already
             sanitized by the caller via :func:`safe_next`.
+        notice: trusted markup shown first: why somebody who is signed in sees this
+            (:func:`refused_notice`, :func:`several_accounts_notice`).
         error: optional error banner (e.g. a stale-session note).
         show_register_hint: whether to show the "ask an admin" footnote.
         email_section: trusted markup shown above the password form (the
@@ -478,7 +513,7 @@ def render_login_page(
     body = f"""<div class="card">
 <h1>{say("sign_in_title")}</h1>
 <p class="sub">{say("sign_in_sub")}</p>
-{passkey_section}
+{notice}{passkey_section}
 {email_section}
 {password_form}
 {_msg_div(error)}
