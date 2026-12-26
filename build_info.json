@@ -1,32 +1,32 @@
 {
   "schema_version": 1,
-  "built_at": "2026-12-26T00:10:10Z",
+  "built_at": "2026-12-26T01:02:19Z",
   "package": {
     "name": "enlace_auth",
-    "version": "0.1.142",
+    "version": "0.1.143",
     "display_name": "enlace_auth",
     "source": "pyproject.toml"
   },
   "git": {
     "available": true,
-    "commit": "e036562f673013a0640d4d885776949d13145a20",
-    "short_commit": "e036562",
+    "commit": "89a8f83a69104adccf7f7976ebe05008c57f84cd",
+    "short_commit": "89a8f83",
     "branch": "main",
     "tags": [],
     "dirty": false,
     "remote_url": "https://github.com/i2mint/enlace_auth",
-    "commit_url": "https://github.com/i2mint/enlace_auth/commit/e036562f673013a0640d4d885776949d13145a20",
+    "commit_url": "https://github.com/i2mint/enlace_auth/commit/89a8f83a69104adccf7f7976ebe05008c57f84cd",
     "error": null
   },
   "ci": {
     "provider": "github",
     "repository": "i2mint/enlace_auth",
-    "sha": "e036562f673013a0640d4d885776949d13145a20",
+    "sha": "89a8f83a69104adccf7f7976ebe05008c57f84cd",
     "sha_in_history": true,
     "ref": "refs/heads/main",
     "ref_name": "main",
-    "run_id": "51868219603",
-    "run_url": "https://github.com/i2mint/enlace_auth/actions/runs/51868219603",
+    "run_id": "51873944776",
+    "run_url": "https://github.com/i2mint/enlace_auth/actions/runs/51873944776",
     "server_url": "https://github.com"
   },
   "tools": {
@@ -56,15 +56,15 @@
   },
   "site": {
     "modules_documented": 72,
-    "objects_documented": 716
+    "objects_documented": 718
   },
   "pypi": {
     "checked": true,
-    "latest": "0.1.142",
+    "latest": "0.1.143",
     "relation": "same",
     "error": null
   },
-  "reproduce": "git clone https://github.com/i2mint/enlace_auth && cd enlace_auth\ngit checkout e036562f673013a0640d4d885776949d13145a20\npip install \"epythet==0.2.32\"\nepythet quickstart . --ignore tests/ scrap/ examples/",
+  "reproduce": "git clone https://github.com/i2mint/enlace_auth && cd enlace_auth\ngit checkout 89a8f83a69104adccf7f7976ebe05008c57f84cd\npip install \"epythet==0.2.32\"\nepythet quickstart . --ignore tests/ scrap/ examples/",
   "warnings": [],
   "alignment": {
     "aligned": true,

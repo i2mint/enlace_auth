@@ -21,18 +21,20 @@ page that redirect lands on, and it threads `next` back through after sign-in.
 
 ### Functions
 
-| [`account_url`](#enlace_auth.auth.pages.account_url)([next_url])                            | The account page's own URL, keeping *next_url* (already [`safe_next()`](#enlace_auth.auth.pages.safe_next)).   |
-|-----------------------------------------------------------------------------------------------------|--------------------------------------------------------------------------------------------------------------------------|
-| [`fill_template`](#enlace_auth.auth.pages.fill_template)(template, /, \*\*values)             | Fill `{name}` placeholders in *template* with HTML-escaped *values*.                                                     |
-| [`render_account_page`](#enlace_auth.auth.pages.render_account_page)(\*, email[, error, ...])       | Render the signed-in user's account page: "Sign out" and "change my password".                                           |
-| [`render_forbidden_page`](#enlace_auth.auth.pages.render_forbidden_page)(\*, email, switch_url)       | The 403 a signed-in user sees for a page their account may not open.                                                     |
-| [`render_forgot_page`](#enlace_auth.auth.pages.render_forgot_page)(\*[, error, ...])               | Render the "request a password-reset link" form.                                                                         |
-| [`render_login_page`](#enlace_auth.auth.pages.render_login_page)(\*[, next_url, error, ...])      | Render the sign-in form.                                                                                                 |
-| [`render_notice_page`](#enlace_auth.auth.pages.render_notice_page)(\*, title, heading, ...[, ...]) | Render a centered notice card.                                                                                           |
-| [`render_reset_page`](#enlace_auth.auth.pages.render_reset_page)(\*, token[, error, lang])        | Render the "set a new password" form for a reset `token`, in *lang*.                                                     |
-| [`render_shared_login_page`](#enlace_auth.auth.pages.render_shared_login_page)(\*, app[, next_url, ...]) | Render the shared-password form for a `protected:shared` app.                                                            |
-| [`safe_next`](#enlace_auth.auth.pages.safe_next)(raw, \*[, default, cookie_domain])       | Return a same-origin path safe to redirect to, or `default`.                                                             |
-| [`say_naming`](#enlace_auth.auth.pages.say_naming)(lang, key, \*\*names)                   | The *key* sentence as markup, with what it names in bold.                                                                |
+| [`account_url`](#enlace_auth.auth.pages.account_url)([next_url])                            | The account page's own URL, keeping *next_url* (already [`safe_next()`](#enlace_auth.auth.pages.safe_next)).                                                                                     |
+|-----------------------------------------------------------------------------------------------------|------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| [`fill_template`](#enlace_auth.auth.pages.fill_template)(template, /, \*\*values)             | Fill `{name}` placeholders in *template* with HTML-escaped *values*.                                                                                                                                       |
+| [`refused_notice`](#enlace_auth.auth.pages.refused_notice)(\*, email, next_url, lang)          | For [`render_login_page()`](#enlace_auth.auth.pages.render_login_page): *email* is signed in, and the page asked for sent them back all the same (it is not for them, or it reads an older cookie, say). |
+| [`render_account_page`](#enlace_auth.auth.pages.render_account_page)(\*, email[, error, ...])       | Render the signed-in user's account page: "Sign out" and "change my password".                                                                                                                             |
+| [`render_forbidden_page`](#enlace_auth.auth.pages.render_forbidden_page)(\*, email, switch_url)       | The 403 a signed-in user sees for a page their account may not open.                                                                                                                                       |
+| [`render_forgot_page`](#enlace_auth.auth.pages.render_forgot_page)(\*[, error, ...])               | Render the "request a password-reset link" form.                                                                                                                                                           |
+| [`render_login_page`](#enlace_auth.auth.pages.render_login_page)(\*[, next_url, notice, ...])     | Render the sign-in form.                                                                                                                                                                                   |
+| [`render_notice_page`](#enlace_auth.auth.pages.render_notice_page)(\*, title, heading, ...[, ...]) | Render a centered notice card.                                                                                                                                                                             |
+| [`render_reset_page`](#enlace_auth.auth.pages.render_reset_page)(\*, token[, error, lang])        | Render the "set a new password" form for a reset `token`, in *lang*.                                                                                                                                       |
+| [`render_shared_login_page`](#enlace_auth.auth.pages.render_shared_login_page)(\*, app[, next_url, ...]) | Render the shared-password form for a `protected:shared` app.                                                                                                                                              |
+| [`safe_next`](#enlace_auth.auth.pages.safe_next)(raw, \*[, default, cookie_domain])       | Return a same-origin path safe to redirect to, or `default`.                                                                                                                                               |
+| [`say_naming`](#enlace_auth.auth.pages.say_naming)(lang, key, \*\*names)                   | The *key* sentence as markup, with what it names in bold.                                                                                                                                                  |
+| [`several_accounts_notice`](#enlace_auth.auth.pages.several_accounts_notice)(\*, lang)                  | For [`render_login_page()`](#enlace_auth.auth.pages.render_login_page): this browser held several accounts.                                                                                              |
 
 ### enlace_auth.auth.pages.PRIVATE_PAGE_HEADERS *= {'Cache-Control': 'no-store', 'Content-Security-Policy': "frame-ancestors 'none'", 'Referrer-Policy': 'no-referrer', 'X-Frame-Options': 'DENY'}*
 
@@ -89,6 +91,14 @@ Only *values* are escaped; the template’s own markup passes through as-is:
 * **Return type:**
   [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)
 
+### enlace_auth.auth.pages.refused_notice(`*`, email, next_url, lang)
+
+For [`render_login_page()`](#enlace_auth.auth.pages.render_login_page): *email* is signed in, and the page asked for sent
+them back all the same (it is not for them, or it reads an older cookie, say).
+
+* **Return type:**
+  [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)
+
 ### enlace_auth.auth.pages.render_account_page(`*`, email, error=None, extra_section='', username_url=None, next_url='/', lang='en')
 
 Render the signed-in user’s account page: “Sign out” and “change my password”.
@@ -140,13 +150,15 @@ Render the “request a password-reset link” form.
 * **Return type:**
   [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)
 
-### enlace_auth.auth.pages.render_login_page(`*`, next_url='/', error=None, show_register_hint=True, email_section='', password_summary=None, lang='en', passkey_section='', provider_section='', head='')
+### enlace_auth.auth.pages.render_login_page(`*`, next_url='/', notice='', error=None, show_register_hint=True, email_section='', password_summary=None, lang='en', passkey_section='', provider_section='', head='')
 
 Render the sign-in form.
 
 * **Parameters:**
   * **next_url** ([`str`](https://docs.python.org/3/builtins/stdtypes.html#str)) – where to send the browser after a successful login. Already
     sanitized by the caller via [`safe_next()`](#enlace_auth.auth.pages.safe_next).
+  * **notice** ([`str`](https://docs.python.org/3/builtins/stdtypes.html#str)) – trusted markup shown first: why somebody who is signed in sees this
+    ([`refused_notice()`](#enlace_auth.auth.pages.refused_notice), [`several_accounts_notice()`](#enlace_auth.auth.pages.several_accounts_notice)).
   * **error** ([`Optional`](https://docs.python.org/3/library/typing.html#typing.Optional)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str)]) – optional error banner (e.g. a stale-session note).
   * **show_register_hint** ([`bool`](https://docs.python.org/3/builtins/functions.html#bool)) – whether to show the “ask an admin” footnote.
   * **email_section** ([`str`](https://docs.python.org/3/builtins/stdtypes.html#str)) – trusted markup shown above the password form (the
@@ -237,6 +249,13 @@ The *key* sentence as markup, with what it names in bold. Escapes both.
 >>> say_naming("en", "signed_in_as", email="a<b@example.com")
 'Signed in as <strong>a&lt;b@example.com</strong>'
 ```
+
+* **Return type:**
+  [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)
+
+### enlace_auth.auth.pages.several_accounts_notice(`*`, lang)
+
+For [`render_login_page()`](#enlace_auth.auth.pages.render_login_page): this browser held several accounts.
 
 * **Return type:**
   [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)

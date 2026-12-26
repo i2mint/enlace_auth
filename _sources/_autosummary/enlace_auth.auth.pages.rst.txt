@@ -16,6 +16,7 @@ enlace\_auth.auth.pages
    
       account_url
       fill_template
+      refused_notice
       render_account_page
       render_forbidden_page
       render_forgot_page
@@ -25,4 +26,5 @@ enlace\_auth.auth.pages
       render_shared_login_page
       safe_next
       say_naming
+      several_accounts_notice
    

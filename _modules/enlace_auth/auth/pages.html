@@ -41,7 +41,7 @@
   <link rel="preload" as="script" href="../../../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../../../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../../../_static/documentation_options.js?v=8693cb0d"></script>
+    <script src="../../../_static/documentation_options.js?v=22eb4f14"></script>
     <script src="../../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -411,7 +411,7 @@ window.runMermaid = runMermaid;</script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.1.142" />
+  <meta name="docsearch:version" content="0.1.143" />
   
     
     <script src="../../../_static/searchtools.js"></script>
@@ -1145,11 +1145,50 @@ window.runMermaid = runMermaid;</script>
 <span class="c1"># --------------------------------------------------------------------------</span>
 
 
+<span class="c1">#: For a notice above the sign-in form: the link keeps what follows a ``#``, as the form</span>
+<span class="c1">#: does, and whoever starts at the field in focus is told of the notice.</span>
+<span class="n">_NOTICE_JS</span> <span class="o">=</span> <span class="s2">"""</span>
+<span class="s2">document.addEventListener('DOMContentLoaded', () =&gt; {</span>
+<span class="s2">  const again = document.getElementById('again');</span>
+<span class="s2">  if (again) again.href = nextUrl(again.getAttribute('href'));</span>
+<span class="s2">  const first = document.querySelector('[autofocus]');</span>
+<span class="s2">  if (first) first.setAttribute('aria-describedby', 'why');</span>
+<span class="s2">});</span>
+<span class="s2">"""</span>
+
+
+<div class="viewcode-block" id="refused_notice">
+<a class="viewcode-back" href="../../../_autosummary/enlace_auth.auth.pages.html#enlace_auth.auth.pages.refused_notice">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">refused_notice</span><span class="p">(</span><span class="o">*</span><span class="p">,</span> <span class="n">email</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">next_url</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">lang</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""For :func:`render_login_page`: *email* is signed in, and the page asked for sent</span>
+<span class="sd">    them back all the same (it is not for them, or it reads an older cookie, say)."""</span>
+    <span class="n">said</span> <span class="o">=</span> <span class="n">fill_template</span><span class="p">(</span>
+        <span class="s1">'&lt;p id="why"&gt;</span><span class="si">{said}</span><span class="s1"> &lt;a id="again" href="</span><span class="si">{next_url}</span><span class="s1">"&gt;</span><span class="si">{again}</span><span class="s1">&lt;/a&gt;&lt;/p&gt;'</span>
+        <span class="s1">'&lt;p class="muted"&gt;</span><span class="si">{else_}</span><span class="s1">&lt;/p&gt;'</span><span class="p">,</span>
+        <span class="n">said</span><span class="o">=</span><span class="n">t</span><span class="p">(</span><span class="n">lang</span><span class="p">,</span> <span class="s2">"in_but_sent_back"</span><span class="p">)</span><span class="o">.</span><span class="n">format</span><span class="p">(</span><span class="n">email</span><span class="o">=</span><span class="n">email</span><span class="p">),</span>
+        <span class="n">next_url</span><span class="o">=</span><span class="n">next_url</span><span class="p">,</span>
+        <span class="n">again</span><span class="o">=</span><span class="n">t</span><span class="p">(</span><span class="n">lang</span><span class="p">,</span> <span class="s2">"try_page_again"</span><span class="p">),</span>
+        <span class="n">else_</span><span class="o">=</span><span class="n">t</span><span class="p">(</span><span class="n">lang</span><span class="p">,</span> <span class="s2">"sent_back_again"</span><span class="p">),</span>
+    <span class="p">)</span>
+    <span class="k">return</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">said</span><span class="si">}</span><span class="s2">&lt;script&gt;</span><span class="si">{</span><span class="n">_NOTICE_JS</span><span class="si">}{</span><span class="n">_RELOAD_RESTORED_JS</span><span class="si">}</span><span class="s2">&lt;/script&gt;</span><span class="se">\n</span><span class="s2">"</span></div>
+
+
+
+<div class="viewcode-block" id="several_accounts_notice">
+<a class="viewcode-back" href="../../../_autosummary/enlace_auth.auth.pages.html#enlace_auth.auth.pages.several_accounts_notice">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">several_accounts_notice</span><span class="p">(</span><span class="o">*</span><span class="p">,</span> <span class="n">lang</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""For :func:`render_login_page`: this browser held several accounts."""</span>
+    <span class="n">said</span> <span class="o">=</span> <span class="n">fill_template</span><span class="p">(</span><span class="s1">'&lt;p id="why"&gt;</span><span class="si">{said}</span><span class="s1">&lt;/p&gt;'</span><span class="p">,</span> <span class="n">said</span><span class="o">=</span><span class="n">t</span><span class="p">(</span><span class="n">lang</span><span class="p">,</span> <span class="s2">"several_accounts"</span><span class="p">))</span>
+    <span class="k">return</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">said</span><span class="si">}</span><span class="s2">&lt;script&gt;</span><span class="si">{</span><span class="n">_NOTICE_JS</span><span class="si">}</span><span class="s2">&lt;/script&gt;</span><span class="se">\n</span><span class="s2">"</span></div>
+
+
+
 <div class="viewcode-block" id="render_login_page">
 <a class="viewcode-back" href="../../../_autosummary/enlace_auth.auth.pages.html#enlace_auth.auth.pages.render_login_page">[docs]</a>
 <span class="k">def</span><span class="w"> </span><span class="nf">render_login_page</span><span class="p">(</span>
     <span class="o">*</span><span class="p">,</span>
     <span class="n">next_url</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">"/"</span><span class="p">,</span>
+    <span class="n">notice</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">""</span><span class="p">,</span>
     <span class="n">error</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="n">show_register_hint</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">True</span><span class="p">,</span>
     <span class="n">email_section</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">""</span><span class="p">,</span>
@@ -1164,6 +1203,8 @@ window.runMermaid = runMermaid;</script>
 <span class="sd">    Args:</span>
 <span class="sd">        next_url: where to send the browser after a successful login. Already</span>
 <span class="sd">            sanitized by the caller via :func:`safe_next`.</span>
+<span class="sd">        notice: trusted markup shown first: why somebody who is signed in sees this</span>
+<span class="sd">            (:func:`refused_notice`, :func:`several_accounts_notice`).</span>
 <span class="sd">        error: optional error banner (e.g. a stale-session note).</span>
 <span class="sd">        show_register_hint: whether to show the "ask an admin" footnote.</span>
 <span class="sd">        email_section: trusted markup shown above the password form (the</span>
@@ -1206,7 +1247,7 @@ window.runMermaid = runMermaid;</script>
     <span class="n">body</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"""&lt;div class="card"&gt;</span>
 <span class="s2">&lt;h1&gt;</span><span class="si">{</span><span class="n">say</span><span class="p">(</span><span class="s2">"sign_in_title"</span><span class="p">)</span><span class="si">}</span><span class="s2">&lt;/h1&gt;</span>
 <span class="s2">&lt;p class="sub"&gt;</span><span class="si">{</span><span class="n">say</span><span class="p">(</span><span class="s2">"sign_in_sub"</span><span class="p">)</span><span class="si">}</span><span class="s2">&lt;/p&gt;</span>
-<span class="si">{</span><span class="n">passkey_section</span><span class="si">}</span>
+<span class="si">{</span><span class="n">notice</span><span class="si">}{</span><span class="n">passkey_section</span><span class="si">}</span>
 <span class="si">{</span><span class="n">email_section</span><span class="si">}</span>
 <span class="si">{</span><span class="n">password_form</span><span class="si">}</span>
 <span class="si">{</span><span class="n">_msg_div</span><span class="p">(</span><span class="n">error</span><span class="p">)</span><span class="si">}</span>
