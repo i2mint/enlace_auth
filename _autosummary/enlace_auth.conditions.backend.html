@@ -489,6 +489,23 @@ made, a button that uses their data), and only the app knows what they need:</p>
 asks, anything else gets 403 <code class="docutils literal notranslate"><span class="pre">conditions_required</span></code> with the page’s address. The gate
 writes that answer itself, in place of the app’s own 403 (<a class="reference internal" href="#enlace_auth.conditions.backend.HereAndNow.instead" title="enlace_auth.conditions.backend.HereAndNow.instead"><code class="xref py py-meth docutils literal notranslate"><span class="pre">HereAndNow.instead()</span></code></a>),
 so an app never handles the signed question.</p>
+<p><strong>Asked each time.</strong> A condition declared with <code class="docutils literal notranslate"><span class="pre">mode</span> <span class="pre">=</span> <span class="pre">&quot;per_use&quot;</span></code> is accepted for one
+act, and <a class="reference internal" href="#enlace_auth.conditions.backend.require_use" title="enlace_auth.conditions.backend.require_use"><code class="xref py py-func docutils literal notranslate"><span class="pre">require_use()</span></code></a> lets that act through once:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.conditions</span><span class="w"> </span><span class="kn">import</span> <span class="n">require_use</span>
+
+<span class="nd">@app</span><span class="o">.</span><span class="n">post</span><span class="p">(</span><span class="s2">"/albums/</span><span class="si">{id}</span><span class="s2">/publish"</span><span class="p">)</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">publish</span><span class="p">(</span><span class="nb">id</span><span class="p">:</span> <span class="nb">int</span><span class="p">,</span> <span class="n">request</span><span class="p">:</span> <span class="n">Request</span><span class="p">):</span>
+    <span class="o">...</span>  <span class="c1"># whatever may refuse for another reason comes first</span>
+    <span class="n">require_use</span><span class="p">(</span><span class="n">request</span><span class="p">,</span> <span class="s2">"notes.publish"</span><span class="p">,</span> <span class="n">action</span><span class="o">=</span><span class="sa">f</span><span class="s2">"publish:</span><span class="si">{</span><span class="nb">id</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+    <span class="o">...</span>  <span class="c1"># the right is used up: do it</span>
+</pre></div>
+</div>
+<p>The page that sent the request opens <code class="docutils literal notranslate"><span class="pre">accept_url</span></code> with <code class="docutils literal notranslate"><span class="pre">&amp;next=</span></code> and its own address
+added, and sends its request again when the person is back. The right lasts an hour, for
+that person and that <code class="docutils literal notranslate"><span class="pre">action</span></code> alone. The action is an id (letters, digits and
+<code class="docutils literal notranslate"><span class="pre">:._/-</span></code>). The person reads it on the page that asks, it is kept with the answer, and
+it can be read in the address of that page: name nobody in it. A plain HTML form will
+not do: it gets the refusal as JSON, and nothing sends it again.</p>
 <p>An app without FastAPI calls <code class="docutils literal notranslate"><span class="pre">request.state.conditions.require(&quot;notes.ai&quot;)</span></code>, and
 answers with the <code class="docutils literal notranslate"><span class="pre">status_code</span></code> and the <code class="docutils literal notranslate"><span class="pre">headers</span></code> of the
 <code class="xref py py-class docutils literal notranslate"><span class="pre">HTTPException</span></code> it raises (Starlette’s too, which that one extends). By
@@ -513,7 +530,10 @@ refusal and goes on, or refuses for a reason of its own, is left alone. So a han
 <tr class="row-even"><td><p><a class="reference internal" href="#enlace_auth.conditions.backend.require_purposes" title="enlace_auth.conditions.backend.require_purposes"><code class="xref py py-obj docutils literal notranslate"><span class="pre">require_purposes</span></code></a>(*purposes)</p></td>
 <td><p>A FastAPI dependency: whoever asks agrees, now, to these uses of their data.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#enlace_auth.conditions.backend.without_mark" title="enlace_auth.conditions.backend.without_mark"><code class="xref py py-obj docutils literal notranslate"><span class="pre">without_mark</span></code></a>(headers)</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#enlace_auth.conditions.backend.require_use" title="enlace_auth.conditions.backend.require_use"><code class="xref py py-obj docutils literal notranslate"><span class="pre">require_use</span></code></a>(request, *conditions, action)</p></td>
+<td><p>Go on only if whoever asks accepted all of <em>conditions</em> for this one <em>action</em>, and use that up (<a class="reference internal" href="#enlace_auth.conditions.backend.HereAndNow.require_use" title="enlace_auth.conditions.backend.HereAndNow.require_use"><code class="xref py py-meth docutils literal notranslate"><span class="pre">HereAndNow.require_use()</span></code></a>).</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#enlace_auth.conditions.backend.without_mark" title="enlace_auth.conditions.backend.without_mark"><code class="xref py py-obj docutils literal notranslate"><span class="pre">without_mark</span></code></a>(headers)</p></td>
 <td><p><em>headers</em> as they may leave the platform.</p></td>
 </tr>
 </tbody>
@@ -522,7 +542,7 @@ refusal and goes on, or refuses for a reason of its own, is left alone. So a han
 <p class="rubric">Classes</p>
 <div class="pst-scrollable-table-container"><table class="autosummary longtable table">
 <tbody>
-<tr class="row-odd"><td><p><a class="reference internal" href="#enlace_auth.conditions.backend.HereAndNow" title="enlace_auth.conditions.backend.HereAndNow"><code class="xref py py-obj docutils literal notranslate"><span class="pre">HereAndNow</span></code></a>(conditions, *, app, email)</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#enlace_auth.conditions.backend.HereAndNow" title="enlace_auth.conditions.backend.HereAndNow"><code class="xref py py-obj docutils literal notranslate"><span class="pre">HereAndNow</span></code></a>(conditions, *, app, email[, method])</p></td>
 <td><p>The conditions of one app, for whoever made one request.</p></td>
 </tr>
 </tbody>
@@ -530,7 +550,7 @@ refusal and goes on, or refuses for a reason of its own, is left alone. So a han
 </div>
 <dl class="py class">
 <dt class="sig sig-object py" id="enlace_auth.conditions.backend.HereAndNow">
-<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">enlace_auth.conditions.backend.</span></span><span class="sig-name descname"><span class="pre">HereAndNow</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">conditions</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">app</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">email</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/enlace_auth/conditions/backend.html#HereAndNow"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#enlace_auth.conditions.backend.HereAndNow" title="Link to this definition">#</a></dt>
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">enlace_auth.conditions.backend.</span></span><span class="sig-name descname"><span class="pre">HereAndNow</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">conditions</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">app</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">email</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">method</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/enlace_auth/conditions/backend.html#HereAndNow"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#enlace_auth.conditions.backend.HereAndNow" title="Link to this definition">#</a></dt>
 <dd><p>Bases: <a class="reference external" href="https://docs.python.org/3/builtins/functions.html#object" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">object</span></code></a></p>
 <p>The conditions of one app, for whoever made one request.</p>
 <p>The account is the one the gate let in: a backend cannot ask about somebody else.</p>
@@ -574,6 +594,23 @@ and the request is refused (503).</p>
 </dl>
 </dd></dl>
 
+<dl class="py method">
+<dt class="sig sig-object py" id="enlace_auth.conditions.backend.HereAndNow.require_use">
+<span class="sig-name descname"><span class="pre">require_use</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="o"><span class="pre">*</span></span><span class="n"><span class="pre">conditions</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">action</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/enlace_auth/conditions/backend.html#HereAndNow.require_use"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#enlace_auth.conditions.backend.HereAndNow.require_use" title="Link to this definition">#</a></dt>
+<dd><p>Raise, unless this person accepted all of <em>conditions</em> for this one <em>action</em>
+and has not done it yet. From here on they have: call it last, just before.</p>
+<p>Each is the app’s own, and asked each time (<code class="docutils literal notranslate"><span class="pre">mode</span> <span class="pre">=</span> <span class="pre">&quot;per_use&quot;</span></code>). <em>action</em> is
+the same whenever the same thing is asked for: <code class="docutils literal notranslate"><span class="pre">&quot;publish:42&quot;</span></code>, of letters,
+digits and <code class="docutils literal notranslate"><span class="pre">:._/-</span></code>. The person reads it, and it is part of an address. Not in
+answer to a GET, which a browser sends again as it likes: that is a mistake in
+the app, logged and refused (503) like the others.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><span class="highlight sphinx_autodoc_typehints-value"><a class="reference external" href="https://docs.python.org/3/builtins/constants.html#None" title="(in Python v3.15)"><code class="xref py py-obj docutils literal notranslate"><span class="kc"><span class="pre">None</span></span></code></a></span></span></p>
+</dd>
+</dl>
+</dd></dl>
+
 </dd></dl>
 
 <dl class="py data">
@@ -609,6 +646,21 @@ request. Put it where the data is <em>used</em>, not only where it is collected.
 <dl class="field-list simple">
 <dt class="field-odd">Return type<span class="colon">:</span></dt>
 <dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Callable" title="(in Python v3.15)"><code class="xref py py-data docutils literal notranslate"><span class="pre">Callable</span></code></a>[[<code class="xref py py-class docutils literal notranslate"><span class="pre">HTTPConnection</span></code>], <span class="highlight sphinx_autodoc_typehints-value"><a class="reference external" href="https://docs.python.org/3/builtins/constants.html#None" title="(in Python v3.15)"><code class="xref py py-obj docutils literal notranslate"><span class="kc"><span class="pre">None</span></span></code></a></span>]</span></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="enlace_auth.conditions.backend.require_use">
+<span class="sig-prename descclassname"><span class="pre">enlace_auth.conditions.backend.</span></span><span class="sig-name descname"><span class="pre">require_use</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">request</span></span></em>, <em class="sig-param"><span class="o"><span class="pre">*</span></span><span class="n"><span class="pre">conditions</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">action</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/enlace_auth/conditions/backend.html#require_use"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#enlace_auth.conditions.backend.require_use" title="Link to this definition">#</a></dt>
+<dd><p>Go on only if whoever asks accepted all of <em>conditions</em> for this one <em>action</em>,
+and use that up (<a class="reference internal" href="#enlace_auth.conditions.backend.HereAndNow.require_use" title="enlace_auth.conditions.backend.HereAndNow.require_use"><code class="xref py py-meth docutils literal notranslate"><span class="pre">HereAndNow.require_use()</span></code></a>).</p>
+<p>A call and not a dependency: only the route knows what the act is about, and that
+nothing else keeps it from being done. In an <code class="docutils literal notranslate"><span class="pre">async</span></code> route, call it in a thread
+(<code class="docutils literal notranslate"><span class="pre">run_in_threadpool</span></code>): it waits its turn, and writes.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><span class="highlight sphinx_autodoc_typehints-value"><a class="reference external" href="https://docs.python.org/3/builtins/constants.html#None" title="(in Python v3.15)"><code class="xref py py-obj docutils literal notranslate"><span class="kc"><span class="pre">None</span></span></code></a></span></span></p>
 </dd>
 </dl>
 </dd></dl>
@@ -677,11 +729,13 @@ request. Put it where the data is <em>used</em>, not only where it is collected.
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.conditions.backend.HereAndNow.instead"><code class="docutils literal notranslate"><span class="pre">HereAndNow.instead()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.conditions.backend.HereAndNow.passed_over"><code class="docutils literal notranslate"><span class="pre">HereAndNow.passed_over()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.conditions.backend.HereAndNow.require"><code class="docutils literal notranslate"><span class="pre">HereAndNow.require()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.conditions.backend.HereAndNow.require_use"><code class="docutils literal notranslate"><span class="pre">HereAndNow.require_use()</span></code></a></li>
 </ul>
 </li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.conditions.backend.STATUS"><code class="docutils literal notranslate"><span class="pre">STATUS</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.conditions.backend.require_conditions"><code class="docutils literal notranslate"><span class="pre">require_conditions()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.conditions.backend.require_purposes"><code class="docutils literal notranslate"><span class="pre">require_purposes()</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.conditions.backend.require_use"><code class="docutils literal notranslate"><span class="pre">require_use()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.conditions.backend.without_mark"><code class="docutils literal notranslate"><span class="pre">without_mark()</span></code></a></li>
 </ul>
   </nav></div>

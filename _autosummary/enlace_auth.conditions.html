@@ -483,7 +483,8 @@ the gate makes, and the signed question it sends a visitor to the page with;</p>
 <li><p><a class="reference internal" href="enlace_auth.conditions.routes.html#module-enlace_auth.conditions.routes" title="enlace_auth.conditions.routes"><code class="xref py py-mod docutils literal notranslate"><span class="pre">enlace_auth.conditions.routes</span></code></a>: <code class="docutils literal notranslate"><span class="pre">/auth/conditions</span></code> and what it posts to;</p></li>
 <li><p><a class="reference internal" href="enlace_auth.conditions.pages.html#module-enlace_auth.conditions.pages" title="enlace_auth.conditions.pages"><code class="xref py py-mod docutils literal notranslate"><span class="pre">enlace_auth.conditions.pages</span></code></a>: the two pages;</p></li>
 <li><p><a class="reference internal" href="enlace_auth.conditions.backend.html#module-enlace_auth.conditions.backend" title="enlace_auth.conditions.backend"><code class="xref py py-mod docutils literal notranslate"><span class="pre">enlace_auth.conditions.backend</span></code></a>: what an app’s own code asks,
-<a class="reference internal" href="#enlace_auth.conditions.require_conditions" title="enlace_auth.conditions.require_conditions"><code class="xref py py-func docutils literal notranslate"><span class="pre">require_conditions()</span></code></a> and <a class="reference internal" href="#enlace_auth.conditions.require_purposes" title="enlace_auth.conditions.require_purposes"><code class="xref py py-func docutils literal notranslate"><span class="pre">require_purposes()</span></code></a>.</p></li>
+<a class="reference internal" href="#enlace_auth.conditions.require_conditions" title="enlace_auth.conditions.require_conditions"><code class="xref py py-func docutils literal notranslate"><span class="pre">require_conditions()</span></code></a>, <a class="reference internal" href="#enlace_auth.conditions.require_purposes" title="enlace_auth.conditions.require_purposes"><code class="xref py py-func docutils literal notranslate"><span class="pre">require_purposes()</span></code></a> and <a class="reference internal" href="#enlace_auth.conditions.require_use" title="enlace_auth.conditions.require_use"><code class="xref py py-func docutils literal notranslate"><span class="pre">require_use()</span></code></a>;</p></li>
+<li><p><a class="reference internal" href="enlace_auth.conditions.admin.html#module-enlace_auth.conditions.admin" title="enlace_auth.conditions.admin"><code class="xref py py-mod docutils literal notranslate"><span class="pre">enlace_auth.conditions.admin</span></code></a>: agreements signed on paper.</p></li>
 </ul>
 <p class="rubric">Functions</p>
 <div class="pst-scrollable-table-container"><table class="autosummary longtable table">
@@ -493,6 +494,9 @@ the gate makes, and the signed question it sends a visitor to the page with;</p>
 </tr>
 <tr class="row-even"><td><p><a class="reference internal" href="#enlace_auth.conditions.require_purposes" title="enlace_auth.conditions.require_purposes"><code class="xref py py-obj docutils literal notranslate"><span class="pre">require_purposes</span></code></a>(*purposes)</p></td>
 <td><p>A FastAPI dependency: whoever asks agrees, now, to these uses of their data.</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#enlace_auth.conditions.require_use" title="enlace_auth.conditions.require_use"><code class="xref py py-obj docutils literal notranslate"><span class="pre">require_use</span></code></a>(request, *conditions, action)</p></td>
+<td><p>Go on only if whoever asks accepted all of <em>conditions</em> for this one <em>action</em>, and use that up (<code class="xref py py-meth docutils literal notranslate"><span class="pre">HereAndNow.require_use()</span></code>).</p></td>
 </tr>
 </tbody>
 </table>
@@ -524,6 +528,21 @@ request. Put it where the data is <em>used</em>, not only where it is collected.
 <dl class="field-list simple">
 <dt class="field-odd">Return type<span class="colon">:</span></dt>
 <dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Callable" title="(in Python v3.15)"><code class="xref py py-data docutils literal notranslate"><span class="pre">Callable</span></code></a>[[<code class="xref py py-class docutils literal notranslate"><span class="pre">HTTPConnection</span></code>], <span class="highlight sphinx_autodoc_typehints-value"><a class="reference external" href="https://docs.python.org/3/builtins/constants.html#None" title="(in Python v3.15)"><code class="xref py py-obj docutils literal notranslate"><span class="kc"><span class="pre">None</span></span></code></a></span>]</span></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="enlace_auth.conditions.require_use">
+<span class="sig-prename descclassname"><span class="pre">enlace_auth.conditions.</span></span><span class="sig-name descname"><span class="pre">require_use</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">request</span></span></em>, <em class="sig-param"><span class="o"><span class="pre">*</span></span><span class="n"><span class="pre">conditions</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">action</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/enlace_auth/conditions/backend.html#require_use"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#enlace_auth.conditions.require_use" title="Link to this definition">#</a></dt>
+<dd><p>Go on only if whoever asks accepted all of <em>conditions</em> for this one <em>action</em>,
+and use that up (<code class="xref py py-meth docutils literal notranslate"><span class="pre">HereAndNow.require_use()</span></code>).</p>
+<p>A call and not a dependency: only the route knows what the act is about, and that
+nothing else keeps it from being done. In an <code class="docutils literal notranslate"><span class="pre">async</span></code> route, call it in a thread
+(<code class="docutils literal notranslate"><span class="pre">run_in_threadpool</span></code>): it waits its turn, and writes.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><span class="highlight sphinx_autodoc_typehints-value"><a class="reference external" href="https://docs.python.org/3/builtins/constants.html#None" title="(in Python v3.15)"><code class="xref py py-obj docutils literal notranslate"><span class="kc"><span class="pre">None</span></span></code></a></span></span></p>
 </dd>
 </dl>
 </dd></dl>
@@ -603,6 +622,7 @@ request. Put it where the data is <em>used</em>, not only where it is collected.
     <ul class="pst-show_toc_level nav section-nav flex-column">
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.conditions.require_conditions"><code class="docutils literal notranslate"><span class="pre">require_conditions()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.conditions.require_purposes"><code class="docutils literal notranslate"><span class="pre">require_purposes()</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.conditions.require_use"><code class="docutils literal notranslate"><span class="pre">require_use()</span></code></a></li>
 </ul>
   </nav></div>
 

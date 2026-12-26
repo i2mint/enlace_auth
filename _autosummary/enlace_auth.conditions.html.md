@@ -12,13 +12,15 @@ this package is what a platform adds: the settings, who is asking, and the pages
 - [`enlace_auth.conditions.routes`](enlace_auth.conditions.routes.html.md#module-enlace_auth.conditions.routes): `/auth/conditions` and what it posts to;
 - [`enlace_auth.conditions.pages`](enlace_auth.conditions.pages.html.md#module-enlace_auth.conditions.pages): the two pages;
 - [`enlace_auth.conditions.backend`](enlace_auth.conditions.backend.html.md#module-enlace_auth.conditions.backend): what an app’s own code asks,
-  [`require_conditions()`](#enlace_auth.conditions.require_conditions) and [`require_purposes()`](#enlace_auth.conditions.require_purposes).
+  [`require_conditions()`](#enlace_auth.conditions.require_conditions), [`require_purposes()`](#enlace_auth.conditions.require_purposes) and [`require_use()`](#enlace_auth.conditions.require_use);
+- [`enlace_auth.conditions.admin`](enlace_auth.conditions.admin.html.md#module-enlace_auth.conditions.admin): agreements signed on paper.
 
 ### Functions
 
-| [`require_conditions`](#enlace_auth.conditions.require_conditions)(\*conditions)   | A FastAPI dependency: whoever asks has accepted all of *conditions*.         |
-|-------------------------------------------------------------------------------------|------------------------------------------------------------------------------|
-| [`require_purposes`](#enlace_auth.conditions.require_purposes)(\*purposes)       | A FastAPI dependency: whoever asks agrees, now, to these uses of their data. |
+| [`require_conditions`](#enlace_auth.conditions.require_conditions)(\*conditions)           | A FastAPI dependency: whoever asks has accepted all of *conditions*.                                                         |
+|---------------------------------------------------------------------------------------------|------------------------------------------------------------------------------------------------------------------------------|
+| [`require_purposes`](#enlace_auth.conditions.require_purposes)(\*purposes)               | A FastAPI dependency: whoever asks agrees, now, to these uses of their data.                                                 |
+| [`require_use`](#enlace_auth.conditions.require_use)(request, \*conditions, action) | Go on only if whoever asks accepted all of *conditions* for this one *action*, and use that up (`HereAndNow.require_use()`). |
 
 ### enlace_auth.conditions.require_conditions(\*conditions)
 
@@ -44,6 +46,18 @@ request. Put it where the data is *used*, not only where it is collected.
 
 * **Return type:**
   [`Callable`](https://docs.python.org/3/library/typing.html#typing.Callable)[[`HTTPConnection`], [`None`](https://docs.python.org/3/builtins/constants.html#None)]
+
+### enlace_auth.conditions.require_use(request, \*conditions, action)
+
+Go on only if whoever asks accepted all of *conditions* for this one *action*,
+and use that up (`HereAndNow.require_use()`).
+
+A call and not a dependency: only the route knows what the act is about, and that
+nothing else keeps it from being done. In an `async` route, call it in a thread
+(`run_in_threadpool`): it waits its turn, and writes.
+
+* **Return type:**
+  [`None`](https://docs.python.org/3/builtins/constants.html#None)
 
 ### Modules
 

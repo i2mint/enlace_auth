@@ -728,6 +728,24 @@ window.runMermaid = runMermaid;</script>
 <span class="sd">writes that answer itself, in place of the app's own 403 (:meth:`HereAndNow.instead`),</span>
 <span class="sd">so an app never handles the signed question.</span>
 
+<span class="sd">**Asked each time.** A condition declared with ``mode = "per_use"`` is accepted for one</span>
+<span class="sd">act, and :func:`require_use` lets that act through once::</span>
+
+<span class="sd">    from enlace_auth.conditions import require_use</span>
+
+<span class="sd">    @app.post("/albums/{id}/publish")</span>
+<span class="sd">    def publish(id: int, request: Request):</span>
+<span class="sd">        ...  # whatever may refuse for another reason comes first</span>
+<span class="sd">        require_use(request, "notes.publish", action=f"publish:{id}")</span>
+<span class="sd">        ...  # the right is used up: do it</span>
+
+<span class="sd">The page that sent the request opens ``accept_url`` with ``&amp;next=`` and its own address</span>
+<span class="sd">added, and sends its request again when the person is back. The right lasts an hour, for</span>
+<span class="sd">that person and that ``action`` alone. The action is an id (letters, digits and</span>
+<span class="sd">``:._/-``). The person reads it on the page that asks, it is kept with the answer, and</span>
+<span class="sd">it can be read in the address of that page: name nobody in it. A plain HTML form will</span>
+<span class="sd">not do: it gets the refusal as JSON, and nothing sends it again.</span>
+
 <span class="sd">An app without FastAPI calls ``request.state.conditions.require("notes.ai")``, and</span>
 <span class="sd">answers with the ``status_code`` and the ``headers`` of the</span>
 <span class="sd">:class:`~fastapi.HTTPException` it raises (Starlette's too, which that one extends). By</span>
@@ -739,6 +757,7 @@ window.runMermaid = runMermaid;</script>
 <span class="kn">from</span><span class="w"> </span><span class="nn">__future__</span><span class="w"> </span><span class="kn">import</span> <span class="n">annotations</span>
 
 <span class="kn">import</span><span class="w"> </span><span class="nn">logging</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">re</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">secrets</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">collections.abc</span><span class="w"> </span><span class="kn">import</span> <span class="n">Iterable</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">TYPE_CHECKING</span><span class="p">,</span> <span class="n">Callable</span><span class="p">,</span> <span class="n">Optional</span>
@@ -753,6 +772,8 @@ window.runMermaid = runMermaid;</script>
 
 <span class="c1">#: What each kind of refusal is answered with.</span>
 <span class="n">STATUS</span> <span class="o">=</span> <span class="p">{</span><span class="s2">"pending"</span><span class="p">:</span> <span class="mi">403</span><span class="p">,</span> <span class="s2">"sign_in"</span><span class="p">:</span> <span class="mi">401</span><span class="p">,</span> <span class="s2">"unavailable"</span><span class="p">:</span> <span class="mi">503</span><span class="p">}</span>
+<span class="c1">#: How an app names the act that something is asked for: an id, and no free text.</span>
+<span class="n">_ACTION</span> <span class="o">=</span> <span class="n">re</span><span class="o">.</span><span class="n">compile</span><span class="p">(</span><span class="sa">r</span><span class="s2">"[A-Za-z0-9:._/-]{1,200}"</span><span class="p">)</span>
 <span class="c1">#: What a refusal's exception carries, for the gate alone, which takes it out.</span>
 <span class="n">_REFUSAL_HEADER</span> <span class="o">=</span> <span class="s2">"x-conditions-refusal"</span>
 <span class="n">_SAID</span> <span class="o">=</span> <span class="p">{</span>
@@ -770,10 +791,19 @@ window.runMermaid = runMermaid;</script>
 <span class="sd">    The account is the one the gate let in: a backend cannot ask about somebody else.</span>
 <span class="sd">    """</span>
 
-    <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">conditions</span><span class="p">:</span> <span class="n">AppConditions</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">app</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">email</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]):</span>
+    <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span>
+        <span class="bp">self</span><span class="p">,</span>
+        <span class="n">conditions</span><span class="p">:</span> <span class="n">AppConditions</span><span class="p">,</span>
+        <span class="o">*</span><span class="p">,</span>
+        <span class="n">app</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
+        <span class="n">email</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">],</span>
+        <span class="n">method</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="p">):</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">_conditions</span> <span class="o">=</span> <span class="n">conditions</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">_app</span> <span class="o">=</span> <span class="n">app</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">_email</span> <span class="o">=</span> <span class="n">email</span>
+        <span class="c1">#: Of the request; ``None`` for a websocket.</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_method</span> <span class="o">=</span> <span class="n">method</span>
         <span class="c1">#: What :meth:`require` refused, by what its exception carries.</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">_refusals</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">bytes</span><span class="p">,</span> <span class="n">Refusal</span><span class="p">]</span> <span class="o">=</span> <span class="p">{}</span>
 
@@ -786,14 +816,59 @@ window.runMermaid = runMermaid;</script>
 <span class="sd">        *kind* when that is given. Anything else is a mistake in the app: it is logged,</span>
 <span class="sd">        and the request is refused (503).</span>
 <span class="sd">        """</span>
-        <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.conditions.service</span><span class="w"> </span><span class="kn">import</span> <span class="n">Refusal</span>
-
         <span class="k">if</span> <span class="ow">not</span> <span class="n">conditions</span><span class="p">:</span>
             <span class="k">raise</span> <span class="ne">TypeError</span><span class="p">(</span><span class="s2">"require takes the ids of the conditions, at least one"</span><span class="p">)</span>
-        <span class="k">try</span><span class="p">:</span>
-            <span class="n">refusal</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_conditions</span><span class="o">.</span><span class="n">missing</span><span class="p">(</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_unless</span><span class="p">(</span>
+            <span class="k">lambda</span><span class="p">:</span> <span class="bp">self</span><span class="o">.</span><span class="n">_conditions</span><span class="o">.</span><span class="n">missing</span><span class="p">(</span>
                 <span class="bp">self</span><span class="o">.</span><span class="n">_app</span><span class="p">,</span> <span class="n">conditions</span><span class="p">,</span> <span class="n">email</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">_email</span><span class="p">,</span> <span class="n">kind</span><span class="o">=</span><span class="n">kind</span>
             <span class="p">)</span>
+        <span class="p">)</span></div>
+
+
+<div class="viewcode-block" id="HereAndNow.require_use">
+<a class="viewcode-back" href="../../../_autosummary/enlace_auth.conditions.backend.html#enlace_auth.conditions.HereAndNow.require_use">[docs]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">require_use</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="o">*</span><span class="n">conditions</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">action</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Raise, unless this person accepted all of *conditions* for this one *action*</span>
+<span class="sd">        and has not done it yet. From here on they have: call it last, just before.</span>
+
+<span class="sd">        Each is the app's own, and asked each time (``mode = "per_use"``). *action* is</span>
+<span class="sd">        the same whenever the same thing is asked for: ``"publish:42"``, of letters,</span>
+<span class="sd">        digits and ``:._/-``. The person reads it, and it is part of an address. Not in</span>
+<span class="sd">        answer to a GET, which a browser sends again as it likes: that is a mistake in</span>
+<span class="sd">        the app, logged and refused (503) like the others.</span>
+<span class="sd">        """</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="n">conditions</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="ne">TypeError</span><span class="p">(</span><span class="s2">"require_use takes the ids of the conditions, at least one"</span><span class="p">)</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_unless</span><span class="p">(</span><span class="k">lambda</span><span class="p">:</span> <span class="bp">self</span><span class="o">.</span><span class="n">_claim</span><span class="p">(</span><span class="n">conditions</span><span class="p">,</span> <span class="n">action</span><span class="p">))</span></div>
+
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">_claim</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">conditions</span><span class="p">:</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="o">...</span><span class="p">],</span> <span class="n">action</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Optional</span><span class="p">[</span><span class="n">Refusal</span><span class="p">]:</span>
+        <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.conditions.service</span><span class="w"> </span><span class="kn">import</span> <span class="n">Refusal</span>
+
+        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">_method</span> <span class="ow">in</span> <span class="p">(</span><span class="kc">None</span><span class="p">,</span> <span class="s2">"GET"</span><span class="p">,</span> <span class="s2">"HEAD"</span><span class="p">,</span> <span class="s2">"OPTIONS"</span><span class="p">):</span>
+            <span class="n">_logger</span><span class="o">.</span><span class="n">error</span><span class="p">(</span>
+                <span class="s2">"enlace_auth: </span><span class="si">%r</span><span class="s2"> requires </span><span class="si">%s</span><span class="s2"> for one act, in answer to a </span><span class="si">%s</span><span class="s2">: only a "</span>
+                <span class="s2">"request that changes something (a POST, say) can use up a right"</span><span class="p">,</span>
+                <span class="bp">self</span><span class="o">.</span><span class="n">_app</span><span class="p">,</span>
+                <span class="s2">", "</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">conditions</span><span class="p">),</span>
+                <span class="bp">self</span><span class="o">.</span><span class="n">_method</span> <span class="ow">or</span> <span class="s2">"websocket"</span><span class="p">,</span>
+            <span class="p">)</span>
+            <span class="k">return</span> <span class="n">Refusal</span><span class="p">(</span><span class="s2">"unavailable"</span><span class="p">)</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">action</span><span class="p">,</span> <span class="nb">str</span><span class="p">)</span> <span class="ow">or</span> <span class="ow">not</span> <span class="n">_ACTION</span><span class="o">.</span><span class="n">fullmatch</span><span class="p">(</span><span class="n">action</span><span class="p">):</span>
+            <span class="n">_logger</span><span class="o">.</span><span class="n">error</span><span class="p">(</span>
+                <span class="s2">"enlace_auth: </span><span class="si">%r</span><span class="s2"> names an act by </span><span class="si">%r</span><span class="s2">"</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">_app</span><span class="p">,</span> <span class="n">_ACTION</span><span class="o">.</span><span class="n">pattern</span>
+            <span class="p">)</span>
+            <span class="k">return</span> <span class="n">Refusal</span><span class="p">(</span><span class="s2">"unavailable"</span><span class="p">)</span>
+        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_conditions</span><span class="o">.</span><span class="n">claim</span><span class="p">(</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">_app</span><span class="p">,</span> <span class="n">conditions</span><span class="p">,</span> <span class="n">action</span><span class="o">=</span><span class="n">action</span><span class="p">,</span> <span class="n">email</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">_email</span>
+        <span class="p">)</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">_unless</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">missing</span><span class="p">:</span> <span class="n">Callable</span><span class="p">[[],</span> <span class="n">Optional</span><span class="p">[</span><span class="n">Refusal</span><span class="p">]])</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Raise the refusal that *missing* gives, if it gives one."""</span>
+        <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.conditions.service</span><span class="w"> </span><span class="kn">import</span> <span class="n">Refusal</span>
+
+        <span class="k">try</span><span class="p">:</span>
+            <span class="n">refusal</span> <span class="o">=</span> <span class="n">missing</span><span class="p">()</span>
         <span class="k">except</span> <span class="ne">Exception</span><span class="p">:</span>  <span class="c1"># noqa: BLE001 - fail closed</span>
             <span class="n">_logger</span><span class="o">.</span><span class="n">exception</span><span class="p">(</span><span class="s2">"conditions of </span><span class="si">%r</span><span class="s2"> could not be checked"</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">_app</span><span class="p">)</span>
             <span class="n">refusal</span> <span class="o">=</span> <span class="n">Refusal</span><span class="p">(</span><span class="s2">"unavailable"</span><span class="p">)</span>
@@ -807,8 +882,7 @@ window.runMermaid = runMermaid;</script>
             <span class="n">STATUS</span><span class="p">[</span><span class="n">refusal</span><span class="o">.</span><span class="n">kind</span><span class="p">],</span>
             <span class="n">_SAID</span><span class="p">[</span><span class="n">refusal</span><span class="o">.</span><span class="n">kind</span><span class="p">],</span>
             <span class="n">headers</span><span class="o">=</span><span class="p">{</span><span class="n">_REFUSAL_HEADER</span><span class="p">:</span> <span class="n">mark</span><span class="p">},</span>
-        <span class="p">)</span></div>
-
+        <span class="p">)</span>
 
 <div class="viewcode-block" id="HereAndNow.instead">
 <a class="viewcode-back" href="../../../_autosummary/enlace_auth.conditions.backend.html#enlace_auth.conditions.HereAndNow.instead">[docs]</a>
@@ -843,18 +917,37 @@ window.runMermaid = runMermaid;</script>
         <span class="k">raise</span> <span class="ne">TypeError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">name</span><span class="si">}</span><span class="s2"> takes the ids of the conditions, at least one"</span><span class="p">)</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">required</span><span class="p">(</span><span class="n">connection</span><span class="p">:</span> <span class="n">HTTPConnection</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
-        <span class="n">here</span> <span class="o">=</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">connection</span><span class="o">.</span><span class="n">state</span><span class="p">,</span> <span class="s2">"conditions"</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span>
-        <span class="k">if</span> <span class="n">here</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>  <span class="c1"># nothing came through the gate in this process</span>
-            <span class="n">_logger</span><span class="o">.</span><span class="n">error</span><span class="p">(</span>
-                <span class="s2">"enlace_auth: an app requires </span><span class="si">%s</span><span class="s2">, but the gate says nothing about "</span>
-                <span class="s2">"conditions here: refused. [auth.conditions] is off, or the app runs "</span>
-                <span class="s2">"in a process of its own, which only path rules cover"</span><span class="p">,</span>
-                <span class="s2">", "</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">conditions</span><span class="p">),</span>
-            <span class="p">)</span>
-            <span class="k">raise</span> <span class="n">HTTPException</span><span class="p">(</span><span class="n">STATUS</span><span class="p">[</span><span class="s2">"unavailable"</span><span class="p">],</span> <span class="n">_SAID</span><span class="p">[</span><span class="s2">"unavailable"</span><span class="p">])</span>
-        <span class="n">here</span><span class="o">.</span><span class="n">require</span><span class="p">(</span><span class="o">*</span><span class="n">conditions</span><span class="p">,</span> <span class="n">kind</span><span class="o">=</span><span class="n">kind</span><span class="p">)</span>
+        <span class="n">_here</span><span class="p">(</span><span class="n">connection</span><span class="p">,</span> <span class="n">conditions</span><span class="p">)</span><span class="o">.</span><span class="n">require</span><span class="p">(</span><span class="o">*</span><span class="n">conditions</span><span class="p">,</span> <span class="n">kind</span><span class="o">=</span><span class="n">kind</span><span class="p">)</span>
 
     <span class="k">return</span> <span class="n">required</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_here</span><span class="p">(</span><span class="n">connection</span><span class="p">:</span> <span class="n">HTTPConnection</span><span class="p">,</span> <span class="n">conditions</span><span class="p">:</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="o">...</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="n">HereAndNow</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""``connection.state.conditions``, or a refusal where there is none."""</span>
+    <span class="n">here</span> <span class="o">=</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">connection</span><span class="o">.</span><span class="n">state</span><span class="p">,</span> <span class="s2">"conditions"</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">here</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>  <span class="c1"># nothing came through the gate in this process</span>
+        <span class="n">_logger</span><span class="o">.</span><span class="n">error</span><span class="p">(</span>
+            <span class="s2">"enlace_auth: an app requires </span><span class="si">%s</span><span class="s2">, but the gate says nothing about "</span>
+            <span class="s2">"conditions here: refused. [auth.conditions] is off, or the app runs "</span>
+            <span class="s2">"in a process of its own, which only path rules cover"</span><span class="p">,</span>
+            <span class="s2">", "</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">conditions</span><span class="p">),</span>
+        <span class="p">)</span>
+        <span class="k">raise</span> <span class="n">HTTPException</span><span class="p">(</span><span class="n">STATUS</span><span class="p">[</span><span class="s2">"unavailable"</span><span class="p">],</span> <span class="n">_SAID</span><span class="p">[</span><span class="s2">"unavailable"</span><span class="p">])</span>
+    <span class="k">return</span> <span class="n">here</span>
+
+
+<div class="viewcode-block" id="require_use">
+<a class="viewcode-back" href="../../../_autosummary/enlace_auth.conditions.backend.html#enlace_auth.conditions.require_use">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">require_use</span><span class="p">(</span><span class="n">request</span><span class="p">:</span> <span class="n">HTTPConnection</span><span class="p">,</span> <span class="o">*</span><span class="n">conditions</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">action</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Go on only if whoever asks accepted all of *conditions* for this one *action*,</span>
+<span class="sd">    and use that up (:meth:`HereAndNow.require_use`).</span>
+
+<span class="sd">    A call and not a dependency: only the route knows what the act is about, and that</span>
+<span class="sd">    nothing else keeps it from being done. In an ``async`` route, call it in a thread</span>
+<span class="sd">    (``run_in_threadpool``): it waits its turn, and writes.</span>
+<span class="sd">    """</span>
+    <span class="n">_here</span><span class="p">(</span><span class="n">request</span><span class="p">,</span> <span class="n">conditions</span><span class="p">)</span><span class="o">.</span><span class="n">require_use</span><span class="p">(</span><span class="o">*</span><span class="n">conditions</span><span class="p">,</span> <span class="n">action</span><span class="o">=</span><span class="n">action</span><span class="p">)</span></div>
+
 
 
 <div class="viewcode-block" id="require_conditions">

@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "built_at": "2026-12-25T23:35:50Z",
+  "built_at": "2026-12-26T00:10:10Z",
   "package": {
     "name": "enlace_auth",
     "version": "0.1.142",
@@ -9,26 +9,24 @@
   },
   "git": {
     "available": true,
-    "commit": "8dbaf46af1ba7c5afdaf1d079a9d962cbc23cfd5",
-    "short_commit": "8dbaf46",
+    "commit": "e036562f673013a0640d4d885776949d13145a20",
+    "short_commit": "e036562",
     "branch": "main",
-    "tags": [
-      "0.1.142"
-    ],
+    "tags": [],
     "dirty": false,
     "remote_url": "https://github.com/i2mint/enlace_auth",
-    "commit_url": "https://github.com/i2mint/enlace_auth/commit/8dbaf46af1ba7c5afdaf1d079a9d962cbc23cfd5",
+    "commit_url": "https://github.com/i2mint/enlace_auth/commit/e036562f673013a0640d4d885776949d13145a20",
     "error": null
   },
   "ci": {
     "provider": "github",
     "repository": "i2mint/enlace_auth",
-    "sha": "2f66704fbdb2a6514337432720e5bf23fb31db63",
+    "sha": "e036562f673013a0640d4d885776949d13145a20",
     "sha_in_history": true,
     "ref": "refs/heads/main",
     "ref_name": "main",
-    "run_id": "51864257712",
-    "run_url": "https://github.com/i2mint/enlace_auth/actions/runs/51864257712",
+    "run_id": "51868219603",
+    "run_url": "https://github.com/i2mint/enlace_auth/actions/runs/51868219603",
     "server_url": "https://github.com"
   },
   "tools": {
@@ -58,7 +56,7 @@
   },
   "site": {
     "modules_documented": 72,
-    "objects_documented": 709
+    "objects_documented": 716
   },
   "pypi": {
     "checked": true,
@@ -66,7 +64,7 @@
     "relation": "same",
     "error": null
   },
-  "reproduce": "git clone https://github.com/i2mint/enlace_auth && cd enlace_auth\ngit checkout 8dbaf46af1ba7c5afdaf1d079a9d962cbc23cfd5\npip install \"epythet==0.2.32\"\nepythet quickstart . --ignore tests/ scrap/ examples/",
+  "reproduce": "git clone https://github.com/i2mint/enlace_auth && cd enlace_auth\ngit checkout e036562f673013a0640d4d885776949d13145a20\npip install \"epythet==0.2.32\"\nepythet quickstart . --ignore tests/ scrap/ examples/",
   "warnings": [],
   "alignment": {
     "aligned": true,

@@ -18,6 +18,26 @@ asks, anything else gets 403 `conditions_required` with the page’s address. Th
 writes that answer itself, in place of the app’s own 403 ([`HereAndNow.instead()`](#enlace_auth.conditions.backend.HereAndNow.instead)),
 so an app never handles the signed question.
 
+**Asked each time.** A condition declared with `mode = "per_use"` is accepted for one
+act, and [`require_use()`](#enlace_auth.conditions.backend.require_use) lets that act through once:
+
+```default
+from enlace_auth.conditions import require_use
+
+@app.post("/albums/{id}/publish")
+def publish(id: int, request: Request):
+    ...  # whatever may refuse for another reason comes first
+    require_use(request, "notes.publish", action=f"publish:{id}")
+    ...  # the right is used up: do it
+```
+
+The page that sent the request opens `accept_url` with `&next=` and its own address
+added, and sends its request again when the person is back. The right lasts an hour, for
+that person and that `action` alone. The action is an id (letters, digits and
+`:._/-`). The person reads it on the page that asks, it is kept with the answer, and
+it can be read in the address of that page: name nobody in it. A plain HTML form will
+not do: it gets the refusal as JSON, and nothing sends it again.
+
 An app without FastAPI calls `request.state.conditions.require("notes.ai")`, and
 answers with the `status_code` and the `headers` of the
 `HTTPException` it raises (Starlette’s too, which that one extends). By
@@ -32,17 +52,18 @@ refusal and goes on, or refuses for a reason of its own, is left alone. So a han
 
 ### Functions
 
-| [`require_conditions`](#enlace_auth.conditions.backend.require_conditions)(\*conditions)   | A FastAPI dependency: whoever asks has accepted all of *conditions*.         |
-|-------------------------------------------------------------------------------------|------------------------------------------------------------------------------|
-| [`require_purposes`](#enlace_auth.conditions.backend.require_purposes)(\*purposes)       | A FastAPI dependency: whoever asks agrees, now, to these uses of their data. |
-| [`without_mark`](#enlace_auth.conditions.backend.without_mark)(headers)              | *headers* as they may leave the platform.                                    |
+| [`require_conditions`](#enlace_auth.conditions.backend.require_conditions)(\*conditions)           | A FastAPI dependency: whoever asks has accepted all of *conditions*.                                                                                                        |
+|---------------------------------------------------------------------------------------------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| [`require_purposes`](#enlace_auth.conditions.backend.require_purposes)(\*purposes)               | A FastAPI dependency: whoever asks agrees, now, to these uses of their data.                                                                                                |
+| [`require_use`](#enlace_auth.conditions.backend.require_use)(request, \*conditions, action) | Go on only if whoever asks accepted all of *conditions* for this one *action*, and use that up ([`HereAndNow.require_use()`](#enlace_auth.conditions.backend.HereAndNow.require_use)). |
+| [`without_mark`](#enlace_auth.conditions.backend.without_mark)(headers)                      | *headers* as they may leave the platform.                                                                                                                                   |
 
 ### Classes
 
-| [`HereAndNow`](#enlace_auth.conditions.backend.HereAndNow)(conditions, \*, app, email)   | The conditions of one app, for whoever made one request.   |
-|-------------------------------------------------------------------------------------------|------------------------------------------------------------|
+| [`HereAndNow`](#enlace_auth.conditions.backend.HereAndNow)(conditions, \*, app, email[, method])   | The conditions of one app, for whoever made one request.   |
+|-----------------------------------------------------------------------------------------------------|------------------------------------------------------------|
 
-### *class* enlace_auth.conditions.backend.HereAndNow(conditions, `*`, app, email)
+### *class* enlace_auth.conditions.backend.HereAndNow(conditions, `*`, app, email, method=None)
 
 Bases: [`object`](https://docs.python.org/3/builtins/functions.html#object)
 
@@ -77,6 +98,20 @@ and the request is refused (503).
 * **Return type:**
   [`None`](https://docs.python.org/3/builtins/constants.html#None)
 
+#### require_use(\*conditions, action)
+
+Raise, unless this person accepted all of *conditions* for this one *action*
+and has not done it yet. From here on they have: call it last, just before.
+
+Each is the app’s own, and asked each time (`mode = "per_use"`). *action* is
+the same whenever the same thing is asked for: `"publish:42"`, of letters,
+digits and `:._/-`. The person reads it, and it is part of an address. Not in
+answer to a GET, which a browser sends again as it likes: that is a mistake in
+the app, logged and refused (503) like the others.
+
+* **Return type:**
+  [`None`](https://docs.python.org/3/builtins/constants.html#None)
+
 ### enlace_auth.conditions.backend.STATUS *= {'pending': 403, 'sign_in': 401, 'unavailable': 503}*
 
 What each kind of refusal is answered with.
@@ -105,6 +140,18 @@ request. Put it where the data is *used*, not only where it is collected.
 
 * **Return type:**
   [`Callable`](https://docs.python.org/3/library/typing.html#typing.Callable)[[`HTTPConnection`], [`None`](https://docs.python.org/3/builtins/constants.html#None)]
+
+### enlace_auth.conditions.backend.require_use(request, \*conditions, action)
+
+Go on only if whoever asks accepted all of *conditions* for this one *action*,
+and use that up ([`HereAndNow.require_use()`](#enlace_auth.conditions.backend.HereAndNow.require_use)).
+
+A call and not a dependency: only the route knows what the act is about, and that
+nothing else keeps it from being done. In an `async` route, call it in a thread
+(`run_in_threadpool`): it waits its turn, and writes.
+
+* **Return type:**
+  [`None`](https://docs.python.org/3/builtins/constants.html#None)
 
 ### enlace_auth.conditions.backend.without_mark(headers)
 

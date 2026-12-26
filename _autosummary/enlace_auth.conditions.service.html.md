@@ -66,6 +66,14 @@ Bases: [`object`](https://docs.python.org/3/builtins/functions.html#object)
 
 The conditions of a platform’s apps. Built by [`load_conditions()`](#enlace_auth.conditions.service.load_conditions).
 
+#### accept_for(subject, action, `*`, condition, \*\*shown)
+
+Record that *subject* accepted *condition* for one *action*. Under the lock,
+once [`rights()`](#enlace_auth.conditions.service.AppConditions.rights) said that there is none yet.
+
+* **Return type:**
+  [`None`](https://docs.python.org/3/builtins/constants.html#None)
+
 #### answers
 
 To record and to ask about answers, whatever the app.
@@ -92,6 +100,18 @@ which are read at *url*. Sign-up goes on: what an account keeps is a note.
 
 * **Return type:**
   [`None`](https://docs.python.org/3/builtins/constants.html#None)
+
+#### claim(app, conditions, `*`, action, email)
+
+`None` when *email* accepted all of these *conditions* for this *action*,
+and the right to it, which this uses up; else why not.
+
+For the code of *app*, about conditions of its own that are asked each time. No
+right is used up unless all of them are there: the act was not done. (Each has
+its own hour: one that ends between the two takes the other with it.)
+
+* **Return type:**
+  [`Optional`](https://docs.python.org/3/library/typing.html#typing.Optional)[[`Refusal`](#enlace_auth.conditions.service.Refusal)]
 
 #### in_force(condition)
 
@@ -143,6 +163,14 @@ for: an offer alone is never shown.
 
 Why nothing can be read (then `ledger` is `None`).
 
+#### rights(subject, action=None)
+
+What *subject* accepted for one act (this *action*, or any) and has not done,
+by condition. Only what counts for the words in force now.
+
+* **Return type:**
+  [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`Any`](https://docs.python.org/3/library/typing.html#typing.Any)]
+
 #### seal(ask)
 
 The question as a signed text, for the page’s address.
@@ -174,14 +202,15 @@ Whether *ask* was put to *subject*.
 * **Return type:**
   [`bool`](https://docs.python.org/3/builtins/functions.html#bool)
 
-#### why_not_asked(condition)
+#### why_not_asked(condition, `*`, mode='once')
 
-Why nobody could be asked for *condition*; `None` when they can.
+Why nobody could be asked for *condition*, once for all or each time;
+`None` when they can.
 
 * **Return type:**
   [`Optional`](https://docs.python.org/3/library/typing.html#typing.Optional)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str)]
 
-### *class* enlace_auth.conditions.service.Ask(who, app, require, offer=(), next=None, connector=None, not_now=None)
+### *class* enlace_auth.conditions.service.Ask(who, app, require, offer=(), next=None, connector=None, not_now=None, action=None)
 
 Bases: [`object`](https://docs.python.org/3/builtins/functions.html#object)
 
@@ -189,6 +218,10 @@ What the gate asked of one person: signed, so the page asks that and no more.
 
 `who` tells whether it was asked of a given subject, and nothing else: the
 question is part of an address, which ends up in logs and histories.
+
+#### action *: [Optional](https://docs.python.org/3/library/typing.html#typing.Optional)[[str](https://docs.python.org/3/builtins/stdtypes.html#str)]* *= None*
+
+The one act that what is asked each time is accepted for.
 
 #### connector *: [Optional](https://docs.python.org/3/library/typing.html#typing.Optional)[[str](https://docs.python.org/3/builtins/stdtypes.html#str)]* *= None*
 

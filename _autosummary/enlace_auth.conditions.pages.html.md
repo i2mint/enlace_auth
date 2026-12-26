@@ -13,12 +13,13 @@ so what is recorded is what was on the screen.
 | [`render_mine_page`](#enlace_auth.conditions.pages.render_mine_page)(\*, lang, mine)                | What the signed-in account accepted, with a button to take back what can be. |
 | [`texts`](#enlace_auth.conditions.pages.texts)(lang)                                     | The words of these pages in a language (English when there are none).        |
 
-### enlace_auth.conditions.pages.render_ask_page(`*`, lang, ask, required, offered, next_url, connector=None, not_now=None)
+### enlace_auth.conditions.pages.render_ask_page(`*`, lang, ask, required, offered, next_url, connector=None, not_now=None, action=None)
 
 The page the gate sends to; `required` pairs what to show with “again”.
 
 On the way to a connector it says so, with the name of the *connector* if it has
 one, and whoever would rather not goes to *not_now*, which tells the application.
+What is asked for one *action* says which.
 
 * **Return type:**
   [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)

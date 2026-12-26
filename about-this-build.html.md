@@ -1,6 +1,6 @@
 # About this build
 
-This documentation was built on **2026-12-25 23:35 UTC** from commit 8dbaf46 on branch main, for **enlace_auth 0.1.142** (from pyproject.toml).
+This documentation was built on **2026-12-26 00:10 UTC** from commit e036562 on branch main, for **enlace_auth 0.1.142** (from pyproject.toml).
 
 #### NOTE
 Nothing suggests a mismatch: the tree was clean at the commit above, and the documented version is the one on PyPI.
@@ -9,9 +9,9 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 
 |                     |                                          |
 |---------------------|------------------------------------------|
-| Commit              | 8dbaf46af1ba7c5afdaf1d079a9d962cbc23cfd5 |
+| Commit              | e036562f673013a0640d4d885776949d13145a20 |
 | Branch              | main                                     |
-| Tags at this commit | 0.1.142                                  |
+| Tags at this commit | none                                     |
 | Working tree        | clean                                    |
 | Remote              | https://github.com/i2mint/enlace_auth    |
 
@@ -20,9 +20,9 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 |              |                                                                               |
 |--------------|-------------------------------------------------------------------------------|
 | Repository   | i2mint/enlace_auth                                                            |
-| Run          | 51864257712                                                                   |
+| Run          | 51868219603                                                                   |
 | Ref          | refs/heads/main                                                               |
-| Event commit | 2f66704fbdb2a6514337432720e5bf23fb31db63 (in the history of the built commit) |
+| Event commit | e036562f673013a0640d4d885776949d13145a20 (in the history of the built commit) |
 
 ## Tools
 
@@ -53,7 +53,7 @@ Latest release: 0.1.142, the same as the documented version.
 
 ```bash
 git clone https://github.com/i2mint/enlace_auth && cd enlace_auth
-git checkout 8dbaf46af1ba7c5afdaf1d079a9d962cbc23cfd5
+git checkout e036562f673013a0640d4d885776949d13145a20
 pip install "epythet==0.2.32"
 epythet quickstart . --ignore tests/ scrap/ examples/
 ```

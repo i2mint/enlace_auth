@@ -10,6 +10,7 @@ enlace\_auth.conditions
    
       require_conditions
       require_purposes
+      require_use
    
 .. rubric:: Modules
 

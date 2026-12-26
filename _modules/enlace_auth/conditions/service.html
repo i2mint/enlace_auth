@@ -784,7 +784,9 @@ window.runMermaid = runMermaid;</script>
     <span class="nb">next</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span>
     <span class="c1">#: For a connector: its name, and where a no is told to the application.</span>
     <span class="n">connector</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span>
-    <span class="n">not_now</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span></div>
+    <span class="n">not_now</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span>
+    <span class="c1">#: The one act that what is asked each time is accepted for.</span>
+    <span class="n">action</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span></div>
 
 
 
@@ -977,23 +979,100 @@ window.runMermaid = runMermaid;</script>
         <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_refusal</span><span class="p">(</span><span class="n">asking</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">_make</span><span class="p">(</span><span class="k">lambda</span> <span class="n">_</span><span class="p">:</span> <span class="n">asked</span><span class="p">),</span> <span class="s2">"/"</span><span class="p">,</span> <span class="n">email</span><span class="o">=</span><span class="n">email</span><span class="p">)</span></div>
 
 
+<div class="viewcode-block" id="AppConditions.claim">
+<a class="viewcode-back" href="../../../_autosummary/enlace_auth.conditions.service.html#enlace_auth.conditions.service.AppConditions.claim">[docs]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">claim</span><span class="p">(</span>
+        <span class="bp">self</span><span class="p">,</span>
+        <span class="n">app</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
+        <span class="n">conditions</span><span class="p">:</span> <span class="n">Iterable</span><span class="p">[</span><span class="nb">str</span><span class="p">],</span>
+        <span class="o">*</span><span class="p">,</span>
+        <span class="n">action</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
+        <span class="n">email</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">],</span>
+    <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Optional</span><span class="p">[</span><span class="n">Refusal</span><span class="p">]:</span>
+<span class="w">        </span><span class="sd">"""``None`` when *email* accepted all of these *conditions* for this *action*,</span>
+<span class="sd">        and the right to it, which this uses up; else why not.</span>
+
+<span class="sd">        For the code of *app*, about conditions of its own that are asked each time. No</span>
+<span class="sd">        right is used up unless all of them are there: the act was not done. (Each has</span>
+<span class="sd">        its own hour: one that ends between the two takes the other with it.)</span>
+<span class="sd">        """</span>
+        <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_conditions</span><span class="w"> </span><span class="kn">import</span> <span class="n">PathRules</span>
+
+        <span class="n">conditions</span> <span class="o">=</span> <span class="nb">tuple</span><span class="p">(</span><span class="nb">dict</span><span class="o">.</span><span class="n">fromkeys</span><span class="p">(</span><span class="n">conditions</span><span class="p">))</span>
+        <span class="k">for</span> <span class="n">condition</span> <span class="ow">in</span> <span class="n">conditions</span><span class="p">:</span>
+            <span class="k">if</span> <span class="n">problem</span> <span class="o">:=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_not_for</span><span class="p">(</span><span class="n">app</span><span class="p">,</span> <span class="n">condition</span><span class="p">,</span> <span class="n">kind</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">mode</span><span class="o">=</span><span class="s2">"per_use"</span><span class="p">):</span>
+                <span class="n">_logger</span><span class="o">.</span><span class="n">error</span><span class="p">(</span><span class="s2">"enlace_auth: </span><span class="si">%r</span><span class="s2"> requires </span><span class="si">%s</span><span class="s2">"</span><span class="p">,</span> <span class="n">app</span><span class="p">,</span> <span class="n">problem</span><span class="p">)</span>
+                <span class="k">return</span> <span class="n">Refusal</span><span class="p">(</span><span class="s2">"unavailable"</span><span class="p">)</span>
+        <span class="n">asked</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_make</span><span class="p">(</span><span class="k">lambda</span> <span class="n">_</span><span class="p">:</span> <span class="n">PathRules</span><span class="p">(</span><span class="n">require</span><span class="o">=</span><span class="n">conditions</span><span class="p">))</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="n">email</span><span class="p">:</span>
+            <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_refusal</span><span class="p">(</span><span class="n">app</span><span class="p">,</span> <span class="n">asked</span><span class="p">,</span> <span class="s2">"/"</span><span class="p">,</span> <span class="n">email</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span>
+
+        <span class="k">def</span><span class="w"> </span><span class="nf">look</span><span class="p">()</span> <span class="o">-&gt;</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">list</span><span class="p">,</span> <span class="n">Optional</span><span class="p">[</span><span class="n">Refusal</span><span class="p">]]:</span>
+            <span class="n">rights</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">rights</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">subject</span><span class="p">(</span><span class="n">email</span><span class="p">),</span> <span class="n">action</span><span class="p">)</span>
+            <span class="n">uses</span> <span class="o">=</span> <span class="p">[</span><span class="n">rights</span><span class="p">[</span><span class="n">c</span><span class="p">]</span> <span class="k">for</span> <span class="n">c</span> <span class="ow">in</span> <span class="n">conditions</span> <span class="k">if</span> <span class="n">c</span> <span class="ow">in</span> <span class="n">rights</span><span class="p">]</span>
+            <span class="n">how</span> <span class="o">=</span> <span class="nb">dict</span><span class="p">(</span><span class="n">email</span><span class="o">=</span><span class="n">email</span><span class="p">,</span> <span class="n">action</span><span class="o">=</span><span class="n">action</span><span class="p">,</span> <span class="n">uses</span><span class="o">=</span><span class="n">uses</span><span class="p">)</span>
+            <span class="k">return</span> <span class="n">uses</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">_refusal</span><span class="p">(</span><span class="n">app</span><span class="p">,</span> <span class="n">asked</span><span class="p">,</span> <span class="s2">"/"</span><span class="p">,</span> <span class="o">**</span><span class="n">how</span><span class="p">)</span>
+
+        <span class="c1"># The lock is everybody's: whoever has nothing to use up does not wait for it.</span>
+        <span class="k">if</span> <span class="n">refusal</span> <span class="o">:=</span> <span class="n">look</span><span class="p">()[</span><span class="mi">1</span><span class="p">]:</span>
+            <span class="k">return</span> <span class="n">refusal</span>
+        <span class="k">with</span> <span class="bp">self</span><span class="o">.</span><span class="n">lock</span><span class="p">():</span>
+            <span class="n">uses</span><span class="p">,</span> <span class="n">refusal</span> <span class="o">=</span> <span class="n">look</span><span class="p">()</span>
+            <span class="k">if</span> <span class="n">refusal</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+                <span class="k">return</span> <span class="n">refusal</span>
+            <span class="k">for</span> <span class="n">use</span> <span class="ow">in</span> <span class="n">uses</span><span class="p">:</span>
+                <span class="n">mine</span> <span class="o">=</span> <span class="nb">dict</span><span class="p">(</span><span class="n">subject</span><span class="o">=</span><span class="n">use</span><span class="o">.</span><span class="n">subject</span><span class="p">,</span> <span class="n">action</span><span class="o">=</span><span class="n">action</span><span class="p">)</span>
+                <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">answers</span><span class="o">.</span><span class="n">claim_use</span><span class="p">(</span><span class="n">use</span><span class="o">.</span><span class="n">use_ref</span><span class="p">,</span> <span class="o">**</span><span class="n">mine</span><span class="p">)</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+                    <span class="k">return</span> <span class="n">Refusal</span><span class="p">(</span><span class="s2">"unavailable"</span><span class="p">)</span>  <span class="c1"># its time was over just now</span>
+        <span class="k">return</span> <span class="kc">None</span></div>
+
+
+<div class="viewcode-block" id="AppConditions.rights">
+<a class="viewcode-back" href="../../../_autosummary/enlace_auth.conditions.service.html#enlace_auth.conditions.service.AppConditions.rights">[docs]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">rights</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">subject</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">action</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]:</span>
+<span class="w">        </span><span class="sd">"""What *subject* accepted for one act (this *action*, or any) and has not done,</span>
+<span class="sd">        by condition. Only what counts for the words in force now."""</span>
+        <span class="n">uses</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">answers</span><span class="o">.</span><span class="n">open_uses</span><span class="p">(</span><span class="n">subject</span><span class="p">,</span> <span class="n">action</span><span class="o">=</span><span class="n">action</span><span class="p">)</span>
+        <span class="k">return</span> <span class="p">{</span><span class="n">use</span><span class="o">.</span><span class="n">condition</span><span class="p">:</span> <span class="n">use</span> <span class="k">for</span> <span class="n">use</span> <span class="ow">in</span> <span class="n">uses</span><span class="p">}</span></div>
+
+
+<div class="viewcode-block" id="AppConditions.accept_for">
+<a class="viewcode-back" href="../../../_autosummary/enlace_auth.conditions.service.html#enlace_auth.conditions.service.AppConditions.accept_for">[docs]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">accept_for</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">subject</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">action</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">condition</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="o">**</span><span class="n">shown</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Record that *subject* accepted *condition* for one *action*. Under the lock,</span>
+<span class="sd">        once :meth:`rights` said that there is none yet."""</span>
+        <span class="k">try</span><span class="p">:</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">answers</span><span class="o">.</span><span class="n">clear_uses</span><span class="p">()</span>
+        <span class="k">except</span> <span class="ne">Exception</span><span class="p">:</span>  <span class="c1"># noqa: BLE001 - what is over is not in anybody's way</span>
+            <span class="n">_logger</span><span class="o">.</span><span class="n">exception</span><span class="p">(</span><span class="s2">"enlace_auth: rights that are over cannot be removed"</span><span class="p">)</span>
+        <span class="n">use_ref</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">answers</span><span class="o">.</span><span class="n">mint_use</span><span class="p">(</span><span class="n">subject</span><span class="p">,</span> <span class="n">condition</span><span class="p">,</span> <span class="n">action</span><span class="o">=</span><span class="n">action</span><span class="p">)</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">answers</span><span class="o">.</span><span class="n">accept</span><span class="p">(</span><span class="n">subject</span><span class="p">,</span> <span class="n">condition</span><span class="o">=</span><span class="n">condition</span><span class="p">,</span> <span class="n">use_ref</span><span class="o">=</span><span class="n">use_ref</span><span class="p">,</span> <span class="o">**</span><span class="n">shown</span><span class="p">)</span></div>
+
+
 <div class="viewcode-block" id="AppConditions.why_not_asked">
 <a class="viewcode-back" href="../../../_autosummary/enlace_auth.conditions.service.html#enlace_auth.conditions.service.AppConditions.why_not_asked">[docs]</a>
-    <span class="k">def</span><span class="w"> </span><span class="nf">why_not_asked</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">condition</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]:</span>
-<span class="w">        </span><span class="sd">"""Why nobody could be asked for *condition*; ``None`` when they can."""</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">why_not_asked</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">condition</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">mode</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">"once"</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]:</span>
+<span class="w">        </span><span class="sd">"""Why nobody could be asked for *condition*, once for all or each time;</span>
+<span class="sd">        ``None`` when they can."""</span>
         <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">ledger</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
             <span class="k">return</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">condition</span><span class="si">}</span><span class="s2">, but [auth.conditions] </span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">problem</span><span class="si">}</span><span class="s2">"</span>
         <span class="n">declared</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">registry</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">condition</span><span class="p">)</span>
         <span class="k">if</span> <span class="n">declared</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
             <span class="k">return</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">condition</span><span class="si">}</span><span class="s2">, and no condition is declared by that name"</span>
-        <span class="k">if</span> <span class="n">declared</span><span class="o">.</span><span class="n">mode</span> <span class="o">!=</span> <span class="s2">"once"</span><span class="p">:</span>
-            <span class="k">return</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">condition</span><span class="si">}</span><span class="s2">, which is asked each time: that cannot be required yet"</span>
+        <span class="k">if</span> <span class="n">declared</span><span class="o">.</span><span class="n">mode</span> <span class="o">!=</span> <span class="n">mode</span><span class="p">:</span>
+            <span class="k">return</span> <span class="p">(</span>
+                <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">condition</span><span class="si">}</span><span class="s2">, which is asked each time: only require_use asks for it"</span>
+                <span class="k">if</span> <span class="n">mode</span> <span class="o">==</span> <span class="s2">"once"</span>
+                <span class="k">else</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">condition</span><span class="si">}</span><span class="s2"> each time, but it is asked once: use require"</span>
+            <span class="p">)</span>
         <span class="k">if</span> <span class="n">declared</span><span class="o">.</span><span class="n">current</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">answers</span><span class="o">.</span><span class="n">now</span><span class="p">())</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
             <span class="k">return</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">condition</span><span class="si">}</span><span class="s2">, and none of its versions is in force yet"</span>
         <span class="k">return</span> <span class="kc">None</span></div>
 
 
-    <span class="k">def</span><span class="w"> </span><span class="nf">_not_for</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">app</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">condition</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">kind</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]):</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">_not_for</span><span class="p">(</span>
+        <span class="bp">self</span><span class="p">,</span> <span class="n">app</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">condition</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">kind</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">],</span> <span class="n">mode</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">"once"</span>
+    <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]:</span>
 <span class="w">        </span><span class="sd">"""Why the code of *app* cannot require *condition*; ``None`` when it can."""</span>
         <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">ledger</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
             <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">why_not_asked</span><span class="p">(</span><span class="n">condition</span><span class="p">)</span>
@@ -1007,12 +1086,16 @@ window.runMermaid = runMermaid;</script>
             <span class="p">)</span>
         <span class="k">if</span> <span class="n">kind</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">declared</span><span class="o">.</span><span class="n">kind</span> <span class="o">!=</span> <span class="n">kind</span><span class="p">:</span>
             <span class="k">return</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">condition</span><span class="si">}</span><span class="s2"> as a </span><span class="si">{</span><span class="n">kind</span><span class="si">}</span><span class="s2">, but it is declared as </span><span class="si">{</span><span class="n">declared</span><span class="o">.</span><span class="n">kind</span><span class="si">}</span><span class="s2">"</span>
-        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">why_not_asked</span><span class="p">(</span><span class="n">condition</span><span class="p">)</span>
+        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">why_not_asked</span><span class="p">(</span><span class="n">condition</span><span class="p">,</span> <span class="n">mode</span><span class="o">=</span><span class="n">mode</span><span class="p">)</span>
 
-    <span class="k">def</span><span class="w"> </span><span class="nf">_refusal</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">app</span><span class="p">,</span> <span class="n">conditions</span><span class="p">,</span> <span class="n">asked</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">email</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Optional</span><span class="p">[</span><span class="n">Refusal</span><span class="p">]:</span>
-<span class="w">        </span><span class="sd">"""What *conditions* answer to whoever has the account *email*, or to nobody."""</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">_refusal</span><span class="p">(</span>
+        <span class="bp">self</span><span class="p">,</span> <span class="n">app</span><span class="p">,</span> <span class="n">conditions</span><span class="p">,</span> <span class="n">asked</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">email</span><span class="p">,</span> <span class="n">action</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">uses</span><span class="o">=</span><span class="p">()</span>
+    <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Optional</span><span class="p">[</span><span class="n">Refusal</span><span class="p">]:</span>
+<span class="w">        </span><span class="sd">"""What *conditions* answer to whoever has the account *email*, or to nobody.</span>
+<span class="sd">        For one *action*, *uses* are the rights to it."""</span>
         <span class="n">subject</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">subject</span><span class="p">(</span><span class="n">email</span><span class="p">)</span> <span class="k">if</span> <span class="n">email</span> <span class="k">else</span> <span class="kc">None</span>
-        <span class="n">decision</span> <span class="o">=</span> <span class="n">conditions</span><span class="o">.</span><span class="n">decide</span><span class="p">(</span><span class="n">subject</span><span class="p">,</span> <span class="n">asked</span><span class="p">,</span> <span class="n">allowed</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+        <span class="n">act</span> <span class="o">=</span> <span class="p">{}</span> <span class="k">if</span> <span class="n">action</span> <span class="ow">is</span> <span class="kc">None</span> <span class="k">else</span> <span class="p">{</span><span class="s2">"action"</span><span class="p">:</span> <span class="n">action</span><span class="p">,</span> <span class="s2">"uses"</span><span class="p">:</span> <span class="n">uses</span><span class="p">}</span>
+        <span class="n">decision</span> <span class="o">=</span> <span class="n">conditions</span><span class="o">.</span><span class="n">decide</span><span class="p">(</span><span class="n">subject</span><span class="p">,</span> <span class="n">asked</span><span class="p">,</span> <span class="n">allowed</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="o">**</span><span class="n">act</span><span class="p">)</span>
         <span class="k">if</span> <span class="n">decision</span><span class="o">.</span><span class="n">outcome</span> <span class="o">==</span> <span class="s2">"allow"</span><span class="p">:</span>
             <span class="k">return</span> <span class="kc">None</span>
         <span class="k">if</span> <span class="n">decision</span><span class="o">.</span><span class="n">outcome</span> <span class="o">==</span> <span class="s2">"pending"</span><span class="p">:</span>
@@ -1024,6 +1107,7 @@ window.runMermaid = runMermaid;</script>
                     <span class="n">app</span><span class="o">=</span><span class="n">app</span><span class="p">,</span>
                     <span class="n">require</span><span class="o">=</span><span class="nb">tuple</span><span class="p">(</span><span class="n">p</span><span class="o">.</span><span class="n">condition</span> <span class="k">for</span> <span class="n">p</span> <span class="ow">in</span> <span class="n">decision</span><span class="o">.</span><span class="n">pending</span><span class="p">),</span>
                     <span class="n">offer</span><span class="o">=</span><span class="nb">tuple</span><span class="p">(</span><span class="n">p</span><span class="o">.</span><span class="n">condition</span> <span class="k">for</span> <span class="n">p</span> <span class="ow">in</span> <span class="n">decision</span><span class="o">.</span><span class="n">offered</span><span class="p">),</span>
+                    <span class="n">action</span><span class="o">=</span><span class="n">action</span><span class="p">,</span>
                 <span class="p">),</span>
             <span class="p">)</span>
         <span class="k">if</span> <span class="n">decision</span><span class="o">.</span><span class="n">code</span> <span class="o">==</span> <span class="s2">"sign_in"</span><span class="p">:</span>

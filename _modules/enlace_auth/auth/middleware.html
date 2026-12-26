@@ -1284,6 +1284,7 @@ window.runMermaid = runMermaid;</script>
             <span class="bp">self</span><span class="o">.</span><span class="n">_conditions</span><span class="p">,</span>
             <span class="n">app</span><span class="o">=</span><span class="n">rule</span><span class="o">.</span><span class="n">app_id</span><span class="p">,</span>
             <span class="n">email</span><span class="o">=</span><span class="n">email</span> <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">email</span><span class="p">,</span> <span class="nb">str</span><span class="p">)</span> <span class="ow">and</span> <span class="n">email</span> <span class="k">else</span> <span class="kc">None</span><span class="p">,</span>
+            <span class="n">method</span><span class="o">=</span><span class="n">scope</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"method"</span><span class="p">),</span>
         <span class="p">)</span>
         <span class="n">scope</span><span class="p">[</span><span class="s2">"state"</span><span class="p">][</span><span class="s2">"conditions"</span><span class="p">]</span> <span class="o">=</span> <span class="n">here</span>
         <span class="n">asked</span> <span class="o">=</span> <span class="nb">dict</span><span class="p">(</span><span class="n">scope</span><span class="p">)</span>  <span class="c1"># as it came: an app may write to its own</span>
