@@ -56,6 +56,9 @@ def test_it_says_what_the_page_shows(make_platform, lang):  # noqa: F811
     for item in items:
         assert html.escape(item["text"]) in page.text
         assert f"<span>{html.escape(item['label'])}</span>" in page.text
+        # Two boxes may have the same label: each is told apart by its title.
+        assert f'aria-describedby="title-{item["condition"]}"' in page.text
+        assert f'<h2 id="title-{item["condition"]}">' in page.text
     assert said["say"]["once"] is None
     shown = html.unescape(page.text)
     for name in ("title", "intro", "offer_title", "offer_intro", "continue", "not_now"):
@@ -88,6 +91,59 @@ def test_it_says_that_words_have_changed(make_platform):  # noqa: F811
     client = sign_in(make_platform())
     [item] = _asked(client, _refused(client)).json()["required"]
     assert (item["again"], item["text"]) == (True, "New.")
+
+
+def test_an_offer_refused_meanwhile_is_not_made_again(make_platform):  # noqa: F811
+    client = sign_in(make_platform())
+    ask = _refused(client)
+    said = _asked(client, ask).json()
+    family = next(i for i in said["required"] if i["condition"] == "notes.family")
+    assert _accept(client, ask, family, declined=["notes.share"]).status_code == 200
+    left = _asked(client, ask).json()  # the same question, in another tab
+    assert [i["condition"] for i in left["required"]] == ["notes.terms"]
+    assert left["offered"] == []
+    assert len(_boxes(client.get(f"/auth/conditions?ask={ask}").text)) == 1
+
+
+def test_it_says_that_the_words_of_an_offer_have_changed(make_platform):  # noqa: F811
+    client = sign_in(make_platform())
+    ask = _refused(client)
+    said = _asked(client, ask).json()
+    [offer] = said["offered"]
+    assert offer["again"] is False
+    _accept(client, ask, *said["required"], offer)
+    newer = '[[versions]]\nversion = 2\nmaterial = true\ntexts = { en = "New." }\n'
+    for name in ("share", "family"):
+        words = make_platform.words / f"{name}.toml"
+        words.write_text(words.read_text() + newer)
+    client = sign_in(make_platform())
+    ask = _refused(client)
+    [offer] = _asked(client, ask).json()["offered"]
+    assert (offer["again"], offer["text"]) == (True, "New.")
+    page = client.get(f"/auth/conditions?ask={ask}").text
+    assert page.count("<strong>") == 2  # of both, it says that they have changed
+
+
+def test_what_can_be_taken_back_says_so(make_platform):  # noqa: F811
+    client = sign_in(make_platform())
+    said = _asked(client, _refused(client)).json()
+    assert said["say"]["take_back"].startswith("You can take this back at any time")
+    assert [i["revocable"] for i in said["offered"]] == [True]
+
+
+def test_what_a_connector_needs_is_asked_on_its_page(make_platform):  # noqa: F811
+    from dataclasses import replace
+
+    from enlace_auth.conditions.service import AppConditions
+
+    client = sign_in(make_platform())
+    key = "conditions-key-32-bytes-minimum!!"
+    conditions = AppConditions(tables={}, signing_key=key)
+    given = conditions.unseal(_refused(client))
+    ask = conditions.seal(replace(given, connector="Reader", not_now="/no", next="/x"))
+    r = _asked(client, ask)
+    assert (r.status_code, r.json()["detail"]["code"]) == (409, "own_page")
+    assert "Reader" in client.get(f"/auth/conditions?ask={ask}").text
 
 
 def test_why_it_is_not_taken(make_platform, monkeypatch):  # noqa: F811

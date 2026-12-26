@@ -37,6 +37,8 @@ _EN = {
     "failed": "That did not work. Please try again.",
     "slow": "Too many tries. Wait an hour, then open the page again.",
     "changed_here": "These words have changed. Please read them again.",
+    "take_back_any": "You can take this back at any time, on the page /auth/conditions.",
+    "take_back_once": "Until it is done, you can take this back on the page /auth/conditions.",
     "old_title": "This page is out of date",
     "old_body": "Open the page you wanted again: it asks what is still to accept.",
     "other_title": "This was asked of another account",
@@ -78,6 +80,8 @@ _FR = {
     "failed": "Cela n'a pas fonctionné. Réessayez.",
     "slow": "Trop d'essais. Attendez une heure, puis rouvrez la page.",
     "changed_here": "Ce texte a changé. Relisez-le.",
+    "take_back_any": "Vous pouvez revenir sur ce choix à tout moment, sur la page /auth/conditions.",
+    "take_back_once": "Tant que ce n'est pas fait, vous pouvez revenir sur ce choix sur la page /auth/conditions.",
     "old_title": "Cette page n'est plus à jour",
     "old_body": "Rouvrez la page voulue : elle demande ce qui reste à accepter.",
     "other_title": "Ceci a été demandé à un autre compte",
@@ -138,6 +142,7 @@ def screen_texts(lang: str, *, action: Optional[str]) -> dict[str, Optional[str]
         "intro": say["ask_intro"],
         "changed": say["changed_here"],
         "once": say["only_once"].format(action=action) if action else None,
+        "take_back": say["take_back_once" if action else "take_back_any"],
         **{
             name: say[name]
             for name in (
@@ -173,14 +178,17 @@ def _box(shown: Mapping[str, Any], *, lang: str, required: bool, again: bool) ->
     )
     return (
         fill_template(
-            '<section class="cond" lang="{lang}"><h2>{title}</h2>',
+            '<section class="cond" lang="{lang}"><h2 id="title-{condition}">{title}</h2>',
             lang=shown["locale"],
+            condition=shown["condition"],
             title=shown["title"] or shown["condition"],
         )
         + note
         + fill_template(
             '<div class="words" tabindex="0">{text}</div>'
-            '<label><input type="checkbox" data-shown="{sent}"',
+            '<label><input type="checkbox" aria-describedby="title-{condition}"'
+            ' data-shown="{sent}"',
+            condition=shown["condition"],
             text=shown["text"],
             sent=json.dumps(sent),
         )
@@ -197,13 +205,14 @@ def render_ask_page(
     lang: str,
     ask: str,
     required: Iterable[tuple[Mapping[str, Any], bool]],
-    offered: Iterable[Mapping[str, Any]],
+    offered: Iterable[tuple[Mapping[str, Any], bool]],
     next_url: str,
     connector: Optional[str] = None,
     not_now: Optional[str] = None,
     action: Optional[str] = None,
 ) -> str:
-    """The page the gate sends to; ``required`` pairs what to show with "again".
+    """The page the gate sends to; ``required`` and ``offered`` pair what to show with
+    "again".
 
     On the way to a connector it says so, with the name of the *connector* if it has
     one, and whoever would rather not goes to *not_now*, which tells the application.
@@ -211,7 +220,7 @@ def render_ask_page(
     """
     say = texts(lang)
     boxes = "".join(_box(s, lang=lang, required=True, again=a) for s, a in required)
-    offers = "".join(_box(s, lang=lang, required=False, again=False) for s in offered)
+    offers = "".join(_box(s, lang=lang, required=False, again=a) for s, a in offered)
     if offers:
         offers = (
             fill_template(

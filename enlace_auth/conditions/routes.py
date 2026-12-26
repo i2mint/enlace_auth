@@ -44,6 +44,7 @@ _NOT_TAKEN = {
     "expired": "Open the page again",
     "other_account": "This was asked of another account",
     "changed": "These words have changed: open the page again",
+    "own_page": "This is asked on a page of its own",
 }
 
 
@@ -191,24 +192,27 @@ def make_conditions_router(
         """What that page would show, for an app that asks without leaving its own.
 
         For the account it was asked of, and nobody else. No answer is recorded. With
-        nothing left to accept, ``required`` is empty.
+        nothing left to accept, ``required`` is empty. What a connector needs is asked
+        on that page only, which says so and tells the application of a no.
         """
         response.headers.update(PRIVATE_PAGE_HEADERS)
         subject, languages = _me(request), _languages(request)
         lang = pick_lang(request.headers.get("accept-language"))
         given, wrong = _opened(ask, subject)
+        if wrong is None and given.not_now is not None:
+            wrong = "own_page"
         if wrong:
             raise _not_taken(wrong)
         required, offers = _to_answer(given, subject, languages)
 
-        def item(shown: dict, again: bool = False) -> dict:
+        def item(shown: dict, again: bool) -> dict:
             return {**shown, "label": label_of(shown, lang=lang), "again": again}
 
         return {
             "ask": ask,
             "lang": lang,
             "required": [item(*one) for one in required],
-            "offered": [item(shown) for shown in offers] if required else [],
+            "offered": [item(*one) for one in offers] if required else [],
             "say": screen_texts(lang, action=given.action),
         }
 
@@ -222,12 +226,15 @@ def make_conditions_router(
         return given, None if _can_be_asked(given) else "changed"
 
     def _to_answer(asked: Ask, subject: str, languages: list[str]):
-        """What is still to accept, each with whether its words have changed since they
-        did, and what is only offered."""
+        """What is still to accept, and what is only offered and not refused meanwhile:
+        each with whether its words have changed since they accepted it."""
         standing = _standing(subject)
-        left = _left(asked.require, subject, asked.action)
-        required = [(_shown(c, languages), _changed(c, standing)) for c in left]
-        return required, [_shown(c, languages) for c in _left(asked.offer, subject)]
+
+        def show(ids: Iterable[str]) -> list[tuple[dict[str, Any], bool]]:
+            return [(_shown(c, languages), _changed(c, standing)) for c in ids]
+
+        offers = [c for c in _left(asked.offer, subject) if not _said_no(subject, c)]
+        return show(_left(asked.require, subject, asked.action)), show(offers)
 
     def _old(lang: str, *, link, status: int) -> HTMLResponse:
         say, how = texts(lang), dict(status=status, lang=lang)
@@ -487,7 +494,8 @@ def make_conditions_router(
 
 def _not_taken(code: str) -> HTTPException:
     """A 409 that says which of ``_NOT_TAKEN`` it is."""
-    return HTTPException(409, {"code": code, "message": _NOT_TAKEN[code]})
+    detail = {"code": code, "message": _NOT_TAKEN[code]}
+    return HTTPException(409, detail, headers=PRIVATE_PAGE_HEADERS)
 
 
 def _unreadable() -> HTTPException:
