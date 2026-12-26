@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "built_at": "2026-12-26T01:23:51Z",
+  "built_at": "2026-12-26T01:24:28Z",
   "package": {
     "name": "enlace_auth",
     "version": "0.1.145",
@@ -21,12 +21,12 @@
   "ci": {
     "provider": "github",
     "repository": "i2mint/enlace_auth",
-    "sha": "dd30be15960afaeab96de2ee92683b30de0f0565",
+    "sha": "952cf267e92ec086513cc8ff287c29708d5bb26b",
     "sha_in_history": true,
     "ref": "refs/heads/main",
     "ref_name": "main",
-    "run_id": "51876256995",
-    "run_url": "https://github.com/i2mint/enlace_auth/actions/runs/51876256995",
+    "run_id": "51876404638",
+    "run_url": "https://github.com/i2mint/enlace_auth/actions/runs/51876404638",
     "server_url": "https://github.com"
   },
   "tools": {
@@ -60,14 +60,16 @@
   },
   "pypi": {
     "checked": true,
-    "latest": "0.1.145",
-    "relation": "same",
+    "latest": "0.1.146",
+    "relation": "behind",
     "error": null
   },
   "reproduce": "git clone https://github.com/i2mint/enlace_auth && cd enlace_auth\ngit checkout 4193d6eede1134c08e5506aaa46af38f459a3366\npip install \"epythet==0.2.32\"\nepythet quickstart . --ignore tests/ scrap/ examples/",
   "warnings": [],
   "alignment": {
-    "aligned": true,
-    "notes": []
+    "aligned": false,
+    "notes": [
+      "The documented version (0.1.145) is behind the latest release on PyPI (0.1.146): `pip install enlace_auth` gives newer code than these docs describe."
+    ]
   }
 }

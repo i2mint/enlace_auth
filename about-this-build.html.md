@@ -1,9 +1,11 @@
 # About this build
 
-This documentation was built on **2026-12-26 01:23 UTC** from commit 4193d6e on branch main, for **enlace_auth 0.1.145** (from pyproject.toml).
+This documentation was built on **2026-12-26 01:24 UTC** from commit 4193d6e on branch main, for **enlace_auth 0.1.145** (from pyproject.toml).
 
-#### NOTE
-Nothing suggests a mismatch: the tree was clean at the commit above, and the documented version is the one on PyPI.
+#### WARNING
+The documentation and the package may be misaligned:
+
+- The documented version (0.1.145) is behind the latest release on PyPI (0.1.146): `pip install enlace_auth` gives newer code than these docs describe.
 
 ## Source
 
@@ -20,9 +22,9 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 |              |                                                                               |
 |--------------|-------------------------------------------------------------------------------|
 | Repository   | i2mint/enlace_auth                                                            |
-| Run          | 51876256995                                                                   |
+| Run          | 51876404638                                                                   |
 | Ref          | refs/heads/main                                                               |
-| Event commit | dd30be15960afaeab96de2ee92683b30de0f0565 (in the history of the built commit) |
+| Event commit | 952cf267e92ec086513cc8ff287c29708d5bb26b (in the history of the built commit) |
 
 ## Tools
 
@@ -47,7 +49,7 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 
 ## Package on PyPI
 
-Latest release: 0.1.145, the same as the documented version.
+Latest release: 0.1.146, newer than the documented version (0.1.145).
 
 ## Reproduce
 

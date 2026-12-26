@@ -5,10 +5,12 @@ orphan: true
 
 # About this build
 
-This documentation was built on **2026-12-26 01:23 UTC** from commit <a href="https://github.com/i2mint/enlace_auth/commit/4193d6eede1134c08e5506aaa46af38f459a3366"><code>4193d6e</code></a> on branch <code>main</code>, for **enlace&#95;auth 0.1.145** (from <code>pyproject.toml</code>).
+This documentation was built on **2026-12-26 01:24 UTC** from commit <a href="https://github.com/i2mint/enlace_auth/commit/4193d6eede1134c08e5506aaa46af38f459a3366"><code>4193d6e</code></a> on branch <code>main</code>, for **enlace&#95;auth 0.1.145** (from <code>pyproject.toml</code>).
 
-:::{note}
-Nothing suggests a mismatch: the tree was clean at the commit above, and the documented version is the one on PyPI.
+:::{warning}
+The documentation and the package may be misaligned:
+
+- The documented version (0.1.145) is behind the latest release on PyPI (0.1.146): `pip install enlace_auth` gives newer code than these docs describe.
 :::
 
 ## Source
@@ -26,9 +28,9 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 | | |
 |---|---|
 | Repository | <code>i2mint/enlace&#95;auth</code> |
-| Run | <a href="https://github.com/i2mint/enlace_auth/actions/runs/51876256995">51876256995</a> |
+| Run | <a href="https://github.com/i2mint/enlace_auth/actions/runs/51876404638">51876404638</a> |
 | Ref | <code>refs/heads/main</code> |
-| Event commit | <code>dd30be15960afaeab96de2ee92683b30de0f0565</code> (in the history of the built commit) |
+| Event commit | <code>952cf267e92ec086513cc8ff287c29708d5bb26b</code> (in the history of the built commit) |
 
 ## Tools
 
@@ -53,7 +55,7 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 
 ## Package on PyPI
 
-Latest release: <a href="https://pypi.org/project/enlace_auth/0.1.145/">0.1.145</a>, the same as the documented version.
+Latest release: <a href="https://pypi.org/project/enlace_auth/0.1.146/">0.1.146</a>, newer than the documented version (0.1.145).
 
 ## Reproduce
 
