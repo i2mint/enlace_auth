@@ -561,13 +561,23 @@ def make_auth_router(
             return response
         extras = login_page_extras(request, next_url) if login_page_extras else {}
         extras = {"lang": _lang(request), **extras}
+        email = getattr(request.state, "user_email", None)
+        notice = ""
+        if unsure:
+            notice = pages.several_accounts_notice(lang=extras["lang"])
+        elif signed_in and email:
+            notice = pages.refused_notice(
+                email=email, next_url=next_url, lang=extras["lang"]
+            )
         page = HTMLResponse(
             pages.render_login_page(
                 next_url=next_url,
+                notice=notice,
                 head=head_tags(previews.for_next(next_url), base_url=public_base_url),
                 **extras,
             ),
-            headers=_BY_LANGUAGE,
+            # With a notice it says something of who asks: for no cache, then.
+            headers=_BY_LANGUAGE | ({"Cache-Control": "no-store"} if notice else {}),
         )
         if unsure:
             cookies.clear_cookie(

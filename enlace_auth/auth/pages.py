@@ -419,9 +419,28 @@ def render_forbidden_page(
 # --------------------------------------------------------------------------
 
 
+def refused_notice(*, email: str, next_url: str, lang: str) -> str:
+    """For :func:`render_login_page`: *email* is signed in, and the page asked for sent
+    them back all the same (it reads an older cookie of the same name, say)."""
+    return fill_template(
+        '<p id="why">{said} <a href="{next_url}">{again}</a></p>'
+        '<p class="muted">{cookies}</p>',
+        said=t(lang, "in_but_refused").format(email=email),
+        next_url=next_url,
+        again=t(lang, "try_page_again"),
+        cookies=t(lang, "delete_cookies"),
+    )
+
+
+def several_accounts_notice(*, lang: str) -> str:
+    """For :func:`render_login_page`: this browser held several accounts."""
+    return fill_template('<p id="why">{said}</p>', said=t(lang, "several_accounts"))
+
+
 def render_login_page(
     *,
     next_url: str = "/",
+    notice: str = "",
     error: Optional[str] = None,
     show_register_hint: bool = True,
     email_section: str = "",
@@ -436,6 +455,8 @@ def render_login_page(
     Args:
         next_url: where to send the browser after a successful login. Already
             sanitized by the caller via :func:`safe_next`.
+        notice: trusted markup shown first: why somebody who is signed in sees this
+            (:func:`refused_notice`, :func:`several_accounts_notice`).
         error: optional error banner (e.g. a stale-session note).
         show_register_hint: whether to show the "ask an admin" footnote.
         email_section: trusted markup shown above the password form (the
@@ -478,6 +499,7 @@ def render_login_page(
     body = f"""<div class="card">
 <h1>{say("sign_in_title")}</h1>
 <p class="sub">{say("sign_in_sub")}</p>
+{notice}
 {passkey_section}
 {email_section}
 {password_form}

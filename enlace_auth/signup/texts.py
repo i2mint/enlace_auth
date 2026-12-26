@@ -56,6 +56,11 @@ _EN = {
     # the sign-in page's password form, and the account page's own card
     "sign_in_title": "Sign in",
     "sign_in_sub": "Access your apps on this platform.",
+    # why somebody who is signed in sees that form
+    "in_but_refused": "You are signed in as {email}, but the page you asked for did not accept it.",
+    "try_page_again": "Try again",
+    "delete_cookies": "If it stays like this, delete this site's cookies in your browser, then sign in.",
+    "several_accounts": "This browser held more than one account here. Sign in again with the one you want to use.",
     "password": "Password",
     "show": "Show",
     "hide": "Hide",
@@ -204,6 +209,10 @@ _FR = {
     "deleted_partly": "Votre compte est supprimé, mais une partie de ses données n'a pas pu l'être. Prévenez le responsable de ce site.",
     "sign_in_title": "Connexion",
     "sign_in_sub": "Accédez à vos applications sur cette plateforme.",
+    "in_but_refused": "Le compte {email} est bien connecté, mais la page demandée ne l'a pas accepté.",
+    "try_page_again": "Réessayer",
+    "delete_cookies": "Si cela continue, supprimez les cookies de ce site dans votre navigateur, puis connectez-vous.",
+    "several_accounts": "Ce navigateur avait plusieurs comptes ouverts ici. Connectez-vous de nouveau avec celui que vous voulez utiliser.",
     "password": "Mot de passe",
     "show": "Afficher",
     "hide": "Masquer",

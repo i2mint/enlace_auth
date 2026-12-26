@@ -379,6 +379,10 @@ def test_a_page_that_keeps_refusing_ends_at_the_form(
     where, answer = browser.visit(f"{PARENT}/api/{app}/page")
     form = "/auth/login" if app == "priv" else "/auth/shared-login"
     assert (where, answer.status_code) == (f"{PARENT}{form}", 200)
+    if app == "priv":  # and why they see it, though they are signed in
+        assert f"You are signed in as {USER}, but the page" in answer.text
+        assert '<a href="/api/priv/page">Try again</a>' in answer.text
+        assert "no-store" in answer.headers["cache-control"]
     # Another page is not held up by it.
     browser._sent = sent
     where, answer = browser.visit(f"{PARENT}/api/{app}/page")
@@ -412,6 +416,18 @@ def test_a_redirect_to_sign_in_says_that_a_page_sent_the_visitor(module):
     code = re.sub(r"``.*?``", "", source, flags=re.S)
     targets = re.findall(r"""/auth/login\?[^\n]*""", code)
     assert targets and all("login_required" in t for t in targets), targets
+
+
+def test_the_form_says_why_only_to_who_is_signed_in(platform):
+    client = platform()
+    asked = "/auth/login?login_required=1&next=/priv/page"
+    r = client.get(asked)
+    assert 'id="why"' not in r.text and "cache-control" not in r.headers
+    _login(client)
+    client.get(asked)
+    page = client.get(asked, headers={"Accept-Language": "fr"}).text
+    assert f"Le compte {USER} est bien connecté, mais la page" in page
+    assert '<a href="/priv/page">Réessayer</a>' in page and "cookies de ce site" in page
 
 
 def test_a_link_to_the_sign_in_page_opens_as_often_as_one_likes(platform):
@@ -631,6 +647,8 @@ def test_two_accounts_in_one_browser_get_the_form_and_neither_is_moved(
     browser.keep(f"enlace_session={other}; Path=/auth; Domain={DOMAIN}", DOMAIN)
     where, r = browser.visit(f"{PARENT}/auth/login?next=/api/priv/page")
     assert (where, r.status_code) == (f"{PARENT}/auth/login", 200)
+    assert "This browser held more than one account here." in r.text
+    assert "bob@example.com" not in r.text and USER not in r.text
     # Neither is left: whoever it is signs in, and that account is the one used.
     assert not [k for k in browser.jar if k[0] == "enlace_session"]
 
