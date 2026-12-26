@@ -209,7 +209,7 @@ _FR = {
     "deleted_partly": "Votre compte est supprimé, mais une partie de ses données n'a pas pu l'être. Prévenez le responsable de ce site.",
     "sign_in_title": "Connexion",
     "sign_in_sub": "Accédez à vos applications sur cette plateforme.",
-    "in_but_sent_back": "Le compte {email} est bien connecté, mais la page demandée a ramené ici.",
+    "in_but_sent_back": "Le compte {email} est bien connecté, mais la page demandée renvoie ici.",
     "try_page_again": "Réessayer",
     "sent_back_again": "Si cela se répète, connectez-vous ci-dessous, avec un autre compte si celui-ci n'a pas accès. Supprimer les cookies de ce site dans votre navigateur peut aussi aider.",
     "several_accounts": "Ce navigateur avait plusieurs comptes ouverts ici. Connectez-vous de nouveau avec celui que vous voulez utiliser.",

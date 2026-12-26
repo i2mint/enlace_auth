@@ -384,6 +384,9 @@ def test_a_page_that_keeps_refusing_ends_at_the_form(
         assert ' href="/api/priv/page">Try again</a>' in answer.text
         assert _is_private(answer)
         assert "e.persisted" in answer.text  # nor shown again by Back
+        # The way back keeps what follows a "#"; the field in focus names the notice.
+        assert "again.href = nextUrl(" in answer.text
+        assert "setAttribute('aria-describedby', 'why')" in answer.text
     # Another page is not held up by it.
     browser._sent = sent
     where, answer = browser.visit(f"{PARENT}/api/{app}/page")
