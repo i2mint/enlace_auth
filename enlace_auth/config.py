@@ -647,6 +647,15 @@ class AuthConfig(_StrictModel):
             "Unset: host-only cookies, relative next only."
         ),
     )
+    former_cookie_domains: list[str] = Field(
+        default_factory=list,
+        description=(
+            "What cookie_domain was before it was changed or taken away. Signing in "
+            "and signing out also end the cookies left there, which a browser would "
+            "send before the new ones. Keep a domain here for session_max_age_seconds "
+            "after the change; then no cookie of it is left."
+        ),
+    )
     password_breach_check: bool = Field(
         default=False,
         description=(
@@ -679,6 +688,17 @@ class AuthConfig(_StrictModel):
         if problem := cookie_domain_problem(domain):
             raise ValueError(f"[auth] cookie_domain: {problem}")
         return domain
+
+    @field_validator("former_cookie_domains")
+    @classmethod
+    def _check_former_cookie_domains(cls, domains: list[str]) -> list[str]:
+        """Each one could have been a ``cookie_domain``, or a clear error at load."""
+        from enlace_auth.auth.cookie_policy import cookie_domain_problem
+
+        for domain in domains:
+            if problem := cookie_domain_problem(domain):
+                raise ValueError(f"[auth] former_cookie_domains: {problem}")
+        return domains
 
     @field_validator("admin_emails")
     @classmethod

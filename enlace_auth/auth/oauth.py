@@ -42,7 +42,7 @@ import logging
 import os
 import secrets
 import time
-from typing import Any, Callable, Iterable, Mapping, Optional, Union
+from typing import Any, Callable, Iterable, Mapping, Optional, Sequence, Union
 from urllib.parse import urlencode
 
 from fastapi import APIRouter, HTTPException, Request, Response
@@ -454,6 +454,7 @@ def make_oauth_router(
     session_max_age: int = 86400,
     secure_cookies: bool = True,
     cookie_domain: Optional[str] = None,
+    former_cookie_domains: Sequence[str] = (),
     can_register: Callable[[str], bool] = lambda _: False,
     can_register_for_app: Optional[Callable[[str, Optional[str]], bool]] = None,
     known_apps: Iterable[str] = (),
@@ -472,7 +473,8 @@ def make_oauth_router(
     ``SessionMiddleware`` already provides ``request.session``.
 
     *cookie_domain* (``[auth] cookie_domain``, #94) goes on the session cookie
-    when the callback ran on that host or one under it.
+    when the callback ran on that host or one under it. The session cookies left on
+    *former_cookie_domains* end then.
 
     *next* (``/auth/login/{provider}?next=``, #85) travels in the signed state
     cookie. At the callback it names the app the person is signing in to: when
@@ -516,7 +518,11 @@ def make_oauth_router(
         cookie_name,
         signing_key=signing_key,
         max_age=session_max_age,
-        policy=CookiePolicy(secure=secure_cookies, domain=cookie_domain),
+        policy=CookiePolicy(
+            secure=secure_cookies,
+            domain=cookie_domain,
+            former=tuple(former_cookie_domains),
+        ),
     )
 
     _state_salt = "oauth-state"

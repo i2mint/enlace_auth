@@ -40,7 +40,7 @@ from __future__ import annotations
 
 import secrets
 import time
-from collections.abc import Callable, Iterable, MutableMapping
+from collections.abc import Callable, Iterable, MutableMapping, Sequence
 from contextlib import contextmanager
 from typing import Any, Optional, Union
 
@@ -204,6 +204,7 @@ def make_signup_router(
     session_max_age: int = 86400,
     secure_cookies: bool = True,
     cookie_domain: Optional[str] = None,
+    former_cookie_domains: Sequence[str] = (),
     public_base_url: Optional[str] = None,
     terms_version: Union[str, Callable[[], str], None] = None,
 ) -> APIRouter:
@@ -228,6 +229,8 @@ def make_signup_router(
         cookie_domain: ``[auth] cookie_domain`` (#94): the session cookie a
             verified code sets carries it, and ``next`` may name an ``https://``
             URL under it (see :mod:`enlace_auth.auth.cookie_policy`).
+        former_cookie_domains: what it was before; a sign-in ends the session
+            cookies left there.
         public_base_url: the origin put in mailed links. Without it the link is
             built from the request's ``Host``, which the requester controls.
         terms_version: stored on each account created, as the terms there were; or
@@ -270,7 +273,11 @@ def make_signup_router(
         cookie_name,
         signing_key=signing_key,
         max_age=session_max_age,
-        policy=CookiePolicy(secure=secure_cookies, domain=cookie_domain),
+        policy=CookiePolicy(
+            secure=secure_cookies,
+            domain=cookie_domain,
+            former=tuple(former_cookie_domains),
+        ),
     )
 
     def _safe_next(raw) -> str:
