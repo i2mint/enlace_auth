@@ -18,6 +18,7 @@ from enlace_auth.__main__ import (  # noqa: E402
 )
 from enlace_auth.auth import oauth_server  # noqa: E402
 from enlace_auth.auth.revocation import (  # noqa: E402
+    revoke_refresh_family,
     revoke_refresh_subject,
     revoked_family_key,
     subject_marker_key,
@@ -551,3 +552,21 @@ def test_the_list_says_that_it_may_not_read_all(tmp_path, capsys):
     finally:
         folder.chmod(0o700)
     assert "cannot be listed" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("odd", [["a", "list"], "text", 7, None])
+def test_a_family_is_ended_past_a_record_that_is_none(odd):
+    live = {"family": "f1", "email": EMAIL}
+    store = {"a": odd, "b": dict(live), "c": {**live, "family": "f2"}, "d": live}
+    assert revoke_refresh_family(store, "f1", reason="a test", tombstone_ttl=60) == 2
+    assert set(store) == {"a", "c", revoked_family_key("f1")}
+
+
+def test_a_family_is_ended_past_what_may_not_be_read_or_removed():
+    live = {"family": "f1", "email": EMAIL}
+    store = _Closed(a=dict(live), b=dict(live), c=dict(live), d=dict(live))
+    store.unread, store.unremoved = {"a"}, {"b"}
+    with pytest.raises(PermissionError) as refused:  # said, once the rest is done
+        revoke_refresh_family(store, "f1", reason="a test", tombstone_ttl=60)
+    assert refused.value.filename == "/store/a"
+    assert set(store) == {"a", "b", revoked_family_key("f1")}

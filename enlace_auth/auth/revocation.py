@@ -166,6 +166,9 @@ def revoke_refresh_family(
     records loses to a worker concurrently rotating the family (its successor is
     written after our scan). A positive marker cannot be raced -- the refresh
     grant refuses any record whose family carries one.
+
+    A record that cannot be read or removed does not keep the others: the ``OSError``
+    is raised when all the rest is done.
     """
     now = int(time.time()) if now is None else now
     refresh_store[revoked_family_key(family)] = {
@@ -174,18 +177,18 @@ def revoke_refresh_family(
         "exp": now + tombstone_ttl,
     }
     revoked = 0
+    failed: list[OSError] = []
     for key in every_key(refresh_store):
         try:
             record = refresh_store[key]
-        except KeyError:
-            continue
-        if (record or {}).get("family") != family:
-            continue  # (the marker itself carries no "family" key)
-        try:
-            del refresh_store[key]
-            revoked += 1
+            # (the marker itself carries no "family" key)
+            if isinstance(record, dict) and record.get("family") == family:
+                del refresh_store[key]
+                revoked += 1
         except KeyError:
             pass
+        except OSError as error:
+            failed.append(error)
     _logger.warning(
         "oauth: revoked refresh family %s (%d token(s)) — %s. %s",
         family,
@@ -195,6 +198,8 @@ def revoke_refresh_family(
         if revoked
         else "No token of it was found.",
     )
+    if failed:
+        raise failed[0]
     return revoked
 
 
