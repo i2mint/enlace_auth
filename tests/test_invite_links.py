@@ -392,3 +392,37 @@ def test_the_command_line_hands_a_blank_list_on(toml, capsys, monkeypatch, comma
         main()
     said = capsys.readouterr()
     assert exc.value.code == 1 and "blank" in said.err and not said.out
+
+
+# ----- a link needs the email step --------------------------------------
+
+NO_SENDER, OFF = "ENLACE_SMTP_HOST is not set", "email_code = false"
+
+
+@pytest.mark.parametrize(
+    ("host", "email_code", "said"),
+    [
+        (None, None, NO_SENDER),
+        (" ", None, NO_SENDER),
+        ("mail.example.com", False, OFF),
+        (None, False, OFF),
+        ("mail.example.com", None, None),
+        (None, True, None),
+    ],
+)
+def test_a_link_nobody_can_take_up_is_printed_with_a_warning(
+    toml, capsys, monkeypatch, host, email_code, said
+):
+    from enlace_auth.__main__ import invite_link
+
+    monkeypatch.delenv("ENLACE_SMTP_HOST", raising=False)
+    if host is not None:
+        monkeypatch.setenv("ENLACE_SMTP_HOST", host)
+    if email_code is not None:
+        with toml.open("a") as f:
+            f.write(f"[auth.signup]\nemail_code = {str(email_code).lower()}\n")
+    invite_link(base_url="https://x.example.org", toml=str(toml))
+    out, err = capsys.readouterr()
+    assert out.startswith("https://x.example.org/auth/login?next=/#invite=")
+    assert ("Warning" in err) == (said is not None)
+    assert said is None or said in err

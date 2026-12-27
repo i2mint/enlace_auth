@@ -880,6 +880,23 @@ def _build_can_register(
     return lambda email: policy.allows(email, None)
 
 
+def offers_email_step(signup, *, sends_mail: bool) -> bool:
+    """Whether the sign-in page offers "Continue with email", under *signup*
+    (``[auth.signup]``). A page never promises a mail that cannot be sent, unless told.
+
+    >>> from enlace_auth.config import SignupConfig
+    >>> offers_email_step(SignupConfig(), sends_mail=True)
+    True
+    >>> offers_email_step(SignupConfig(), sends_mail=False)
+    False
+    >>> offers_email_step(SignupConfig(email_code=True), sends_mail=False)
+    True
+    >>> offers_email_step(SignupConfig(email_code=False), sends_mail=True)
+    False
+    """
+    return sends_mail if signup.email_code is None else signup.email_code
+
+
 def _build_email_sender():
     """Build an SMTP email sender from ``ENLACE_SMTP_*`` env vars, or None.
 
@@ -1121,7 +1138,7 @@ def _wire_signup(
         public_base_url=_public_base_url(config, auth_cfg),
         terms_version=terms_version,
     )
-    offered = cfg.email_code is True or email_sender is not None
+    offered = offers_email_step(cfg, sends_mail=email_sender is not None)
 
     def login_page_extras(request, next_url: str) -> dict:
         if not offered:

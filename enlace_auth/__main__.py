@@ -1128,6 +1128,9 @@ def invite_link(
     club or class holder to hand out). It works for apps whose sign-up policy is
     'invite', expires, and is used up by the first account it creates.
 
+    It is taken up with "Continue with email" on the sign-in page. Where the platform
+    does not offer that step, the link is printed all the same, with a warning.
+
     Args:
         apps: Comma-separated app names, or ``*`` (default) for every app.
             A list that names none is refused.
@@ -1166,6 +1169,32 @@ def invite_link(
     print(
         f"\nSign-up from {', '.join(record['apps'])}, once, for {int(days)} days.",
         file=sys.stderr,
+    )
+    lacking = _why_no_email_step(auth.signup)
+    if lacking:
+        print(
+            f"Warning: {lacking}. A link is taken up with a code sent by email, so "
+            "nobody can use this one until the sign-in page offers that.",
+            file=sys.stderr,
+        )
+
+
+def _why_no_email_step(signup) -> Optional[str]:
+    """Why the sign-in page has no "Continue with email", or None when it has.
+
+    The server may be given its mail settings in an environment of its own, which this
+    command cannot see: then it says what it looked at.
+    """
+    from enlace_auth.plugin import offers_email_step
+
+    sends_mail = bool(os.environ.get("ENLACE_SMTP_HOST", "").strip())
+    if offers_email_step(signup, sends_mail=sends_mail):
+        return None
+    if signup.email_code is False:
+        return "[auth.signup] email_code = false: the sign-in page has no email step"
+    return (
+        "ENLACE_SMTP_HOST is not set where this command runs; if the server has none "
+        "either, its sign-in page has no email step"
     )
 
 
