@@ -581,6 +581,48 @@ def check_open_to_every_account(config: PlatformConfig) -> Iterable[Check]:
     ]
 
 
+def check_paths_claimed_twice(config: PlatformConfig) -> Iterable[Check]:
+    """Report every path that several apps claim, by a name or a route.
+
+    ``FAIL`` where the gate closes the path, ``WARN`` where one app's access holds for
+    all (:func:`enlace_auth.auth.middleware.paths_claimed_twice`).
+    """
+    from enlace_auth.auth.middleware import (
+        ADMIN_RULE,
+        CLOSED,
+        AccessRule,
+        paths_claimed_twice,
+        said_twice,
+    )
+    from enlace_auth.plugin import access_of, platform_admin_emails, prefixes_of
+
+    name = "paths_claimed_twice"
+    auth = coerce_auth_config(getattr(config, "auth", None))
+    if not auth.enabled:
+        return [Check(name, SKIP, "auth.enabled=false")]
+    rules = [
+        AccessRule(prefix=prefix, level=access_of(app), app_id=app.name)
+        for app in getattr(config, "apps", [])
+        for prefix in prefixes_of(app)
+    ]
+    if platform_admin_emails(auth, keep_unsafe=True):
+        rules.append(AccessRule("/_admin", "protected:user", ADMIN_RULE))
+    twice = paths_claimed_twice(
+        rules,
+        with_conditions=auth.conditions.rules if auth.conditions.enabled else (),
+    )
+    if not twice:
+        return [Check(name, PASS, "each path is one app's")]
+    return [
+        Check(
+            name,
+            FAIL if rule.level == CLOSED else WARN,
+            said_twice(path, rule, apps),
+        )
+        for path, (rule, apps) in twice.items()
+    ]
+
+
 def check_signup(config: PlatformConfig) -> Iterable[Check]:
     """Report a sign-up policy that is unsafe or cannot work.
 
@@ -713,6 +755,7 @@ static_checks = (
             check_admin_accounts,
             check_widened_spellings,
             check_open_to_every_account,
+            check_paths_claimed_twice,
             check_signup,
             check_cookie_domain_covers_public_host,
         ),
