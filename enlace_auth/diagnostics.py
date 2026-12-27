@@ -587,25 +587,28 @@ def check_paths_claimed_twice(config: PlatformConfig) -> Iterable[Check]:
     ``FAIL`` where the gate closes the path, ``WARN`` where one app's access holds for
     all (:func:`enlace_auth.auth.middleware.paths_claimed_twice`).
     """
-    from enlace.response_headers import app_mounts
-
     from enlace_auth.auth.middleware import (
+        ADMIN_RULE,
         CLOSED,
         AccessRule,
         paths_claimed_twice,
         said_twice,
     )
+    from enlace_auth.plugin import platform_admin_emails, prefixes_of
 
     name = "paths_claimed_twice"
     auth = coerce_auth_config(getattr(config, "auth", None))
     if not auth.enabled:
         return [Check(name, SKIP, "auth.enabled=false")]
+    rules = [
+        AccessRule(prefix=prefix, level=app.access, app_id=app.name, serves=serves)
+        for app in getattr(config, "apps", [])
+        for prefix, serves in prefixes_of(app).items()
+    ]
+    if platform_admin_emails(auth, keep_unsafe=True):
+        rules.append(AccessRule("/_admin", "protected:user", ADMIN_RULE))
     twice = paths_claimed_twice(
-        [
-            AccessRule(prefix=mount, level=app.access, app_id=app.name)
-            for app in getattr(config, "apps", [])
-            for mount in app_mounts(app)
-        ],
+        rules,
         with_conditions=auth.conditions.rules if auth.conditions.enabled else (),
     )
     if not twice:

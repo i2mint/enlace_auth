@@ -880,6 +880,52 @@ def _build_can_register(
     return lambda email: policy.allows(email, None)
 
 
+def _keeps_store(app) -> bool:
+    """Whether *app* gets a per-user store: a ``protected:user`` one, or by its word."""
+    from enlace_auth.stores.middleware import is_reserved_segment
+
+    if is_reserved_segment(app.name):
+        return False
+    return app.access == "protected:user" or getattr(app, "user_store", False) is True
+
+
+def _store_apart(app) -> Optional[str]:
+    """Where the per-user store of *app* is when that is not under the app itself.
+
+    It is served there wherever the app is, and whichever app has ``/api``; nothing else
+    is (StoreAndNothingElse).
+    """
+    if not _keeps_store(app) or app.route_prefix.rstrip("/") == f"/api/{app.name}":
+        return None
+    return f"/api/{app.name}/store"
+
+
+def _has_page(app) -> bool:
+    """Whether enlace may serve something of *app* under its name (compose.py)."""
+    if getattr(app, "page_from_package", None) is not None:
+        return True
+    return app.mode != "static" and bool(app.frontend_dir)
+
+
+def prefixes_of(app) -> dict[str, bool]:
+    """Every prefix that *app* has an access rule for (its route, its name, its store),
+    and whether something of it is served there.
+
+    >>> from types import SimpleNamespace as App
+    >>> bare = {"name": "a", "mode": "asgi", "frontend_dir": None}
+    >>> prefixes_of(App(**bare, route_prefix="/api/a", access="protected:user"))
+    {'/api/a': True, '/a': False}
+    >>> prefixes_of(App(**bare, route_prefix="/a", access="public", user_store=True))
+    {'/a': True, '/api/a/store': True}
+    """
+    prefixes = {app.route_prefix or "/": True}
+    prefixes.setdefault(f"/{app.name}", _has_page(app))
+    store = _store_apart(app)
+    if store:
+        prefixes[store] = True
+    return prefixes
+
+
 def _build_email_sender():
     """Build an SMTP email sender from ``ENLACE_SMTP_*`` env vars, or None.
 
@@ -1510,9 +1556,8 @@ def wire(parent: "FastAPI", config) -> None:
     email_sender = _build_email_sender()
 
     # Build access rules and shared-password lookup.
-    # Two rules per app: the API prefix (/api/{name}) AND the frontend prefix
-    # (/{name}) — otherwise browser requests to the frontend fall through to
-    # the middleware's deny-by-default clause (issue #7).
+    # A rule for each of an app's prefixes (prefixes_of): without one, a request
+    # falls through to the middleware's deny-by-default clause (issue #7).
     shared_hashes: dict[str, str] = {}
     access_rules: list[AccessRule] = []
     protected_user_apps: set[str] = set()
@@ -1538,9 +1583,7 @@ def wire(parent: "FastAPI", config) -> None:
                 "one of the saves; it gets no per-user store. Rename it.",
                 app.name,
             )
-        elif (
-            app.access == "protected:user" or getattr(app, "user_store", False) is True
-        ):
+        elif _keeps_store(app):
             # Apps with a per-user store: protected:user ones, and any app (public
             # included) that opts in with ``user_store = true``. Kept apart from
             # protected_user_apps, which the grants admin uses.
@@ -1557,43 +1600,19 @@ def wire(parent: "FastAPI", config) -> None:
             # Write the expansion back so enlace core's /_apps visibility check
             # (which reads app.allowed_users directly) agrees with the gate.
             app.allowed_users = list(allowed)
-        access_rules.append(
+        access_rules += [
             AccessRule(
-                prefix=app.route_prefix,
+                prefix=prefix,
                 level=app.access,
                 app_id=app.name,
                 shared_password_hash=h,
                 allowed_users=allowed,
+                serves=serves,
             )
-        )
-        frontend_prefix = f"/{app.name}"
-        if frontend_prefix != app.route_prefix:
-            access_rules.append(
-                AccessRule(
-                    prefix=frontend_prefix,
-                    level=app.access,
-                    app_id=app.name,
-                    shared_password_hash=h,
-                    allowed_users=allowed,
-                )
-            )
-
-        if (
-            app.name in store_apps
-            and app.route_prefix.rstrip("/") != f"/api/{app.name}"
-        ):
-            # Its per-user store is served there wherever the app itself is, and
-            # whichever app has ``/api``; nothing else is (StoreAndNothingElse).
+            for prefix, serves in prefixes_of(app).items()
+        ]
+        if _store_apart(app):
             stores_apart.append(app.name)
-            access_rules.append(
-                AccessRule(
-                    prefix=f"/api/{app.name}/store",
-                    level=app.access,
-                    app_id=app.name,
-                    shared_password_hash=h,
-                    allowed_users=allowed,
-                )
-            )
 
     # /_admin/* is admin-only when admin_emails is non-empty.
     if admin_emails:

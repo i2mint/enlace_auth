@@ -7,7 +7,8 @@ Runs before any mounted sub-app. Responsibilities:
    ``X-User-ID`` / ``X-Forwarded-User`` / similar.
 3. Resolve the access level for the request by longest-prefix match on the
    route prefix of each mounted app. Deny-by-default: an unmatched path is
-   treated as ``protected:user``.
+   treated as ``protected:user``. Where several apps claim one prefix, one rule holds,
+   or the path is closed: 403 for everybody (:func:`paths_claimed_twice`).
 4. For ``public`` / ``local``, pass through with ``user_id=None``.
 5. For ``protected:shared``, look for a per-app signed cookie; on failure
    return 401 (JSON) or redirect browsers to ``login_redirect_path``.
@@ -104,7 +105,7 @@ class AccessRule:
     """Auth policy for a single mount prefix."""
 
     prefix: str  # e.g. "/api/my_app" or "/my_app"
-    level: str  # "public" | "protected:shared" | "protected:user" | "local"
+    level: str  # "public" | "protected:shared" | "protected:user" | "local" | CLOSED
     app_id: str
     shared_password_hash: Optional[str] = None
     # Optional user whitelist (tuple for hashability). When non-empty, only
@@ -115,6 +116,9 @@ class AccessRule:
     # 403, "you are signed in, this is not for you". False: the same answer as
     # a signed-out one, a sign-in redirect / 401.
     deny_signed_in: bool = True
+    # Whether something of the app is served there. An app always has a rule for its
+    # name, also without a page.
+    serves: bool = True
 
 
 def _normalize_path(raw_path: str) -> Optional[str]:
@@ -196,7 +200,8 @@ def paths_claimed_twice(
     another app's name; which of the two serves the path is not known here. The one that
     asks something of a visitor (a sign-in, a password, a condition, which the apps in
     *with_conditions* have) decides for all. Where several do, none can speak for the
-    others: the path is :data:`CLOSED`. The platform's ``/_admin`` stays its own, and
+    others: the path is :data:`CLOSED`, unless one alone serves anything there. The
+    platform's ``/_admin`` stays its own, and
     its public root gives way to an app that is served there.
 
     >>> free = AccessRule("/a", "public", "a")
@@ -222,9 +227,12 @@ def paths_claimed_twice(
             for r in claims
             if r.level not in ("public", "local") or r.app_id in conditional
         ]
+        if len({r.app_id for r in asking if r.serves}) == 1:
+            asking = [r for r in asking if r.serves]
         own = [r for r in claims if r.app_id == ADMIN_RULE]
         if own or len({r.app_id for r in asking}) < 2:
-            holds = replace((own or asking or claims)[0], prefix=path)
+            first = min(own or asking or claims, key=lambda r: r.app_id)
+            holds = replace(first, prefix=path)
         else:
             holds = AccessRule(prefix=path, level=CLOSED, app_id=apps[0])
         twice[path] = holds, apps
@@ -233,14 +241,20 @@ def paths_claimed_twice(
 
 def said_twice(path: str, rule: AccessRule, apps: Iterable[str]) -> str:
     """A path of :func:`paths_claimed_twice`, for the log and for ``enlace doctor``."""
+    movable = [repr(app) for app in apps if app != ADMIN_RULE]
+    if rule.app_id == ADMIN_RULE:
+        return (
+            f"{path} is the platform's own, and {' and '.join(movable)} claims it too: "
+            "give it another route"
+        )
     holds = (
         "it is closed"
         if rule.level == CLOSED
         else f"the access of {rule.app_id!r} holds there"
     )
     return (
-        f"{path} is claimed by {' and '.join(map(repr, apps))}, so {holds}: give one "
-        "of them another route or name"
+        f"{path} is claimed by {' and '.join(movable)}, so {holds}: give one of them "
+        "another route or name"
     )
 
 
@@ -522,12 +536,13 @@ class PlatformAuthMiddleware:
         has_link_preview: Optional[Callable[[str], bool]] = None,
     ):
         self.app = app
-        claimed = list(access_rules)
+        claimed = [replace(r, prefix=_bare(r.prefix)) for r in access_rules]
         twice = paths_claimed_twice(
             claimed, with_conditions=getattr(conditions, "apps", ())
         )
         for path, (rule, apps) in twice.items():
-            _logger.error("enlace_auth: %s", said_twice(path, rule, apps))
+            level = logging.ERROR if rule.level == CLOSED else logging.WARNING
+            _logger.log(level, "enlace_auth: %s", said_twice(path, rule, apps))
         self._rules = [r for r in claimed if _bare(r.prefix) not in twice]
         self._rules += [rule for rule, _apps in twice.values()]
         self._sessions = session_store
@@ -774,7 +789,7 @@ class PlatformAuthMiddleware:
                 await _reject_websocket(send)
             else:
                 body = {"detail": "This page is not available", "auth": CLOSED}
-                await _send_json_response(send, 503, body)
+                await _send_json_response(send, 403, body)
             return
 
         cookies = _get_cookies(scope)
