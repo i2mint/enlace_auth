@@ -105,6 +105,9 @@ records loses to a worker concurrently rotating the family (its successor is
 written after our scan). A positive marker cannot be raced – the refresh
 grant refuses any record whose family carries one.
 
+A record that cannot be read or removed does not stop the others from being
+removed: the first `OSError` is raised at the end.
+
 * **Return type:**
   [`int`](https://docs.python.org/3/builtins/functions.html#int)
 

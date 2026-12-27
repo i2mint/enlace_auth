@@ -1,32 +1,32 @@
 {
   "schema_version": 1,
-  "built_at": "2026-12-27T06:34:25Z",
+  "built_at": "2026-12-27T07:22:03Z",
   "package": {
     "name": "enlace_auth",
-    "version": "0.1.146",
+    "version": "0.1.147",
     "display_name": "enlace_auth",
     "source": "pyproject.toml"
   },
   "git": {
     "available": true,
-    "commit": "18e5640000465f36400dc7cf7cc44650b891dfd6",
-    "short_commit": "18e5640",
+    "commit": "fd9c99c752760c82f623055badad110658e4cf33",
+    "short_commit": "fd9c99c",
     "branch": "main",
     "tags": [],
     "dirty": false,
     "remote_url": "https://github.com/i2mint/enlace_auth",
-    "commit_url": "https://github.com/i2mint/enlace_auth/commit/18e5640000465f36400dc7cf7cc44650b891dfd6",
+    "commit_url": "https://github.com/i2mint/enlace_auth/commit/fd9c99c752760c82f623055badad110658e4cf33",
     "error": null
   },
   "ci": {
     "provider": "github",
     "repository": "i2mint/enlace_auth",
-    "sha": "18e5640000465f36400dc7cf7cc44650b891dfd6",
+    "sha": "fd9c99c752760c82f623055badad110658e4cf33",
     "sha_in_history": true,
     "ref": "refs/heads/main",
     "ref_name": "main",
-    "run_id": "52068799428",
-    "run_url": "https://github.com/i2mint/enlace_auth/actions/runs/52068799428",
+    "run_id": "52073593958",
+    "run_url": "https://github.com/i2mint/enlace_auth/actions/runs/52073593958",
     "server_url": "https://github.com"
   },
   "tools": {
@@ -60,11 +60,11 @@
   },
   "pypi": {
     "checked": true,
-    "latest": "0.1.146",
+    "latest": "0.1.147",
     "relation": "same",
     "error": null
   },
-  "reproduce": "git clone https://github.com/i2mint/enlace_auth && cd enlace_auth\ngit checkout 18e5640000465f36400dc7cf7cc44650b891dfd6\npip install \"epythet==0.2.32\"\nepythet quickstart . --ignore tests/ scrap/ examples/",
+  "reproduce": "git clone https://github.com/i2mint/enlace_auth && cd enlace_auth\ngit checkout fd9c99c752760c82f623055badad110658e4cf33\npip install \"epythet==0.2.32\"\nepythet quickstart . --ignore tests/ scrap/ examples/",
   "warnings": [],
   "alignment": {
     "aligned": true,
