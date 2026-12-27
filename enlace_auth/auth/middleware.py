@@ -116,9 +116,6 @@ class AccessRule:
     # 403, "you are signed in, this is not for you". False: the same answer as
     # a signed-out one, a sign-in redirect / 401.
     deny_signed_in: bool = True
-    # Whether something of the app is served there. An app always has a rule for its
-    # name, also without a page.
-    serves: bool = True
 
 
 def _normalize_path(raw_path: str) -> Optional[str]:
@@ -200,8 +197,7 @@ def paths_claimed_twice(
     another app's name; which of the two serves the path is not known here. The one that
     asks something of a visitor (a sign-in, a password, a condition, which the apps in
     *with_conditions* have) decides for all. Where several do, none can speak for the
-    others: the path is :data:`CLOSED`, unless one alone serves anything there. The
-    platform's ``/_admin`` stays its own, and
+    others: the path is :data:`CLOSED`. The platform's ``/_admin`` stays its own, and
     its public root gives way to an app that is served there.
 
     >>> free = AccessRule("/a", "public", "a")
@@ -227,8 +223,6 @@ def paths_claimed_twice(
             for r in claims
             if r.level not in ("public", "local") or r.app_id in conditional
         ]
-        if len({r.app_id for r in asking if r.serves}) == 1:
-            asking = [r for r in asking if r.serves]
         own = [r for r in claims if r.app_id == ADMIN_RULE]
         if own or len({r.app_id for r in asking}) < 2:
             first = min(own or asking or claims, key=lambda r: r.app_id)

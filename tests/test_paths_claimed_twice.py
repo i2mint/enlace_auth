@@ -36,13 +36,6 @@ def _no_admin(monkeypatch):
     monkeypatch.delenv("ENLACE_ADMIN_EMAILS", raising=False)
 
 
-def _page(tmp_path) -> str:
-    """The line of an ``app.toml`` that gives the app a page, at its name."""
-    (tmp_path / "page").mkdir()
-    (tmp_path / "page" / "index.html").write_text("a page")
-    return f"frontend_dir = {str(tmp_path / 'page')!r}\n"
-
-
 def _client(tmp_path, monkeypatch, two: str, other: str, *, named: str = "zed"):
     """An app ``two``, and one at ``route = "/two"``, before or after it by name."""
     platform = _platform(tmp_path, monkeypatch, {"two": two}, external={named: other})
@@ -77,7 +70,7 @@ def test_the_list_of_the_app_that_asks_holds(tmp_path, monkeypatch):
 
 
 def test_where_both_ask_nobody_goes_in(tmp_path, monkeypatch, caplog):
-    client = _client(tmp_path, monkeypatch, USER + _page(tmp_path), AT_TWO + USER)
+    client = _client(tmp_path, monkeypatch, USER, AT_TWO + USER)
     with caplog.at_level(logging.ERROR, "enlace_auth.middleware"):
         signed_out = client.get("/two/x", headers={"accept": "text/html"})
     _sign_in(client)
@@ -89,13 +82,6 @@ def test_where_both_ask_nobody_goes_in(tmp_path, monkeypatch, caplog):
     assert client.get("/api/two/edit").status_code == 401  # for whoever signed in
     said = " ".join(r.getMessage() for r in caplog.records)
     assert "/two is claimed by 'two' and 'zed', so it is closed" in said
-
-
-def test_an_app_that_serves_nothing_there_closes_nothing(tmp_path, monkeypatch):
-    client = _client(tmp_path, monkeypatch, USER, AT_TWO + USER)
-    assert client.get("/two/x").status_code == 401
-    _sign_in(client)
-    assert client.get("/two/x").status_code in (502, 503, 504)  # it was asked
 
 
 def test_an_empty_route_is_the_root(tmp_path, monkeypatch):
@@ -247,7 +233,6 @@ def _config(tmp_path, *, auth=None, **tomls):
     ],
 )
 def test_the_doctor_names_the_path_and_the_apps(tmp_path, two, zed, status, says):
-    two += _page(tmp_path)
     (check,) = check_paths_claimed_twice(_config(tmp_path, two=two, zed=zed))
     assert check.status == status and says in check.detail
     if status != PASS:
@@ -277,14 +262,18 @@ def test_the_doctor_and_the_gate_look_at_the_same_paths(
     assert check.detail in caplog.text
 
 
-def test_the_doctor_passes_over_a_name_without_a_page(tmp_path):
-    (check,) = check_paths_claimed_twice(_config(tmp_path, two=USER, zed=AT_TWO + USER))
-    assert check.status == WARN and "the access of 'zed' holds" in check.detail
+def test_the_doctor_knows_that_a_group_asks_for_a_sign_in(tmp_path):
+    """Such an app is held to ``protected:user``, whatever its ``access`` says."""
+    two = PUBLIC + 'allowed_users = ["@admins"]\n'
+    config = _config(tmp_path, two=two, zed=AT_TWO + USER)
+    (check,) = check_paths_claimed_twice(config)
+    assert check.status == FAIL and "/two is claimed" in check.detail
+    assert [app.access for app in config.apps] == ["public", "protected:user"]
 
 
 def test_the_doctor_counts_an_app_with_conditions_as_one_that_asks(tmp_path):
     rules = {name: {"requires": []} for name in ("two", "zed")}
-    two = PUBLIC + _page(tmp_path)
+    two = PUBLIC
     config = _config(tmp_path, two=two, zed=AT_TWO + PUBLIC)
     (check,) = check_paths_claimed_twice(config)
     assert check.status == WARN

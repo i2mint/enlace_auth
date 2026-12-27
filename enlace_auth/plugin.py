@@ -652,6 +652,19 @@ def platform_features_of(config, auth_cfg, *, resolvers, rules=(), grants=None):
     )
 
 
+def access_of(app) -> str:
+    """The access level that the gate holds *app* to, which may be more than it says.
+
+    >>> from types import SimpleNamespace as App
+    >>> access_of(App(access="public", allowed_users=["@admins"]))
+    'protected:user'
+    >>> access_of(App(access="public", allowed_users=["ann@example.com"]))
+    'public'
+    """
+    named = getattr(app, "allowed_users", None) or ()
+    return "protected:user" if any(map(is_group_ref, named)) else app.access
+
+
 def _require_user_gate_for_admins_alias(app) -> None:
     """Make an app that names :data:`ADMINS_ALIAS` (or any ``@group``) protected:user.
 
@@ -662,10 +675,8 @@ def _require_user_gate_for_admins_alias(app) -> None:
     -- failing closed -- rather than silently served to everyone. Refusing to
     start would take every other app down with it.
     """
-    refs = [e for e in getattr(app, "allowed_users", None) or () if is_group_ref(e)]
-    if not refs:
-        return
-    if app.access != "protected:user":
+    if app.access != access_of(app):
+        refs = [e for e in app.allowed_users if is_group_ref(e)]
         _logger.error(
             "enlace_auth: app %r lists %r in allowed_users but has access=%r, "
             "where allowed_users is not enforced; treating it as "
@@ -674,7 +685,7 @@ def _require_user_gate_for_admins_alias(app) -> None:
             refs[0],
             app.access,
         )
-        app.access = "protected:user"
+        app.access = access_of(app)
 
 
 def app_csrf_prefixes(app) -> list[str]:
@@ -886,7 +897,9 @@ def _keeps_store(app) -> bool:
 
     if is_reserved_segment(app.name):
         return False
-    return app.access == "protected:user" or getattr(app, "user_store", False) is True
+    return (
+        access_of(app) == "protected:user" or getattr(app, "user_store", False) is True
+    )
 
 
 def _store_apart(app) -> Optional[str]:
@@ -900,30 +913,21 @@ def _store_apart(app) -> Optional[str]:
     return f"/api/{app.name}/store"
 
 
-def _has_page(app) -> bool:
-    """Whether enlace may serve something of *app* under its name (compose.py)."""
-    if getattr(app, "page_from_package", None) is not None:
-        return True
-    return app.mode != "static" and bool(app.frontend_dir)
+def prefixes_of(app) -> list[str]:
+    """Every prefix that *app* has an access rule for: its route, its name, its store.
 
-
-def prefixes_of(app) -> dict[str, bool]:
-    """Every prefix that *app* has an access rule for (its route, its name, its store),
-    and whether something of it is served there.
+    Its name counts also where it has no page: other things of it may be served there.
 
     >>> from types import SimpleNamespace as App
-    >>> bare = {"name": "a", "mode": "asgi", "frontend_dir": None}
-    >>> prefixes_of(App(**bare, route_prefix="/api/a", access="protected:user"))
-    {'/api/a': True, '/a': False}
-    >>> prefixes_of(App(**bare, route_prefix="/a", access="public", user_store=True))
-    {'/a': True, '/api/a/store': True}
+    >>> prefixes_of(App(name="a", route_prefix="/api/a", access="protected:user"))
+    ['/api/a', '/a']
+    >>> prefixes_of(App(name="a", route_prefix="/a", access="public", user_store=True))
+    ['/a', '/api/a/store']
     """
-    prefixes = {app.route_prefix or "/": True}
-    prefixes.setdefault(f"/{app.name}", _has_page(app))
-    store = _store_apart(app)
-    if store:
-        prefixes[store] = True
-    return prefixes
+    prefixes = [app.route_prefix or "/", f"/{app.name}"]
+    if store := _store_apart(app):
+        prefixes.append(store)
+    return list(dict.fromkeys(prefixes))
 
 
 def _build_email_sender():
@@ -1607,9 +1611,8 @@ def wire(parent: "FastAPI", config) -> None:
                 app_id=app.name,
                 shared_password_hash=h,
                 allowed_users=allowed,
-                serves=serves,
             )
-            for prefix, serves in prefixes_of(app).items()
+            for prefix in prefixes_of(app)
         ]
         if _store_apart(app):
             stores_apart.append(app.name)

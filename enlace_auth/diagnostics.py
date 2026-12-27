@@ -594,16 +594,16 @@ def check_paths_claimed_twice(config: PlatformConfig) -> Iterable[Check]:
         paths_claimed_twice,
         said_twice,
     )
-    from enlace_auth.plugin import platform_admin_emails, prefixes_of
+    from enlace_auth.plugin import access_of, platform_admin_emails, prefixes_of
 
     name = "paths_claimed_twice"
     auth = coerce_auth_config(getattr(config, "auth", None))
     if not auth.enabled:
         return [Check(name, SKIP, "auth.enabled=false")]
     rules = [
-        AccessRule(prefix=prefix, level=app.access, app_id=app.name, serves=serves)
+        AccessRule(prefix=prefix, level=access_of(app), app_id=app.name)
         for app in getattr(config, "apps", [])
-        for prefix, serves in prefixes_of(app).items()
+        for prefix in prefixes_of(app)
     ]
     if platform_admin_emails(auth, keep_unsafe=True):
         rules.append(AccessRule("/_admin", "protected:user", ADMIN_RULE))
