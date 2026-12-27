@@ -25,7 +25,8 @@ the platform serves: an outside service on a sibling subdomain would see it.
 
 The cookies of a domain the setting named before (``[auth] former_cookie_domains``) are
 older than the ones set now, so a browser sends them first, and the gate reads the
-first. Signing in and signing out therefore end them too:
+first. Signing in and signing out therefore end them too. A host can do that only for a
+domain it is on, so one below the domain in use is refused (:func:`former_problem`):
 
 >>> p = CookiePolicy(secure=False, former=("apps.example.com",))
 >>> for header in p.set_headers("s", "v", max_age=60, host="a.apps.example.com"):
@@ -37,7 +38,7 @@ s=v; Path=/; HttpOnly; Max-Age=60; SameSite=Lax
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Iterable, Optional
 from urllib.parse import urlsplit
 
@@ -50,6 +51,26 @@ _HOST = re.compile(
     r"^(?=.{1,253}$)[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*$"
 )
 _PORT = re.compile(r"^[0-9]{1,5}$")
+
+
+def former_problem(former: str, domain: Optional[str]) -> Optional[str]:
+    """Why *former* cannot be a former domain once *domain* is in use, or None.
+
+    People sign in on *domain*, and a browser takes no word from there about a cookie of
+    a host below it.
+
+    >>> former_problem("apps.example.com", None)
+    >>> former_problem("example.com", "apps.example.com")
+    >>> former_problem("apps.example.com", "example.com")[:51]
+    "'apps.example.com' is below cookie_domain 'example."
+    """
+    if former == domain or not host_within(former, domain):
+        return None
+    return (
+        f"{former!r} is below cookie_domain {domain!r}, where people sign in: a "
+        "browser does not let that host end the cookies left there. Give "
+        "session_cookie_name a new value instead, and everybody signs in once more"
+    )
 
 
 def cookie_domain_problem(domain: str) -> Optional[str]:
@@ -266,11 +287,13 @@ class CookiePolicy:
 
         One from before ``cookie_domain`` was set never reaches the apps' own hosts.
         The signed *value* stays as it is, so its age does too. Off the domain, or
-        with none set, there is nothing to do.
+        with none set, there is nothing to do. Nobody signs in here, so a cookie of a
+        former domain stays: elsewhere on it, it is what keeps its holder signed in.
         """
         host = request_host(request.headers)
         if self.domain_for(host):
-            self.set_cookie(response, name, value, max_age=max_age, host=host)
+            here = replace(self, former=())
+            here.set_cookie(response, name, value, max_age=max_age, host=host)
 
     def clear_cookie(
         self, response, name: str, *, path: str = "/", also: Iterable[str] = ()

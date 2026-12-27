@@ -6,6 +6,8 @@ them first, as the older ones. Signing in and signing out end them.
 
 from __future__ import annotations
 
+import re
+from importlib import import_module
 from urllib.parse import urlsplit
 
 import pytest
@@ -27,6 +29,7 @@ from tests.test_cookie_domain import (  # noqa: F401
 )
 
 WIDER = "example.com"
+CHILD = f"a.{DOMAIN}"
 
 
 def _changed(platform, **now):  # noqa: F811
@@ -49,7 +52,7 @@ def _sessions_of(browser) -> list[tuple]:
     return [key[1:] for key in browser.jar if key[0] == "enlace_session"]
 
 
-@pytest.mark.parametrize("now", [{}, {"cookie_domain": WIDER}])
+@pytest.mark.parametrize("now", [{}, {"cookie_domain": CHILD}])
 @pytest.mark.parametrize("start", [PARENT, APP_HOST])
 def test_a_new_sign_in_holds_past_a_dead_cookie_of_the_former_domain(
     platform,  # noqa: F811
@@ -61,7 +64,8 @@ def test_a_new_sign_in_holds_past_a_dead_cookie_of_the_former_domain(
     browser = _Browser(make)
     browser.keep(f"enlace_session=dead; Path=/; Domain={DOMAIN}", host)
     _keep(browser, _login(make(base_url=start)), host)
-    assert _sessions_of(browser) == [(now.get("cookie_domain", f"only:{host}"), "/")]
+    place = CHILD if now and host == CHILD else f"only:{host}"
+    assert _sessions_of(browser) == [(place, "/")]
     where, answer = browser.visit(f"{start}/api/priv/page")
     assert (where, answer.status_code) == (f"{start}/api/priv/page", 200)
 
@@ -84,14 +88,43 @@ def test_signing_out_ends_the_cookie_of_the_former_domain(platform):  # noqa: F8
     assert _sessions_of(browser) == []
 
 
-def test_a_session_that_moves_to_the_new_domain_leaves_the_former(
+def test_opening_a_page_on_the_new_domain_signs_nobody_out_elsewhere(
     platform,  # noqa: F811
 ):
-    browser = _Browser(_changed(platform, cookie_domain=WIDER))
+    browser = _Browser(_changed(platform, cookie_domain=CHILD))
     _keep(browser, _login(platform()), DOMAIN)
-    where, answer = browser.visit(f"{PARENT}/auth/login?next=/api/priv/page")
-    assert (where, answer.status_code) == (f"{PARENT}/api/priv/page", 200)
-    assert _sessions_of(browser) == [(WIDER, "/")]
+    for host in (APP_HOST, PARENT):
+        where, answer = browser.visit(f"{host}/auth/login?next=/api/priv/page")
+        assert (where, answer.status_code) == (f"{host}/api/priv/page", 200)
+    assert set(_sessions_of(browser)) == {(DOMAIN, "/"), (CHILD, "/")}
+
+
+def test_a_sign_in_ends_the_cookies_of_every_former_domain(platform):  # noqa: F811
+    client = _changed(platform, former_cookie_domains=[DOMAIN, WIDER])()
+    *clears, _new = _session_cookies(_login(client))
+    assert [c.partition("; Domain=")[2] for c in clears] == [DOMAIN, WIDER]
+    assert all("Max-Age=0" in c for c in clears)
+
+
+def test_deleting_an_account_ends_the_cookie_of_the_former_domain(
+    platform,  # noqa: F811
+    monkeypatch,
+):
+    mails = []
+    monkeypatch.setattr(
+        import_module("enlace_auth.plugin"),  # the name in the package is a function
+        "_build_email_sender",
+        lambda: lambda **mail: mails.append(mail["body"]),
+    )
+    client = _changed(platform)(signup={"default": "open"})
+    _login(client)
+    headers = _csrf(client)
+    started = client.post("/auth/account/delete/start", headers=headers)
+    assert started.status_code == 202, started.text
+    code = re.search(r"\b\d{6}\b", mails[-1])[0]
+    r = client.post("/auth/account/delete", json={"code": code}, headers=headers)
+    assert r.status_code == 200, r.text
+    assert any(c.endswith(f"Domain={DOMAIN}") for c in _session_cookies(r))
 
 
 def test_a_shared_password_ends_the_former_pass_too(platform):  # noqa: F811
@@ -159,3 +192,10 @@ def test_each_place_is_cleared_once():
 def test_a_malformed_former_domain_is_refused_at_load(bad):
     with pytest.raises(ValueError, match="former_cookie_domains"):
         AuthConfig(former_cookie_domains=[DOMAIN, bad])
+
+
+def test_a_former_domain_below_the_one_in_use_is_refused_at_load():
+    with pytest.raises(ValueError, match="session_cookie_name"):
+        AuthConfig(cookie_domain=WIDER, former_cookie_domains=[DOMAIN])
+    for domain in (None, CHILD, DOMAIN, "other.example.org"):
+        AuthConfig(cookie_domain=domain, former_cookie_domains=[DOMAIN])
