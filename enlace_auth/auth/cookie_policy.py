@@ -69,7 +69,8 @@ def former_problem(former: str, domain: Optional[str]) -> Optional[str]:
     return (
         f"{former!r} is below cookie_domain {domain!r}, where people sign in: a "
         "browser does not let that host end the cookies left there. Give "
-        "session_cookie_name a new value instead, and everybody signs in once more"
+        "session_cookie_name a new value instead; everybody with an account signs in "
+        "once more"
     )
 
 

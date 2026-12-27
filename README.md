@@ -162,7 +162,7 @@ The cookies left there are older than the new ones, and a browser sends the olde
 
 Take the line out once `session_max_age_seconds` (the value from before, if you lowered it too) have passed since the restart with the new setting: none of those cookies is left then.
 
-A domain below the new one (`apps.example.com` when `cookie_domain` becomes `example.com`) is refused at the start: people sign in on the new one, and a browser does not let it end a cookie of a host below it. Give `session_cookie_name` a new value instead; everybody signs in once more.
+A domain below the new one (`apps.example.com` when `cookie_domain` becomes `example.com`) is refused at the start: people sign in on the new one, and a browser does not let it end a cookie of a host below it. Give `session_cookie_name` a new value instead; everybody with an account signs in once more. The cookie of a shared password keeps its name: an old one goes on opening its app until it expires, or, once the password is changed, until the next page visit that refuses it.
 
 ### Self-service sign-up
 
