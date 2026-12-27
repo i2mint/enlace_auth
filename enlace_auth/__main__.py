@@ -1128,8 +1128,8 @@ def invite_link(
     club or class holder to hand out). It works for apps whose sign-up policy is
     'invite', expires, and is used up by the first account it creates.
 
-    It is taken up with "Continue with email" on the sign-in page. Where the platform
-    does not offer that step, the link is printed all the same, with a warning.
+    It is taken up with "Continue with email" on the sign-in page. Where that seems not
+    to work (no mail server, or no such step), the link is printed with a warning.
 
     Args:
         apps: Comma-separated app names, or ``*`` (default) for every app.
@@ -1170,31 +1170,44 @@ def invite_link(
         f"\nSign-up from {', '.join(record['apps'])}, once, for {int(days)} days.",
         file=sys.stderr,
     )
-    lacking = _why_no_email_step(auth.signup)
+    lacking = _why_no_code_arrives(auth)
     if lacking:
-        print(
-            f"Warning: {lacking}. A link is taken up with a code sent by email, so "
-            "nobody can use this one until the sign-in page offers that.",
-            file=sys.stderr,
-        )
+        warning = f"Warning: a link is taken up with an emailed code. {lacking}"
+        print(warning, file=sys.stderr)
 
 
-def _why_no_email_step(signup) -> Optional[str]:
-    """Why the sign-in page has no "Continue with email", or None when it has.
+def _why_no_code_arrives(auth) -> Optional[str]:
+    """Why nobody would get the emailed code that a link needs, and what to do; None
+    when they would.
 
     The server may be given its mail settings in an environment of its own, which this
     command cannot see: then it says what it looked at.
     """
-    from enlace_auth.plugin import offers_email_step
+    from enlace_auth.plugin import mail_host, offers_email_step
 
-    sends_mail = bool(os.environ.get("ENLACE_SMTP_HOST", "").strip())
-    if offers_email_step(signup, sends_mail=sends_mail):
-        return None
+    signup = auth.signup
+    if not auth.enabled:
+        return (
+            "Nobody can use this one: in the settings this command read, [auth] is not "
+            "enabled, so there is no sign-in page. Is it the right file (--toml)?"
+        )
     if signup.email_code is False:
-        return "[auth.signup] email_code = false: the sign-in page has no email step"
+        return (
+            "Nobody can use this one until [auth.signup] email_code = false is taken "
+            "out: with it, the sign-in page has no email step."
+        )
+    if mail_host():
+        return None
+    offered = offers_email_step(signup, sends_mail=False)
     return (
-        "ENLACE_SMTP_HOST is not set where this command runs; if the server has none "
-        "either, its sign-in page has no email step"
+        "ENLACE_SMTP_HOST is not set where this command runs. If the server has it, "
+        "all is well. If not, nobody can use this link until the server is given the "
+        "ENLACE_SMTP_* settings: "
+        + (
+            "the codes reach only its log."
+            if offered
+            else "its sign-in page has no email step."
+        )
     )
 
 

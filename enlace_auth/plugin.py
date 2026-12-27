@@ -897,6 +897,11 @@ def offers_email_step(signup, *, sends_mail: bool) -> bool:
     return sends_mail if signup.email_code is None else signup.email_code
 
 
+def mail_host() -> str:
+    """The mail server that the environment names, or ""."""
+    return os.environ.get("ENLACE_SMTP_HOST", "").strip()
+
+
 def _build_email_sender():
     """Build an SMTP email sender from ``ENLACE_SMTP_*`` env vars, or None.
 
@@ -906,7 +911,7 @@ def _build_email_sender():
     ``ENLACE_SMTP_PORT`` (587), ``ENLACE_SMTP_USER``, ``ENLACE_SMTP_PASSWORD``,
     ``ENLACE_SMTP_FROM``, ``ENLACE_SMTP_TLS`` (``0`` to disable STARTTLS).
     """
-    host = os.environ.get("ENLACE_SMTP_HOST", "").strip()
+    host = mail_host()
     if not host:
         return None
     from enlace_auth.auth.email import make_smtp_sender

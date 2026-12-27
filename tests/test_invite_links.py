@@ -396,18 +396,21 @@ def test_the_command_line_hands_a_blank_list_on(toml, capsys, monkeypatch, comma
 
 # ----- a link needs the email step --------------------------------------
 
-NO_SENDER, OFF = "ENLACE_SMTP_HOST is not set", "email_code = false"
+NO_SENDER = "ENLACE_SMTP_HOST is not set where this command runs. If the server has it"
+NO_STEP, ONLY_LOG = "no email step", "the codes reach only its log"
+OFF = "until [auth.signup] email_code = false is taken out"
 
 
 @pytest.mark.parametrize(
     ("host", "email_code", "said"),
     [
-        (None, None, NO_SENDER),
-        (" ", None, NO_SENDER),
-        ("mail.example.com", False, OFF),
-        (None, False, OFF),
-        ("mail.example.com", None, None),
-        (None, True, None),
+        (None, None, [NO_SENDER, NO_STEP]),
+        (" ", None, [NO_SENDER, NO_STEP]),
+        (None, True, [NO_SENDER, ONLY_LOG]),
+        ("mail.example.com", False, [OFF]),
+        (None, False, [OFF]),
+        ("mail.example.com", None, []),
+        ("mail.example.com", True, []),
     ],
 )
 def test_a_link_nobody_can_take_up_is_printed_with_a_warning(
@@ -424,5 +427,18 @@ def test_a_link_nobody_can_take_up_is_printed_with_a_warning(
     invite_link(base_url="https://x.example.org", toml=str(toml))
     out, err = capsys.readouterr()
     assert out.startswith("https://x.example.org/auth/login?next=/#invite=")
-    assert ("Warning" in err) == (said is not None)
-    assert said is None or said in err
+    assert ("Warning" in err) == bool(said)
+    assert all(words in err for words in said)
+
+
+def test_a_link_for_a_platform_without_sign_in_is_printed_with_a_warning(
+    tmp_path, capsys, monkeypatch
+):
+    from enlace_auth.__main__ import invite_link
+
+    monkeypatch.setenv("ENLACE_SMTP_HOST", "mail.example.com")
+    toml = tmp_path / "platform.toml"
+    toml.write_text(f'[auth.stores]\npath = "{tmp_path / "platform"}"\n')
+    invite_link(base_url="https://x.example.org", toml=str(toml))
+    out, err = capsys.readouterr()
+    assert "#invite=" in out and "[auth] is not enabled" in err

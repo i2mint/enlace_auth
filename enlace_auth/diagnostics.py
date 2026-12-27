@@ -611,7 +611,7 @@ def check_signup(config: PlatformConfig) -> Iterable[Check]:
         )
     default = auth.signup_default()
     modes = {default} | {m for a, m in cfg.apps.items() if a in names}
-    from enlace_auth.plugin import read_email_list
+    from enlace_auth.plugin import mail_host, read_email_list
 
     has_list = bool(cfg.allowlist) or bool(
         read_email_list(auth.registration_allowlist_env)
@@ -640,7 +640,7 @@ def check_signup(config: PlatformConfig) -> Iterable[Check]:
     # The exposure check above holds even with email_code off: an OAuth first
     # sign-in still follows the default policy.
     if "open" in modes and cfg.email_code is not False:
-        if not os.environ.get("ENLACE_SMTP_HOST", "").strip():
+        if not mail_host():
             out.append(
                 Check(
                     "signup_sender",
