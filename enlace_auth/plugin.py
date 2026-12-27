@@ -891,6 +891,28 @@ def _build_can_register(
     return lambda email: policy.allows(email, None)
 
 
+def offers_email_step(signup, *, sends_mail: bool) -> bool:
+    """Whether the sign-in page offers "Continue with email", under *signup*
+    (``[auth.signup]``). A page never promises a mail that cannot be sent, unless told.
+
+    >>> from enlace_auth.config import SignupConfig
+    >>> offers_email_step(SignupConfig(), sends_mail=True)
+    True
+    >>> offers_email_step(SignupConfig(), sends_mail=False)
+    False
+    >>> offers_email_step(SignupConfig(email_code=True), sends_mail=False)
+    True
+    >>> offers_email_step(SignupConfig(email_code=False), sends_mail=True)
+    False
+    """
+    return sends_mail if signup.email_code is None else signup.email_code
+
+
+def mail_host() -> str:
+    """The mail server that the environment names, or ""."""
+    return os.environ.get("ENLACE_SMTP_HOST", "").strip()
+
+
 def _keeps_store(app) -> bool:
     """Whether *app* gets a per-user store: a ``protected:user`` one, or by its word."""
     from enlace_auth.stores.middleware import is_reserved_segment
@@ -939,7 +961,7 @@ def _build_email_sender():
     ``ENLACE_SMTP_PORT`` (587), ``ENLACE_SMTP_USER``, ``ENLACE_SMTP_PASSWORD``,
     ``ENLACE_SMTP_FROM``, ``ENLACE_SMTP_TLS`` (``0`` to disable STARTTLS).
     """
-    host = os.environ.get("ENLACE_SMTP_HOST", "").strip()
+    host = mail_host()
     if not host:
         return None
     from enlace_auth.auth.email import make_smtp_sender
@@ -1171,7 +1193,7 @@ def _wire_signup(
         public_base_url=_public_base_url(config, auth_cfg),
         terms_version=terms_version,
     )
-    offered = cfg.email_code is True or email_sender is not None
+    offered = offers_email_step(cfg, sends_mail=email_sender is not None)
 
     def login_page_extras(request, next_url: str) -> dict:
         if not offered:
