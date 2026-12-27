@@ -140,7 +140,12 @@ def test_a_paper_is_recorded_and_its_file_stays_here(base, tmp_path, width):
         assert wide <= width, "the page scrolls sideways"
         over = section.evaluate("s => s.scrollWidth - s.clientWidth")
         assert over == 0, "the papers do not fit in their card"
-        last = page.locator("#users .actions button").last  # each action can be reached
-        last.scroll_into_view_if_needed()
-        box = last.bounding_box()
-        assert 0 <= box["x"] and box["x"] + box["width"] <= width
+        page.locator("#users").hover(position={"x": 5, "y": 5})
+        page.mouse.wheel(1000, 0)  # as a person does: a script scrolls a hidden box too
+        page.wait_for_function(
+            """width => [...document.querySelectorAll("#users .actions button")].every(
+                b => b.getBoundingClientRect().left >= 0
+                  && b.getBoundingClientRect().right <= width)""",
+            arg=width,
+            timeout=5_000,
+        )
