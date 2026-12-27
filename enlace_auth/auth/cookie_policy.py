@@ -22,12 +22,23 @@ the platform serves: an outside service on a sibling subdomain would see it.
 's=v; Path=/; HttpOnly; Max-Age=60; SameSite=Lax; Secure'
 >>> len(p.clear_headers("s"))  # the Domain form and the host-only one
 2
+
+The cookies of a domain the setting named before (``[auth] former_cookie_domains``) are
+older than the ones set now, so a browser sends them first, and the gate reads the
+first. Signing in and signing out therefore end them too. A host can do that only for a
+domain it is on, so one below the domain in use is refused (:func:`former_problem`):
+
+>>> p = CookiePolicy(secure=False, former=("apps.example.com",))
+>>> for header in p.set_headers("s", "v", max_age=60, host="a.apps.example.com"):
+...     print(header)
+s=; Path=/; Max-Age=0; SameSite=Lax; Domain=apps.example.com
+s=v; Path=/; HttpOnly; Max-Age=60; SameSite=Lax
 """
 
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Iterable, Optional
 from urllib.parse import urlsplit
 
@@ -40,6 +51,27 @@ _HOST = re.compile(
     r"^(?=.{1,253}$)[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*$"
 )
 _PORT = re.compile(r"^[0-9]{1,5}$")
+
+
+def former_problem(former: str, domain: Optional[str]) -> Optional[str]:
+    """Why *former* cannot be a former domain once *domain* is in use, or None.
+
+    People sign in on *domain*, and a browser takes no word from there about a cookie of
+    a host below it.
+
+    >>> former_problem("apps.example.com", None)
+    >>> former_problem("example.com", "apps.example.com")
+    >>> former_problem("apps.example.com", "example.com")[:51]
+    "'apps.example.com' is below cookie_domain 'example."
+    """
+    if former == domain or not host_within(former, domain):
+        return None
+    return (
+        f"{former!r} is below cookie_domain {domain!r}, where people sign in: a "
+        "browser does not let that host end the cookies left there. Give "
+        "session_cookie_name a new value instead; everybody with an account signs in "
+        "once more"
+    )
 
 
 def cookie_domain_problem(domain: str) -> Optional[str]:
@@ -173,11 +205,14 @@ def absolute_next_problem(raw: str, domain: Optional[str]) -> Optional[str]:
 class CookiePolicy:
     """The attributes of the platform's sign-in cookies.
 
-    ``secure`` adds ``Secure``; ``domain`` is ``[auth] cookie_domain``.
+    ``secure`` adds ``Secure``; ``domain`` is ``[auth] cookie_domain``, and ``former``
+    what it was before (``[auth] former_cookie_domains``): no cookie is set there any
+    more, and those left are ended. The domain in use is never a former one.
     """
 
     secure: bool = True
     domain: Optional[str] = None
+    former: tuple[str, ...] = ()
 
     def domain_for(self, host: Optional[str]) -> Optional[str]:
         """The ``Domain`` to set for a request to *host*, or None (host-only)."""
@@ -201,19 +236,22 @@ class CookiePolicy:
             attrs.append(f"Domain={domain}")
         return "; ".join(attrs)
 
-    def clear_headers(self, name: str, *, path: str = "/") -> list[str]:
-        """``Set-Cookie`` values that remove *name*: host-only, and the Domain form.
-
-        Both, whatever the host: a browser holding a cookie from before
-        ``cookie_domain`` was set (or after it was unset) must lose it too.
-        """
-        base = f"{name}=; Path={path}; Max-Age=0; SameSite=Lax" + (
-            "; Secure" if self.secure else ""
+    def _clear(self, name: str, path: str, domain: Optional[str]) -> str:
+        """The ``Set-Cookie`` value that ends *name* on *domain* (None: host-only)."""
+        return (
+            f"{name}=; Path={path}; Max-Age=0; SameSite=Lax"
+            + ("; Secure" if self.secure else "")
+            + (f"; Domain={domain}" if domain else "")
         )
-        out = [base]
-        if self.domain:
-            out.append(f"{base}; Domain={self.domain}")
-        return out
+
+    def clear_headers(self, name: str, *, path: str = "/") -> list[str]:
+        """``Set-Cookie`` values that remove *name*: host-only, and the Domain forms.
+
+        All, whatever the host: a browser holding a cookie from before
+        ``cookie_domain`` was set, or changed, must lose it too.
+        """
+        places = dict.fromkeys((None, self.domain or None, *self.former))
+        return [self._clear(name, path, domain) for domain in places]
 
     def set_headers(
         self,
@@ -226,14 +264,17 @@ class CookiePolicy:
     ) -> list[str]:
         """The ``Set-Cookie`` values that leave exactly one *name* cookie in place.
 
-        When the cookie goes on the domain, an older host-only one is cleared
-        first: a browser would otherwise keep sending it first, and the platform,
-        reading the first, would keep seeing a session that may be dead.
+        An older one elsewhere (host-only when the cookie goes on the domain, or on a
+        former domain) is cleared first: a browser would otherwise keep sending it
+        first, and the platform, reading the first, would keep seeing a session that
+        may be dead.
         """
-        out = [self.set_header(name, value, max_age=max_age, host=host, path=path)]
-        if self.domain_for(host):
-            out.insert(0, self.clear_headers(name, path=path)[0])
-        return out
+        older = [None] if self.domain_for(host) else []
+        older += [domain for domain in self.former if domain != self.domain]
+        return [
+            *(self._clear(name, path, domain) for domain in older),
+            self.set_header(name, value, max_age=max_age, host=host, path=path),
+        ]
 
     def set_cookie(self, response, name: str, value: str, **kwargs) -> None:
         """Append :meth:`set_headers` to a Starlette *response*."""
@@ -247,11 +288,13 @@ class CookiePolicy:
 
         One from before ``cookie_domain`` was set never reaches the apps' own hosts.
         The signed *value* stays as it is, so its age does too. Off the domain, or
-        with none set, there is nothing to do.
+        with none set, there is nothing to do. Nobody signs in here, so a cookie of a
+        former domain stays: elsewhere on it, it is what keeps its holder signed in.
         """
         host = request_host(request.headers)
         if self.domain_for(host):
-            self.set_cookie(response, name, value, max_age=max_age, host=host)
+            here = replace(self, former=())
+            here.set_cookie(response, name, value, max_age=max_age, host=host)
 
     def clear_cookie(
         self, response, name: str, *, path: str = "/", also: Iterable[str] = ()

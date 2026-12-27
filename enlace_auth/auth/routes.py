@@ -28,7 +28,7 @@ import hashlib
 import logging
 import math
 import time
-from typing import Any, Callable, Optional
+from typing import Any, Callable, Optional, Sequence
 from urllib.parse import quote
 
 from fastapi import APIRouter, BackgroundTasks, HTTPException, Request, Response
@@ -144,6 +144,7 @@ def make_auth_router(
     session_max_age: int = 86400,
     secure_cookies: bool = True,
     cookie_domain: Optional[str] = None,
+    former_cookie_domains: Sequence[str] = (),
     shared_password_for: Callable[[str], Optional[str]] = lambda _: None,
     send_email: Optional[EmailSender] = None,
     reset_token_max_age: int = DEFAULT_EMAIL_TTL,
@@ -172,6 +173,8 @@ def make_auth_router(
             apps on sibling subdomains; ``?next=`` may then name an ``https://``
             URL on such a host; and a signed-in visit to the sign-in page moves
             an older host-only session cookie onto the domain. None: host-only.
+        former_cookie_domains: ``[auth] former_cookie_domains``: signing in and
+            signing out end the cookies left on these.
         shared_password_for: maps an app id to its shared-password hash.
         send_email: delivers password-reset emails. ``None`` means no delivery
             channel is configured: the flow falls back to the console sender
@@ -227,7 +230,11 @@ def make_auth_router(
     email_delivery_configured = send_email is not None
     email_sender: EmailSender = send_email or make_console_sender()
 
-    cookies = CookiePolicy(secure=secure_cookies, domain=cookie_domain)
+    cookies = CookiePolicy(
+        secure=secure_cookies,
+        domain=cookie_domain,
+        former=tuple(former_cookie_domains),
+    )
     session_cookies = SessionCookies(
         cookie_name, signing_key=signing_key, max_age=session_max_age, policy=cookies
     )
