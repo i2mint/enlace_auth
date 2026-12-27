@@ -33,6 +33,7 @@
     border-radius: 8px;
     padding: 16px 20px;
     margin-bottom: 20px;
+    overflow-x: auto; /* a table wider than the screen scrolls in its card, not the page */
   }
   section h2 { margin: 0 0 12px 0; font-size: 18px; }
   table { width: 100%; border-collapse: collapse; }
@@ -73,6 +74,7 @@
   .field select, .field input[type=date] { font-size: 14px; padding: 5px 8px; max-width: 100%;
     border: 1px solid var(--border); border-radius: 5px; }
   #papers-section .row { align-items: flex-end; margin-bottom: 12px; }
+  #papers code { overflow-wrap: anywhere; }
   .flash {
     padding: 8px 12px;
     border-radius: 5px;

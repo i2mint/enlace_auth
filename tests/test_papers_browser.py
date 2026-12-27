@@ -51,8 +51,10 @@ def base(make_platform):  # noqa: F811
 def _signed_in(playwright, base, **screen):
     try:
         browser = playwright.chromium.launch()
-    except Exception as e:  # no browser installed here
-        pytest.skip(f"no browser: {e}")
+    except sync_api.Error as e:
+        if "Executable doesn't exist" not in str(e):
+            raise  # it is there, and does not start
+        pytest.skip("no browser is installed")
     page = browser.new_context(**screen).new_page()
     page.goto(f"{base}/auth/login")
     page.evaluate(
@@ -101,8 +103,9 @@ def test_a_paper_is_recorded_and_its_file_stays_here(base, tmp_path, width):
         page.get_by_role("button", name="Show its papers").click()
         expect(section).to_contain_text(f"Papers of {ANN}")
         expect(section).to_contain_text("No paper is recorded.")
-        page.get_by_label("Agreement", exact=True).select_option("notes.terms")
-        page.get_by_label("Version", exact=True).select_option("1")
+        # By role: a label's own text has the options of the list it is around, too.
+        for name, option in (("Agreement", "notes.terms"), ("Version", "1")):
+            page.get_by_role("combobox", name=name, exact=True).select_option(option)
         page.get_by_label("Signed on", exact=True).fill("2026-01-05")
         record = page.get_by_role("button", name="Record", exact=True)
         record.click()  # no file yet
@@ -131,4 +134,10 @@ def test_a_paper_is_recorded_and_its_file_stays_here(base, tmp_path, width):
         wide = page.evaluate("document.documentElement.scrollWidth")
         section.screenshot(path=str(tmp_path / f"papers-{width}.png"))
         page.screenshot(path=str(tmp_path / f"page-{width}.png"), full_page=True)
-        assert wide <= max(width, page.evaluate("window.innerWidth"))
+        assert wide <= width, "the page scrolls sideways"
+        over = section.evaluate("s => s.scrollWidth - s.clientWidth")
+        assert over == 0, "the papers do not fit in their card"
+        last = page.locator("#users .actions button").last  # each action can be reached
+        last.scroll_into_view_if_needed()
+        box = last.bounding_box()
+        assert 0 <= box["x"] and box["x"] + box["width"] <= width
