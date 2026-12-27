@@ -315,3 +315,80 @@ def test_cli_lists_and_revokes_links_and_refuses_unknown_apps(
     )
     with pytest.raises(SystemExit):
         revoke_invite_link("deadbeefdeadbeef", toml=str(toml))
+
+
+# ----- a list of apps that names none -----------------------------------
+
+
+@pytest.fixture
+def toml(tmp_path):
+    path = tmp_path / "platform.toml"
+    path.write_text(
+        f'[auth]\nenabled = true\n[auth.stores]\npath = "{tmp_path / "platform"}"\n'
+    )
+    return path
+
+
+@pytest.mark.parametrize("blank", ["", "  ", ",", " , "])
+def test_a_blank_list_of_apps_makes_no_link_and_says_why(toml, capsys, blank):
+    from enlace_auth.__main__ import _invite_tokens, invite_link
+
+    with pytest.raises(SystemExit) as exc:
+        invite_link(apps=blank, toml=str(toml))
+    said = capsys.readouterr()
+    assert exc.value.code == 1 and "blank" in said.err and not said.out
+    assert not (toml.parent / "platform").exists()  # nor a folder for one
+    assert _invite_tokens(str(toml)).live() == []
+
+
+@pytest.mark.parametrize("blank", ["", "  ", ",", " , "])
+def test_a_blank_list_of_apps_invites_nobody_and_says_why(toml, capsys, blank):
+    from enlace_auth.__main__ import _load_invites, invite
+
+    # An earlier invitation stays exactly as it was.
+    invite("early@example.com", apps="beta", toml=str(toml))
+    before = dict(_load_invites(toml)["early@example.com"])
+    capsys.readouterr()
+    for address in ("guest@example.com", "early@example.com"):
+        with pytest.raises(SystemExit) as exc:
+            invite(address, apps=blank, toml=str(toml))
+        said = capsys.readouterr()
+        assert exc.value.code == 1 and "blank" in said.err and not said.out
+    assert list(_load_invites(toml)) == ["early@example.com"]
+    assert _load_invites(toml)["early@example.com"] == before
+
+
+def test_every_app_is_still_what_leaving_the_list_out_means(toml, capsys):
+    from enlace_auth.__main__ import _invite_tokens, _load_invites, invite, invite_link
+
+    invite("guest@example.com", toml=str(toml))
+    invite_link(toml=str(toml))
+    assert _load_invites(toml)["guest@example.com"]["apps"] == ["*"]
+    assert [r["apps"] for r in _invite_tokens(str(toml)).live()] == [["*"]]
+
+
+@pytest.mark.parametrize("apps", [[], [""], [" ", None]])
+def test_the_stores_keep_no_invitation_that_names_no_app(apps):
+    from enlace_auth.signup.policy import invite
+
+    backend = {}
+    with pytest.raises(ValueError):
+        InviteTokenStore(backend).create(apps, ttl=60)
+    with pytest.raises(ValueError):
+        invite(backend, "guest@example.com", apps=apps)
+    assert backend == {}
+
+
+@pytest.mark.parametrize("command", [["invite", "guest@example.com"], ["invite-link"]])
+def test_the_command_line_hands_a_blank_list_on(toml, capsys, monkeypatch, command):
+    import sys
+
+    from enlace_auth.__main__ import main
+
+    monkeypatch.setattr(
+        sys, "argv", ["enlace-auth", *command, "--apps", "", "--toml", str(toml)]
+    )
+    with pytest.raises(SystemExit) as exc:
+        main()
+    said = capsys.readouterr()
+    assert exc.value.code == 1 and "blank" in said.err and not said.out
