@@ -1,6 +1,6 @@
 # About this build
 
-This documentation was built on **2026-12-27 07:22 UTC** from commit fd9c99c on branch main, for **enlace_auth 0.1.147** (from pyproject.toml).
+This documentation was built on **2026-12-27 07:33 UTC** from commit 6463861 on branch main, for **enlace_auth 0.1.148** (from pyproject.toml).
 
 #### NOTE
 Nothing suggests a mismatch: the tree was clean at the commit above, and the documented version is the one on PyPI.
@@ -9,7 +9,7 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 
 |                     |                                          |
 |---------------------|------------------------------------------|
-| Commit              | fd9c99c752760c82f623055badad110658e4cf33 |
+| Commit              | 6463861555163dd4ca427f3947145d8674fa6652 |
 | Branch              | main                                     |
 | Tags at this commit | none                                     |
 | Working tree        | clean                                    |
@@ -20,9 +20,9 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 |              |                                                                               |
 |--------------|-------------------------------------------------------------------------------|
 | Repository   | i2mint/enlace_auth                                                            |
-| Run          | 52073593958                                                                   |
+| Run          | 52074803028                                                                   |
 | Ref          | refs/heads/main                                                               |
-| Event commit | fd9c99c752760c82f623055badad110658e4cf33 (in the history of the built commit) |
+| Event commit | 6463861555163dd4ca427f3947145d8674fa6652 (in the history of the built commit) |
 
 ## Tools
 
@@ -47,13 +47,13 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 
 ## Package on PyPI
 
-Latest release: 0.1.147, the same as the documented version.
+Latest release: 0.1.148, the same as the documented version.
 
 ## Reproduce
 
 ```bash
 git clone https://github.com/i2mint/enlace_auth && cd enlace_auth
-git checkout fd9c99c752760c82f623055badad110658e4cf33
+git checkout 6463861555163dd4ca427f3947145d8674fa6652
 pip install "epythet==0.2.32"
 epythet quickstart . --ignore tests/ scrap/ examples/
 ```

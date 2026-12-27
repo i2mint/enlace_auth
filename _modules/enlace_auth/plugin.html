@@ -41,7 +41,7 @@
   <link rel="preload" as="script" href="../../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../../_static/documentation_options.js?v=de9a55b3"></script>
+    <script src="../../_static/documentation_options.js?v=3680f671"></script>
     <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -411,7 +411,7 @@ window.runMermaid = runMermaid;</script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.1.147" />
+  <meta name="docsearch:version" content="0.1.148" />
   
     
     <script src="../../_static/searchtools.js"></script>
@@ -1369,6 +1369,19 @@ window.runMermaid = runMermaid;</script>
     <span class="p">)</span>
 
 
+<span class="k">def</span><span class="w"> </span><span class="nf">access_of</span><span class="p">(</span><span class="n">app</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""The access level that the gate holds *app* to, which may be more than it says.</span>
+
+<span class="sd">    &gt;&gt;&gt; from types import SimpleNamespace as App</span>
+<span class="sd">    &gt;&gt;&gt; access_of(App(access="public", allowed_users=["@admins"]))</span>
+<span class="sd">    'protected:user'</span>
+<span class="sd">    &gt;&gt;&gt; access_of(App(access="public", allowed_users=["ann@example.com"]))</span>
+<span class="sd">    'public'</span>
+<span class="sd">    """</span>
+    <span class="n">named</span> <span class="o">=</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">app</span><span class="p">,</span> <span class="s2">"allowed_users"</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span> <span class="ow">or</span> <span class="p">()</span>
+    <span class="k">return</span> <span class="s2">"protected:user"</span> <span class="k">if</span> <span class="nb">any</span><span class="p">(</span><span class="nb">map</span><span class="p">(</span><span class="n">is_group_ref</span><span class="p">,</span> <span class="n">named</span><span class="p">))</span> <span class="k">else</span> <span class="n">app</span><span class="o">.</span><span class="n">access</span>
+
+
 <span class="k">def</span><span class="w"> </span><span class="nf">_require_user_gate_for_admins_alias</span><span class="p">(</span><span class="n">app</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Make an app that names :data:`ADMINS_ALIAS` (or any ``@group``) protected:user.</span>
 
@@ -1379,10 +1392,8 @@ window.runMermaid = runMermaid;</script>
 <span class="sd">    -- failing closed -- rather than silently served to everyone. Refusing to</span>
 <span class="sd">    start would take every other app down with it.</span>
 <span class="sd">    """</span>
-    <span class="n">refs</span> <span class="o">=</span> <span class="p">[</span><span class="n">e</span> <span class="k">for</span> <span class="n">e</span> <span class="ow">in</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">app</span><span class="p">,</span> <span class="s2">"allowed_users"</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span> <span class="ow">or</span> <span class="p">()</span> <span class="k">if</span> <span class="n">is_group_ref</span><span class="p">(</span><span class="n">e</span><span class="p">)]</span>
-    <span class="k">if</span> <span class="ow">not</span> <span class="n">refs</span><span class="p">:</span>
-        <span class="k">return</span>
-    <span class="k">if</span> <span class="n">app</span><span class="o">.</span><span class="n">access</span> <span class="o">!=</span> <span class="s2">"protected:user"</span><span class="p">:</span>
+    <span class="k">if</span> <span class="n">app</span><span class="o">.</span><span class="n">access</span> <span class="o">!=</span> <span class="n">access_of</span><span class="p">(</span><span class="n">app</span><span class="p">):</span>
+        <span class="n">refs</span> <span class="o">=</span> <span class="p">[</span><span class="n">e</span> <span class="k">for</span> <span class="n">e</span> <span class="ow">in</span> <span class="n">app</span><span class="o">.</span><span class="n">allowed_users</span> <span class="k">if</span> <span class="n">is_group_ref</span><span class="p">(</span><span class="n">e</span><span class="p">)]</span>
         <span class="n">_logger</span><span class="o">.</span><span class="n">error</span><span class="p">(</span>
             <span class="s2">"enlace_auth: app </span><span class="si">%r</span><span class="s2"> lists </span><span class="si">%r</span><span class="s2"> in allowed_users but has access=</span><span class="si">%r</span><span class="s2">, "</span>
             <span class="s2">"where allowed_users is not enforced; treating it as "</span>
@@ -1391,7 +1402,7 @@ window.runMermaid = runMermaid;</script>
             <span class="n">refs</span><span class="p">[</span><span class="mi">0</span><span class="p">],</span>
             <span class="n">app</span><span class="o">.</span><span class="n">access</span><span class="p">,</span>
         <span class="p">)</span>
-        <span class="n">app</span><span class="o">.</span><span class="n">access</span> <span class="o">=</span> <span class="s2">"protected:user"</span>
+        <span class="n">app</span><span class="o">.</span><span class="n">access</span> <span class="o">=</span> <span class="n">access_of</span><span class="p">(</span><span class="n">app</span><span class="p">)</span>
 
 
 <span class="k">def</span><span class="w"> </span><span class="nf">app_csrf_prefixes</span><span class="p">(</span><span class="n">app</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">]:</span>
@@ -1595,6 +1606,45 @@ window.runMermaid = runMermaid;</script>
 <span class="sd">    """</span>
     <span class="n">policy</span> <span class="o">=</span> <span class="n">_build_signup_policy</span><span class="p">(</span><span class="n">auth_cfg</span><span class="p">,</span> <span class="n">admin_emails</span><span class="p">,</span> <span class="n">invites</span><span class="o">=</span><span class="n">invites</span><span class="p">)</span>
     <span class="k">return</span> <span class="k">lambda</span> <span class="n">email</span><span class="p">:</span> <span class="n">policy</span><span class="o">.</span><span class="n">allows</span><span class="p">(</span><span class="n">email</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_keeps_store</span><span class="p">(</span><span class="n">app</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Whether *app* gets a per-user store: a ``protected:user`` one, or by its word."""</span>
+    <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.stores.middleware</span><span class="w"> </span><span class="kn">import</span> <span class="n">is_reserved_segment</span>
+
+    <span class="k">if</span> <span class="n">is_reserved_segment</span><span class="p">(</span><span class="n">app</span><span class="o">.</span><span class="n">name</span><span class="p">):</span>
+        <span class="k">return</span> <span class="kc">False</span>
+    <span class="k">return</span> <span class="p">(</span>
+        <span class="n">access_of</span><span class="p">(</span><span class="n">app</span><span class="p">)</span> <span class="o">==</span> <span class="s2">"protected:user"</span> <span class="ow">or</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">app</span><span class="p">,</span> <span class="s2">"user_store"</span><span class="p">,</span> <span class="kc">False</span><span class="p">)</span> <span class="ow">is</span> <span class="kc">True</span>
+    <span class="p">)</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_store_apart</span><span class="p">(</span><span class="n">app</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]:</span>
+<span class="w">    </span><span class="sd">"""Where the per-user store of *app* is when that is not under the app itself.</span>
+
+<span class="sd">    It is served there wherever the app is, and whichever app has ``/api``; nothing else</span>
+<span class="sd">    is (StoreAndNothingElse).</span>
+<span class="sd">    """</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="n">_keeps_store</span><span class="p">(</span><span class="n">app</span><span class="p">)</span> <span class="ow">or</span> <span class="n">app</span><span class="o">.</span><span class="n">route_prefix</span><span class="o">.</span><span class="n">rstrip</span><span class="p">(</span><span class="s2">"/"</span><span class="p">)</span> <span class="o">==</span> <span class="sa">f</span><span class="s2">"/api/</span><span class="si">{</span><span class="n">app</span><span class="o">.</span><span class="n">name</span><span class="si">}</span><span class="s2">"</span><span class="p">:</span>
+        <span class="k">return</span> <span class="kc">None</span>
+    <span class="k">return</span> <span class="sa">f</span><span class="s2">"/api/</span><span class="si">{</span><span class="n">app</span><span class="o">.</span><span class="n">name</span><span class="si">}</span><span class="s2">/store"</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">prefixes_of</span><span class="p">(</span><span class="n">app</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">]:</span>
+<span class="w">    </span><span class="sd">"""Every prefix that *app* has an access rule for: its route, its name, its store.</span>
+
+<span class="sd">    Its name counts also where it has no page: other things of it may be served there.</span>
+
+<span class="sd">    &gt;&gt;&gt; from types import SimpleNamespace as App</span>
+<span class="sd">    &gt;&gt;&gt; prefixes_of(App(name="a", route_prefix="/api/a", access="protected:user"))</span>
+<span class="sd">    ['/api/a', '/a']</span>
+<span class="sd">    &gt;&gt;&gt; prefixes_of(App(name="a", route_prefix="/a", access="public", user_store=True))</span>
+<span class="sd">    ['/a', '/api/a/store']</span>
+<span class="sd">    """</span>
+    <span class="n">prefixes</span> <span class="o">=</span> <span class="p">[</span><span class="n">app</span><span class="o">.</span><span class="n">route_prefix</span> <span class="ow">or</span> <span class="s2">"/"</span><span class="p">,</span> <span class="sa">f</span><span class="s2">"/</span><span class="si">{</span><span class="n">app</span><span class="o">.</span><span class="n">name</span><span class="si">}</span><span class="s2">"</span><span class="p">]</span>
+    <span class="k">if</span> <span class="n">store</span> <span class="o">:=</span> <span class="n">_store_apart</span><span class="p">(</span><span class="n">app</span><span class="p">):</span>
+        <span class="n">prefixes</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">store</span><span class="p">)</span>
+    <span class="k">return</span> <span class="nb">list</span><span class="p">(</span><span class="nb">dict</span><span class="o">.</span><span class="n">fromkeys</span><span class="p">(</span><span class="n">prefixes</span><span class="p">))</span>
 
 
 <span class="k">def</span><span class="w"> </span><span class="nf">_build_email_sender</span><span class="p">():</span>
@@ -2103,7 +2153,12 @@ window.runMermaid = runMermaid;</script>
         <span class="n">load_link_previews</span><span class="p">,</span>
         <span class="n">page_owner_check</span><span class="p">,</span>
     <span class="p">)</span>
-    <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.auth.middleware</span><span class="w"> </span><span class="kn">import</span> <span class="n">AccessRule</span><span class="p">,</span> <span class="n">_normalize_path</span>
+    <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.auth.middleware</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
+        <span class="n">ADMIN_RULE</span><span class="p">,</span>
+        <span class="n">ROOT_RULE</span><span class="p">,</span>
+        <span class="n">AccessRule</span><span class="p">,</span>
+        <span class="n">_normalize_path</span><span class="p">,</span>
+    <span class="p">)</span>
     <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.auth.share_links</span><span class="w"> </span><span class="kn">import</span> <span class="n">ShareLinkStore</span>
     <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.auth.share_routes</span><span class="w"> </span><span class="kn">import</span> <span class="n">make_share_router</span>
     <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.auth.shares</span><span class="w"> </span><span class="kn">import</span> <span class="n">ShareStore</span><span class="p">,</span> <span class="n">shares_lock</span>
@@ -2224,9 +2279,8 @@ window.runMermaid = runMermaid;</script>
     <span class="n">email_sender</span> <span class="o">=</span> <span class="n">_build_email_sender</span><span class="p">()</span>
 
     <span class="c1"># Build access rules and shared-password lookup.</span>
-    <span class="c1"># Two rules per app: the API prefix (/api/{name}) AND the frontend prefix</span>
-    <span class="c1"># (/{name}) — otherwise browser requests to the frontend fall through to</span>
-    <span class="c1"># the middleware's deny-by-default clause (issue #7).</span>
+    <span class="c1"># A rule for each of an app's prefixes (prefixes_of): without one, a request</span>
+    <span class="c1"># falls through to the middleware's deny-by-default clause (issue #7).</span>
     <span class="n">shared_hashes</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="p">{}</span>
     <span class="n">access_rules</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="n">AccessRule</span><span class="p">]</span> <span class="o">=</span> <span class="p">[]</span>
     <span class="n">protected_user_apps</span><span class="p">:</span> <span class="nb">set</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="nb">set</span><span class="p">()</span>
@@ -2252,9 +2306,7 @@ window.runMermaid = runMermaid;</script>
                 <span class="s2">"one of the saves; it gets no per-user store. Rename it."</span><span class="p">,</span>
                 <span class="n">app</span><span class="o">.</span><span class="n">name</span><span class="p">,</span>
             <span class="p">)</span>
-        <span class="k">elif</span> <span class="p">(</span>
-            <span class="n">app</span><span class="o">.</span><span class="n">access</span> <span class="o">==</span> <span class="s2">"protected:user"</span> <span class="ow">or</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">app</span><span class="p">,</span> <span class="s2">"user_store"</span><span class="p">,</span> <span class="kc">False</span><span class="p">)</span> <span class="ow">is</span> <span class="kc">True</span>
-        <span class="p">):</span>
+        <span class="k">elif</span> <span class="n">_keeps_store</span><span class="p">(</span><span class="n">app</span><span class="p">):</span>
             <span class="c1"># Apps with a per-user store: protected:user ones, and any app (public</span>
             <span class="c1"># included) that opts in with ``user_store = true``. Kept apart from</span>
             <span class="c1"># protected_user_apps, which the grants admin uses.</span>
@@ -2271,43 +2323,18 @@ window.runMermaid = runMermaid;</script>
             <span class="c1"># Write the expansion back so enlace core's /_apps visibility check</span>
             <span class="c1"># (which reads app.allowed_users directly) agrees with the gate.</span>
             <span class="n">app</span><span class="o">.</span><span class="n">allowed_users</span> <span class="o">=</span> <span class="nb">list</span><span class="p">(</span><span class="n">allowed</span><span class="p">)</span>
-        <span class="n">access_rules</span><span class="o">.</span><span class="n">append</span><span class="p">(</span>
+        <span class="n">access_rules</span> <span class="o">+=</span> <span class="p">[</span>
             <span class="n">AccessRule</span><span class="p">(</span>
-                <span class="n">prefix</span><span class="o">=</span><span class="n">app</span><span class="o">.</span><span class="n">route_prefix</span><span class="p">,</span>
+                <span class="n">prefix</span><span class="o">=</span><span class="n">prefix</span><span class="p">,</span>
                 <span class="n">level</span><span class="o">=</span><span class="n">app</span><span class="o">.</span><span class="n">access</span><span class="p">,</span>
                 <span class="n">app_id</span><span class="o">=</span><span class="n">app</span><span class="o">.</span><span class="n">name</span><span class="p">,</span>
                 <span class="n">shared_password_hash</span><span class="o">=</span><span class="n">h</span><span class="p">,</span>
                 <span class="n">allowed_users</span><span class="o">=</span><span class="n">allowed</span><span class="p">,</span>
             <span class="p">)</span>
-        <span class="p">)</span>
-        <span class="n">frontend_prefix</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"/</span><span class="si">{</span><span class="n">app</span><span class="o">.</span><span class="n">name</span><span class="si">}</span><span class="s2">"</span>
-        <span class="k">if</span> <span class="n">frontend_prefix</span> <span class="o">!=</span> <span class="n">app</span><span class="o">.</span><span class="n">route_prefix</span><span class="p">:</span>
-            <span class="n">access_rules</span><span class="o">.</span><span class="n">append</span><span class="p">(</span>
-                <span class="n">AccessRule</span><span class="p">(</span>
-                    <span class="n">prefix</span><span class="o">=</span><span class="n">frontend_prefix</span><span class="p">,</span>
-                    <span class="n">level</span><span class="o">=</span><span class="n">app</span><span class="o">.</span><span class="n">access</span><span class="p">,</span>
-                    <span class="n">app_id</span><span class="o">=</span><span class="n">app</span><span class="o">.</span><span class="n">name</span><span class="p">,</span>
-                    <span class="n">shared_password_hash</span><span class="o">=</span><span class="n">h</span><span class="p">,</span>
-                    <span class="n">allowed_users</span><span class="o">=</span><span class="n">allowed</span><span class="p">,</span>
-                <span class="p">)</span>
-            <span class="p">)</span>
-
-        <span class="k">if</span> <span class="p">(</span>
-            <span class="n">app</span><span class="o">.</span><span class="n">name</span> <span class="ow">in</span> <span class="n">store_apps</span>
-            <span class="ow">and</span> <span class="n">app</span><span class="o">.</span><span class="n">route_prefix</span><span class="o">.</span><span class="n">rstrip</span><span class="p">(</span><span class="s2">"/"</span><span class="p">)</span> <span class="o">!=</span> <span class="sa">f</span><span class="s2">"/api/</span><span class="si">{</span><span class="n">app</span><span class="o">.</span><span class="n">name</span><span class="si">}</span><span class="s2">"</span>
-        <span class="p">):</span>
-            <span class="c1"># Its per-user store is served there wherever the app itself is, and</span>
-            <span class="c1"># whichever app has ``/api``; nothing else is (StoreAndNothingElse).</span>
+            <span class="k">for</span> <span class="n">prefix</span> <span class="ow">in</span> <span class="n">prefixes_of</span><span class="p">(</span><span class="n">app</span><span class="p">)</span>
+        <span class="p">]</span>
+        <span class="k">if</span> <span class="n">_store_apart</span><span class="p">(</span><span class="n">app</span><span class="p">):</span>
             <span class="n">stores_apart</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">app</span><span class="o">.</span><span class="n">name</span><span class="p">)</span>
-            <span class="n">access_rules</span><span class="o">.</span><span class="n">append</span><span class="p">(</span>
-                <span class="n">AccessRule</span><span class="p">(</span>
-                    <span class="n">prefix</span><span class="o">=</span><span class="sa">f</span><span class="s2">"/api/</span><span class="si">{</span><span class="n">app</span><span class="o">.</span><span class="n">name</span><span class="si">}</span><span class="s2">/store"</span><span class="p">,</span>
-                    <span class="n">level</span><span class="o">=</span><span class="n">app</span><span class="o">.</span><span class="n">access</span><span class="p">,</span>
-                    <span class="n">app_id</span><span class="o">=</span><span class="n">app</span><span class="o">.</span><span class="n">name</span><span class="p">,</span>
-                    <span class="n">shared_password_hash</span><span class="o">=</span><span class="n">h</span><span class="p">,</span>
-                    <span class="n">allowed_users</span><span class="o">=</span><span class="n">allowed</span><span class="p">,</span>
-                <span class="p">)</span>
-            <span class="p">)</span>
 
     <span class="c1"># /_admin/* is admin-only when admin_emails is non-empty.</span>
     <span class="k">if</span> <span class="n">admin_emails</span><span class="p">:</span>
@@ -2315,7 +2342,7 @@ window.runMermaid = runMermaid;</script>
             <span class="n">AccessRule</span><span class="p">(</span>
                 <span class="n">prefix</span><span class="o">=</span><span class="s2">"/_admin"</span><span class="p">,</span>
                 <span class="n">level</span><span class="o">=</span><span class="s2">"protected:user"</span><span class="p">,</span>
-                <span class="n">app_id</span><span class="o">=</span><span class="s2">"_admin"</span><span class="p">,</span>
+                <span class="n">app_id</span><span class="o">=</span><span class="n">ADMIN_RULE</span><span class="p">,</span>
                 <span class="n">allowed_users</span><span class="o">=</span><span class="n">admin_emails</span><span class="p">,</span>
                 <span class="n">deny_signed_in</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
             <span class="p">)</span>
@@ -2324,7 +2351,7 @@ window.runMermaid = runMermaid;</script>
     <span class="c1"># Root (/) and shared static assets — public. The platform landing page</span>
     <span class="c1"># must be reachable to anyone; per-app gating already covers everything</span>
     <span class="c1"># beneath a more specific prefix via longest-prefix match.</span>
-    <span class="n">access_rules</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">AccessRule</span><span class="p">(</span><span class="n">prefix</span><span class="o">=</span><span class="s2">"/"</span><span class="p">,</span> <span class="n">level</span><span class="o">=</span><span class="s2">"public"</span><span class="p">,</span> <span class="n">app_id</span><span class="o">=</span><span class="s2">"_root"</span><span class="p">))</span>
+    <span class="n">access_rules</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">AccessRule</span><span class="p">(</span><span class="n">prefix</span><span class="o">=</span><span class="s2">"/"</span><span class="p">,</span> <span class="n">level</span><span class="o">=</span><span class="s2">"public"</span><span class="p">,</span> <span class="n">app_id</span><span class="o">=</span><span class="n">ROOT_RULE</span><span class="p">))</span>
 
     <span class="c1"># request.state.features and /auth/whoami?app=: each app's [features] against</span>
     <span class="c1"># the platform's [auth.rings] (enlace_auth.features).</span>

@@ -41,7 +41,7 @@
   <link rel="preload" as="script" href="../../../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../../../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../../../_static/documentation_options.js?v=de9a55b3"></script>
+    <script src="../../../_static/documentation_options.js?v=3680f671"></script>
     <script src="../../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -411,7 +411,7 @@ window.runMermaid = runMermaid;</script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.1.147" />
+  <meta name="docsearch:version" content="0.1.148" />
   
     
     <script src="../../../_static/searchtools.js"></script>
@@ -721,7 +721,8 @@ window.runMermaid = runMermaid;</script>
 <span class="sd">   ``X-User-ID`` / ``X-Forwarded-User`` / similar.</span>
 <span class="sd">3. Resolve the access level for the request by longest-prefix match on the</span>
 <span class="sd">   route prefix of each mounted app. Deny-by-default: an unmatched path is</span>
-<span class="sd">   treated as ``protected:user``.</span>
+<span class="sd">   treated as ``protected:user``. Where several apps claim one prefix, one rule holds,</span>
+<span class="sd">   or the path is closed: 403 for everybody (:func:`paths_claimed_twice`).</span>
 <span class="sd">4. For ``public`` / ``local``, pass through with ``user_id=None``.</span>
 <span class="sd">5. For ``protected:shared``, look for a per-app signed cookie; on failure</span>
 <span class="sd">   return 401 (JSON) or redirect browsers to ``login_redirect_path``.</span>
@@ -768,7 +769,7 @@ window.runMermaid = runMermaid;</script>
 
 <span class="kn">import</span><span class="w"> </span><span class="nn">logging</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">re</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">dataclasses</span><span class="w"> </span><span class="kn">import</span> <span class="n">dataclass</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">dataclasses</span><span class="w"> </span><span class="kn">import</span> <span class="n">dataclass</span><span class="p">,</span> <span class="n">replace</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">itertools</span><span class="w"> </span><span class="kn">import</span> <span class="n">accumulate</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">types</span><span class="w"> </span><span class="kn">import</span> <span class="n">MappingProxyType</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Any</span><span class="p">,</span> <span class="n">Callable</span><span class="p">,</span> <span class="n">Iterable</span><span class="p">,</span> <span class="n">Mapping</span><span class="p">,</span> <span class="n">Optional</span>
@@ -806,6 +807,13 @@ window.runMermaid = runMermaid;</script>
 <span class="n">_ENCODED_TRAVERSAL</span> <span class="o">=</span> <span class="p">(</span><span class="s2">"</span><span class="si">%2e%2e</span><span class="s2">"</span><span class="p">,</span> <span class="s2">"</span><span class="si">%2f%2f</span><span class="s2">"</span><span class="p">,</span> <span class="s2">"</span><span class="si">%5c</span><span class="s2">"</span><span class="p">,</span> <span class="s2">"%00"</span><span class="p">)</span>
 
 
+<span class="c1">#: The level of a path that nobody may open (:func:`paths_claimed_twice`).</span>
+<span class="n">CLOSED</span> <span class="o">=</span> <span class="s2">"closed"</span>
+
+<span class="c1">#: What the platform's own two rules have for an app.</span>
+<span class="n">ADMIN_RULE</span><span class="p">,</span> <span class="n">ROOT_RULE</span> <span class="o">=</span> <span class="s2">"_admin"</span><span class="p">,</span> <span class="s2">"_root"</span>
+
+
 <div class="viewcode-block" id="AccessRule">
 <a class="viewcode-back" href="../../../_autosummary/enlace_auth.auth.middleware.html#enlace_auth.auth.AccessRule">[docs]</a>
 <span class="nd">@dataclass</span><span class="p">(</span><span class="n">frozen</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
@@ -813,7 +821,7 @@ window.runMermaid = runMermaid;</script>
 <span class="w">    </span><span class="sd">"""Auth policy for a single mount prefix."""</span>
 
     <span class="n">prefix</span><span class="p">:</span> <span class="nb">str</span>  <span class="c1"># e.g. "/api/my_app" or "/my_app"</span>
-    <span class="n">level</span><span class="p">:</span> <span class="nb">str</span>  <span class="c1"># "public" | "protected:shared" | "protected:user" | "local"</span>
+    <span class="n">level</span><span class="p">:</span> <span class="nb">str</span>  <span class="c1"># "public" | "protected:shared" | "protected:user" | "local" | CLOSED</span>
     <span class="n">app_id</span><span class="p">:</span> <span class="nb">str</span>
     <span class="n">shared_password_hash</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span>
     <span class="c1"># Optional user whitelist (tuple for hashability). When non-empty, only</span>
@@ -890,6 +898,81 @@ window.runMermaid = runMermaid;</script>
                 <span class="n">best</span> <span class="o">=</span> <span class="n">r</span>
                 <span class="n">best_len</span> <span class="o">=</span> <span class="nb">len</span><span class="p">(</span><span class="n">r</span><span class="o">.</span><span class="n">prefix</span><span class="p">)</span>
     <span class="k">return</span> <span class="n">best</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_bare</span><span class="p">(</span><span class="n">prefix</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+    <span class="k">return</span> <span class="n">prefix</span><span class="o">.</span><span class="n">rstrip</span><span class="p">(</span><span class="s2">"/"</span><span class="p">)</span> <span class="ow">or</span> <span class="s2">"/"</span>
+
+
+<div class="viewcode-block" id="paths_claimed_twice">
+<a class="viewcode-back" href="../../../_autosummary/enlace_auth.auth.middleware.html#enlace_auth.auth.paths_claimed_twice">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">paths_claimed_twice</span><span class="p">(</span>
+    <span class="n">rules</span><span class="p">:</span> <span class="n">Iterable</span><span class="p">[</span><span class="n">AccessRule</span><span class="p">],</span> <span class="o">*</span><span class="p">,</span> <span class="n">with_conditions</span><span class="p">:</span> <span class="n">Iterable</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="p">()</span>
+<span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">tuple</span><span class="p">[</span><span class="n">AccessRule</span><span class="p">,</span> <span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">]]]:</span>
+<span class="w">    </span><span class="sd">"""For each path that several apps claim: the one rule that holds there, and the</span>
+<span class="sd">    apps.</span>
+
+<span class="sd">    An app answers under its name and under its route, and a route may be written like</span>
+<span class="sd">    another app's name; which of the two serves the path is not known here. The one that</span>
+<span class="sd">    asks something of a visitor (a sign-in, a password, a condition, which the apps in</span>
+<span class="sd">    *with_conditions* have) decides for all. Where several do, none can speak for the</span>
+<span class="sd">    others: the path is :data:`CLOSED`. The platform's ``/_admin`` stays its own, and</span>
+<span class="sd">    its public root gives way to an app that is served there.</span>
+
+<span class="sd">    &gt;&gt;&gt; free = AccessRule("/a", "public", "a")</span>
+<span class="sd">    &gt;&gt;&gt; asks = AccessRule("/a", "protected:user", "b")</span>
+<span class="sd">    &gt;&gt;&gt; paths_claimed_twice([free, asks])["/a"][0].app_id</span>
+<span class="sd">    'b'</span>
+<span class="sd">    &gt;&gt;&gt; rule, apps = paths_claimed_twice([asks, replace(asks, app_id="c")])["/a"]</span>
+<span class="sd">    &gt;&gt;&gt; rule.level, apps</span>
+<span class="sd">    ('closed', ['b', 'c'])</span>
+<span class="sd">    """</span>
+    <span class="n">by_path</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">list</span><span class="p">[</span><span class="n">AccessRule</span><span class="p">]]</span> <span class="o">=</span> <span class="p">{}</span>
+    <span class="k">for</span> <span class="n">rule</span> <span class="ow">in</span> <span class="n">rules</span><span class="p">:</span>
+        <span class="k">if</span> <span class="n">rule</span><span class="o">.</span><span class="n">app_id</span> <span class="o">!=</span> <span class="n">ROOT_RULE</span><span class="p">:</span>
+            <span class="n">by_path</span><span class="o">.</span><span class="n">setdefault</span><span class="p">(</span><span class="n">_bare</span><span class="p">(</span><span class="n">rule</span><span class="o">.</span><span class="n">prefix</span><span class="p">),</span> <span class="p">[])</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">rule</span><span class="p">)</span>
+    <span class="n">conditional</span> <span class="o">=</span> <span class="nb">frozenset</span><span class="p">(</span><span class="n">with_conditions</span><span class="p">)</span>
+    <span class="n">twice</span> <span class="o">=</span> <span class="p">{}</span>
+    <span class="k">for</span> <span class="n">path</span><span class="p">,</span> <span class="n">claims</span> <span class="ow">in</span> <span class="n">by_path</span><span class="o">.</span><span class="n">items</span><span class="p">():</span>
+        <span class="n">apps</span> <span class="o">=</span> <span class="nb">sorted</span><span class="p">({</span><span class="n">r</span><span class="o">.</span><span class="n">app_id</span> <span class="k">for</span> <span class="n">r</span> <span class="ow">in</span> <span class="n">claims</span><span class="p">})</span>
+        <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">apps</span><span class="p">)</span> <span class="o">&lt;</span> <span class="mi">2</span><span class="p">:</span>
+            <span class="k">continue</span>
+        <span class="n">asking</span> <span class="o">=</span> <span class="p">[</span>
+            <span class="n">r</span>
+            <span class="k">for</span> <span class="n">r</span> <span class="ow">in</span> <span class="n">claims</span>
+            <span class="k">if</span> <span class="n">r</span><span class="o">.</span><span class="n">level</span> <span class="ow">not</span> <span class="ow">in</span> <span class="p">(</span><span class="s2">"public"</span><span class="p">,</span> <span class="s2">"local"</span><span class="p">)</span> <span class="ow">or</span> <span class="n">r</span><span class="o">.</span><span class="n">app_id</span> <span class="ow">in</span> <span class="n">conditional</span>
+        <span class="p">]</span>
+        <span class="n">own</span> <span class="o">=</span> <span class="p">[</span><span class="n">r</span> <span class="k">for</span> <span class="n">r</span> <span class="ow">in</span> <span class="n">claims</span> <span class="k">if</span> <span class="n">r</span><span class="o">.</span><span class="n">app_id</span> <span class="o">==</span> <span class="n">ADMIN_RULE</span><span class="p">]</span>
+        <span class="k">if</span> <span class="n">own</span> <span class="ow">or</span> <span class="nb">len</span><span class="p">({</span><span class="n">r</span><span class="o">.</span><span class="n">app_id</span> <span class="k">for</span> <span class="n">r</span> <span class="ow">in</span> <span class="n">asking</span><span class="p">})</span> <span class="o">&lt;</span> <span class="mi">2</span><span class="p">:</span>
+            <span class="n">first</span> <span class="o">=</span> <span class="nb">min</span><span class="p">(</span><span class="n">own</span> <span class="ow">or</span> <span class="n">asking</span> <span class="ow">or</span> <span class="n">claims</span><span class="p">,</span> <span class="n">key</span><span class="o">=</span><span class="k">lambda</span> <span class="n">r</span><span class="p">:</span> <span class="n">r</span><span class="o">.</span><span class="n">app_id</span><span class="p">)</span>
+            <span class="n">holds</span> <span class="o">=</span> <span class="n">replace</span><span class="p">(</span><span class="n">first</span><span class="p">,</span> <span class="n">prefix</span><span class="o">=</span><span class="n">path</span><span class="p">)</span>
+        <span class="k">else</span><span class="p">:</span>
+            <span class="n">holds</span> <span class="o">=</span> <span class="n">AccessRule</span><span class="p">(</span><span class="n">prefix</span><span class="o">=</span><span class="n">path</span><span class="p">,</span> <span class="n">level</span><span class="o">=</span><span class="n">CLOSED</span><span class="p">,</span> <span class="n">app_id</span><span class="o">=</span><span class="n">apps</span><span class="p">[</span><span class="mi">0</span><span class="p">])</span>
+        <span class="n">twice</span><span class="p">[</span><span class="n">path</span><span class="p">]</span> <span class="o">=</span> <span class="n">holds</span><span class="p">,</span> <span class="n">apps</span>
+    <span class="k">return</span> <span class="n">twice</span></div>
+
+
+
+<div class="viewcode-block" id="said_twice">
+<a class="viewcode-back" href="../../../_autosummary/enlace_auth.auth.middleware.html#enlace_auth.auth.said_twice">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">said_twice</span><span class="p">(</span><span class="n">path</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">rule</span><span class="p">:</span> <span class="n">AccessRule</span><span class="p">,</span> <span class="n">apps</span><span class="p">:</span> <span class="n">Iterable</span><span class="p">[</span><span class="nb">str</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""A path of :func:`paths_claimed_twice`, for the log and for ``enlace doctor``."""</span>
+    <span class="n">movable</span> <span class="o">=</span> <span class="p">[</span><span class="nb">repr</span><span class="p">(</span><span class="n">app</span><span class="p">)</span> <span class="k">for</span> <span class="n">app</span> <span class="ow">in</span> <span class="n">apps</span> <span class="k">if</span> <span class="n">app</span> <span class="o">!=</span> <span class="n">ADMIN_RULE</span><span class="p">]</span>
+    <span class="k">if</span> <span class="n">rule</span><span class="o">.</span><span class="n">app_id</span> <span class="o">==</span> <span class="n">ADMIN_RULE</span><span class="p">:</span>
+        <span class="k">return</span> <span class="p">(</span>
+            <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">path</span><span class="si">}</span><span class="s2"> is the platform's own, and </span><span class="si">{</span><span class="s1">' and '</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">movable</span><span class="p">)</span><span class="si">}</span><span class="s2"> claims it too: "</span>
+            <span class="s2">"give it another route"</span>
+        <span class="p">)</span>
+    <span class="n">holds</span> <span class="o">=</span> <span class="p">(</span>
+        <span class="s2">"it is closed"</span>
+        <span class="k">if</span> <span class="n">rule</span><span class="o">.</span><span class="n">level</span> <span class="o">==</span> <span class="n">CLOSED</span>
+        <span class="k">else</span> <span class="sa">f</span><span class="s2">"the access of </span><span class="si">{</span><span class="n">rule</span><span class="o">.</span><span class="n">app_id</span><span class="si">!r}</span><span class="s2"> holds there"</span>
+    <span class="p">)</span>
+    <span class="k">return</span> <span class="p">(</span>
+        <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">path</span><span class="si">}</span><span class="s2"> is claimed by </span><span class="si">{</span><span class="s1">' and '</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">movable</span><span class="p">)</span><span class="si">}</span><span class="s2">, so </span><span class="si">{</span><span class="n">holds</span><span class="si">}</span><span class="s2">: give one of them "</span>
+        <span class="s2">"another route or name"</span>
+    <span class="p">)</span></div>
+
 
 
 <span class="k">def</span><span class="w"> </span><span class="nf">_mount_of</span><span class="p">(</span><span class="n">rule</span><span class="p">:</span> <span class="n">AccessRule</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
@@ -1181,7 +1264,15 @@ window.runMermaid = runMermaid;</script>
         <span class="n">has_link_preview</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">Callable</span><span class="p">[[</span><span class="nb">str</span><span class="p">],</span> <span class="nb">bool</span><span class="p">]]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="p">):</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">app</span> <span class="o">=</span> <span class="n">app</span>
-        <span class="bp">self</span><span class="o">.</span><span class="n">_rules</span> <span class="o">=</span> <span class="nb">list</span><span class="p">(</span><span class="n">access_rules</span><span class="p">)</span>
+        <span class="n">claimed</span> <span class="o">=</span> <span class="p">[</span><span class="n">replace</span><span class="p">(</span><span class="n">r</span><span class="p">,</span> <span class="n">prefix</span><span class="o">=</span><span class="n">_bare</span><span class="p">(</span><span class="n">r</span><span class="o">.</span><span class="n">prefix</span><span class="p">))</span> <span class="k">for</span> <span class="n">r</span> <span class="ow">in</span> <span class="n">access_rules</span><span class="p">]</span>
+        <span class="n">twice</span> <span class="o">=</span> <span class="n">paths_claimed_twice</span><span class="p">(</span>
+            <span class="n">claimed</span><span class="p">,</span> <span class="n">with_conditions</span><span class="o">=</span><span class="nb">getattr</span><span class="p">(</span><span class="n">conditions</span><span class="p">,</span> <span class="s2">"apps"</span><span class="p">,</span> <span class="p">())</span>
+        <span class="p">)</span>
+        <span class="k">for</span> <span class="n">path</span><span class="p">,</span> <span class="p">(</span><span class="n">rule</span><span class="p">,</span> <span class="n">apps</span><span class="p">)</span> <span class="ow">in</span> <span class="n">twice</span><span class="o">.</span><span class="n">items</span><span class="p">():</span>
+            <span class="n">level</span> <span class="o">=</span> <span class="n">logging</span><span class="o">.</span><span class="n">ERROR</span> <span class="k">if</span> <span class="n">rule</span><span class="o">.</span><span class="n">level</span> <span class="o">==</span> <span class="n">CLOSED</span> <span class="k">else</span> <span class="n">logging</span><span class="o">.</span><span class="n">WARNING</span>
+            <span class="n">_logger</span><span class="o">.</span><span class="n">log</span><span class="p">(</span><span class="n">level</span><span class="p">,</span> <span class="s2">"enlace_auth: </span><span class="si">%s</span><span class="s2">"</span><span class="p">,</span> <span class="n">said_twice</span><span class="p">(</span><span class="n">path</span><span class="p">,</span> <span class="n">rule</span><span class="p">,</span> <span class="n">apps</span><span class="p">))</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_rules</span> <span class="o">=</span> <span class="p">[</span><span class="n">r</span> <span class="k">for</span> <span class="n">r</span> <span class="ow">in</span> <span class="n">claimed</span> <span class="k">if</span> <span class="n">_bare</span><span class="p">(</span><span class="n">r</span><span class="o">.</span><span class="n">prefix</span><span class="p">)</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">twice</span><span class="p">]</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_rules</span> <span class="o">+=</span> <span class="p">[</span><span class="n">rule</span> <span class="k">for</span> <span class="n">rule</span><span class="p">,</span> <span class="n">_apps</span> <span class="ow">in</span> <span class="n">twice</span><span class="o">.</span><span class="n">values</span><span class="p">()]</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">_sessions</span> <span class="o">=</span> <span class="n">session_store</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">_signing_key</span> <span class="o">=</span> <span class="n">signing_key</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">_cookie</span> <span class="o">=</span> <span class="n">cookie_name</span>
@@ -1219,7 +1310,7 @@ window.runMermaid = runMermaid;</script>
         <span class="c1"># Every prefix each app may be served at: an app at "/" also has a rule for</span>
         <span class="c1"># "/{app}", and what is under that may be a path of its own.</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">_mounts</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">set</span><span class="p">[</span><span class="nb">str</span><span class="p">]]</span> <span class="o">=</span> <span class="p">{}</span>
-        <span class="k">for</span> <span class="n">rule</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">_rules</span><span class="p">:</span>
+        <span class="k">for</span> <span class="n">rule</span> <span class="ow">in</span> <span class="n">claimed</span><span class="p">:</span>
             <span class="bp">self</span><span class="o">.</span><span class="n">_mounts</span><span class="o">.</span><span class="n">setdefault</span><span class="p">(</span><span class="n">rule</span><span class="o">.</span><span class="n">app_id</span><span class="p">,</span> <span class="nb">set</span><span class="p">())</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">_mount_of</span><span class="p">(</span><span class="n">rule</span><span class="p">))</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">_session_of</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">cookies</span><span class="p">:</span> <span class="n">Mapping</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">str</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="n">Optional</span><span class="p">[</span><span class="n">Mapping</span><span class="p">]:</span>
@@ -1319,8 +1410,6 @@ window.runMermaid = runMermaid;</script>
 
     <span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">_ask</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">scope</span><span class="p">,</span> <span class="n">send</span><span class="p">,</span> <span class="n">refusal</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
 <span class="w">        </span><span class="sd">"""Send a browser to the page that asks; tell anything else what is asked."""</span>
-        <span class="kn">from</span><span class="w"> </span><span class="nn">dataclasses</span><span class="w"> </span><span class="kn">import</span> <span class="n">replace</span>
-
         <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.conditions.service</span><span class="w"> </span><span class="kn">import</span> <span class="n">CONDITIONS_PATH</span><span class="p">,</span> <span class="n">LONGEST_ASK</span>
 
         <span class="n">page</span><span class="p">,</span> <span class="n">going</span> <span class="o">=</span> <span class="s2">""</span><span class="p">,</span> <span class="n">_original_target</span><span class="p">(</span><span class="n">scope</span><span class="p">)</span>
@@ -1421,6 +1510,15 @@ window.runMermaid = runMermaid;</script>
         <span class="n">level</span> <span class="o">=</span> <span class="n">rule</span><span class="o">.</span><span class="n">level</span> <span class="k">if</span> <span class="n">rule</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="k">else</span> <span class="s2">"protected:user"</span>
         <span class="k">if</span> <span class="n">rule</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
             <span class="n">state</span><span class="p">[</span><span class="s2">"app_id"</span><span class="p">]</span> <span class="o">=</span> <span class="n">rule</span><span class="o">.</span><span class="n">app_id</span>
+
+        <span class="k">if</span> <span class="n">level</span> <span class="o">==</span> <span class="n">CLOSED</span><span class="p">:</span>
+            <span class="c1"># No sign-in would open it, so nobody is sent to one.</span>
+            <span class="k">if</span> <span class="n">scope</span><span class="p">[</span><span class="s2">"type"</span><span class="p">]</span> <span class="o">==</span> <span class="s2">"websocket"</span><span class="p">:</span>
+                <span class="k">await</span> <span class="n">_reject_websocket</span><span class="p">(</span><span class="n">send</span><span class="p">)</span>
+            <span class="k">else</span><span class="p">:</span>
+                <span class="n">body</span> <span class="o">=</span> <span class="p">{</span><span class="s2">"detail"</span><span class="p">:</span> <span class="s2">"This page is not available"</span><span class="p">,</span> <span class="s2">"auth"</span><span class="p">:</span> <span class="n">CLOSED</span><span class="p">}</span>
+                <span class="k">await</span> <span class="n">_send_json_response</span><span class="p">(</span><span class="n">send</span><span class="p">,</span> <span class="mi">403</span><span class="p">,</span> <span class="n">body</span><span class="p">)</span>
+            <span class="k">return</span>
 
         <span class="n">cookies</span> <span class="o">=</span> <span class="n">_get_cookies</span><span class="p">(</span><span class="n">scope</span><span class="p">)</span>
 

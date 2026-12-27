@@ -41,7 +41,7 @@
   <link rel="preload" as="script" href="../../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../../_static/documentation_options.js?v=de9a55b3"></script>
+    <script src="../../_static/documentation_options.js?v=3680f671"></script>
     <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -411,7 +411,7 @@ window.runMermaid = runMermaid;</script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.1.147" />
+  <meta name="docsearch:version" content="0.1.148" />
   
     
     <script src="../../_static/searchtools.js"></script>
@@ -1319,6 +1319,51 @@ window.runMermaid = runMermaid;</script>
 
 
 
+<div class="viewcode-block" id="check_paths_claimed_twice">
+<a class="viewcode-back" href="../../_autosummary/enlace_auth.diagnostics.html#enlace_auth.diagnostics.check_paths_claimed_twice">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">check_paths_claimed_twice</span><span class="p">(</span><span class="n">config</span><span class="p">:</span> <span class="n">PlatformConfig</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Iterable</span><span class="p">[</span><span class="n">Check</span><span class="p">]:</span>
+<span class="w">    </span><span class="sd">"""Report every path that several apps claim, by a name or a route.</span>
+
+<span class="sd">    ``FAIL`` where the gate closes the path, ``WARN`` where one app's access holds for</span>
+<span class="sd">    all (:func:`enlace_auth.auth.middleware.paths_claimed_twice`).</span>
+<span class="sd">    """</span>
+    <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.auth.middleware</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
+        <span class="n">ADMIN_RULE</span><span class="p">,</span>
+        <span class="n">CLOSED</span><span class="p">,</span>
+        <span class="n">AccessRule</span><span class="p">,</span>
+        <span class="n">paths_claimed_twice</span><span class="p">,</span>
+        <span class="n">said_twice</span><span class="p">,</span>
+    <span class="p">)</span>
+    <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.plugin</span><span class="w"> </span><span class="kn">import</span> <span class="n">access_of</span><span class="p">,</span> <span class="n">platform_admin_emails</span><span class="p">,</span> <span class="n">prefixes_of</span>
+
+    <span class="n">name</span> <span class="o">=</span> <span class="s2">"paths_claimed_twice"</span>
+    <span class="n">auth</span> <span class="o">=</span> <span class="n">coerce_auth_config</span><span class="p">(</span><span class="nb">getattr</span><span class="p">(</span><span class="n">config</span><span class="p">,</span> <span class="s2">"auth"</span><span class="p">,</span> <span class="kc">None</span><span class="p">))</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="n">auth</span><span class="o">.</span><span class="n">enabled</span><span class="p">:</span>
+        <span class="k">return</span> <span class="p">[</span><span class="n">Check</span><span class="p">(</span><span class="n">name</span><span class="p">,</span> <span class="n">SKIP</span><span class="p">,</span> <span class="s2">"auth.enabled=false"</span><span class="p">)]</span>
+    <span class="n">rules</span> <span class="o">=</span> <span class="p">[</span>
+        <span class="n">AccessRule</span><span class="p">(</span><span class="n">prefix</span><span class="o">=</span><span class="n">prefix</span><span class="p">,</span> <span class="n">level</span><span class="o">=</span><span class="n">access_of</span><span class="p">(</span><span class="n">app</span><span class="p">),</span> <span class="n">app_id</span><span class="o">=</span><span class="n">app</span><span class="o">.</span><span class="n">name</span><span class="p">)</span>
+        <span class="k">for</span> <span class="n">app</span> <span class="ow">in</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">config</span><span class="p">,</span> <span class="s2">"apps"</span><span class="p">,</span> <span class="p">[])</span>
+        <span class="k">for</span> <span class="n">prefix</span> <span class="ow">in</span> <span class="n">prefixes_of</span><span class="p">(</span><span class="n">app</span><span class="p">)</span>
+    <span class="p">]</span>
+    <span class="k">if</span> <span class="n">platform_admin_emails</span><span class="p">(</span><span class="n">auth</span><span class="p">,</span> <span class="n">keep_unsafe</span><span class="o">=</span><span class="kc">True</span><span class="p">):</span>
+        <span class="n">rules</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">AccessRule</span><span class="p">(</span><span class="s2">"/_admin"</span><span class="p">,</span> <span class="s2">"protected:user"</span><span class="p">,</span> <span class="n">ADMIN_RULE</span><span class="p">))</span>
+    <span class="n">twice</span> <span class="o">=</span> <span class="n">paths_claimed_twice</span><span class="p">(</span>
+        <span class="n">rules</span><span class="p">,</span>
+        <span class="n">with_conditions</span><span class="o">=</span><span class="n">auth</span><span class="o">.</span><span class="n">conditions</span><span class="o">.</span><span class="n">rules</span> <span class="k">if</span> <span class="n">auth</span><span class="o">.</span><span class="n">conditions</span><span class="o">.</span><span class="n">enabled</span> <span class="k">else</span> <span class="p">(),</span>
+    <span class="p">)</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="n">twice</span><span class="p">:</span>
+        <span class="k">return</span> <span class="p">[</span><span class="n">Check</span><span class="p">(</span><span class="n">name</span><span class="p">,</span> <span class="n">PASS</span><span class="p">,</span> <span class="s2">"each path is one app's"</span><span class="p">)]</span>
+    <span class="k">return</span> <span class="p">[</span>
+        <span class="n">Check</span><span class="p">(</span>
+            <span class="n">name</span><span class="p">,</span>
+            <span class="n">FAIL</span> <span class="k">if</span> <span class="n">rule</span><span class="o">.</span><span class="n">level</span> <span class="o">==</span> <span class="n">CLOSED</span> <span class="k">else</span> <span class="n">WARN</span><span class="p">,</span>
+            <span class="n">said_twice</span><span class="p">(</span><span class="n">path</span><span class="p">,</span> <span class="n">rule</span><span class="p">,</span> <span class="n">apps</span><span class="p">),</span>
+        <span class="p">)</span>
+        <span class="k">for</span> <span class="n">path</span><span class="p">,</span> <span class="p">(</span><span class="n">rule</span><span class="p">,</span> <span class="n">apps</span><span class="p">)</span> <span class="ow">in</span> <span class="n">twice</span><span class="o">.</span><span class="n">items</span><span class="p">()</span>
+    <span class="p">]</span></div>
+
+
+
 <div class="viewcode-block" id="check_signup">
 <a class="viewcode-back" href="../../_autosummary/enlace_auth.diagnostics.html#enlace_auth.diagnostics.check_signup">[docs]</a>
 <span class="k">def</span><span class="w"> </span><span class="nf">check_signup</span><span class="p">(</span><span class="n">config</span><span class="p">:</span> <span class="n">PlatformConfig</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Iterable</span><span class="p">[</span><span class="n">Check</span><span class="p">]:</span>
@@ -1457,6 +1502,7 @@ window.runMermaid = runMermaid;</script>
             <span class="n">check_admin_accounts</span><span class="p">,</span>
             <span class="n">check_widened_spellings</span><span class="p">,</span>
             <span class="n">check_open_to_every_account</span><span class="p">,</span>
+            <span class="n">check_paths_claimed_twice</span><span class="p">,</span>
             <span class="n">check_signup</span><span class="p">,</span>
             <span class="n">check_cookie_domain_covers_public_host</span><span class="p">,</span>
         <span class="p">),</span>

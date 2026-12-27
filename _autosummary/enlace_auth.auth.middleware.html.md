@@ -9,7 +9,8 @@ Runs before any mounted sub-app. Responsibilities:
    `X-User-ID` / `X-Forwarded-User` / similar.
 3. Resolve the access level for the request by longest-prefix match on the
    route prefix of each mounted app. Deny-by-default: an unmatched path is
-   treated as `protected:user`.
+   treated as `protected:user`. Where several apps claim one prefix, one rule holds,
+   or the path is closed: 403 for everybody ([`paths_claimed_twice()`](#enlace_auth.auth.middleware.paths_claimed_twice)).
 4. For `public` / `local`, pass through with `user_id=None`.
 5. For `protected:shared`, look for a per-app signed cookie; on failure
    return 401 (JSON) or redirect browsers to `login_redirect_path`.
@@ -52,12 +53,21 @@ Design notes:
   CLAUDE.md).
 - Exempts `/auth/*` from auth checks so login/register pages stay reachable.
 
+### Module Attributes
+
+| [`CLOSED`](#enlace_auth.auth.middleware.CLOSED)     | The level of a path that nobody may open ([`paths_claimed_twice()`](#enlace_auth.auth.middleware.paths_claimed_twice)).   |
+|-------------------------------------------------------------|----------------------------------------------------------------------------------------------------------------------|
+| [`ADMIN_RULE`](#enlace_auth.auth.middleware.ADMIN_RULE) | What the platform's own two rules have for an app.                                                                   |
+| [`ROOT_RULE`](#enlace_auth.auth.middleware.ROOT_RULE)  | What the platform's own two rules have for an app.                                                                   |
+
 ### Functions
 
-| [`holds_shared_pass`](#enlace_auth.auth.middleware.holds_shared_pass)(cookies, \*, app_id, ...)     | Whether *cookies* open the `protected:shared` app *app_id*: the gate's check.   |
-|--------------------------------------------------------------------------------------------------|---------------------------------------------------------------------------------|
-| [`other_cookie_clears`](#enlace_auth.auth.middleware.other_cookie_clears)(scope, cookie_domain, name) | What ends the *name* cookies that can hide the one sign-in uses.                |
-| [`shared_cookie_name`](#enlace_auth.auth.middleware.shared_cookie_name)(app_id)                      | The cookie a `protected:shared` app's password form sets.                       |
+| [`holds_shared_pass`](#enlace_auth.auth.middleware.holds_shared_pass)(cookies, \*, app_id, ...)       | Whether *cookies* open the `protected:shared` app *app_id*: the gate's check.                                          |
+|----------------------------------------------------------------------------------------------------|------------------------------------------------------------------------------------------------------------------------|
+| [`other_cookie_clears`](#enlace_auth.auth.middleware.other_cookie_clears)(scope, cookie_domain, name)   | What ends the *name* cookies that can hide the one sign-in uses.                                                       |
+| [`paths_claimed_twice`](#enlace_auth.auth.middleware.paths_claimed_twice)(rules, \*[, with_conditions]) | For each path that several apps claim: the one rule that holds there, and the apps.                                    |
+| [`said_twice`](#enlace_auth.auth.middleware.said_twice)(path, rule, apps)                      | A path of [`paths_claimed_twice()`](#enlace_auth.auth.middleware.paths_claimed_twice), for the log and for `enlace doctor`. |
+| [`shared_cookie_name`](#enlace_auth.auth.middleware.shared_cookie_name)(app_id)                        | The cookie a `protected:shared` app's password form sets.                                                              |
 
 ### Classes
 
@@ -66,11 +76,19 @@ Design notes:
 | [`CSRFMiddleware`](#enlace_auth.auth.middleware.CSRFMiddleware)(app, \*, signing_key[, ...])        | Signed double-submit CSRF for state-changing requests. |
 | [`PlatformAuthMiddleware`](#enlace_auth.auth.middleware.PlatformAuthMiddleware)(app, \*, access_rules, ...) | Pure-ASGI auth middleware.                             |
 
+### enlace_auth.auth.middleware.ADMIN_RULE *= '_admin'*
+
+What the platform’s own two rules have for an app.
+
 ### *class* enlace_auth.auth.middleware.AccessRule(prefix, level, app_id, shared_password_hash=None, allowed_users=(), deny_signed_in=True)
 
 Bases: [`object`](https://docs.python.org/3/builtins/functions.html#object)
 
 Auth policy for a single mount prefix.
+
+### enlace_auth.auth.middleware.CLOSED *= 'closed'*
+
+The level of a path that nobody may open ([`paths_claimed_twice()`](#enlace_auth.auth.middleware.paths_claimed_twice)).
 
 ### *class* enlace_auth.auth.middleware.CSRFMiddleware(app, `*`, signing_key, cookie_name='enlace_csrf', header_name='X-CSRF-Token', exempt_prefixes=('/auth/callback', '/auth/login/', '/api/'), exempt_mounts=mappingproxy({}), enforce_prefixes=(), mint_prefixes=None, mint_never=(), secure=False)
 
@@ -102,6 +120,10 @@ Bases: [`object`](https://docs.python.org/3/builtins/functions.html#object)
 
 Pure-ASGI auth middleware. See module docstring for behavior.
 
+### enlace_auth.auth.middleware.ROOT_RULE *= '_root'*
+
+What the platform’s own two rules have for an app.
+
 ### enlace_auth.auth.middleware.holds_shared_pass(cookies, `*`, app_id, password_hash, signing_key, max_age)
 
 Whether *cookies* open the `protected:shared` app *app_id*: the gate’s check.
@@ -128,6 +150,38 @@ except the one sign-in uses: `Path=/` on *cookie_domain*, which always stays.
 
 * **Return type:**
   [`list`](https://docs.python.org/3/builtins/stdtypes.html#list)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str)]
+
+### enlace_auth.auth.middleware.paths_claimed_twice(rules, `*`, with_conditions=())
+
+For each path that several apps claim: the one rule that holds there, and the
+apps.
+
+An app answers under its name and under its route, and a route may be written like
+another app’s name; which of the two serves the path is not known here. The one that
+asks something of a visitor (a sign-in, a password, a condition, which the apps in
+*with_conditions* have) decides for all. Where several do, none can speak for the
+others: the path is [`CLOSED`](#enlace_auth.auth.middleware.CLOSED). The platform’s `/_admin` stays its own, and
+its public root gives way to an app that is served there.
+
+```pycon
+>>> free = AccessRule("/a", "public", "a")
+>>> asks = AccessRule("/a", "protected:user", "b")
+>>> paths_claimed_twice([free, asks])["/a"][0].app_id
+'b'
+>>> rule, apps = paths_claimed_twice([asks, replace(asks, app_id="c")])["/a"]
+>>> rule.level, apps
+('closed', ['b', 'c'])
+```
+
+* **Return type:**
+  [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`tuple`](https://docs.python.org/3/builtins/stdtypes.html#tuple)[[`AccessRule`](#enlace_auth.auth.middleware.AccessRule), [`list`](https://docs.python.org/3/builtins/stdtypes.html#list)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str)]]]
+
+### enlace_auth.auth.middleware.said_twice(path, rule, apps)
+
+A path of [`paths_claimed_twice()`](#enlace_auth.auth.middleware.paths_claimed_twice), for the log and for `enlace doctor`.
+
+* **Return type:**
+  [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)
 
 ### enlace_auth.auth.middleware.shared_cookie_name(app_id)
 

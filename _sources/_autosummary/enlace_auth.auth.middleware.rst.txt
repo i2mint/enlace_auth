@@ -4,12 +4,22 @@ enlace\_auth.auth.middleware
 .. automodule:: enlace_auth.auth.middleware
 
    
+   .. rubric:: Module Attributes
+
+   .. autosummary::
+   
+      CLOSED
+      ADMIN_RULE
+      ROOT_RULE
+   
    .. rubric:: Functions
 
    .. autosummary::
    
       holds_shared_pass
       other_cookie_clears
+      paths_claimed_twice
+      said_twice
       shared_cookie_name
    
    .. rubric:: Classes
