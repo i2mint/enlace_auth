@@ -18,6 +18,7 @@ from enlace_auth.__main__ import (  # noqa: E402
 )
 from enlace_auth.auth import oauth_server  # noqa: E402
 from enlace_auth.auth.revocation import (  # noqa: E402
+    revoke_refresh_family,
     revoke_refresh_subject,
     revoked_family_key,
     subject_marker_key,
@@ -551,3 +552,48 @@ def test_the_list_says_that_it_may_not_read_all(tmp_path, capsys):
     finally:
         folder.chmod(0o700)
     assert "cannot be listed" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("odd", [["a", "list"], "text", 7, None])
+def test_a_family_is_ended_past_a_value_that_is_not_a_record(odd):
+    live = {"family": "f1", "email": EMAIL}
+    store = {"a": odd, "b": dict(live), "c": {**live, "family": "f2"}, "d": live}
+    assert revoke_refresh_family(store, "f1", reason="a test", tombstone_ttl=60) == 2
+    assert set(store) == {"a", "c", revoked_family_key("f1")}
+
+
+@pytest.mark.parametrize("unread, unremoved", [("a", "b"), ("a", ""), ("", "b")])
+def test_a_family_is_ended_past_what_may_not_be_read_or_removed(
+    caplog, unread, unremoved
+):
+    live = {"family": "f1", "email": EMAIL}
+    store = _Closed(a=dict(live), b=dict(live), c=dict(live), d=dict(live))
+    store.unread, store.unremoved = set(unread), set(unremoved)
+    left = unread + unremoved
+    with pytest.raises(PermissionError) as refused:  # said, once the rest is done
+        revoke_refresh_family(store, "f1", reason="a test", tombstone_ttl=60)
+    assert refused.value.filename == f"/store/{left[0]}"
+    assert set(store) == {*left, revoked_family_key("f1")}
+    assert f"({4 - len(left)} token(s))" in caplog.text
+    assert f"{len(left)} record(s) could not be read or removed" in caplog.text
+
+
+def test_a_family_is_marked_before_its_records_are_looked_for():
+    class Unlisted(dict):
+        def __iter__(self):
+            raise PermissionError(errno.EACCES, "Permission denied", "/store")
+
+        keys = __iter__
+
+    store = Unlisted()
+    with pytest.raises(PermissionError):
+        revoke_refresh_family(store, "f1", reason="a test", tombstone_ttl=60)
+    assert revoked_family_key("f1") in store
+
+
+@pytest.mark.parametrize("odd", [["f1"], 7, {"f": 1}])
+def test_an_account_s_sessions_are_ended_past_a_family_that_is_no_name(odd):
+    live = {"family": "f1", "email": EMAIL}
+    store = {"a": {**live, "family": odd}, "b": live}
+    assert revoke_refresh_subject(store, EMAIL, reason="t", tombstone_ttl=60) == 1
+    assert "b" not in store and revoked_family_key("f1") in store
