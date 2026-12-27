@@ -62,6 +62,8 @@ file at once are all told that they did.
 
 Mint a link token: `(token, record)`. Shown once, never stored.
 
+`ValueError` for *apps* that name none: every app is `"*"`.
+
 * **Return type:**
   [`tuple`](https://docs.python.org/3/builtins/stdtypes.html#tuple)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)]
 

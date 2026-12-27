@@ -41,7 +41,7 @@
   <link rel="preload" as="script" href="../../../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../../../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../../../_static/documentation_options.js?v=4d1a5bc0"></script>
+    <script src="../../../_static/documentation_options.js?v=7ae2d1aa"></script>
     <script src="../../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -411,7 +411,7 @@ window.runMermaid = runMermaid;</script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.1.145" />
+  <meta name="docsearch:version" content="0.1.146" />
   
     
     <script src="../../../_static/searchtools.js"></script>
@@ -941,7 +941,13 @@ window.runMermaid = runMermaid;</script>
     <span class="n">invited_by</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="n">now</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">float</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">:</span>
-<span class="w">    </span><span class="sd">"""Invite *email* to sign up from *apps* (merged with any earlier invitation)."""</span>
+<span class="w">    </span><span class="sd">"""Invite *email* to sign up from *apps* (merged with any earlier invitation).</span>
+
+<span class="sd">    ``ValueError`` for *apps* that name none: every app is ``"*"``.</span>
+<span class="sd">    """</span>
+    <span class="n">apps</span> <span class="o">=</span> <span class="p">[</span><span class="n">a</span><span class="o">.</span><span class="n">strip</span><span class="p">()</span> <span class="k">for</span> <span class="n">a</span> <span class="ow">in</span> <span class="n">apps</span> <span class="k">if</span> <span class="n">a</span> <span class="ow">and</span> <span class="n">a</span><span class="o">.</span><span class="n">strip</span><span class="p">()]</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="n">apps</span><span class="p">:</span>
+        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"an invitation names its apps, or </span><span class="si">{</span><span class="n">ALL_APPS</span><span class="si">!r}</span><span class="s2">"</span><span class="p">)</span>
     <span class="n">e</span> <span class="o">=</span> <span class="n">_normal</span><span class="p">(</span><span class="n">email</span><span class="p">)</span>
     <span class="k">try</span><span class="p">:</span>
         <span class="n">earlier</span> <span class="o">=</span> <span class="n">invites</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">e</span><span class="p">)</span>

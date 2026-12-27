@@ -154,6 +154,8 @@ Drop *email*’s invitation once its account exists (a missing one is fine).
 
 Invite *email* to sign up from *apps* (merged with any earlier invitation).
 
+`ValueError` for *apps* that name none: every app is `"*"`.
+
 * **Return type:**
   [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)
 
