@@ -408,7 +408,7 @@ OFF = "until [auth.signup] email_code = false is taken out"
         (" ", None, [NO_SENDER, NO_STEP]),
         (None, True, [NO_SENDER, ONLY_LOG]),
         ("mail.example.com", False, [OFF]),
-        (None, False, [OFF]),
+        (None, False, [OFF, "It needs a mail server too"]),
         ("mail.example.com", None, []),
         ("mail.example.com", True, []),
     ],

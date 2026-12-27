@@ -1195,14 +1195,15 @@ def _why_no_code_arrives(auth) -> Optional[str]:
         return (
             "Nobody can use this one until [auth.signup] email_code = false is taken "
             "out: with it, the sign-in page has no email step."
+            + ("" if mail_host() else " It needs a mail server too: ENLACE_SMTP_HOST.")
         )
     if mail_host():
         return None
     offered = offers_email_step(signup, sends_mail=False)
     return (
         "ENLACE_SMTP_HOST is not set where this command runs. If the server has it, "
-        "all is well. If not, nobody can use this link until the server is given the "
-        "ENLACE_SMTP_* settings: "
+        "ignore this warning. If not, nobody can use this link until the server is "
+        "given the ENLACE_SMTP_* settings: "
         + (
             "the codes reach only its log."
             if offered
