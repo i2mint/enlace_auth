@@ -41,7 +41,7 @@
   <link rel="preload" as="script" href="../../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../../_static/documentation_options.js?v=3680f671"></script>
+    <script src="../../_static/documentation_options.js?v=92f87268"></script>
     <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -411,7 +411,7 @@ window.runMermaid = runMermaid;</script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.1.148" />
+  <meta name="docsearch:version" content="0.1.149" />
   
     
     <script src="../../_static/searchtools.js"></script>
@@ -1608,6 +1608,28 @@ window.runMermaid = runMermaid;</script>
     <span class="k">return</span> <span class="k">lambda</span> <span class="n">email</span><span class="p">:</span> <span class="n">policy</span><span class="o">.</span><span class="n">allows</span><span class="p">(</span><span class="n">email</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span>
 
 
+<span class="k">def</span><span class="w"> </span><span class="nf">offers_email_step</span><span class="p">(</span><span class="n">signup</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">sends_mail</span><span class="p">:</span> <span class="nb">bool</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Whether the sign-in page offers "Continue with email", under *signup*</span>
+<span class="sd">    (``[auth.signup]``). A page never promises a mail that cannot be sent, unless told.</span>
+
+<span class="sd">    &gt;&gt;&gt; from enlace_auth.config import SignupConfig</span>
+<span class="sd">    &gt;&gt;&gt; offers_email_step(SignupConfig(), sends_mail=True)</span>
+<span class="sd">    True</span>
+<span class="sd">    &gt;&gt;&gt; offers_email_step(SignupConfig(), sends_mail=False)</span>
+<span class="sd">    False</span>
+<span class="sd">    &gt;&gt;&gt; offers_email_step(SignupConfig(email_code=True), sends_mail=False)</span>
+<span class="sd">    True</span>
+<span class="sd">    &gt;&gt;&gt; offers_email_step(SignupConfig(email_code=False), sends_mail=True)</span>
+<span class="sd">    False</span>
+<span class="sd">    """</span>
+    <span class="k">return</span> <span class="n">sends_mail</span> <span class="k">if</span> <span class="n">signup</span><span class="o">.</span><span class="n">email_code</span> <span class="ow">is</span> <span class="kc">None</span> <span class="k">else</span> <span class="n">signup</span><span class="o">.</span><span class="n">email_code</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">mail_host</span><span class="p">()</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""The mail server that the environment names, or ""."""</span>
+    <span class="k">return</span> <span class="n">os</span><span class="o">.</span><span class="n">environ</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"ENLACE_SMTP_HOST"</span><span class="p">,</span> <span class="s2">""</span><span class="p">)</span><span class="o">.</span><span class="n">strip</span><span class="p">()</span>
+
+
 <span class="k">def</span><span class="w"> </span><span class="nf">_keeps_store</span><span class="p">(</span><span class="n">app</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Whether *app* gets a per-user store: a ``protected:user`` one, or by its word."""</span>
     <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.stores.middleware</span><span class="w"> </span><span class="kn">import</span> <span class="n">is_reserved_segment</span>
@@ -1656,7 +1678,7 @@ window.runMermaid = runMermaid;</script>
 <span class="sd">    ``ENLACE_SMTP_PORT`` (587), ``ENLACE_SMTP_USER``, ``ENLACE_SMTP_PASSWORD``,</span>
 <span class="sd">    ``ENLACE_SMTP_FROM``, ``ENLACE_SMTP_TLS`` (``0`` to disable STARTTLS).</span>
 <span class="sd">    """</span>
-    <span class="n">host</span> <span class="o">=</span> <span class="n">os</span><span class="o">.</span><span class="n">environ</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"ENLACE_SMTP_HOST"</span><span class="p">,</span> <span class="s2">""</span><span class="p">)</span><span class="o">.</span><span class="n">strip</span><span class="p">()</span>
+    <span class="n">host</span> <span class="o">=</span> <span class="n">mail_host</span><span class="p">()</span>
     <span class="k">if</span> <span class="ow">not</span> <span class="n">host</span><span class="p">:</span>
         <span class="k">return</span> <span class="kc">None</span>
     <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.auth.email</span><span class="w"> </span><span class="kn">import</span> <span class="n">make_smtp_sender</span>
@@ -1888,7 +1910,7 @@ window.runMermaid = runMermaid;</script>
         <span class="n">public_base_url</span><span class="o">=</span><span class="n">_public_base_url</span><span class="p">(</span><span class="n">config</span><span class="p">,</span> <span class="n">auth_cfg</span><span class="p">),</span>
         <span class="n">terms_version</span><span class="o">=</span><span class="n">terms_version</span><span class="p">,</span>
     <span class="p">)</span>
-    <span class="n">offered</span> <span class="o">=</span> <span class="n">cfg</span><span class="o">.</span><span class="n">email_code</span> <span class="ow">is</span> <span class="kc">True</span> <span class="ow">or</span> <span class="n">email_sender</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span>
+    <span class="n">offered</span> <span class="o">=</span> <span class="n">offers_email_step</span><span class="p">(</span><span class="n">cfg</span><span class="p">,</span> <span class="n">sends_mail</span><span class="o">=</span><span class="n">email_sender</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">)</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">login_page_extras</span><span class="p">(</span><span class="n">request</span><span class="p">,</span> <span class="n">next_url</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">:</span>
         <span class="k">if</span> <span class="ow">not</span> <span class="n">offered</span><span class="p">:</span>
