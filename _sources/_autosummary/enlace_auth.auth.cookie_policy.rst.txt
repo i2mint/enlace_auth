@@ -12,6 +12,7 @@ enlace\_auth.auth.cookie\_policy
       cookie_domain_problem
       cookies_named
       first_cookie
+      former_problem
       host_within
       request_host
       request_port

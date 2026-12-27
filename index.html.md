@@ -149,6 +149,20 @@ Then sign-in cookies set on that host or one under it carry `Domain=apps.example
 
 Every host under `cookie_domain` receives the session cookie, so each must be served by the platform; never point a subdomain under it at an outside service. Separate hosts isolate the apps’ browser storage, not the platform: every host serves the whole backend, so a script running on one app host can still call `/_admin/api` or another app’s `/api/` there with the visitor’s cookie, exactly as on a single origin. Keep the platform’s own pages (`/auth`, `/_admin`) on the parent. Unset (the default), cookies are host-only and `next` is a relative path, as before. For passkeys to work on every app host, set `[auth.passkeys] rp_id` to the same parent. OAuth sign-in still lands on `/` (#85).
 
+To change the setting later, or to take it away, name the domain it had, in the same edit:
+
+```toml
+[auth]
+cookie_domain = "apps.example.org"            # the new one, or no line at all
+former_cookie_domains = ["apps.example.com"]  # what it was
+```
+
+The cookies left there are older than the new ones, and a browser sends the older first. With the line, whoever signs in or out on a host under the former domain loses them, and whoever is signed in stays signed in on the hosts where they were. Until those cookies expire, a browser still sends them to every host under the former domain, so all of these must stay served by the platform.
+
+Take the line out once `session_max_age_seconds` (the value from before, if you lowered it too) have passed since the restart with the new setting: none of those cookies is left then.
+
+A domain below the new one (`apps.example.com` when `cookie_domain` becomes `example.com`) is refused at the start: people sign in on the new one, and a browser does not let it end a cookie of a host below it. Give `session_cookie_name` a new value instead; everybody with an account signs in once more. The cookie of a shared password keeps its name: an old one goes on opening its app until it expires, or, once the password is changed, until the next page visit that refuses it.
+
 ### Self-service sign-up
 
 “Continue with email” signs a person in with a 6-digit code mailed to them, and creates their account only once the code checks out, so nobody can claim an address they do not receive mail at, and the answer never says whether an address has an account. Where an account may be created is a policy per app:

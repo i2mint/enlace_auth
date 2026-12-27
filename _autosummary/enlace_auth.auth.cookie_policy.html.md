@@ -27,6 +27,19 @@ the platform serves: an outside service on a sibling subdomain would see it.
 2
 ```
 
+The cookies of a domain the setting named before (`[auth] former_cookie_domains`) are
+older than the ones set now, so a browser sends them first, and the gate reads the
+first. Signing in and signing out therefore end them too. A host can do that only for a
+domain it is on, so one below the domain in use is refused ([`former_problem()`](#enlace_auth.auth.cookie_policy.former_problem)):
+
+```pycon
+>>> p = CookiePolicy(secure=False, former=("apps.example.com",))
+>>> for header in p.set_headers("s", "v", max_age=60, host="a.apps.example.com"):
+...     print(header)
+s=; Path=/; Max-Age=0; SameSite=Lax; Domain=apps.example.com
+s=v; Path=/; HttpOnly; Max-Age=60; SameSite=Lax
+```
+
 ### Functions
 
 | [`absolute_next_problem`](#enlace_auth.auth.cookie_policy.absolute_next_problem)(raw, domain)   | None when *raw* is an `https://` URL on *domain* or a host under it.        |
@@ -34,23 +47,26 @@ the platform serves: an outside service on a sibling subdomain would see it.
 | [`cookie_domain_problem`](#enlace_auth.auth.cookie_policy.cookie_domain_problem)(domain)        | Why *domain* cannot be a `cookie_domain`, or None when it can.              |
 | [`cookies_named`](#enlace_auth.auth.cookie_policy.cookies_named)(headers, name)         | Every *name* cookie a request carries, in the order the browser sent them.  |
 | [`first_cookie`](#enlace_auth.auth.cookie_policy.first_cookie)(headers, name)          | The FIRST *name* cookie a request carries, as the auth middleware reads it. |
+| [`former_problem`](#enlace_auth.auth.cookie_policy.former_problem)(former, domain)       | Why *former* cannot be a former domain once *domain* is in use, or None.    |
 | [`host_within`](#enlace_auth.auth.cookie_policy.host_within)(host, domain)            | Whether *host* (a bare host name, no port) is *domain* or under it.         |
 | [`request_host`](#enlace_auth.auth.cookie_policy.request_host)(headers)                | The lower-case host name a request was sent to (`Host` without its port).   |
 | [`request_port`](#enlace_auth.auth.cookie_policy.request_port)(headers)                | The port in a request's `Host` header, when it names one (digits only).     |
 
 ### Classes
 
-| [`CookiePolicy`](#enlace_auth.auth.cookie_policy.CookiePolicy)([secure, domain])                    | The attributes of the platform's sign-in cookies.                               |
+| [`CookiePolicy`](#enlace_auth.auth.cookie_policy.CookiePolicy)([secure, domain, former])            | The attributes of the platform's sign-in cookies.                               |
 |----------------------------------------------------------------------------------------------------|---------------------------------------------------------------------------------|
 | [`SessionCookies`](#enlace_auth.auth.cookie_policy.SessionCookies)(name, signing_key[, max_age, ...]) | The platform's session cookie: whose session a request carries, and setting it. |
 
-### *class* enlace_auth.auth.cookie_policy.CookiePolicy(secure=True, domain=None)
+### *class* enlace_auth.auth.cookie_policy.CookiePolicy(secure=True, domain=None, former=())
 
 Bases: [`object`](https://docs.python.org/3/builtins/functions.html#object)
 
 The attributes of the platform’s sign-in cookies.
 
-`secure` adds `Secure`; `domain` is `[auth] cookie_domain`.
+`secure` adds `Secure`; `domain` is `[auth] cookie_domain`, and `former`
+what it was before (`[auth] former_cookie_domains`): no cookie is set there any
+more, and those left are ended. The domain in use is never a former one.
 
 #### clear_cookie(response, name, `*`, path='/', also=())
 
@@ -64,10 +80,10 @@ it, or touches another cookie, is refused.
 
 #### clear_headers(name, `*`, path='/')
 
-`Set-Cookie` values that remove *name*: host-only, and the Domain form.
+`Set-Cookie` values that remove *name*: host-only, and the Domain forms.
 
-Both, whatever the host: a browser holding a cookie from before
-`cookie_domain` was set (or after it was unset) must lose it too.
+All, whatever the host: a browser holding a cookie from before
+`cookie_domain` was set, or changed, must lose it too.
 
 * **Return type:**
   [`list`](https://docs.python.org/3/builtins/stdtypes.html#list)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str)]
@@ -85,7 +101,8 @@ Put a host-only *name* cookie of *request*, still good, on the domain.
 
 One from before `cookie_domain` was set never reaches the apps’ own hosts.
 The signed *value* stays as it is, so its age does too. Off the domain, or
-with none set, there is nothing to do.
+with none set, there is nothing to do. Nobody signs in here, so a cookie of a
+former domain stays: elsewhere on it, it is what keeps its holder signed in.
 
 * **Return type:**
   [`None`](https://docs.python.org/3/builtins/constants.html#None)
@@ -108,14 +125,15 @@ The `Set-Cookie` value for a sign-in cookie sent to *host*.
 
 The `Set-Cookie` values that leave exactly one *name* cookie in place.
 
-When the cookie goes on the domain, an older host-only one is cleared
-first: a browser would otherwise keep sending it first, and the platform,
-reading the first, would keep seeing a session that may be dead.
+An older one elsewhere (host-only when the cookie goes on the domain, or on a
+former domain) is cleared first: a browser would otherwise keep sending it
+first, and the platform, reading the first, would keep seeing a session that
+may be dead.
 
 * **Return type:**
   [`list`](https://docs.python.org/3/builtins/stdtypes.html#list)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str)]
 
-### *class* enlace_auth.auth.cookie_policy.SessionCookies(name, signing_key, max_age=86400, policy=CookiePolicy(secure=True, domain=None))
+### *class* enlace_auth.auth.cookie_policy.SessionCookies(name, signing_key, max_age=86400, policy=CookiePolicy(secure=True, domain=None, former=()))
 
 Bases: [`object`](https://docs.python.org/3/builtins/functions.html#object)
 
@@ -219,6 +237,23 @@ A browser sends the more specific (older, host-only) cookie first, and a
 sibling subdomain can plant a second one; Starlette’s `request.cookies`
 keeps the last. Anything that re-issues “the session” must act on the one that
 was authenticated, which is the first.
+
+* **Return type:**
+  [`Optional`](https://docs.python.org/3/library/typing.html#typing.Optional)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str)]
+
+### enlace_auth.auth.cookie_policy.former_problem(former, domain)
+
+Why *former* cannot be a former domain once *domain* is in use, or None.
+
+People sign in on *domain*, and a browser takes no word from there about a cookie of
+a host below it.
+
+```pycon
+>>> former_problem("apps.example.com", None)
+>>> former_problem("example.com", "apps.example.com")
+>>> former_problem("apps.example.com", "example.com")[:51]
+"'apps.example.com' is below cookie_domain 'example."
+```
 
 * **Return type:**
   [`Optional`](https://docs.python.org/3/library/typing.html#typing.Optional)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str)]

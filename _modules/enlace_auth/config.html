@@ -41,7 +41,7 @@
   <link rel="preload" as="script" href="../../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../../_static/documentation_options.js?v=92f87268"></script>
+    <script src="../../_static/documentation_options.js?v=71dc153a"></script>
     <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -411,7 +411,7 @@ window.runMermaid = runMermaid;</script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.1.149" />
+  <meta name="docsearch:version" content="0.1.150" />
   
     
     <script src="../../_static/searchtools.js"></script>
@@ -1396,6 +1396,17 @@ window.runMermaid = runMermaid;</script>
             <span class="s2">"Unset: host-only cookies, relative next only."</span>
         <span class="p">),</span>
     <span class="p">)</span>
+    <span class="n">former_cookie_domains</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="n">Field</span><span class="p">(</span>
+        <span class="n">default_factory</span><span class="o">=</span><span class="nb">list</span><span class="p">,</span>
+        <span class="n">description</span><span class="o">=</span><span class="p">(</span>
+            <span class="s2">"What cookie_domain was before it was changed or taken away. Signing in "</span>
+            <span class="s2">"and signing out also end the cookies left there, which a browser would "</span>
+            <span class="s2">"send before the new ones. Not for a domain below the new one: give "</span>
+            <span class="s2">"session_cookie_name a new value then. Keep a domain here until the "</span>
+            <span class="s2">"session_max_age_seconds of before the change have passed since the "</span>
+            <span class="s2">"restart with it; then no cookie of it is left."</span>
+        <span class="p">),</span>
+    <span class="p">)</span>
     <span class="n">password_breach_check</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="n">Field</span><span class="p">(</span>
         <span class="n">default</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span>
         <span class="n">description</span><span class="o">=</span><span class="p">(</span>
@@ -1428,6 +1439,27 @@ window.runMermaid = runMermaid;</script>
         <span class="k">if</span> <span class="n">problem</span> <span class="o">:=</span> <span class="n">cookie_domain_problem</span><span class="p">(</span><span class="n">domain</span><span class="p">):</span>
             <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"[auth] cookie_domain: </span><span class="si">{</span><span class="n">problem</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
         <span class="k">return</span> <span class="n">domain</span>
+
+    <span class="nd">@field_validator</span><span class="p">(</span><span class="s2">"former_cookie_domains"</span><span class="p">)</span>
+    <span class="nd">@classmethod</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">_check_former_cookie_domains</span><span class="p">(</span><span class="bp">cls</span><span class="p">,</span> <span class="n">domains</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">]:</span>
+<span class="w">        </span><span class="sd">"""Each one could have been a ``cookie_domain``, or a clear error at load."""</span>
+        <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.auth.cookie_policy</span><span class="w"> </span><span class="kn">import</span> <span class="n">cookie_domain_problem</span>
+
+        <span class="k">for</span> <span class="n">domain</span> <span class="ow">in</span> <span class="n">domains</span><span class="p">:</span>
+            <span class="k">if</span> <span class="n">problem</span> <span class="o">:=</span> <span class="n">cookie_domain_problem</span><span class="p">(</span><span class="n">domain</span><span class="p">):</span>
+                <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"[auth] former_cookie_domains: </span><span class="si">{</span><span class="n">problem</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+        <span class="k">return</span> <span class="n">domains</span>
+
+    <span class="nd">@model_validator</span><span class="p">(</span><span class="n">mode</span><span class="o">=</span><span class="s2">"after"</span><span class="p">)</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">_check_former_domains_can_be_cleared</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="s2">"AuthConfig"</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""A browser takes no word about a cookie of a host below the one it is on."""</span>
+        <span class="kn">from</span><span class="w"> </span><span class="nn">enlace_auth.auth.cookie_policy</span><span class="w"> </span><span class="kn">import</span> <span class="n">former_problem</span>
+
+        <span class="k">for</span> <span class="n">domain</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">former_cookie_domains</span><span class="p">:</span>
+            <span class="k">if</span> <span class="n">problem</span> <span class="o">:=</span> <span class="n">former_problem</span><span class="p">(</span><span class="n">domain</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">cookie_domain</span><span class="p">):</span>
+                <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"[auth] former_cookie_domains: </span><span class="si">{</span><span class="n">problem</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+        <span class="k">return</span> <span class="bp">self</span>
 
     <span class="nd">@field_validator</span><span class="p">(</span><span class="s2">"admin_emails"</span><span class="p">)</span>
     <span class="nd">@classmethod</span>

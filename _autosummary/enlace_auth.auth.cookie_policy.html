@@ -44,7 +44,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../_static/documentation_options.js?v=92f87268"></script>
+    <script src="../_static/documentation_options.js?v=71dc153a"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -58,7 +58,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.1.149" />
+  <meta name="docsearch:version" content="0.1.150" />
   
     
     <script src="../_static/searchtools.js"></script>
@@ -497,6 +497,17 @@ the platform serves: an outside service on a sibling subdomain would see it.</p>
 <span class="go">2</span>
 </pre></div>
 </div>
+<p>The cookies of a domain the setting named before (<code class="docutils literal notranslate"><span class="pre">[auth]</span> <span class="pre">former_cookie_domains</span></code>) are
+older than the ones set now, so a browser sends them first, and the gate reads the
+first. Signing in and signing out therefore end them too. A host can do that only for a
+domain it is on, so one below the domain in use is refused (<a class="reference internal" href="#enlace_auth.auth.cookie_policy.former_problem" title="enlace_auth.auth.cookie_policy.former_problem"><code class="xref py py-func docutils literal notranslate"><span class="pre">former_problem()</span></code></a>):</p>
+<div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="n">p</span> <span class="o">=</span> <span class="n">CookiePolicy</span><span class="p">(</span><span class="n">secure</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span> <span class="n">former</span><span class="o">=</span><span class="p">(</span><span class="s2">"apps.example.com"</span><span class="p">,))</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="k">for</span> <span class="n">header</span> <span class="ow">in</span> <span class="n">p</span><span class="o">.</span><span class="n">set_headers</span><span class="p">(</span><span class="s2">"s"</span><span class="p">,</span> <span class="s2">"v"</span><span class="p">,</span> <span class="n">max_age</span><span class="o">=</span><span class="mi">60</span><span class="p">,</span> <span class="n">host</span><span class="o">=</span><span class="s2">"a.apps.example.com"</span><span class="p">):</span>
+<span class="gp">... </span>    <span class="nb">print</span><span class="p">(</span><span class="n">header</span><span class="p">)</span>
+<span class="go">s=; Path=/; Max-Age=0; SameSite=Lax; Domain=apps.example.com</span>
+<span class="go">s=v; Path=/; HttpOnly; Max-Age=60; SameSite=Lax</span>
+</pre></div>
+</div>
 <p class="rubric">Functions</p>
 <div class="pst-scrollable-table-container"><table class="autosummary longtable table">
 <tbody>
@@ -512,13 +523,16 @@ the platform serves: an outside service on a sibling subdomain would see it.</p>
 <tr class="row-even"><td><p><a class="reference internal" href="#enlace_auth.auth.cookie_policy.first_cookie" title="enlace_auth.auth.cookie_policy.first_cookie"><code class="xref py py-obj docutils literal notranslate"><span class="pre">first_cookie</span></code></a>(headers, name)</p></td>
 <td><p>The FIRST <em>name</em> cookie a request carries, as the auth middleware reads it.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#enlace_auth.auth.cookie_policy.host_within" title="enlace_auth.auth.cookie_policy.host_within"><code class="xref py py-obj docutils literal notranslate"><span class="pre">host_within</span></code></a>(host, domain)</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#enlace_auth.auth.cookie_policy.former_problem" title="enlace_auth.auth.cookie_policy.former_problem"><code class="xref py py-obj docutils literal notranslate"><span class="pre">former_problem</span></code></a>(former, domain)</p></td>
+<td><p>Why <em>former</em> cannot be a former domain once <em>domain</em> is in use, or None.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#enlace_auth.auth.cookie_policy.host_within" title="enlace_auth.auth.cookie_policy.host_within"><code class="xref py py-obj docutils literal notranslate"><span class="pre">host_within</span></code></a>(host, domain)</p></td>
 <td><p>Whether <em>host</em> (a bare host name, no port) is <em>domain</em> or under it.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#enlace_auth.auth.cookie_policy.request_host" title="enlace_auth.auth.cookie_policy.request_host"><code class="xref py py-obj docutils literal notranslate"><span class="pre">request_host</span></code></a>(headers)</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#enlace_auth.auth.cookie_policy.request_host" title="enlace_auth.auth.cookie_policy.request_host"><code class="xref py py-obj docutils literal notranslate"><span class="pre">request_host</span></code></a>(headers)</p></td>
 <td><p>The lower-case host name a request was sent to (<code class="docutils literal notranslate"><span class="pre">Host</span></code> without its port).</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#enlace_auth.auth.cookie_policy.request_port" title="enlace_auth.auth.cookie_policy.request_port"><code class="xref py py-obj docutils literal notranslate"><span class="pre">request_port</span></code></a>(headers)</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#enlace_auth.auth.cookie_policy.request_port" title="enlace_auth.auth.cookie_policy.request_port"><code class="xref py py-obj docutils literal notranslate"><span class="pre">request_port</span></code></a>(headers)</p></td>
 <td><p>The port in a request's <code class="docutils literal notranslate"><span class="pre">Host</span></code> header, when it names one (digits only).</p></td>
 </tr>
 </tbody>
@@ -527,7 +541,7 @@ the platform serves: an outside service on a sibling subdomain would see it.</p>
 <p class="rubric">Classes</p>
 <div class="pst-scrollable-table-container"><table class="autosummary longtable table">
 <tbody>
-<tr class="row-odd"><td><p><a class="reference internal" href="#enlace_auth.auth.cookie_policy.CookiePolicy" title="enlace_auth.auth.cookie_policy.CookiePolicy"><code class="xref py py-obj docutils literal notranslate"><span class="pre">CookiePolicy</span></code></a>([secure, domain])</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#enlace_auth.auth.cookie_policy.CookiePolicy" title="enlace_auth.auth.cookie_policy.CookiePolicy"><code class="xref py py-obj docutils literal notranslate"><span class="pre">CookiePolicy</span></code></a>([secure, domain, former])</p></td>
 <td><p>The attributes of the platform's sign-in cookies.</p></td>
 </tr>
 <tr class="row-even"><td><p><a class="reference internal" href="#enlace_auth.auth.cookie_policy.SessionCookies" title="enlace_auth.auth.cookie_policy.SessionCookies"><code class="xref py py-obj docutils literal notranslate"><span class="pre">SessionCookies</span></code></a>(name, signing_key[, max_age, ...])</p></td>
@@ -538,10 +552,12 @@ the platform serves: an outside service on a sibling subdomain would see it.</p>
 </div>
 <dl class="py class">
 <dt class="sig sig-object py" id="enlace_auth.auth.cookie_policy.CookiePolicy">
-<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">enlace_auth.auth.cookie_policy.</span></span><span class="sig-name descname"><span class="pre">CookiePolicy</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">secure</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">True</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">domain</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/enlace_auth/auth/cookie_policy.html#CookiePolicy"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#enlace_auth.auth.cookie_policy.CookiePolicy" title="Link to this definition">#</a></dt>
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">enlace_auth.auth.cookie_policy.</span></span><span class="sig-name descname"><span class="pre">CookiePolicy</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">secure</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">True</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">domain</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">former</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">()</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/enlace_auth/auth/cookie_policy.html#CookiePolicy"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#enlace_auth.auth.cookie_policy.CookiePolicy" title="Link to this definition">#</a></dt>
 <dd><p>Bases: <a class="reference external" href="https://docs.python.org/3/builtins/functions.html#object" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">object</span></code></a></p>
 <p>The attributes of the platform’s sign-in cookies.</p>
-<p><code class="docutils literal notranslate"><span class="pre">secure</span></code> adds <code class="docutils literal notranslate"><span class="pre">Secure</span></code>; <code class="docutils literal notranslate"><span class="pre">domain</span></code> is <code class="docutils literal notranslate"><span class="pre">[auth]</span> <span class="pre">cookie_domain</span></code>.</p>
+<p><code class="docutils literal notranslate"><span class="pre">secure</span></code> adds <code class="docutils literal notranslate"><span class="pre">Secure</span></code>; <code class="docutils literal notranslate"><span class="pre">domain</span></code> is <code class="docutils literal notranslate"><span class="pre">[auth]</span> <span class="pre">cookie_domain</span></code>, and <code class="docutils literal notranslate"><span class="pre">former</span></code>
+what it was before (<code class="docutils literal notranslate"><span class="pre">[auth]</span> <span class="pre">former_cookie_domains</span></code>): no cookie is set there any
+more, and those left are ended. The domain in use is never a former one.</p>
 <dl class="field-list simple">
 </dl>
 <dl class="py method">
@@ -560,9 +576,9 @@ it, or touches another cookie, is refused.</p>
 <dl class="py method">
 <dt class="sig sig-object py" id="enlace_auth.auth.cookie_policy.CookiePolicy.clear_headers">
 <span class="sig-name descname"><span class="pre">clear_headers</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">name</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">path</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'/'</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/enlace_auth/auth/cookie_policy.html#CookiePolicy.clear_headers"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#enlace_auth.auth.cookie_policy.CookiePolicy.clear_headers" title="Link to this definition">#</a></dt>
-<dd><p><code class="docutils literal notranslate"><span class="pre">Set-Cookie</span></code> values that remove <em>name</em>: host-only, and the Domain form.</p>
-<p>Both, whatever the host: a browser holding a cookie from before
-<code class="docutils literal notranslate"><span class="pre">cookie_domain</span></code> was set (or after it was unset) must lose it too.</p>
+<dd><p><code class="docutils literal notranslate"><span class="pre">Set-Cookie</span></code> values that remove <em>name</em>: host-only, and the Domain forms.</p>
+<p>All, whatever the host: a browser holding a cookie from before
+<code class="docutils literal notranslate"><span class="pre">cookie_domain</span></code> was set, or changed, must lose it too.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Return type<span class="colon">:</span></dt>
 <dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">list</span></code></a>[<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">str</span></code></a>]</span></p>
@@ -587,7 +603,8 @@ it, or touches another cookie, is refused.</p>
 <dd><p>Put a host-only <em>name</em> cookie of <em>request</em>, still good, on the domain.</p>
 <p>One from before <code class="docutils literal notranslate"><span class="pre">cookie_domain</span></code> was set never reaches the apps’ own hosts.
 The signed <em>value</em> stays as it is, so its age does too. Off the domain, or
-with none set, there is nothing to do.</p>
+with none set, there is nothing to do. Nobody signs in here, so a cookie of a
+former domain stays: elsewhere on it, it is what keeps its holder signed in.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Return type<span class="colon">:</span></dt>
 <dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><span class="highlight sphinx_autodoc_typehints-value"><a class="reference external" href="https://docs.python.org/3/builtins/constants.html#None" title="(in Python v3.15)"><code class="xref py py-obj docutils literal notranslate"><span class="kc"><span class="pre">None</span></span></code></a></span></span></p>
@@ -621,9 +638,10 @@ with none set, there is nothing to do.</p>
 <dt class="sig sig-object py" id="enlace_auth.auth.cookie_policy.CookiePolicy.set_headers">
 <span class="sig-name descname"><span class="pre">set_headers</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">name</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">value</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">max_age</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">host</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">path</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'/'</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/enlace_auth/auth/cookie_policy.html#CookiePolicy.set_headers"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#enlace_auth.auth.cookie_policy.CookiePolicy.set_headers" title="Link to this definition">#</a></dt>
 <dd><p>The <code class="docutils literal notranslate"><span class="pre">Set-Cookie</span></code> values that leave exactly one <em>name</em> cookie in place.</p>
-<p>When the cookie goes on the domain, an older host-only one is cleared
-first: a browser would otherwise keep sending it first, and the platform,
-reading the first, would keep seeing a session that may be dead.</p>
+<p>An older one elsewhere (host-only when the cookie goes on the domain, or on a
+former domain) is cleared first: a browser would otherwise keep sending it
+first, and the platform, reading the first, would keep seeing a session that
+may be dead.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Return type<span class="colon">:</span></dt>
 <dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">list</span></code></a>[<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">str</span></code></a>]</span></p>
@@ -635,7 +653,7 @@ reading the first, would keep seeing a session that may be dead.</p>
 
 <dl class="py class">
 <dt class="sig sig-object py" id="enlace_auth.auth.cookie_policy.SessionCookies">
-<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">enlace_auth.auth.cookie_policy.</span></span><span class="sig-name descname"><span class="pre">SessionCookies</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">name</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">signing_key</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">max_age</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">86400</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">policy</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">CookiePolicy(secure=True,</span> <span class="pre">domain=None)</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/enlace_auth/auth/cookie_policy.html#SessionCookies"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#enlace_auth.auth.cookie_policy.SessionCookies" title="Link to this definition">#</a></dt>
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">enlace_auth.auth.cookie_policy.</span></span><span class="sig-name descname"><span class="pre">SessionCookies</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">name</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">signing_key</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">max_age</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">86400</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">policy</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">CookiePolicy(secure=True,</span> <span class="pre">domain=None,</span> <span class="pre">former=())</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/enlace_auth/auth/cookie_policy.html#SessionCookies"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#enlace_auth.auth.cookie_policy.SessionCookies" title="Link to this definition">#</a></dt>
 <dd><p>Bases: <a class="reference external" href="https://docs.python.org/3/builtins/functions.html#object" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">object</span></code></a></p>
 <p>The platform’s session cookie: whose session a request carries, and setting it.</p>
 <p>One reader for the gate and every router, so that they cannot disagree on who is
@@ -769,6 +787,25 @@ was authenticated, which is the first.</p>
 </dd></dl>
 
 <dl class="py function">
+<dt class="sig sig-object py" id="enlace_auth.auth.cookie_policy.former_problem">
+<span class="sig-prename descclassname"><span class="pre">enlace_auth.auth.cookie_policy.</span></span><span class="sig-name descname"><span class="pre">former_problem</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">former</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">domain</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/enlace_auth/auth/cookie_policy.html#former_problem"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#enlace_auth.auth.cookie_policy.former_problem" title="Link to this definition">#</a></dt>
+<dd><p>Why <em>former</em> cannot be a former domain once <em>domain</em> is in use, or None.</p>
+<p>People sign in on <em>domain</em>, and a browser takes no word from there about a cookie of
+a host below it.</p>
+<div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="n">former_problem</span><span class="p">(</span><span class="s2">"apps.example.com"</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">former_problem</span><span class="p">(</span><span class="s2">"example.com"</span><span class="p">,</span> <span class="s2">"apps.example.com"</span><span class="p">)</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">former_problem</span><span class="p">(</span><span class="s2">"apps.example.com"</span><span class="p">,</span> <span class="s2">"example.com"</span><span class="p">)[:</span><span class="mi">51</span><span class="p">]</span>
+<span class="go">"'apps.example.com' is below cookie_domain 'example."</span>
+</pre></div>
+</div>
+<dl class="field-list simple">
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Optional" title="(in Python v3.15)"><code class="xref py py-data docutils literal notranslate"><span class="pre">Optional</span></code></a>[<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">str</span></code></a>]</span></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
 <dt class="sig sig-object py" id="enlace_auth.auth.cookie_policy.host_within">
 <span class="sig-prename descclassname"><span class="pre">enlace_auth.auth.cookie_policy.</span></span><span class="sig-name descname"><span class="pre">host_within</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">host</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">domain</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/enlace_auth/auth/cookie_policy.html#host_within"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#enlace_auth.auth.cookie_policy.host_within" title="Link to this definition">#</a></dt>
 <dd><p>Whether <em>host</em> (a bare host name, no port) is <em>domain</em> or under it.</p>
@@ -881,6 +918,7 @@ is not a plain host name.</p>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.auth.cookie_policy.cookie_domain_problem"><code class="docutils literal notranslate"><span class="pre">cookie_domain_problem()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.auth.cookie_policy.cookies_named"><code class="docutils literal notranslate"><span class="pre">cookies_named()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.auth.cookie_policy.first_cookie"><code class="docutils literal notranslate"><span class="pre">first_cookie()</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.auth.cookie_policy.former_problem"><code class="docutils literal notranslate"><span class="pre">former_problem()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.auth.cookie_policy.host_within"><code class="docutils literal notranslate"><span class="pre">host_within()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.auth.cookie_policy.request_host"><code class="docutils literal notranslate"><span class="pre">request_host()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#enlace_auth.auth.cookie_policy.request_port"><code class="docutils literal notranslate"><span class="pre">request_port()</span></code></a></li>

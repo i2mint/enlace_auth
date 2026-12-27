@@ -400,7 +400,7 @@ Return an argon2id hash string for `password`.
 * **Return type:**
   [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)
 
-### enlace_auth.auth.make_auth_router(\*, session_store, user_store, signing_key, cookie_name='enlace_session', session_max_age=86400, secure_cookies=True, cookie_domain=None, shared_password_for=<function <lambda>>, send_email=None, reset_token_max_age=1800, public_base_url=None, on_credentials_changed=None, count_passkeys=<function <lambda>>, reset_allowed=<function <lambda>>, account_failures=None, shared_failures=None, address_failures=None, client_ip=<function \_peer_host>, is_everybody=<function <lambda>>, login_page_extras=None, link_previews=None, account_page_extras=None, features_of=None)
+### enlace_auth.auth.make_auth_router(\*, session_store, user_store, signing_key, cookie_name='enlace_session', session_max_age=86400, secure_cookies=True, cookie_domain=None, former_cookie_domains=(), shared_password_for=<function <lambda>>, send_email=None, reset_token_max_age=1800, public_base_url=None, on_credentials_changed=None, count_passkeys=<function <lambda>>, reset_allowed=<function <lambda>>, account_failures=None, shared_failures=None, address_failures=None, client_ip=<function \_peer_host>, is_everybody=<function <lambda>>, login_page_extras=None, link_previews=None, account_page_extras=None, features_of=None)
 
 Build a FastAPI router exposing `/auth/*` endpoints.
 
@@ -413,6 +413,8 @@ Build a FastAPI router exposing `/auth/*` endpoints.
     apps on sibling subdomains; `?next=` may then name an `https://`
     URL on such a host; and a signed-in visit to the sign-in page moves
     an older host-only session cookie onto the domain. None: host-only.
+  * **former_cookie_domains** ([`Sequence`](https://docs.python.org/3/library/typing.html#typing.Sequence)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str)]) – `[auth] former_cookie_domains`: signing in and
+    signing out end the cookies left on these.
   * **shared_password_for** ([`Callable`](https://docs.python.org/3/library/typing.html#typing.Callable)[[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str)], [`Optional`](https://docs.python.org/3/library/typing.html#typing.Optional)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str)]]) – maps an app id to its shared-password hash.
   * **send_email** ([`Optional`](https://docs.python.org/3/library/typing.html#typing.Optional)[[`EmailSender`](enlace_auth.auth.email.html.md#enlace_auth.auth.email.EmailSender)]) – delivers password-reset emails. `None` means no delivery
     channel is configured: the flow falls back to the console sender

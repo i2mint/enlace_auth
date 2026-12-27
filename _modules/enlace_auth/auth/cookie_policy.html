@@ -41,7 +41,7 @@
   <link rel="preload" as="script" href="../../../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../../../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../../../_static/documentation_options.js?v=92f87268"></script>
+    <script src="../../../_static/documentation_options.js?v=71dc153a"></script>
     <script src="../../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -411,7 +411,7 @@ window.runMermaid = runMermaid;</script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.1.149" />
+  <meta name="docsearch:version" content="0.1.150" />
   
     
     <script src="../../../_static/searchtools.js"></script>
@@ -736,12 +736,23 @@ window.runMermaid = runMermaid;</script>
 <span class="sd">'s=v; Path=/; HttpOnly; Max-Age=60; SameSite=Lax; Secure'</span>
 <span class="sd">&gt;&gt;&gt; len(p.clear_headers("s"))  # the Domain form and the host-only one</span>
 <span class="sd">2</span>
+
+<span class="sd">The cookies of a domain the setting named before (``[auth] former_cookie_domains``) are</span>
+<span class="sd">older than the ones set now, so a browser sends them first, and the gate reads the</span>
+<span class="sd">first. Signing in and signing out therefore end them too. A host can do that only for a</span>
+<span class="sd">domain it is on, so one below the domain in use is refused (:func:`former_problem`):</span>
+
+<span class="sd">&gt;&gt;&gt; p = CookiePolicy(secure=False, former=("apps.example.com",))</span>
+<span class="sd">&gt;&gt;&gt; for header in p.set_headers("s", "v", max_age=60, host="a.apps.example.com"):</span>
+<span class="sd">...     print(header)</span>
+<span class="sd">s=; Path=/; Max-Age=0; SameSite=Lax; Domain=apps.example.com</span>
+<span class="sd">s=v; Path=/; HttpOnly; Max-Age=60; SameSite=Lax</span>
 <span class="sd">"""</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">__future__</span><span class="w"> </span><span class="kn">import</span> <span class="n">annotations</span>
 
 <span class="kn">import</span><span class="w"> </span><span class="nn">re</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">dataclasses</span><span class="w"> </span><span class="kn">import</span> <span class="n">dataclass</span><span class="p">,</span> <span class="n">field</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">dataclasses</span><span class="w"> </span><span class="kn">import</span> <span class="n">dataclass</span><span class="p">,</span> <span class="n">field</span><span class="p">,</span> <span class="n">replace</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Iterable</span><span class="p">,</span> <span class="n">Optional</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">urllib.parse</span><span class="w"> </span><span class="kn">import</span> <span class="n">urlsplit</span>
 
@@ -754,6 +765,30 @@ window.runMermaid = runMermaid;</script>
     <span class="sa">r</span><span class="s2">"^(?=.{1,253}$)[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*$"</span>
 <span class="p">)</span>
 <span class="n">_PORT</span> <span class="o">=</span> <span class="n">re</span><span class="o">.</span><span class="n">compile</span><span class="p">(</span><span class="sa">r</span><span class="s2">"^[0-9]{1,5}$"</span><span class="p">)</span>
+
+
+<div class="viewcode-block" id="former_problem">
+<a class="viewcode-back" href="../../../_autosummary/enlace_auth.auth.cookie_policy.html#enlace_auth.auth.cookie_policy.former_problem">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">former_problem</span><span class="p">(</span><span class="n">former</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">domain</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]:</span>
+<span class="w">    </span><span class="sd">"""Why *former* cannot be a former domain once *domain* is in use, or None.</span>
+
+<span class="sd">    People sign in on *domain*, and a browser takes no word from there about a cookie of</span>
+<span class="sd">    a host below it.</span>
+
+<span class="sd">    &gt;&gt;&gt; former_problem("apps.example.com", None)</span>
+<span class="sd">    &gt;&gt;&gt; former_problem("example.com", "apps.example.com")</span>
+<span class="sd">    &gt;&gt;&gt; former_problem("apps.example.com", "example.com")[:51]</span>
+<span class="sd">    "'apps.example.com' is below cookie_domain 'example."</span>
+<span class="sd">    """</span>
+    <span class="k">if</span> <span class="n">former</span> <span class="o">==</span> <span class="n">domain</span> <span class="ow">or</span> <span class="ow">not</span> <span class="n">host_within</span><span class="p">(</span><span class="n">former</span><span class="p">,</span> <span class="n">domain</span><span class="p">):</span>
+        <span class="k">return</span> <span class="kc">None</span>
+    <span class="k">return</span> <span class="p">(</span>
+        <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">former</span><span class="si">!r}</span><span class="s2"> is below cookie_domain </span><span class="si">{</span><span class="n">domain</span><span class="si">!r}</span><span class="s2">, where people sign in: a "</span>
+        <span class="s2">"browser does not let that host end the cookies left there. Give "</span>
+        <span class="s2">"session_cookie_name a new value instead; everybody with an account signs in "</span>
+        <span class="s2">"once more"</span>
+    <span class="p">)</span></div>
+
 
 
 <div class="viewcode-block" id="cookie_domain_problem">
@@ -910,11 +945,14 @@ window.runMermaid = runMermaid;</script>
 <span class="k">class</span><span class="w"> </span><span class="nc">CookiePolicy</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""The attributes of the platform's sign-in cookies.</span>
 
-<span class="sd">    ``secure`` adds ``Secure``; ``domain`` is ``[auth] cookie_domain``.</span>
+<span class="sd">    ``secure`` adds ``Secure``; ``domain`` is ``[auth] cookie_domain``, and ``former``</span>
+<span class="sd">    what it was before (``[auth] former_cookie_domains``): no cookie is set there any</span>
+<span class="sd">    more, and those left are ended. The domain in use is never a former one.</span>
 <span class="sd">    """</span>
 
     <span class="n">secure</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">True</span>
     <span class="n">domain</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span>
+    <span class="n">former</span><span class="p">:</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="o">...</span><span class="p">]</span> <span class="o">=</span> <span class="p">()</span>
 
 <div class="viewcode-block" id="CookiePolicy.domain_for">
 <a class="viewcode-back" href="../../../_autosummary/enlace_auth.auth.cookie_policy.html#enlace_auth.auth.cookie_policy.CookiePolicy.domain_for">[docs]</a>
@@ -944,21 +982,24 @@ window.runMermaid = runMermaid;</script>
         <span class="k">return</span> <span class="s2">"; "</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">attrs</span><span class="p">)</span></div>
 
 
+    <span class="k">def</span><span class="w"> </span><span class="nf">_clear</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">name</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">path</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">domain</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""The ``Set-Cookie`` value that ends *name* on *domain* (None: host-only)."""</span>
+        <span class="k">return</span> <span class="p">(</span>
+            <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">name</span><span class="si">}</span><span class="s2">=; Path=</span><span class="si">{</span><span class="n">path</span><span class="si">}</span><span class="s2">; Max-Age=0; SameSite=Lax"</span>
+            <span class="o">+</span> <span class="p">(</span><span class="s2">"; Secure"</span> <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">secure</span> <span class="k">else</span> <span class="s2">""</span><span class="p">)</span>
+            <span class="o">+</span> <span class="p">(</span><span class="sa">f</span><span class="s2">"; Domain=</span><span class="si">{</span><span class="n">domain</span><span class="si">}</span><span class="s2">"</span> <span class="k">if</span> <span class="n">domain</span> <span class="k">else</span> <span class="s2">""</span><span class="p">)</span>
+        <span class="p">)</span>
+
 <div class="viewcode-block" id="CookiePolicy.clear_headers">
 <a class="viewcode-back" href="../../../_autosummary/enlace_auth.auth.cookie_policy.html#enlace_auth.auth.cookie_policy.CookiePolicy.clear_headers">[docs]</a>
     <span class="k">def</span><span class="w"> </span><span class="nf">clear_headers</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">name</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">path</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">"/"</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">]:</span>
-<span class="w">        </span><span class="sd">"""``Set-Cookie`` values that remove *name*: host-only, and the Domain form.</span>
+<span class="w">        </span><span class="sd">"""``Set-Cookie`` values that remove *name*: host-only, and the Domain forms.</span>
 
-<span class="sd">        Both, whatever the host: a browser holding a cookie from before</span>
-<span class="sd">        ``cookie_domain`` was set (or after it was unset) must lose it too.</span>
+<span class="sd">        All, whatever the host: a browser holding a cookie from before</span>
+<span class="sd">        ``cookie_domain`` was set, or changed, must lose it too.</span>
 <span class="sd">        """</span>
-        <span class="n">base</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">name</span><span class="si">}</span><span class="s2">=; Path=</span><span class="si">{</span><span class="n">path</span><span class="si">}</span><span class="s2">; Max-Age=0; SameSite=Lax"</span> <span class="o">+</span> <span class="p">(</span>
-            <span class="s2">"; Secure"</span> <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">secure</span> <span class="k">else</span> <span class="s2">""</span>
-        <span class="p">)</span>
-        <span class="n">out</span> <span class="o">=</span> <span class="p">[</span><span class="n">base</span><span class="p">]</span>
-        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">domain</span><span class="p">:</span>
-            <span class="n">out</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">base</span><span class="si">}</span><span class="s2">; Domain=</span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">domain</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
-        <span class="k">return</span> <span class="n">out</span></div>
+        <span class="n">places</span> <span class="o">=</span> <span class="nb">dict</span><span class="o">.</span><span class="n">fromkeys</span><span class="p">((</span><span class="kc">None</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">domain</span> <span class="ow">or</span> <span class="kc">None</span><span class="p">,</span> <span class="o">*</span><span class="bp">self</span><span class="o">.</span><span class="n">former</span><span class="p">))</span>
+        <span class="k">return</span> <span class="p">[</span><span class="bp">self</span><span class="o">.</span><span class="n">_clear</span><span class="p">(</span><span class="n">name</span><span class="p">,</span> <span class="n">path</span><span class="p">,</span> <span class="n">domain</span><span class="p">)</span> <span class="k">for</span> <span class="n">domain</span> <span class="ow">in</span> <span class="n">places</span><span class="p">]</span></div>
 
 
 <div class="viewcode-block" id="CookiePolicy.set_headers">
@@ -974,14 +1015,17 @@ window.runMermaid = runMermaid;</script>
     <span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">]:</span>
 <span class="w">        </span><span class="sd">"""The ``Set-Cookie`` values that leave exactly one *name* cookie in place.</span>
 
-<span class="sd">        When the cookie goes on the domain, an older host-only one is cleared</span>
-<span class="sd">        first: a browser would otherwise keep sending it first, and the platform,</span>
-<span class="sd">        reading the first, would keep seeing a session that may be dead.</span>
+<span class="sd">        An older one elsewhere (host-only when the cookie goes on the domain, or on a</span>
+<span class="sd">        former domain) is cleared first: a browser would otherwise keep sending it</span>
+<span class="sd">        first, and the platform, reading the first, would keep seeing a session that</span>
+<span class="sd">        may be dead.</span>
 <span class="sd">        """</span>
-        <span class="n">out</span> <span class="o">=</span> <span class="p">[</span><span class="bp">self</span><span class="o">.</span><span class="n">set_header</span><span class="p">(</span><span class="n">name</span><span class="p">,</span> <span class="n">value</span><span class="p">,</span> <span class="n">max_age</span><span class="o">=</span><span class="n">max_age</span><span class="p">,</span> <span class="n">host</span><span class="o">=</span><span class="n">host</span><span class="p">,</span> <span class="n">path</span><span class="o">=</span><span class="n">path</span><span class="p">)]</span>
-        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">domain_for</span><span class="p">(</span><span class="n">host</span><span class="p">):</span>
-            <span class="n">out</span><span class="o">.</span><span class="n">insert</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">clear_headers</span><span class="p">(</span><span class="n">name</span><span class="p">,</span> <span class="n">path</span><span class="o">=</span><span class="n">path</span><span class="p">)[</span><span class="mi">0</span><span class="p">])</span>
-        <span class="k">return</span> <span class="n">out</span></div>
+        <span class="n">older</span> <span class="o">=</span> <span class="p">[</span><span class="kc">None</span><span class="p">]</span> <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">domain_for</span><span class="p">(</span><span class="n">host</span><span class="p">)</span> <span class="k">else</span> <span class="p">[]</span>
+        <span class="n">older</span> <span class="o">+=</span> <span class="p">[</span><span class="n">domain</span> <span class="k">for</span> <span class="n">domain</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">former</span> <span class="k">if</span> <span class="n">domain</span> <span class="o">!=</span> <span class="bp">self</span><span class="o">.</span><span class="n">domain</span><span class="p">]</span>
+        <span class="k">return</span> <span class="p">[</span>
+            <span class="o">*</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_clear</span><span class="p">(</span><span class="n">name</span><span class="p">,</span> <span class="n">path</span><span class="p">,</span> <span class="n">domain</span><span class="p">)</span> <span class="k">for</span> <span class="n">domain</span> <span class="ow">in</span> <span class="n">older</span><span class="p">),</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">set_header</span><span class="p">(</span><span class="n">name</span><span class="p">,</span> <span class="n">value</span><span class="p">,</span> <span class="n">max_age</span><span class="o">=</span><span class="n">max_age</span><span class="p">,</span> <span class="n">host</span><span class="o">=</span><span class="n">host</span><span class="p">,</span> <span class="n">path</span><span class="o">=</span><span class="n">path</span><span class="p">),</span>
+        <span class="p">]</span></div>
 
 
 <div class="viewcode-block" id="CookiePolicy.set_cookie">
@@ -1001,11 +1045,13 @@ window.runMermaid = runMermaid;</script>
 
 <span class="sd">        One from before ``cookie_domain`` was set never reaches the apps' own hosts.</span>
 <span class="sd">        The signed *value* stays as it is, so its age does too. Off the domain, or</span>
-<span class="sd">        with none set, there is nothing to do.</span>
+<span class="sd">        with none set, there is nothing to do. Nobody signs in here, so a cookie of a</span>
+<span class="sd">        former domain stays: elsewhere on it, it is what keeps its holder signed in.</span>
 <span class="sd">        """</span>
         <span class="n">host</span> <span class="o">=</span> <span class="n">request_host</span><span class="p">(</span><span class="n">request</span><span class="o">.</span><span class="n">headers</span><span class="p">)</span>
         <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">domain_for</span><span class="p">(</span><span class="n">host</span><span class="p">):</span>
-            <span class="bp">self</span><span class="o">.</span><span class="n">set_cookie</span><span class="p">(</span><span class="n">response</span><span class="p">,</span> <span class="n">name</span><span class="p">,</span> <span class="n">value</span><span class="p">,</span> <span class="n">max_age</span><span class="o">=</span><span class="n">max_age</span><span class="p">,</span> <span class="n">host</span><span class="o">=</span><span class="n">host</span><span class="p">)</span></div>
+            <span class="n">here</span> <span class="o">=</span> <span class="n">replace</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">former</span><span class="o">=</span><span class="p">())</span>
+            <span class="n">here</span><span class="o">.</span><span class="n">set_cookie</span><span class="p">(</span><span class="n">response</span><span class="p">,</span> <span class="n">name</span><span class="p">,</span> <span class="n">value</span><span class="p">,</span> <span class="n">max_age</span><span class="o">=</span><span class="n">max_age</span><span class="p">,</span> <span class="n">host</span><span class="o">=</span><span class="n">host</span><span class="p">)</span></div>
 
 
 <div class="viewcode-block" id="CookiePolicy.clear_cookie">
