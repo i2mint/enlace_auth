@@ -201,7 +201,13 @@ def invite(
     invited_by: Optional[str] = None,
     now: Optional[float] = None,
 ) -> dict:
-    """Invite *email* to sign up from *apps* (merged with any earlier invitation)."""
+    """Invite *email* to sign up from *apps* (merged with any earlier invitation).
+
+    ``ValueError`` for *apps* that name none: every app is ``"*"``.
+    """
+    apps = [a.strip() for a in apps if a and a.strip()]
+    if not apps:
+        raise ValueError(f"an invitation names its apps, or {ALL_APPS!r}")
     e = _normal(email)
     try:
         earlier = invites.get(e)

@@ -70,7 +70,10 @@ class InviteTokenStore:
         invited_by: Optional[str] = None,
         now: Optional[float] = None,
     ) -> tuple[str, dict]:
-        """Mint a link token: ``(token, record)``. Shown once, never stored."""
+        """Mint a link token: ``(token, record)``. Shown once, never stored.
+
+        ``ValueError`` for *apps* that name none: every app is ``"*"``.
+        """
         now = time.time() if now is None else now
         if not 0 < ttl <= MAX_TTL:
             raise ValueError(

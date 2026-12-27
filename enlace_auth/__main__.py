@@ -1078,8 +1078,8 @@ def _apps_named(apps: str) -> list:
     names = [a.strip() for a in apps.split(",") if a.strip()]
     if not names:
         print(
-            "--apps is blank: no invitation was made. Name the apps, or leave --apps "
-            "out for every app.",
+            "--apps names no app (is it blank?): no invitation was made. Name the "
+            "apps, or leave --apps out for every app.",
             file=sys.stderr,
         )
         sys.exit(1)
@@ -1141,12 +1141,12 @@ def invite_link(
 
     from enlace_auth.signup.invite_tokens import InviteTokenStore
 
+    names = _apps_named(apps)
     config = PlatformConfig.from_toml(Path(toml))
     auth = coerce_auth_config(config.auth)
     from enlace_auth.stores import make_file_store_factory
 
     store = InviteTokenStore(make_file_store_factory(auth.stores.path)("invite_tokens"))
-    names = _apps_named(apps)
     known = {a.name for a in getattr(config, "apps", []) or []}
     unknown = [n for n in names if n != "*" and known and n not in known]
     if unknown:
