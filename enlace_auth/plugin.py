@@ -1384,7 +1384,12 @@ def wire(parent: "FastAPI", config) -> None:
         load_link_previews,
         page_owner_check,
     )
-    from enlace_auth.auth.middleware import AccessRule, _normalize_path
+    from enlace_auth.auth.middleware import (
+        ADMIN_RULE,
+        ROOT_RULE,
+        AccessRule,
+        _normalize_path,
+    )
     from enlace_auth.auth.share_links import ShareLinkStore
     from enlace_auth.auth.share_routes import make_share_router
     from enlace_auth.auth.shares import ShareStore, shares_lock
@@ -1596,7 +1601,7 @@ def wire(parent: "FastAPI", config) -> None:
             AccessRule(
                 prefix="/_admin",
                 level="protected:user",
-                app_id="_admin",
+                app_id=ADMIN_RULE,
                 allowed_users=admin_emails,
                 deny_signed_in=True,
             )
@@ -1605,7 +1610,7 @@ def wire(parent: "FastAPI", config) -> None:
     # Root (/) and shared static assets — public. The platform landing page
     # must be reachable to anyone; per-app gating already covers everything
     # beneath a more specific prefix via longest-prefix match.
-    access_rules.append(AccessRule(prefix="/", level="public", app_id="_root"))
+    access_rules.append(AccessRule(prefix="/", level="public", app_id=ROOT_RULE))
 
     # request.state.features and /auth/whoami?app=: each app's [features] against
     # the platform's [auth.rings] (enlace_auth.features).

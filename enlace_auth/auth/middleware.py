@@ -54,7 +54,7 @@ from __future__ import annotations
 
 import logging
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from itertools import accumulate
 from types import MappingProxyType
 from typing import Any, Callable, Iterable, Mapping, Optional
@@ -90,6 +90,13 @@ _IDENTITY_HEADERS = (
 # both raw and percent-encoded forms without touching the rest of the path.
 _TRAVERSAL_MARKERS = ("..", "\\", "\x00")
 _ENCODED_TRAVERSAL = ("%2e%2e", "%2f%2f", "%5c", "%00")
+
+
+#: The level of a path that nobody may open (:func:`paths_claimed_twice`).
+CLOSED = "closed"
+
+#: What the platform's own two rules have for an app.
+ADMIN_RULE, ROOT_RULE = "_admin", "_root"
 
 
 @dataclass(frozen=True)
@@ -173,6 +180,68 @@ def _longest_prefix(path: str, rules: Iterable[AccessRule]) -> Optional[AccessRu
                 best = r
                 best_len = len(r.prefix)
     return best
+
+
+def _bare(prefix: str) -> str:
+    return prefix.rstrip("/") or "/"
+
+
+def paths_claimed_twice(
+    rules: Iterable[AccessRule], *, with_conditions: Iterable[str] = ()
+) -> dict[str, tuple[AccessRule, list[str]]]:
+    """For each path that several apps claim: the one rule that holds there, and the
+    apps.
+
+    An app answers under its name and under its route, and a route may be written like
+    another app's name; which of the two serves the path is not known here. The one that
+    asks something of a visitor (a sign-in, a password, a condition, which the apps in
+    *with_conditions* have) decides for all. Where several do, none can speak for the
+    others: the path is :data:`CLOSED`. The platform's ``/_admin`` stays its own, and
+    its public root gives way to an app that is served there.
+
+    >>> free = AccessRule("/a", "public", "a")
+    >>> asks = AccessRule("/a", "protected:user", "b")
+    >>> paths_claimed_twice([free, asks])["/a"][0].app_id
+    'b'
+    >>> rule, apps = paths_claimed_twice([asks, replace(asks, app_id="c")])["/a"]
+    >>> rule.level, apps
+    ('closed', ['b', 'c'])
+    """
+    by_path: dict[str, list[AccessRule]] = {}
+    for rule in rules:
+        if rule.app_id != ROOT_RULE:
+            by_path.setdefault(_bare(rule.prefix), []).append(rule)
+    conditional = frozenset(with_conditions)
+    twice = {}
+    for path, claims in by_path.items():
+        apps = sorted({r.app_id for r in claims})
+        if len(apps) < 2:
+            continue
+        asking = [
+            r
+            for r in claims
+            if r.level not in ("public", "local") or r.app_id in conditional
+        ]
+        own = [r for r in claims if r.app_id == ADMIN_RULE]
+        if own or len({r.app_id for r in asking}) < 2:
+            holds = replace((own or asking or claims)[0], prefix=path)
+        else:
+            holds = AccessRule(prefix=path, level=CLOSED, app_id=apps[0])
+        twice[path] = holds, apps
+    return twice
+
+
+def said_twice(path: str, rule: AccessRule, apps: Iterable[str]) -> str:
+    """A path of :func:`paths_claimed_twice`, for the log and for ``enlace doctor``."""
+    holds = (
+        "it is closed"
+        if rule.level == CLOSED
+        else f"the access of {rule.app_id!r} holds there"
+    )
+    return (
+        f"{path} is claimed by {' and '.join(map(repr, apps))}, so {holds}: give one "
+        "of them another route or name"
+    )
 
 
 def _mount_of(rule: AccessRule) -> str:
@@ -453,7 +522,14 @@ class PlatformAuthMiddleware:
         has_link_preview: Optional[Callable[[str], bool]] = None,
     ):
         self.app = app
-        self._rules = list(access_rules)
+        claimed = list(access_rules)
+        twice = paths_claimed_twice(
+            claimed, with_conditions=getattr(conditions, "apps", ())
+        )
+        for path, (rule, apps) in twice.items():
+            _logger.error("enlace_auth: %s", said_twice(path, rule, apps))
+        self._rules = [r for r in claimed if _bare(r.prefix) not in twice]
+        self._rules += [rule for rule, _apps in twice.values()]
         self._sessions = session_store
         self._signing_key = signing_key
         self._cookie = cookie_name
@@ -491,7 +567,7 @@ class PlatformAuthMiddleware:
         # Every prefix each app may be served at: an app at "/" also has a rule for
         # "/{app}", and what is under that may be a path of its own.
         self._mounts: dict[str, set[str]] = {}
-        for rule in self._rules:
+        for rule in claimed:
             self._mounts.setdefault(rule.app_id, set()).add(_mount_of(rule))
 
     def _session_of(self, cookies: Mapping[str, str]) -> Optional[Mapping]:
@@ -591,8 +667,6 @@ class PlatformAuthMiddleware:
 
     async def _ask(self, scope, send, refusal) -> None:
         """Send a browser to the page that asks; tell anything else what is asked."""
-        from dataclasses import replace
-
         from enlace_auth.conditions.service import CONDITIONS_PATH, LONGEST_ASK
 
         page, going = "", _original_target(scope)
@@ -693,6 +767,15 @@ class PlatformAuthMiddleware:
         level = rule.level if rule is not None else "protected:user"
         if rule is not None:
             state["app_id"] = rule.app_id
+
+        if level == CLOSED:
+            # No sign-in would open it, so nobody is sent to one.
+            if scope["type"] == "websocket":
+                await _reject_websocket(send)
+            else:
+                body = {"detail": "This page is not available", "auth": CLOSED}
+                await _send_json_response(send, 503, body)
+            return
 
         cookies = _get_cookies(scope)
 
