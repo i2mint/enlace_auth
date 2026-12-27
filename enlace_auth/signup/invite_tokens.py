@@ -76,7 +76,9 @@ class InviteTokenStore:
             raise ValueError(
                 f"an invitation link lasts between 1 second and {MAX_TTL // 86400} days"
             )
-        names = sorted({a.strip() for a in apps if a and a.strip()}) or [ALL_APPS]
+        names = sorted({a.strip() for a in apps if a and a.strip()})
+        if not names:
+            raise ValueError(f"an invitation link names its apps, or {ALL_APPS!r}")
         token = secrets.token_urlsafe(TOKEN_BYTES)
         key = hash_token(token)
         record = {

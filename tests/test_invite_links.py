@@ -315,3 +315,63 @@ def test_cli_lists_and_revokes_links_and_refuses_unknown_apps(
     )
     with pytest.raises(SystemExit):
         revoke_invite_link("deadbeefdeadbeef", toml=str(toml))
+
+
+# ----- a list of apps that names none -----------------------------------
+
+
+@pytest.mark.parametrize("blank", ["", "  ", ",", " , "])
+def test_a_blank_list_of_apps_makes_no_link_and_says_why(tmp_path, capsys, blank):
+    from enlace_auth.__main__ import _invite_tokens, invite_link
+
+    toml = tmp_path / "platform.toml"
+    toml.write_text(
+        f'[auth]\nenabled = true\n[auth.stores]\npath = "{tmp_path / "platform"}"\n'
+    )
+    with pytest.raises(SystemExit) as exc:
+        invite_link(apps=blank, toml=str(toml))
+    said = capsys.readouterr()
+    assert exc.value.code == 1 and "blank" in said.err and not said.out
+    assert _invite_tokens(str(toml)).live() == []
+
+
+@pytest.mark.parametrize("blank", ["", "  ", ",", " , "])
+def test_a_blank_list_of_apps_invites_nobody_and_says_why(tmp_path, capsys, blank):
+    from enlace_auth.__main__ import _load_invites, invite
+
+    toml = tmp_path / "platform.toml"
+    toml.write_text(
+        f'[auth]\nenabled = true\n[auth.stores]\npath = "{tmp_path / "platform"}"\n'
+    )
+    # An earlier invitation stays exactly as it was.
+    invite("early@example.com", apps="beta", toml=str(toml))
+    before = dict(_load_invites(toml)["early@example.com"])
+    capsys.readouterr()
+    for address in ("guest@example.com", "early@example.com"):
+        with pytest.raises(SystemExit) as exc:
+            invite(address, apps=blank, toml=str(toml))
+        said = capsys.readouterr()
+        assert exc.value.code == 1 and "blank" in said.err and not said.out
+    assert list(_load_invites(toml)) == ["early@example.com"]
+    assert _load_invites(toml)["early@example.com"] == before
+
+
+def test_every_app_is_still_what_leaving_the_list_out_means(tmp_path, capsys):
+    from enlace_auth.__main__ import _invite_tokens, _load_invites, invite, invite_link
+
+    toml = tmp_path / "platform.toml"
+    toml.write_text(
+        f'[auth]\nenabled = true\n[auth.stores]\npath = "{tmp_path / "platform"}"\n'
+    )
+    invite("guest@example.com", toml=str(toml))
+    invite_link(toml=str(toml))
+    assert _load_invites(toml)["guest@example.com"]["apps"] == ["*"]
+    assert [r["apps"] for r in _invite_tokens(str(toml)).live()] == [["*"]]
+
+
+@pytest.mark.parametrize("apps", [[], [""], [" ", None]])
+def test_the_store_makes_no_link_that_names_no_app(apps):
+    backend = {}
+    with pytest.raises(ValueError):
+        InviteTokenStore(backend).create(apps, ttl=60)
+    assert backend == {}

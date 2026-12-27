@@ -1073,6 +1073,19 @@ def _load_invites(toml_path: Path = Path("platform.toml")):
     return make_file_store_factory(auth.stores.path)("invites")
 
 
+def _apps_named(apps: str) -> list:
+    """The apps that ``--apps`` names; a list that names none makes no invitation."""
+    names = [a.strip() for a in apps.split(",") if a.strip()]
+    if not names:
+        print(
+            "--apps is blank: no invitation was made. Name the apps, or leave --apps "
+            "out for every app.",
+            file=sys.stderr,
+        )
+        sys.exit(1)
+    return names
+
+
 def invite(email: str, *, apps: str = "*", toml: str = "platform.toml"):
     """Invite an address to sign up from apps whose sign-up policy is 'invite'.
 
@@ -1083,11 +1096,12 @@ def invite(email: str, *, apps: str = "*", toml: str = "platform.toml"):
     Args:
         email: The address to invite.
         apps: Comma-separated app names, or ``*`` (default) for every app.
+            A list that names none is refused.
         toml: Path to platform.toml (default: ./platform.toml).
     """
     from enlace_auth.signup.policy import invite as _invite
 
-    names = [a.strip() for a in apps.split(",") if a.strip()] or ["*"]
+    names = _apps_named(apps)
     record = _invite(
         _load_invites(Path(toml)),
         _normalized_email(email),
@@ -1116,6 +1130,7 @@ def invite_link(
 
     Args:
         apps: Comma-separated app names, or ``*`` (default) for every app.
+            A list that names none is refused.
         days: How long the link stays usable (default 7; at most 30).
         next: Where the new account lands (a path on the platform, default ``/``).
         base_url: Public origin of the link (default: the OAuth issuer, else
@@ -1131,7 +1146,7 @@ def invite_link(
     from enlace_auth.stores import make_file_store_factory
 
     store = InviteTokenStore(make_file_store_factory(auth.stores.path)("invite_tokens"))
-    names = [a.strip() for a in apps.split(",") if a.strip()] or ["*"]
+    names = _apps_named(apps)
     known = {a.name for a in getattr(config, "apps", []) or []}
     unknown = [n for n in names if n != "*" and known and n not in known]
     if unknown:
