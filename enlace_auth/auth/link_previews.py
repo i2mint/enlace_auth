@@ -169,7 +169,9 @@ def page_owner_check(access_rules: Iterable[AccessRule]) -> Callable[[str, str],
         if rule is None or rule.level != "protected:user":
             return False
         # Two apps on one prefix: which of them serves the page is not known here.
-        return {r.app_id for r in rules if r.prefix == rule.prefix} == {app_name}
+        path = rule.prefix.rstrip("/")
+        same = {r.app_id for r in rules if r.prefix.rstrip("/") == path}
+        return same == {app_name}
 
     return owns
 
