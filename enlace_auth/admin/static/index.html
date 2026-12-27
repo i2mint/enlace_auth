@@ -14,6 +14,7 @@
     --accent: #2563eb;
     --danger: #b91c1c;
     --ok: #15803d;
+    --shade: rgba(31, 41, 55, .22);
   }
   body {
     font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
@@ -28,7 +29,14 @@
   h1 { margin: 0 0 4px 0; }
   .sub { color: var(--muted); margin-bottom: 24px; }
   section {
-    background: var(--panel);
+    /* A shade at an edge says that there is more on that side. The first two layers move
+       with what scrolls, and cover the shade (the next two) where there is no more. */
+    background:
+      linear-gradient(to right, var(--panel) 40%, transparent) left / 40px 100% no-repeat local,
+      linear-gradient(to left, var(--panel) 40%, transparent) right / 40px 100% no-repeat local,
+      linear-gradient(to right, var(--shade), transparent) left / 14px 100% no-repeat scroll,
+      linear-gradient(to left, var(--shade), transparent) right / 14px 100% no-repeat scroll,
+      var(--panel);
     border: 1px solid var(--border);
     border-radius: 8px;
     padding: 16px 20px;

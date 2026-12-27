@@ -8,9 +8,11 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import socket
 import threading
 import time
+from pathlib import Path
 
 import pytest
 
@@ -132,8 +134,9 @@ def test_a_paper_is_recorded_and_its_file_stays_here(base, tmp_path, width):
             }
         ]
         wide = page.evaluate("document.documentElement.scrollWidth")
-        section.screenshot(path=str(tmp_path / f"papers-{width}.png"))
-        page.screenshot(path=str(tmp_path / f"page-{width}.png"), full_page=True)
+        shots = Path(os.environ.get("SHOTS") or tmp_path)  # a folder, to look at them
+        section.screenshot(path=str(shots / f"papers-{width}.png"))
+        page.screenshot(path=str(shots / f"page-{width}.png"), full_page=True)
         assert wide <= width, "the page scrolls sideways"
         over = section.evaluate("s => s.scrollWidth - s.clientWidth")
         assert over == 0, "the papers do not fit in their card"
