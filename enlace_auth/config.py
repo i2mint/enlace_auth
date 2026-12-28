@@ -80,7 +80,8 @@ class OAuthProviderConfig(_StrictModel):
     # Empty: the preset's own. For ``github``, keep ``user:email`` (or ``user``, which
     # has it) in a list of yours: it is what lets in a person whose profile shows no
     # address. For OpenID Connect, keep ``openid``, and for Microsoft Entra ``profile``
-    # too: without it a person has another name there, and is refused.
+    # too: without it a person has their other name only, and who is linked to the first
+    # is refused.
     scopes: list[str] = Field(default_factory=list)
     authorize_url: Optional[str] = None
     token_url: Optional[str] = None
