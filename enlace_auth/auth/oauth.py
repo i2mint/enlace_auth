@@ -882,7 +882,11 @@ def make_oauth_router(
 
         if not email and hasattr(client, "userinfo"):
             try:
-                info = await client.userinfo(token=token)
+                # Without the ID token's claims: Authlib 1.10 compares the two itself,
+                # and raises as for a server that is down. That one of them is about
+                # somebody else ends the sign-in, on every version (_profile_of).
+                asked_with = {k: v for k, v in token.items() if k != "userinfo"}
+                info = await client.userinfo(token=asked_with)
             except Exception:
                 info = None
             if isinstance(info, dict):
