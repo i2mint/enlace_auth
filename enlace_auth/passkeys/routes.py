@@ -49,7 +49,7 @@ sees is guaranteed only when ``/auth`` is on an origin no app shares (see
 from __future__ import annotations
 
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from importlib.resources import files
 from typing import Any, Optional
 from urllib.parse import quote
@@ -142,6 +142,7 @@ def make_passkey_router(
     session_max_age: int = 86400,
     secure_cookies: bool = True,
     cookie_domain: Optional[str] = None,
+    former_cookie_domains: Sequence[str] = (),
     fresh_seconds: int = 900,
     public_base_url: Optional[str] = None,
     pick_lang: Callable[[Optional[str]], str] = lambda _header: "en",
@@ -160,6 +161,8 @@ def make_passkey_router(
             removal (default: none; the plugin passes the platform's).
         cookie_domain: ``[auth] cookie_domain`` (#94), for the session cookie a
             passkey sign-in sets and the ``next`` it may return to.
+        former_cookie_domains: what it was before; a sign-in ends the session
+            cookies left there.
         fresh_seconds: how recent a sign-in must be to add or remove a passkey.
         public_base_url: the site named in notices (else the request's base URL).
         pick_lang: ``(accept-language header) -> lang`` for the notices.
@@ -170,7 +173,11 @@ def make_passkey_router(
         cookie_name,
         signing_key=signing_key,
         max_age=session_max_age,
-        policy=CookiePolicy(secure=secure_cookies, domain=cookie_domain),
+        policy=CookiePolicy(
+            secure=secure_cookies,
+            domain=cookie_domain,
+            former=tuple(former_cookie_domains),
+        ),
     )
 
     def _session(request: Request) -> tuple[Optional[str], Optional[dict]]:

@@ -166,6 +166,9 @@ def revoke_refresh_family(
     records loses to a worker concurrently rotating the family (its successor is
     written after our scan). A positive marker cannot be raced -- the refresh
     grant refuses any record whose family carries one.
+
+    A record that cannot be read or removed does not stop the others from being
+    removed: the first ``OSError`` is raised at the end.
     """
     now = int(time.time()) if now is None else now
     refresh_store[revoked_family_key(family)] = {
@@ -174,27 +177,34 @@ def revoke_refresh_family(
         "exp": now + tombstone_ttl,
     }
     revoked = 0
+    failed: list[OSError] = []
     for key in every_key(refresh_store):
         try:
             record = refresh_store[key]
-        except KeyError:
-            continue
-        if (record or {}).get("family") != family:
-            continue  # (the marker itself carries no "family" key)
-        try:
-            del refresh_store[key]
-            revoked += 1
+            # (the marker itself carries no "family" key)
+            if isinstance(record, dict) and record.get("family") == family:
+                del refresh_store[key]
+                revoked += 1
         except KeyError:
             pass
+        except OSError as error:
+            failed.append(error)
+    if failed:
+        then = f"{len(failed)} record(s) could not be read or removed; "
+        then += "those of this family are refused all the same."
+    elif revoked:
+        then = "The connector using it is now dead until a human re-authorizes it."
+    else:
+        then = "No token of it was found."
     _logger.warning(
         "oauth: revoked refresh family %s (%d token(s)) — %s. %s",
         family,
         revoked,
         reason,
-        "The connector using it is now dead until a human re-authorizes it."
-        if revoked
-        else "No token of it was found.",
+        then,
     )
+    if failed:
+        raise failed[0]
     return revoked
 
 
@@ -249,8 +259,9 @@ def revoke_refresh_subject(
         except OSError as error:
             failed.append(error)
             continue
-        if _is_subjects(record) and record.get("family"):
-            families.add(record["family"])
+        family = record.get("family") if _is_subjects(record) else None
+        if family and isinstance(family, str):
+            families.add(family)
     for family in sorted(families):
         try:
             revoke_refresh_family(

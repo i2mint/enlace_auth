@@ -392,3 +392,53 @@ def test_the_command_line_hands_a_blank_list_on(toml, capsys, monkeypatch, comma
         main()
     said = capsys.readouterr()
     assert exc.value.code == 1 and "blank" in said.err and not said.out
+
+
+# ----- a link needs the email step --------------------------------------
+
+NO_SENDER = "ENLACE_SMTP_HOST is not set where this command runs. If the server has it"
+NO_STEP, ONLY_LOG = "no email step", "the codes reach only its log"
+OFF = "until [auth.signup] email_code = false is taken out"
+
+
+@pytest.mark.parametrize(
+    ("host", "email_code", "said"),
+    [
+        (None, None, [NO_SENDER, NO_STEP]),
+        (" ", None, [NO_SENDER, NO_STEP]),
+        (None, True, [NO_SENDER, ONLY_LOG]),
+        ("mail.example.com", False, [OFF]),
+        (None, False, [OFF, "It needs a mail server too"]),
+        ("mail.example.com", None, []),
+        ("mail.example.com", True, []),
+    ],
+)
+def test_a_link_nobody_can_take_up_is_printed_with_a_warning(
+    toml, capsys, monkeypatch, host, email_code, said
+):
+    from enlace_auth.__main__ import invite_link
+
+    monkeypatch.delenv("ENLACE_SMTP_HOST", raising=False)
+    if host is not None:
+        monkeypatch.setenv("ENLACE_SMTP_HOST", host)
+    if email_code is not None:
+        with toml.open("a") as f:
+            f.write(f"[auth.signup]\nemail_code = {str(email_code).lower()}\n")
+    invite_link(base_url="https://x.example.org", toml=str(toml))
+    out, err = capsys.readouterr()
+    assert out.startswith("https://x.example.org/auth/login?next=/#invite=")
+    assert ("Warning" in err) == bool(said)
+    assert all(words in err for words in said)
+
+
+def test_a_link_for_a_platform_without_sign_in_is_printed_with_a_warning(
+    tmp_path, capsys, monkeypatch
+):
+    from enlace_auth.__main__ import invite_link
+
+    monkeypatch.setenv("ENLACE_SMTP_HOST", "mail.example.com")
+    toml = tmp_path / "platform.toml"
+    toml.write_text(f'[auth.stores]\npath = "{tmp_path / "platform"}"\n')
+    invite_link(base_url="https://x.example.org", toml=str(toml))
+    out, err = capsys.readouterr()
+    assert "#invite=" in out and "[auth] is not enabled" in err
