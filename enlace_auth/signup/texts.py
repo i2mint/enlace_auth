@@ -457,6 +457,13 @@ _OUTSIDE = {
         "Assurez-vous, dans les réglages de votre compte {provider}, qu'elle est "
         "confirmée. Si elle l'est, adressez-vous à l'administrateur.",
     ),
+    "The OAuth provider answered about somebody else": (
+        "{provider} gave us two different answers about who you are, so we signed nobody "
+        "in. Try again. If it keeps failing, contact the platform admin.",
+        "{provider} nous a donné deux réponses différentes sur votre identité : personne "
+        "n'a été connecté. Réessayez. Si cela continue, adressez-vous à "
+        "l'administrateur.",
+    ),
     "The OAuth provider sent an address with a look-alike letter": (
         "Your address at {provider} has a letter that looks like another one, so it "
         "cannot be used here. Sign in another way.",
