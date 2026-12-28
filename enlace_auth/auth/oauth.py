@@ -19,9 +19,10 @@ Two rules keep an OAuth login from being weaker than the account it opens:
   subject, and opens that account whatever address the provider shows by then
   (:mod:`enlace_auth.auth.identities`); only an identity that no account is known to
   have is looked up by its address. The ID token says who it is; the userinfo endpoint
-  is asked for an address only, and is refused when it answers about somebody else. A
-  person may have two names (Microsoft's ``sub`` and ``tid``/``oid``): an account linked
-  to either opens, and is linked to the second from then on. An existing *password*
+  is asked for an address only, and one that answers about somebody else ends the
+  sign-in. A person may have two names (Microsoft's ``sub`` and ``tid``/``oid``): an
+  account linked to either opens, and once the provider has verified its address, it is
+  linked to the second. An existing *password*
   account, or one linked to another provider, is never taken over by an email match
   alone.
 
@@ -280,7 +281,10 @@ def _is_entra_issuer(iss: str) -> bool:
     """True for Microsoft Entra ID token issuers."""
     from urllib.parse import urlparse
 
-    host = (urlparse(iss).hostname or "").lower()
+    try:
+        host = (urlparse(iss).hostname or "").lower()
+    except ValueError:  # no address at all
+        return False
     return host in {"login.microsoftonline.com", "sts.windows.net"}
 
 
@@ -332,24 +336,43 @@ def _subjects(claims: dict) -> list[str]:
     (['s'], ['42'], [])
     """
     said = [_stable_subject("", claims), claims.get("sub")]
-    return _once(str(name) for name in said if name not in (None, ""))
+    return list(dict.fromkeys(str(name) for name in said if name not in (None, "")))
 
 
-def _once(names: Iterable[str]) -> list[str]:
-    return list(dict.fromkeys(names))
+def _profile_of(provider: str, id_token: dict, profile: dict) -> Optional[dict]:
+    """The *profile*, if it may be used beside this ID token, or None.
 
+    OpenID Connect (Core, 5.3.2): both say the same ``sub``, or the profile is not used.
+    One about somebody else ends the sign-in. Where there is no ID token, as at GitHub,
+    the profile is all there is.
 
-def _same_person(id_token: dict, profile: dict) -> bool:
-    """Whether the profile may be of the person of the ID token: OpenID Connect has both
-    say the same ``sub``. One that says none is of whoever the access token is for.
-
-    >>> _same_person({"sub": "1"}, {"sub": "1"}), _same_person({"sub": "1"}, {"sub": 2})
-    (True, False)
-    >>> _same_person({"sub": "1"}, {"id": 7}), _same_person({}, {"sub": "1"})
-    (True, True)
+    >>> _profile_of("x", {"sub": "1"}, {"sub": "1", "email": "a@x.io"})
+    {'sub': '1', 'email': 'a@x.io'}
+    >>> _profile_of("x", {"sub": "1"}, {"id": 7, "email": "a@x.io"})
+    >>> _profile_of("x", {}, {"id": 7})
+    {'id': 7}
     """
-    subs = [claims.get("sub") for claims in (id_token, profile)]
-    return None in subs or "" in subs or str(subs[0]) == str(subs[1])
+    if not _subjects(id_token):
+        return profile
+    if not profile.get("email"):  # it has nothing to add
+        return None
+    if profile.get("sub") in (None, ""):
+        _logger.warning(
+            "OAuth userinfo of %s not used: it has no sub, so whose it is it does not "
+            "say",
+            provider,
+        )
+        return None
+    if str(profile["sub"]) != str(id_token.get("sub")):
+        _logger.warning(
+            "OAuth sign-in via %s refused: its ID token and its userinfo endpoint name "
+            "two people",
+            provider,
+        )
+        raise HTTPException(
+            status_code=401, detail="The OAuth provider answered about somebody else"
+        )
+    return profile
 
 
 def _names_for_good(provider: str, cfg, claims: dict) -> bool:
@@ -781,9 +804,30 @@ def make_oauth_router(
             )
         return True
 
-    def _link_anew(provider: str, account: str, former: str, subject: str) -> None:
-        """Link *account* to *subject*, another name of the person of *former*. Not when
-        it is no longer linked to that one: a reset unlinks."""
+    def _link_anew(
+        provider: str,
+        claims: dict,
+        account: str,
+        former: str,
+        subject: str,
+        *,
+        lasting: Iterable[str],
+    ) -> None:
+        """Link *account* to *subject*, another name of the person of *former*.
+
+        Not when they have another account under that name, which would be found no
+        more; nor when this one is no longer linked to *former*: a reset unlinks. Noted
+        first: once it is linked anew, the former name finds it no more.
+        """
+        place = _place(provider, providers.get(provider))
+        try:
+            if identities.account_of(provider, place, subject) not in (None, account):
+                return
+        except OSError as e:
+            _logger.warning("OAuth identity of %s not linked anew: %s", provider, e)
+            return
+        if not _remember(provider, claims, subject, account, lasting=lasting):
+            return
 
         def link(now: dict) -> dict:
             if not is_linked(now, provider, former):
@@ -842,18 +886,8 @@ def make_oauth_router(
             except Exception:
                 info = None
             if isinstance(info, dict):
-                # Without an address it adds nothing to an ID token that names somebody.
-                if info.get("email") or not _stable_subject(provider, id_token):
-                    if not _same_person(id_token, info):
-                        _logger.warning(
-                            "OAuth sign-in via %s refused: its ID token and its "
-                            "userinfo endpoint name two people",
-                            provider,
-                        )
-                        raise HTTPException(
-                            status_code=401,
-                            detail="The OAuth provider answered about somebody else",
-                        )
+                info = _profile_of(provider, id_token, info)
+                if info is not None:
                     claims, email = info, info.get("email")
 
         if not email:
@@ -861,18 +895,16 @@ def make_oauth_router(
                 provider, providers.get(provider), client, token, claims=claims
             )
 
-        # The ID token says who it is. What showed the address may have another name for
-        # the person, which comes first where an account is looked for: it was the one.
-        names = _once([*_subjects(claims), *_subjects(id_token)])
-        cfg = providers.get(provider)
-        lasting = _once(
-            name
-            for each in (claims, id_token)
-            if _names_for_good(provider, cfg, each)
-            for name in _subjects(each)
+        # Who it is, the ID token alone says, where there is one: a profile may have
+        # names that a person chooses. Of two, the one that the answer with the address
+        # has is looked for first: it was the one.
+        who = id_token if _subjects(id_token) else claims
+        names = _subjects(who)
+        subject = named = names[0] if names else None
+        names.sort(key=lambda name: name != _stable_subject(provider, claims))
+        lasting = (
+            names if _names_for_good(provider, providers.get(provider), who) else []
         )
-        named = next(iter([*_subjects(id_token), *_subjects(claims)]), None)
-        subject = named
         try:
             raw_email, not_vouched = _vouched_address(provider, claims, email), None
         except HTTPException as e:
@@ -1025,9 +1057,7 @@ def make_oauth_router(
         if known is None and not linked:  # it is by now
             _remember(provider, claims, subject, email, lasting=lasting)
         elif linked and linked != named:
-            # Noted first: once it is linked anew, the former name finds it no more.
-            if _remember(provider, claims, named, email, lasting=lasting):
-                _link_anew(provider, email, linked, named)
+            _link_anew(provider, claims, email, linked, named, lasting=lasting)
         session_id = open_session(
             session_store,
             user_store,

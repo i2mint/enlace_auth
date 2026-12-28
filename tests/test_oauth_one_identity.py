@@ -98,6 +98,11 @@ def test_who_has_two_accounts_keeps_both(world, way):  # noqa: F811
     assert _opened(way(world, NEW)) == was  # as before
     for email in (BEA, ANN, BEA):
         assert _opened(way(world, email)) == email
+    assert _opened(way(world, NEW)) == was  # neither takes the other's place
+    assert (_link(world, ANN), _link(world, BEA)) == (
+        {"stub": LASTING},
+        {"stub": FORMER},
+    )
 
 
 def test_two_answers_about_two_people_sign_nobody_in(world, caplog):  # noqa: F811
@@ -116,16 +121,58 @@ def test_a_number_and_its_digits_are_one_sub(world, sub):  # noqa: F811
     assert _opened(world.sign_in_as(_shown(ANN, sub=sub), id_token={"sub": "7"})) == ANN
 
 
-def test_a_profile_without_a_sub_shows_the_address_only(world):  # noqa: F811
-    profile = _shown(ANN, id="ann-the-login-name")
-    assert _opened(world.sign_in_as(profile, id_token={"sub": "1"})) == ANN
-    assert _link(world, ANN) == {"stub": "1"}
+def test_a_profile_without_a_sub_is_not_used(world, caplog):  # noqa: F811
+    """Beside an ID token. It may be of anybody, and its ``id`` may have been chosen."""
+    _account(world, ANN, "1")
+    _account(world, BEA, "2")
+    for email in (ANN, BEA, NEW):
+        r = world.sign_in_as(_shown(email, id="1"), id_token={"sub": "3"})
+        assert r.status_code == 401
+    assert "has no sub" in caplog.text
+    # Who is known already is known by the ID token.
+    assert _opened(world.sign_in_as(_shown(ANN, id="1"), id_token={"sub": "2"})) == BEA
+    assert set(world.users) == {ANN, BEA}
 
 
-def test_an_account_linked_to_its_other_name_opens(world):  # noqa: F811
-    world.users[ANN] = {"password_hash": None, "oauth_links": {"stub": "7"}}
-    assert _opened(world.sign_in_as(_shown(ANN, id=7), id_token={"sub": "1"})) == ANN
-    assert _link(world, ANN) == {"stub": "1"}
+@pytest.mark.parametrize("linked_to", ["1", LASTING])
+def test_other_names_in_a_profile_say_nothing(world, linked_to):  # noqa: F811
+    """Beside an ID token: a person may have chosen them."""
+    _account(world, ANN, linked_to)
+    named = {"sub": "2", "id": "1", "tid": "T", "oid": "O", "iss": TOKEN["iss"]}
+    r = world.sign_in_as(_shown(ANN, **named), id_token={"sub": "2"})
+    assert r.status_code == 403 and _link(world, ANN) == {"stub": linked_to}
+    assert _opened(world.sign_in_as(_shown(NEW, **named), id_token={"sub": "2"})) == NEW
+    assert _link(world, NEW) == {"stub": "2"}
+
+
+def test_an_issuer_that_is_no_address_is_not_entra(world):  # noqa: F811
+    token = {**TOKEN, **_shown(ANN), "iss": "http://["}
+    assert _opened(world.sign_in_as({}, id_token=token)) == ANN
+    assert _link(world, ANN) == {"stub": FORMER}
+
+
+@pytest.mark.parametrize(
+    "by_then",
+    [
+        {"password_hash": "h"},
+        {"password_hash": None, "oauth_links": {"stub": "somebody-else"}},
+    ],
+    ids=["reset", "linked to somebody else"],
+)
+def test_a_link_changed_meanwhile_stays_as_it_is(world, monkeypatch, by_then):  # noqa: F811
+    """Between the look at the account and the change to it."""
+    _account(world, ANN, FORMER)
+    remember = world.known.remember
+
+    def and_it_changes(*args, **kwargs):
+        if args[2] == LASTING:
+            world.users[ANN] = dict(by_then)
+        return remember(*args, **kwargs)
+
+    monkeypatch.setattr(world.known, "remember", and_it_changes)
+    assert _by_profile(world, ANN).status_code == 401
+    assert world.users[ANN] == by_then
+    assert world.sessions.list_all() == []
 
 
 @pytest.mark.parametrize("subject", [LASTING, FORMER])

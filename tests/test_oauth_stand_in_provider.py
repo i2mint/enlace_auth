@@ -2,6 +2,10 @@
 
 It has a discovery document, signing keys, a token endpoint that answers with a signed
 ID token, and a userinfo endpoint. Nothing of Authlib is replaced but the wire.
+
+Entra shows an address without saying that it is verified, so by default nobody signs
+in. Where the operator vouches for it (``trust_unverified_email``), or a tenant adds the
+claim (``email_verified``), somebody does: the two *modes* here.
 """
 
 from __future__ import annotations
@@ -52,6 +56,11 @@ SIGNING = RSAKey.generate_key(2048, parameters={"kid": "k1"})
 OTHER = RSAKey.generate_key(2048, parameters={"kid": "k1"})
 
 
+def _address(email, verified=None) -> dict:
+    said = {} if verified is None else {"email_verified": verified}
+    return {"email": email, **said}
+
+
 class Entra:
     """Answers for whoever *person* is: ``(oid, sub)``."""
 
@@ -60,8 +69,10 @@ class Entra:
         self.in_token: dict = {}
         self.in_profile: dict = {}
 
-    def person(self, oid, sub, email, *, shown_by="token", profile_sub=None):
-        address = {"email": email, "email_verified": True}
+    def person(
+        self, oid, sub, email, *, shown_by="token", profile_sub=None, verified=None
+    ):
+        address = _address(email, verified)
         self.in_token = {"oid": oid, "tid": TENANT, "sub": sub}
         self.in_profile = {"sub": profile_sub or sub, **address}
         if shown_by == "token":
@@ -116,12 +127,13 @@ def entra(monkeypatch):
     return stand_in
 
 
-def _client(world: World) -> TestClient:  # noqa: F811
+def _client(world: World, *, trust=False) -> TestClient:  # noqa: F811
     config = OAuthProviderConfig(
         client_id_env="STUB_ID",
         client_secret_env="STUB_SECRET",
         server_metadata_url=DISCOVERY,
         scopes=["openid", "email", "profile"],
+        trust_unverified_email=trust,
     )
     app = FastAPI()
     app.include_router(
@@ -138,9 +150,9 @@ def _client(world: World) -> TestClient:  # noqa: F811
     return TestClient(app, follow_redirects=False)
 
 
-def _sign_in(world, entra, *person, **how):  # noqa: F811
+def _sign_in(world, entra, *person, trust=False, **how):  # noqa: F811
     entra.person(*person, **how)
-    client = _client(world)
+    client = _client(world, trust=trust)
     asked = parse_qs(
         urlparse(client.get("/auth/login/microsoft").headers["location"]).query
     )
@@ -150,6 +162,8 @@ def _sign_in(world, entra, *person, **how):  # noqa: F811
 
 PERSON, COLLEAGUE = ("oid-1", "sub-1"), ("oid-2", "sub-2")
 SHOWN_BY = ["token", "profile"]
+VERIFIED, TRUSTED = {"verified": True}, {"trust": True}
+MODES = pytest.mark.parametrize("mode", [VERIFIED, TRUSTED], ids=["verified", "trust"])
 
 
 def _link(world, email):  # noqa: F811
@@ -157,16 +171,28 @@ def _link(world, email):  # noqa: F811
 
 
 @pytest.mark.parametrize("shown_by", SHOWN_BY)
+def test_an_address_as_entra_shows_it_signs_nobody_in(world, entra, shown_by):  # noqa: F811
+    links = {"microsoft": f"{TENANT}/oid-1"}
+    world.users[ANN] = {"password_hash": None, "oauth_links": links}
+    for email in (ANN, NEW):
+        r = _sign_in(world, entra, *PERSON, email, shown_by=shown_by)
+        assert r.status_code == 401 and "has not verified" in r.json()["detail"]
+    assert list(world.users) == [ANN] and world.sessions.list_all() == []
+
+
+@pytest.mark.parametrize("shown_by", SHOWN_BY)
 def test_a_person_is_known_by_the_id_token(world, entra, shown_by):  # noqa: F811
-    assert _opened(_sign_in(world, entra, *PERSON, ANN, shown_by=shown_by)) == ANN
+    r = _sign_in(world, entra, *PERSON, ANN, shown_by=shown_by, **VERIFIED)
+    assert _opened(r) == ANN
     assert _link(world, ANN) == f"{TENANT}/oid-1"
     assert ("userinfo" in entra.asked) == (shown_by == "profile")
     for other_way in SHOWN_BY:
-        r = _sign_in(world, entra, *PERSON, NEW, shown_by=other_way)
+        r = _sign_in(world, entra, *PERSON, NEW, shown_by=other_way, **VERIFIED)
         assert _opened(r) == ANN
     assert list(world.users) == [ANN]
 
 
+@MODES
 @pytest.mark.parametrize("shown_by", SHOWN_BY)
 @pytest.mark.parametrize("linked_to", [f"{TENANT}/oid-1", "sub-1"])
 def test_an_account_linked_before_still_opens(
@@ -174,24 +200,30 @@ def test_an_account_linked_before_still_opens(
     entra,
     linked_to,
     shown_by,
+    mode,
 ):
     links = {"microsoft": linked_to}
     world.users[ANN] = {"password_hash": None, "oauth_links": links}
-    assert _opened(_sign_in(world, entra, *PERSON, ANN, shown_by=shown_by)) == ANN
-    assert _link(world, ANN) == f"{TENANT}/oid-1"
-    r = _sign_in(world, entra, *COLLEAGUE, ANN, shown_by=shown_by)
-    assert r.status_code == 403 and _link(world, ANN) == f"{TENANT}/oid-1"
+    for _ in range(2):
+        r = _sign_in(world, entra, *PERSON, ANN, shown_by=shown_by, **mode)
+        assert _opened(r) == ANN
+    # On the operator's word alone nothing is linked anew.
+    now = linked_to if mode is TRUSTED else f"{TENANT}/oid-1"
+    assert _link(world, ANN) == now
+    r = _sign_in(world, entra, *COLLEAGUE, ANN, shown_by=shown_by, **mode)
+    assert r.status_code == 403 and _link(world, ANN) == now
 
 
-def test_a_userinfo_about_somebody_else_signs_nobody_in(world, entra):  # noqa: F811
-    _sign_in(world, entra, *PERSON, ANN)
-    _sign_in(world, entra, *COLLEAGUE, BEA)
+@MODES
+def test_a_userinfo_about_somebody_else_signs_nobody_in(world, entra, mode):  # noqa: F811
+    _sign_in(world, entra, *PERSON, ANN, **mode)
+    _sign_in(world, entra, *COLLEAGUE, BEA, **mode)
+    assert set(world.users) == {ANN, BEA}
     before = {k: dict(v) for k, v in world.users.items()}
     sessions = len(world.sessions.list_all())
     for email in (ANN, BEA, NEW):
-        r = _sign_in(
-            world, entra, *PERSON, email, shown_by="profile", profile_sub="sub-2"
-        )
+        how = {"shown_by": "profile", "profile_sub": "sub-2", **mode}
+        r = _sign_in(world, entra, *PERSON, email, **how)
         assert r.status_code == 401 and "somebody else" in r.json()["detail"]
     assert {k: dict(v) for k, v in world.users.items()} == before
     assert len(world.sessions.list_all()) == sessions
@@ -199,15 +231,16 @@ def test_a_userinfo_about_somebody_else_signs_nobody_in(world, entra):  # noqa: 
 
 def test_an_id_token_signed_by_another_key_is_refused(world, entra):  # noqa: F811
     entra.key = OTHER
-    assert _sign_in(world, entra, *PERSON, ANN).status_code == 401
+    r = _sign_in(world, entra, *PERSON, ANN, **VERIFIED)
+    assert r.status_code == 401 and r.json()["detail"] == "OAuth sign-in failed"
     assert not list(world.users)
 
 
 class Platform:
     """One platform for many sign-ins, whose stores can be put back as they were."""
 
-    def __init__(self):
-        self.world = World()
+    def __init__(self, *, trust=False, verified=None):
+        self.world, self.verified = World(), verified
         self.world.records, self.world.disabled = {}, {}
         self.world.users = AccountRecords(self.world.records, self.world.disabled)
         self.world.known = LinkedIdentities(self.world.entries, self.world.users)
@@ -223,7 +256,7 @@ class Platform:
             return registry
 
         with patch.object(oauth, "_build_oauth_registry", over_our_wire):
-            self.client = _client(self.world)
+            self.client = _client(self.world, trust=trust)
 
     async def _answered(self, _request):
         return {"access_token": "at", "userinfo": self.token}
@@ -233,7 +266,7 @@ class Platform:
 
     def sign_in(self, who, email, shown_by):
         oid, sub = who
-        address = {"email": email, "email_verified": True}
+        address = _address(email, self.verified)
         self.token = {"iss": ISSUER, "tid": TENANT, "oid": oid, "sub": sub}
         self.profile = {"sub": sub, **address}
         if shown_by == "token":
@@ -257,12 +290,13 @@ class Platform:
 STEPS = list(product([PERSON, COLLEAGUE], [ANN, NEW], SHOWN_BY))
 
 
+@MODES
 @pytest.mark.parametrize("linked_to", [None, f"{TENANT}/oid-1", "sub-1"])
-def test_two_people_never_share_an_account(monkeypatch, linked_to):
+def test_two_people_never_share_an_account(monkeypatch, linked_to, mode):
     """Every order of three sign-ins: two people, two addresses, shown both ways."""
     monkeypatch.setenv("STUB_ID", "id")
     monkeypatch.setenv("STUB_SECRET", "secret")
-    platform, orders = Platform(), []
+    platform, orders = Platform(**mode), []
     before = {}
     if linked_to is not None:  # an account of PERSON's, from an earlier version
         record = {"password_hash": None, "oauth_links": {"microsoft": linked_to}}
@@ -280,7 +314,7 @@ def test_two_people_never_share_an_account(monkeypatch, linked_to):
             now = dict(owner)
             if account is not None:
                 assert now.setdefault(account, who) == who, (*done, step)
-                if linked_to is None:  # and nobody has two
+                if linked_to is None and mode is VERIFIED:  # and nobody has two
                     assert list(now.values()).count(who) == 1, (*done, step)
             walk((*done, step), now)
 
