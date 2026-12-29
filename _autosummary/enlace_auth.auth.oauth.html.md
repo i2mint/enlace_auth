@@ -20,8 +20,13 @@ Two rules keep an OAuth login from being weaker than the account it opens:
   `oauth_links[provider]` on the account. A later login must present the same
   subject, and opens that account whatever address the provider shows by then
   ([`enlace_auth.auth.identities`](enlace_auth.auth.identities.html.md#module-enlace_auth.auth.identities)); only an identity that no account is known to
-  have is looked up by its address. An existing *password* account, or one linked to
-  another provider, is never taken over by an email match alone.
+  have is looked up by its address. The ID token says who it is; the userinfo endpoint
+  is asked for an address only, and one that answers about somebody else ends the
+  sign-in. A person may have two names (Microsoft’s `sub` and `tid`/`oid`): an
+  account linked to either opens, and once the provider has verified its address, it is
+  linked to the second. An existing *password*
+  account, or one linked to another provider, is never taken over by an email match
+  alone.
 
 Residual limits, by design: the state cookie is signed but not bound to the
 browser, so a script that can set cookies on the platform origin (any

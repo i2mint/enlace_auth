@@ -26,22 +26,22 @@
     </style>
   </noscript>
   
-  <!-- Loaded before other Sphinx assets -->
-  <link href="../../../_static/styles/theme.css?digest=635c5482e65e7b04ff08" rel="stylesheet" />
-<link href="../../../_static/styles/pydata-sphinx-theme.css?digest=635c5482e65e7b04ff08" rel="stylesheet" />
+  
+  <link href="../../../_static/styles/theme.css?digest=366ec14ee10bffa6bf17" rel=stylesheet>
+<link href="../../../_static/styles/pydata-sphinx-theme.css?digest=366ec14ee10bffa6bf17" rel=stylesheet>
 
     <link rel="stylesheet" type="text/css" href="../../../_static/pygments.css?v=d75fae25" />
     <link rel="stylesheet" type="text/css" href="../../../_static/sphinx_autodoc_typehints.css?v=057ac668" />
     <link rel="stylesheet" type="text/css" href="../../../_static/copybutton.css?v=76b2166b" />
     <link rel="stylesheet" type="text/css" href="../../../_static/epythet.css?v=d146b16c" />
   
-  <!-- So that users can add custom icons -->
-  <script defer src="../../../_static/scripts/fontawesome.js?digest=635c5482e65e7b04ff08"></script>
-  <!-- Pre-loaded scripts that we'll load fully later -->
-  <link rel="preload" as="script" href="../../../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
-<link rel="preload" as="script" href="../../../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
+  
+  <script defer src="../../../_static/scripts/fontawesome.js?digest=366ec14ee10bffa6bf17"></script>
+  
+  <link rel=preload as=script href="../../../_static/scripts/bootstrap.js?digest=366ec14ee10bffa6bf17">
+<link rel=preload as=script href="../../../_static/scripts/pydata-sphinx-theme.js?digest=366ec14ee10bffa6bf17">
 
-    <script src="../../../_static/documentation_options.js?v=d5a49123"></script>
+    <script src="../../../_static/documentation_options.js?v=46249f50"></script>
     <script src="../../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -411,7 +411,7 @@ window.runMermaid = runMermaid;</script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.1.151" />
+  <meta name="docsearch:version" content="0.1.153" />
   
     
     <script src="../../../_static/searchtools.js"></script>
@@ -433,7 +433,8 @@ window.runMermaid = runMermaid;</script>
   
   
   
-  <dialog id="pst-search-dialog">
+  
+  <dialog id="pst-search-dialog" tabindex="-1">
     
 <form class="bd-search d-flex align-items-center"
       action="../../../search.html"
@@ -448,7 +449,7 @@ window.runMermaid = runMermaid;</script>
          autocorrect="off"
          autocapitalize="off"
          spellcheck="false"/>
-  <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd>K</kbd></span>
+  <span class="search-button__kbd-shortcut" aria-hidden="true"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd>K</kbd></span>
 </form>
   </dialog>
 
@@ -517,10 +518,10 @@ window.runMermaid = runMermaid;</script>
         <div class="navbar-item navbar-persistent--container">
           
 
-<button type="button" class="btn search-button-field search-button__button pst-js-only" title="Search" aria-label="Search" data-bs-placement="bottom" data-bs-toggle="tooltip">
+<button type="button" class="btn search-button-field search-button__button pst-js-only" title="Search" aria-keyshortcuts="Control+K" data-bs-placement="bottom" data-bs-toggle="tooltip">
  <i class="fa-solid fa-magnifying-glass"></i>
  <span class="search-button__default-text">Search</span>
- <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd class="kbd-shortcut__modifier">K</kbd></span>
+ <span class="search-button__kbd-shortcut" aria-hidden="true"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd class="kbd-shortcut__modifier">K</kbd></span>
 </button>
         </div>
       
@@ -562,10 +563,10 @@ window.runMermaid = runMermaid;</script>
   
     <div class="navbar-persistent--mobile">
 
-<button type="button" class="btn search-button-field search-button__button pst-js-only" title="Search" aria-label="Search" data-bs-placement="bottom" data-bs-toggle="tooltip">
+<button type="button" class="btn search-button-field search-button__button pst-js-only" title="Search" aria-keyshortcuts="Control+K" data-bs-placement="bottom" data-bs-toggle="tooltip">
  <i class="fa-solid fa-magnifying-glass"></i>
  <span class="search-button__default-text">Search</span>
- <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd class="kbd-shortcut__modifier">K</kbd></span>
+ <span class="search-button__kbd-shortcut" aria-hidden="true"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd class="kbd-shortcut__modifier">K</kbd></span>
 </button>
     </div>
   
@@ -732,8 +733,13 @@ window.runMermaid = runMermaid;</script>
 <span class="sd">  ``oauth_links[provider]`` on the account. A later login must present the same</span>
 <span class="sd">  subject, and opens that account whatever address the provider shows by then</span>
 <span class="sd">  (:mod:`enlace_auth.auth.identities`); only an identity that no account is known to</span>
-<span class="sd">  have is looked up by its address. An existing *password* account, or one linked to</span>
-<span class="sd">  another provider, is never taken over by an email match alone.</span>
+<span class="sd">  have is looked up by its address. The ID token says who it is; the userinfo endpoint</span>
+<span class="sd">  is asked for an address only, and one that answers about somebody else ends the</span>
+<span class="sd">  sign-in. A person may have two names (Microsoft's ``sub`` and ``tid``/``oid``): an</span>
+<span class="sd">  account linked to either opens, and once the provider has verified its address, it is</span>
+<span class="sd">  linked to the second. An existing *password*</span>
+<span class="sd">  account, or one linked to another provider, is never taken over by an email match</span>
+<span class="sd">  alone.</span>
 
 <span class="sd">Residual limits, by design: the state cookie is signed but not bound to the</span>
 <span class="sd">browser, so a script that can set cookies on the platform origin (any</span>
@@ -993,7 +999,10 @@ window.runMermaid = runMermaid;</script>
 <span class="w">    </span><span class="sd">"""True for Microsoft Entra ID token issuers."""</span>
     <span class="kn">from</span><span class="w"> </span><span class="nn">urllib.parse</span><span class="w"> </span><span class="kn">import</span> <span class="n">urlparse</span>
 
-    <span class="n">host</span> <span class="o">=</span> <span class="p">(</span><span class="n">urlparse</span><span class="p">(</span><span class="n">iss</span><span class="p">)</span><span class="o">.</span><span class="n">hostname</span> <span class="ow">or</span> <span class="s2">""</span><span class="p">)</span><span class="o">.</span><span class="n">lower</span><span class="p">()</span>
+    <span class="k">try</span><span class="p">:</span>
+        <span class="n">host</span> <span class="o">=</span> <span class="p">(</span><span class="n">urlparse</span><span class="p">(</span><span class="n">iss</span><span class="p">)</span><span class="o">.</span><span class="n">hostname</span> <span class="ow">or</span> <span class="s2">""</span><span class="p">)</span><span class="o">.</span><span class="n">lower</span><span class="p">()</span>
+    <span class="k">except</span> <span class="ne">ValueError</span><span class="p">:</span>  <span class="c1"># no address at all</span>
+        <span class="k">return</span> <span class="kc">False</span>
     <span class="k">return</span> <span class="n">host</span> <span class="ow">in</span> <span class="p">{</span><span class="s2">"login.microsoftonline.com"</span><span class="p">,</span> <span class="s2">"sts.windows.net"</span><span class="p">}</span>
 
 
@@ -1030,6 +1039,58 @@ window.runMermaid = runMermaid;</script>
         <span class="k">if</span> <span class="n">value</span> <span class="ow">not</span> <span class="ow">in</span> <span class="p">(</span><span class="kc">None</span><span class="p">,</span> <span class="s2">""</span><span class="p">):</span>
             <span class="k">return</span> <span class="nb">str</span><span class="p">(</span><span class="n">value</span><span class="p">)</span>
     <span class="k">return</span> <span class="kc">None</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_subjects</span><span class="p">(</span><span class="n">claims</span><span class="p">:</span> <span class="nb">dict</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">]:</span>
+<span class="w">    </span><span class="sd">"""Every name that *claims* have for the person, the stable one first.</span>
+
+<span class="sd">    Entra's profile has the ``sub`` of its ID token, but not the ``tid``/``oid``: who</span>
+<span class="sd">    was once known by the profile is linked to the ``sub``.</span>
+
+<span class="sd">    &gt;&gt;&gt; _subjects({"sub": "s", "tid": "T", "oid": "O",</span>
+<span class="sd">    ...     "iss": "https://login.microsoftonline.com/T/v2.0"})</span>
+<span class="sd">    ['T/O', 's']</span>
+<span class="sd">    &gt;&gt;&gt; _subjects({"sub": "s"}), _subjects({"id": 42}), _subjects({})</span>
+<span class="sd">    (['s'], ['42'], [])</span>
+<span class="sd">    """</span>
+    <span class="n">said</span> <span class="o">=</span> <span class="p">[</span><span class="n">_stable_subject</span><span class="p">(</span><span class="s2">""</span><span class="p">,</span> <span class="n">claims</span><span class="p">),</span> <span class="n">claims</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"sub"</span><span class="p">)]</span>
+    <span class="k">return</span> <span class="nb">list</span><span class="p">(</span><span class="nb">dict</span><span class="o">.</span><span class="n">fromkeys</span><span class="p">(</span><span class="nb">str</span><span class="p">(</span><span class="n">name</span><span class="p">)</span> <span class="k">for</span> <span class="n">name</span> <span class="ow">in</span> <span class="n">said</span> <span class="k">if</span> <span class="n">name</span> <span class="ow">not</span> <span class="ow">in</span> <span class="p">(</span><span class="kc">None</span><span class="p">,</span> <span class="s2">""</span><span class="p">)))</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_profile_of</span><span class="p">(</span><span class="n">provider</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">id_token</span><span class="p">:</span> <span class="nb">dict</span><span class="p">,</span> <span class="n">profile</span><span class="p">:</span> <span class="nb">dict</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">dict</span><span class="p">]:</span>
+<span class="w">    </span><span class="sd">"""The *profile*, if it may be used beside this ID token, or None.</span>
+
+<span class="sd">    OpenID Connect (Core, 5.3.2): both say the same ``sub``, or the profile is not used.</span>
+<span class="sd">    One about somebody else ends the sign-in. Where there is no ID token, as at GitHub,</span>
+<span class="sd">    the profile is all there is.</span>
+
+<span class="sd">    &gt;&gt;&gt; _profile_of("x", {"sub": "1"}, {"sub": "1", "email": "a@x.io"})</span>
+<span class="sd">    {'sub': '1', 'email': 'a@x.io'}</span>
+<span class="sd">    &gt;&gt;&gt; _profile_of("x", {"sub": "1"}, {"id": 7, "email": "a@x.io"})</span>
+<span class="sd">    &gt;&gt;&gt; _profile_of("x", {}, {"id": 7})</span>
+<span class="sd">    {'id': 7}</span>
+<span class="sd">    """</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="n">_subjects</span><span class="p">(</span><span class="n">id_token</span><span class="p">):</span>
+        <span class="k">return</span> <span class="n">profile</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="n">profile</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"email"</span><span class="p">):</span>  <span class="c1"># it has nothing to add</span>
+        <span class="k">return</span> <span class="kc">None</span>
+    <span class="k">if</span> <span class="n">profile</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"sub"</span><span class="p">)</span> <span class="ow">in</span> <span class="p">(</span><span class="kc">None</span><span class="p">,</span> <span class="s2">""</span><span class="p">):</span>
+        <span class="n">_logger</span><span class="o">.</span><span class="n">warning</span><span class="p">(</span>
+            <span class="s2">"OAuth userinfo of </span><span class="si">%s</span><span class="s2"> not used: it has no sub, so whose it is it does not "</span>
+            <span class="s2">"say"</span><span class="p">,</span>
+            <span class="n">provider</span><span class="p">,</span>
+        <span class="p">)</span>
+        <span class="k">return</span> <span class="kc">None</span>
+    <span class="k">if</span> <span class="nb">str</span><span class="p">(</span><span class="n">profile</span><span class="p">[</span><span class="s2">"sub"</span><span class="p">])</span> <span class="o">!=</span> <span class="nb">str</span><span class="p">(</span><span class="n">id_token</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"sub"</span><span class="p">)):</span>
+        <span class="n">_logger</span><span class="o">.</span><span class="n">warning</span><span class="p">(</span>
+            <span class="s2">"OAuth sign-in via </span><span class="si">%s</span><span class="s2"> refused: its ID token and its userinfo endpoint name "</span>
+            <span class="s2">"two people"</span><span class="p">,</span>
+            <span class="n">provider</span><span class="p">,</span>
+        <span class="p">)</span>
+        <span class="k">raise</span> <span class="n">HTTPException</span><span class="p">(</span>
+            <span class="n">status_code</span><span class="o">=</span><span class="mi">401</span><span class="p">,</span> <span class="n">detail</span><span class="o">=</span><span class="s2">"The OAuth provider answered about somebody else"</span>
+        <span class="p">)</span>
+    <span class="k">return</span> <span class="n">profile</span>
 
 
 <span class="k">def</span><span class="w"> </span><span class="nf">_names_for_good</span><span class="p">(</span><span class="n">provider</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">cfg</span><span class="p">,</span> <span class="n">claims</span><span class="p">:</span> <span class="nb">dict</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
@@ -1416,42 +1477,49 @@ window.runMermaid = runMermaid;</script>
         <span class="k">return</span> <span class="n">HTTPException</span><span class="p">(</span><span class="n">status_code</span><span class="o">=</span><span class="mi">503</span><span class="p">,</span> <span class="n">detail</span><span class="o">=</span><span class="n">_NOT_NOW</span><span class="p">)</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">_account_known</span><span class="p">(</span>
-        <span class="n">provider</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">claims</span><span class="p">:</span> <span class="nb">dict</span><span class="p">,</span> <span class="n">subject</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span>
-    <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]:</span>
-<span class="w">        </span><span class="sd">"""The account that this identity opened before, whatever its address.</span>
+        <span class="n">provider</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">lasting</span><span class="p">:</span> <span class="n">Iterable</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span>
+    <span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">tuple</span><span class="p">[</span><span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">],</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]]:</span>
+<span class="w">        </span><span class="sd">"""The account that this identity opened before, whatever its address, and the</span>
+<span class="sd">        name it was known by: of *lasting*, those that can never be somebody else's.</span>
 
 <span class="sd">        Never an admin's: who may act as one is said by address (``admin_emails``), so</span>
 <span class="sd">        the provider must show it at each sign-in.</span>
 <span class="sd">        """</span>
-        <span class="n">cfg</span> <span class="o">=</span> <span class="n">providers</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">provider</span><span class="p">)</span>
-        <span class="k">if</span> <span class="ow">not</span> <span class="n">_names_for_good</span><span class="p">(</span><span class="n">provider</span><span class="p">,</span> <span class="n">cfg</span><span class="p">,</span> <span class="n">claims</span><span class="p">):</span>
-            <span class="k">return</span> <span class="kc">None</span>
-        <span class="k">try</span><span class="p">:</span>
-            <span class="n">known</span> <span class="o">=</span> <span class="n">identities</span><span class="o">.</span><span class="n">account_of</span><span class="p">(</span><span class="n">provider</span><span class="p">,</span> <span class="n">_place</span><span class="p">(</span><span class="n">provider</span><span class="p">,</span> <span class="n">cfg</span><span class="p">),</span> <span class="n">subject</span><span class="p">)</span>
-        <span class="k">except</span> <span class="ne">OSError</span> <span class="k">as</span> <span class="n">e</span><span class="p">:</span>
-            <span class="k">raise</span> <span class="n">_cannot_tell</span><span class="p">(</span><span class="n">provider</span><span class="p">,</span> <span class="n">e</span><span class="p">)</span> <span class="kn">from</span><span class="w"> </span><span class="nn">e</span>
-        <span class="k">return</span> <span class="kc">None</span> <span class="k">if</span> <span class="n">known</span> <span class="ow">is</span> <span class="kc">None</span> <span class="ow">or</span> <span class="n">known</span><span class="o">.</span><span class="n">strip</span><span class="p">()</span><span class="o">.</span><span class="n">lower</span><span class="p">()</span> <span class="ow">in</span> <span class="n">admins</span> <span class="k">else</span> <span class="n">known</span>
+        <span class="n">place</span> <span class="o">=</span> <span class="n">_place</span><span class="p">(</span><span class="n">provider</span><span class="p">,</span> <span class="n">providers</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">provider</span><span class="p">))</span>
+        <span class="k">for</span> <span class="n">name</span> <span class="ow">in</span> <span class="n">lasting</span><span class="p">:</span>
+            <span class="k">try</span><span class="p">:</span>
+                <span class="n">known</span> <span class="o">=</span> <span class="n">identities</span><span class="o">.</span><span class="n">account_of</span><span class="p">(</span><span class="n">provider</span><span class="p">,</span> <span class="n">place</span><span class="p">,</span> <span class="n">name</span><span class="p">)</span>
+            <span class="k">except</span> <span class="ne">OSError</span> <span class="k">as</span> <span class="n">e</span><span class="p">:</span>
+                <span class="k">raise</span> <span class="n">_cannot_tell</span><span class="p">(</span><span class="n">provider</span><span class="p">,</span> <span class="n">e</span><span class="p">)</span> <span class="kn">from</span><span class="w"> </span><span class="nn">e</span>
+            <span class="k">if</span> <span class="n">known</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">known</span><span class="o">.</span><span class="n">strip</span><span class="p">()</span><span class="o">.</span><span class="n">lower</span><span class="p">()</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">admins</span><span class="p">:</span>
+                <span class="k">return</span> <span class="n">known</span><span class="p">,</span> <span class="n">name</span>
+        <span class="k">return</span> <span class="kc">None</span><span class="p">,</span> <span class="kc">None</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">_remember</span><span class="p">(</span>
-        <span class="n">provider</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">claims</span><span class="p">:</span> <span class="nb">dict</span><span class="p">,</span> <span class="n">subject</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">],</span> <span class="n">account</span><span class="p">:</span> <span class="nb">str</span>
-    <span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
-<span class="w">        </span><span class="sd">"""Note whose account this is, as shown by its own address.</span>
+        <span class="n">provider</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
+        <span class="n">claims</span><span class="p">:</span> <span class="nb">dict</span><span class="p">,</span>
+        <span class="n">subject</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">],</span>
+        <span class="n">account</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
+        <span class="o">*</span><span class="p">,</span>
+        <span class="n">lasting</span><span class="p">:</span> <span class="n">Iterable</span><span class="p">[</span><span class="nb">str</span><span class="p">],</span>
+    <span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Note whose account this is, as shown by its own address; whether it is noted.</span>
 
-<span class="sd">        Only when the provider verified that address: on the operator's word alone</span>
-<span class="sd">        (``trust_unverified_email``), taking the word back must end the access.</span>
+<span class="sd">        Only when the provider verified that address (*claims* showed it): on the</span>
+<span class="sd">        operator's word alone (``trust_unverified_email``), taking the word back must</span>
+<span class="sd">        end the access. And only under a name of *lasting*.</span>
 <span class="sd">        """</span>
         <span class="n">cfg</span> <span class="o">=</span> <span class="n">providers</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">provider</span><span class="p">)</span>
-        <span class="k">if</span> <span class="ow">not</span> <span class="p">(</span>
-            <span class="n">_names_for_good</span><span class="p">(</span><span class="n">provider</span><span class="p">,</span> <span class="n">cfg</span><span class="p">,</span> <span class="n">claims</span><span class="p">)</span>
-            <span class="ow">and</span> <span class="n">_email_verified_by_provider</span><span class="p">(</span><span class="n">provider</span><span class="p">,</span> <span class="n">cfg</span><span class="p">,</span> <span class="n">claims</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">subject</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">lasting</span> <span class="ow">or</span> <span class="ow">not</span> <span class="n">_email_verified_by_provider</span><span class="p">(</span>
+            <span class="n">provider</span><span class="p">,</span> <span class="n">cfg</span><span class="p">,</span> <span class="n">claims</span>
         <span class="p">):</span>
-            <span class="k">return</span>
+            <span class="k">return</span> <span class="kc">False</span>
         <span class="n">place</span> <span class="o">=</span> <span class="n">_place</span><span class="p">(</span><span class="n">provider</span><span class="p">,</span> <span class="n">cfg</span><span class="p">)</span>
         <span class="k">try</span><span class="p">:</span>
             <span class="n">other</span> <span class="o">=</span> <span class="n">identities</span><span class="o">.</span><span class="n">remember</span><span class="p">(</span><span class="n">provider</span><span class="p">,</span> <span class="n">place</span><span class="p">,</span> <span class="n">subject</span><span class="p">,</span> <span class="n">account</span><span class="o">=</span><span class="n">account</span><span class="p">)</span>
         <span class="k">except</span> <span class="ne">OSError</span> <span class="k">as</span> <span class="n">e</span><span class="p">:</span>  <span class="c1"># found by its address, as it was now</span>
             <span class="n">_logger</span><span class="o">.</span><span class="n">warning</span><span class="p">(</span><span class="s2">"OAuth identity of </span><span class="si">%s</span><span class="s2"> not noted: </span><span class="si">%s</span><span class="s2">"</span><span class="p">,</span> <span class="n">provider</span><span class="p">,</span> <span class="n">e</span><span class="p">)</span>
-            <span class="k">return</span>
+            <span class="k">return</span> <span class="kc">False</span>
         <span class="k">if</span> <span class="n">other</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
             <span class="n">_logger</span><span class="o">.</span><span class="n">warning</span><span class="p">(</span>
                 <span class="s2">"OAuth sign-in via </span><span class="si">%s</span><span class="s2">: </span><span class="si">%s</span><span class="s2"> and </span><span class="si">%s</span><span class="s2"> are linked to one identity; its "</span>
@@ -1460,19 +1528,56 @@ window.runMermaid = runMermaid;</script>
                 <span class="n">account</span><span class="p">,</span>
                 <span class="n">other</span><span class="p">,</span>
             <span class="p">)</span>
+        <span class="k">return</span> <span class="kc">True</span>
 
-    <span class="k">def</span><span class="w"> </span><span class="nf">_check_not_disabled</span><span class="p">(</span><span class="n">provider</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">subject</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">],</span> <span class="n">email</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">_link_anew</span><span class="p">(</span>
+        <span class="n">provider</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
+        <span class="n">claims</span><span class="p">:</span> <span class="nb">dict</span><span class="p">,</span>
+        <span class="n">account</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
+        <span class="n">former</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
+        <span class="n">subject</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
+        <span class="o">*</span><span class="p">,</span>
+        <span class="n">lasting</span><span class="p">:</span> <span class="n">Iterable</span><span class="p">[</span><span class="nb">str</span><span class="p">],</span>
+    <span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Link *account* to *subject*, another name of the person of *former*.</span>
+
+<span class="sd">        Not when they have another account under that name, which would be found no</span>
+<span class="sd">        more; nor when this one is no longer linked to *former*: a reset unlinks. Noted</span>
+<span class="sd">        first: once it is linked anew, the former name finds it no more.</span>
+<span class="sd">        """</span>
+        <span class="n">place</span> <span class="o">=</span> <span class="n">_place</span><span class="p">(</span><span class="n">provider</span><span class="p">,</span> <span class="n">providers</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">provider</span><span class="p">))</span>
+        <span class="k">try</span><span class="p">:</span>
+            <span class="k">if</span> <span class="n">identities</span><span class="o">.</span><span class="n">account_of</span><span class="p">(</span><span class="n">provider</span><span class="p">,</span> <span class="n">place</span><span class="p">,</span> <span class="n">subject</span><span class="p">)</span> <span class="ow">not</span> <span class="ow">in</span> <span class="p">(</span><span class="kc">None</span><span class="p">,</span> <span class="n">account</span><span class="p">):</span>
+                <span class="k">return</span>
+        <span class="k">except</span> <span class="ne">OSError</span> <span class="k">as</span> <span class="n">e</span><span class="p">:</span>
+            <span class="n">_logger</span><span class="o">.</span><span class="n">warning</span><span class="p">(</span><span class="s2">"OAuth identity of </span><span class="si">%s</span><span class="s2"> not linked anew: </span><span class="si">%s</span><span class="s2">"</span><span class="p">,</span> <span class="n">provider</span><span class="p">,</span> <span class="n">e</span><span class="p">)</span>
+            <span class="k">return</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="n">_remember</span><span class="p">(</span><span class="n">provider</span><span class="p">,</span> <span class="n">claims</span><span class="p">,</span> <span class="n">subject</span><span class="p">,</span> <span class="n">account</span><span class="p">,</span> <span class="n">lasting</span><span class="o">=</span><span class="n">lasting</span><span class="p">):</span>
+            <span class="k">return</span>
+
+        <span class="k">def</span><span class="w"> </span><span class="nf">link</span><span class="p">(</span><span class="n">now</span><span class="p">:</span> <span class="nb">dict</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">:</span>
+            <span class="k">if</span> <span class="ow">not</span> <span class="n">is_linked</span><span class="p">(</span><span class="n">now</span><span class="p">,</span> <span class="n">provider</span><span class="p">,</span> <span class="n">former</span><span class="p">):</span>
+                <span class="k">return</span> <span class="n">now</span>
+            <span class="k">return</span> <span class="p">{</span><span class="o">**</span><span class="n">now</span><span class="p">,</span> <span class="s2">"oauth_links"</span><span class="p">:</span> <span class="p">{</span><span class="o">**</span><span class="n">now</span><span class="p">[</span><span class="s2">"oauth_links"</span><span class="p">],</span> <span class="n">provider</span><span class="p">:</span> <span class="n">subject</span><span class="p">}}</span>
+
+        <span class="k">try</span><span class="p">:</span>
+            <span class="n">revise_account</span><span class="p">(</span><span class="n">user_store</span><span class="p">,</span> <span class="n">account</span><span class="p">,</span> <span class="n">link</span><span class="p">)</span>
+        <span class="k">except</span> <span class="p">(</span><span class="ne">KeyError</span><span class="p">,</span> <span class="ne">OSError</span><span class="p">)</span> <span class="k">as</span> <span class="n">e</span><span class="p">:</span>  <span class="c1"># it opens by the former, if it is there</span>
+            <span class="n">_logger</span><span class="o">.</span><span class="n">warning</span><span class="p">(</span><span class="s2">"OAuth identity of </span><span class="si">%s</span><span class="s2"> not linked anew: </span><span class="si">%s</span><span class="s2">"</span><span class="p">,</span> <span class="n">provider</span><span class="p">,</span> <span class="n">e</span><span class="p">)</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">_check_not_disabled</span><span class="p">(</span><span class="n">provider</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">names</span><span class="p">:</span> <span class="n">Iterable</span><span class="p">[</span><span class="nb">str</span><span class="p">],</span> <span class="n">email</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
 <span class="w">        </span><span class="sd">"""Refuse another account to the identity of a disabled one, however old.</span>
 
-<span class="sd">        By the provider's name and the subject alone, which is all that an account's</span>
-<span class="sd">        record says: where a name was pointed at another server, or a login name was</span>
-<span class="sd">        given to somebody else, a new person may be refused. The log names both.</span>
+<span class="sd">        By the provider's name and the person's *names* alone, which is all that an</span>
+<span class="sd">        account's record says: where a provider's name was pointed at another server, or</span>
+<span class="sd">        a login name was given to somebody else, a new person may be refused. The log</span>
+<span class="sd">        names both.</span>
 <span class="sd">        """</span>
         <span class="k">try</span><span class="p">:</span>
             <span class="n">shut</span> <span class="o">=</span> <span class="p">[</span>
                 <span class="n">email</span>
                 <span class="k">for</span> <span class="n">email</span><span class="p">,</span> <span class="n">record</span> <span class="ow">in</span> <span class="n">disabled_accounts</span><span class="p">(</span><span class="n">user_store</span><span class="p">)</span>
-                <span class="k">if</span> <span class="n">is_linked</span><span class="p">(</span><span class="n">record</span><span class="p">,</span> <span class="n">provider</span><span class="p">,</span> <span class="n">subject</span><span class="p">)</span>
+                <span class="k">if</span> <span class="nb">any</span><span class="p">(</span><span class="n">is_linked</span><span class="p">(</span><span class="n">record</span><span class="p">,</span> <span class="n">provider</span><span class="p">,</span> <span class="n">name</span><span class="p">)</span> <span class="k">for</span> <span class="n">name</span> <span class="ow">in</span> <span class="n">names</span><span class="p">)</span>
             <span class="p">]</span>
         <span class="k">except</span> <span class="ne">OSError</span> <span class="k">as</span> <span class="n">e</span><span class="p">:</span>
             <span class="k">raise</span> <span class="n">_cannot_tell</span><span class="p">(</span><span class="n">provider</span><span class="p">,</span> <span class="n">e</span><span class="p">)</span> <span class="kn">from</span><span class="w"> </span><span class="nn">e</span>
@@ -1496,31 +1601,40 @@ window.runMermaid = runMermaid;</script>
             <span class="n">_logger</span><span class="o">.</span><span class="n">warning</span><span class="p">(</span><span class="s2">"OAuth callback failed for </span><span class="si">%s</span><span class="s2">: </span><span class="si">%s</span><span class="s2">"</span><span class="p">,</span> <span class="n">provider</span><span class="p">,</span> <span class="n">e</span><span class="p">)</span>
             <span class="k">raise</span> <span class="n">HTTPException</span><span class="p">(</span><span class="n">status_code</span><span class="o">=</span><span class="mi">401</span><span class="p">,</span> <span class="n">detail</span><span class="o">=</span><span class="s2">"OAuth sign-in failed"</span><span class="p">)</span> <span class="kn">from</span><span class="w"> </span><span class="nn">e</span>
 
-        <span class="n">email</span> <span class="o">=</span> <span class="kc">None</span>
-        <span class="n">claims</span><span class="p">:</span> <span class="nb">dict</span> <span class="o">=</span> <span class="p">{}</span>
-        <span class="n">userinfo</span> <span class="o">=</span> <span class="n">token</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"userinfo"</span><span class="p">)</span> <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">token</span><span class="p">,</span> <span class="nb">dict</span><span class="p">)</span> <span class="k">else</span> <span class="kc">None</span>
-        <span class="k">if</span> <span class="n">userinfo</span> <span class="ow">and</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">userinfo</span><span class="p">,</span> <span class="nb">dict</span><span class="p">):</span>
-            <span class="n">claims</span> <span class="o">=</span> <span class="n">userinfo</span>
-            <span class="n">email</span> <span class="o">=</span> <span class="n">userinfo</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"email"</span><span class="p">)</span>
+        <span class="c1"># What the ID token says, if any, and *claims*: what showed the address.</span>
+        <span class="n">said</span> <span class="o">=</span> <span class="n">token</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"userinfo"</span><span class="p">)</span> <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">token</span><span class="p">,</span> <span class="nb">dict</span><span class="p">)</span> <span class="k">else</span> <span class="kc">None</span>
+        <span class="n">id_token</span> <span class="o">=</span> <span class="n">claims</span> <span class="o">=</span> <span class="n">said</span> <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">said</span><span class="p">,</span> <span class="nb">dict</span><span class="p">)</span> <span class="k">else</span> <span class="p">{}</span>
+        <span class="n">email</span> <span class="o">=</span> <span class="n">claims</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"email"</span><span class="p">)</span>
 
         <span class="k">if</span> <span class="ow">not</span> <span class="n">email</span> <span class="ow">and</span> <span class="nb">hasattr</span><span class="p">(</span><span class="n">client</span><span class="p">,</span> <span class="s2">"userinfo"</span><span class="p">):</span>
             <span class="k">try</span><span class="p">:</span>
-                <span class="n">info</span> <span class="o">=</span> <span class="k">await</span> <span class="n">client</span><span class="o">.</span><span class="n">userinfo</span><span class="p">(</span><span class="n">token</span><span class="o">=</span><span class="n">token</span><span class="p">)</span>
-                <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">info</span><span class="p">,</span> <span class="nb">dict</span><span class="p">):</span>
-                    <span class="n">email</span> <span class="o">=</span> <span class="n">info</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"email"</span><span class="p">)</span>
-                    <span class="c1"># Without an address it adds nothing to an ID token that says who</span>
-                    <span class="c1"># this is, and may say it in other words (Entra's does).</span>
-                    <span class="k">if</span> <span class="n">email</span> <span class="ow">or</span> <span class="ow">not</span> <span class="n">_stable_subject</span><span class="p">(</span><span class="n">provider</span><span class="p">,</span> <span class="n">claims</span><span class="p">):</span>
-                        <span class="n">claims</span> <span class="o">=</span> <span class="n">info</span>
+                <span class="c1"># Without the ID token's claims: Authlib 1.10 compares the two itself,</span>
+                <span class="c1"># and raises as for a server that is down. That one of them is about</span>
+                <span class="c1"># somebody else ends the sign-in, on every version (_profile_of).</span>
+                <span class="n">asked_with</span> <span class="o">=</span> <span class="p">{</span><span class="n">k</span><span class="p">:</span> <span class="n">v</span> <span class="k">for</span> <span class="n">k</span><span class="p">,</span> <span class="n">v</span> <span class="ow">in</span> <span class="n">token</span><span class="o">.</span><span class="n">items</span><span class="p">()</span> <span class="k">if</span> <span class="n">k</span> <span class="o">!=</span> <span class="s2">"userinfo"</span><span class="p">}</span>
+                <span class="n">info</span> <span class="o">=</span> <span class="k">await</span> <span class="n">client</span><span class="o">.</span><span class="n">userinfo</span><span class="p">(</span><span class="n">token</span><span class="o">=</span><span class="n">asked_with</span><span class="p">)</span>
             <span class="k">except</span> <span class="ne">Exception</span><span class="p">:</span>
-                <span class="k">pass</span>
+                <span class="n">info</span> <span class="o">=</span> <span class="kc">None</span>
+            <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">info</span><span class="p">,</span> <span class="nb">dict</span><span class="p">):</span>
+                <span class="n">info</span> <span class="o">=</span> <span class="n">_profile_of</span><span class="p">(</span><span class="n">provider</span><span class="p">,</span> <span class="n">id_token</span><span class="p">,</span> <span class="n">info</span><span class="p">)</span>
+                <span class="k">if</span> <span class="n">info</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+                    <span class="n">claims</span><span class="p">,</span> <span class="n">email</span> <span class="o">=</span> <span class="n">info</span><span class="p">,</span> <span class="n">info</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"email"</span><span class="p">)</span>
 
         <span class="k">if</span> <span class="ow">not</span> <span class="n">email</span><span class="p">:</span>
             <span class="n">email</span> <span class="o">=</span> <span class="k">await</span> <span class="n">_address_not_shown</span><span class="p">(</span>
                 <span class="n">provider</span><span class="p">,</span> <span class="n">providers</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">provider</span><span class="p">),</span> <span class="n">client</span><span class="p">,</span> <span class="n">token</span><span class="p">,</span> <span class="n">claims</span><span class="o">=</span><span class="n">claims</span>
             <span class="p">)</span>
 
-        <span class="n">subject</span> <span class="o">=</span> <span class="n">_stable_subject</span><span class="p">(</span><span class="n">provider</span><span class="p">,</span> <span class="n">claims</span><span class="p">)</span>
+        <span class="c1"># Who it is, the ID token alone says, where there is one: a profile may have</span>
+        <span class="c1"># names that a person chooses. Of two, the one that the answer with the address</span>
+        <span class="c1"># has is looked for first: it was the one.</span>
+        <span class="n">who</span> <span class="o">=</span> <span class="n">id_token</span> <span class="k">if</span> <span class="n">_subjects</span><span class="p">(</span><span class="n">id_token</span><span class="p">)</span> <span class="k">else</span> <span class="n">claims</span>
+        <span class="n">names</span> <span class="o">=</span> <span class="n">_subjects</span><span class="p">(</span><span class="n">who</span><span class="p">)</span>
+        <span class="n">subject</span> <span class="o">=</span> <span class="n">named</span> <span class="o">=</span> <span class="n">names</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="k">if</span> <span class="n">names</span> <span class="k">else</span> <span class="kc">None</span>
+        <span class="n">names</span><span class="o">.</span><span class="n">sort</span><span class="p">(</span><span class="n">key</span><span class="o">=</span><span class="k">lambda</span> <span class="n">name</span><span class="p">:</span> <span class="n">name</span> <span class="o">!=</span> <span class="n">_stable_subject</span><span class="p">(</span><span class="n">provider</span><span class="p">,</span> <span class="n">claims</span><span class="p">))</span>
+        <span class="n">lasting</span> <span class="o">=</span> <span class="p">(</span>
+            <span class="n">names</span> <span class="k">if</span> <span class="n">_names_for_good</span><span class="p">(</span><span class="n">provider</span><span class="p">,</span> <span class="n">providers</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">provider</span><span class="p">),</span> <span class="n">who</span><span class="p">)</span> <span class="k">else</span> <span class="p">[]</span>
+        <span class="p">)</span>
         <span class="k">try</span><span class="p">:</span>
             <span class="n">raw_email</span><span class="p">,</span> <span class="n">not_vouched</span> <span class="o">=</span> <span class="n">_vouched_address</span><span class="p">(</span><span class="n">provider</span><span class="p">,</span> <span class="n">claims</span><span class="p">,</span> <span class="n">email</span><span class="p">),</span> <span class="kc">None</span>
         <span class="k">except</span> <span class="n">HTTPException</span> <span class="k">as</span> <span class="n">e</span><span class="p">:</span>
@@ -1529,10 +1643,14 @@ window.runMermaid = runMermaid;</script>
         <span class="c1"># First by the address: an account that says itself that it is linked needs no</span>
         <span class="c1"># index, so one that cannot be read stops only who has another address by now.</span>
         <span class="n">record</span> <span class="o">=</span> <span class="n">user_store</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">email</span><span class="p">)</span> <span class="k">if</span> <span class="n">email</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="k">else</span> <span class="kc">None</span>
-        <span class="n">linked</span> <span class="o">=</span> <span class="n">is_linked</span><span class="p">(</span><span class="n">record</span><span class="p">,</span> <span class="n">provider</span><span class="p">,</span> <span class="n">subject</span><span class="p">)</span>
-        <span class="n">known</span> <span class="o">=</span> <span class="kc">None</span> <span class="k">if</span> <span class="n">linked</span> <span class="k">else</span> <span class="n">_account_known</span><span class="p">(</span><span class="n">provider</span><span class="p">,</span> <span class="n">claims</span><span class="p">,</span> <span class="n">subject</span><span class="p">)</span>
+        <span class="n">known</span> <span class="o">=</span> <span class="kc">None</span>
+        <span class="n">linked</span> <span class="o">=</span> <span class="nb">next</span><span class="p">((</span><span class="n">name</span> <span class="k">for</span> <span class="n">name</span> <span class="ow">in</span> <span class="n">names</span> <span class="k">if</span> <span class="n">is_linked</span><span class="p">(</span><span class="n">record</span><span class="p">,</span> <span class="n">provider</span><span class="p">,</span> <span class="n">name</span><span class="p">)),</span> <span class="s2">""</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">linked</span><span class="p">:</span>
+            <span class="n">subject</span> <span class="o">=</span> <span class="n">linked</span>
+        <span class="k">else</span><span class="p">:</span>
+            <span class="n">known</span><span class="p">,</span> <span class="n">by</span> <span class="o">=</span> <span class="n">_account_known</span><span class="p">(</span><span class="n">provider</span><span class="p">,</span> <span class="n">lasting</span><span class="p">)</span>
         <span class="k">if</span> <span class="n">known</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
-            <span class="n">raw_email</span> <span class="o">=</span> <span class="n">email</span> <span class="o">=</span> <span class="n">known</span>
+            <span class="n">raw_email</span><span class="p">,</span> <span class="n">email</span><span class="p">,</span> <span class="n">subject</span> <span class="o">=</span> <span class="n">known</span><span class="p">,</span> <span class="n">known</span><span class="p">,</span> <span class="n">by</span>
             <span class="n">record</span> <span class="o">=</span> <span class="n">user_store</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">known</span><span class="p">)</span>
             <span class="k">if</span> <span class="n">record</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>  <span class="c1"># deleted since it was looked up</span>
                 <span class="k">raise</span> <span class="n">HTTPException</span><span class="p">(</span><span class="n">status_code</span><span class="o">=</span><span class="mi">401</span><span class="p">,</span> <span class="n">detail</span><span class="o">=</span><span class="s2">"Invalid credentials"</span><span class="p">)</span>
@@ -1543,7 +1661,7 @@ window.runMermaid = runMermaid;</script>
         <span class="p">)</span>
         <span class="k">if</span> <span class="n">linked</span><span class="p">:</span>
             <span class="c1"># Also when it is refused below: a disabled account must be known by then.</span>
-            <span class="n">_remember</span><span class="p">(</span><span class="n">provider</span><span class="p">,</span> <span class="n">claims</span><span class="p">,</span> <span class="n">subject</span><span class="p">,</span> <span class="n">email</span><span class="p">)</span>
+            <span class="n">_remember</span><span class="p">(</span><span class="n">provider</span><span class="p">,</span> <span class="n">claims</span><span class="p">,</span> <span class="n">subject</span><span class="p">,</span> <span class="n">email</span><span class="p">,</span> <span class="n">lasting</span><span class="o">=</span><span class="n">lasting</span><span class="p">)</span>
         <span class="k">if</span> <span class="n">record</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
             <span class="c1"># A new key must name the mailbox the provider verified: lowercasing</span>
             <span class="c1"># İ or ẞ changes the letter, not its case, and a password reset is</span>
@@ -1593,7 +1711,7 @@ window.runMermaid = runMermaid;</script>
                         <span class="s2">"platform. Contact the platform admin."</span>
                     <span class="p">),</span>
                 <span class="p">)</span>
-            <span class="n">_check_not_disabled</span><span class="p">(</span><span class="n">provider</span><span class="p">,</span> <span class="n">subject</span><span class="p">,</span> <span class="n">email</span><span class="p">)</span>
+            <span class="n">_check_not_disabled</span><span class="p">(</span><span class="n">provider</span><span class="p">,</span> <span class="n">names</span><span class="p">,</span> <span class="n">email</span><span class="p">)</span>
             <span class="n">created</span> <span class="o">=</span> <span class="p">{</span>
                 <span class="s2">"password_hash"</span><span class="p">:</span> <span class="kc">None</span><span class="p">,</span>
                 <span class="s2">"created_at"</span><span class="p">:</span> <span class="n">time</span><span class="o">.</span><span class="n">time</span><span class="p">(),</span>
@@ -1659,7 +1777,7 @@ window.runMermaid = runMermaid;</script>
                     <span class="n">links</span> <span class="o">=</span> <span class="p">{</span><span class="o">**</span><span class="p">(</span><span class="n">now</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"oauth_links"</span><span class="p">)</span> <span class="ow">or</span> <span class="p">{}),</span> <span class="n">provider</span><span class="p">:</span> <span class="n">subject</span><span class="p">}</span>
                     <span class="k">return</span> <span class="p">{</span><span class="o">**</span><span class="n">now</span><span class="p">,</span> <span class="s2">"oauth_links"</span><span class="p">:</span> <span class="n">links</span><span class="p">}</span>
 
-                <span class="n">_check_not_disabled</span><span class="p">(</span><span class="n">provider</span><span class="p">,</span> <span class="n">subject</span><span class="p">,</span> <span class="n">email</span><span class="p">)</span>
+                <span class="n">_check_not_disabled</span><span class="p">(</span><span class="n">provider</span><span class="p">,</span> <span class="n">names</span><span class="p">,</span> <span class="n">email</span><span class="p">)</span>
                 <span class="k">try</span><span class="p">:</span>
                     <span class="n">revise_account</span><span class="p">(</span><span class="n">user_store</span><span class="p">,</span> <span class="n">email</span><span class="p">,</span> <span class="n">bind</span><span class="p">)</span>
                 <span class="k">except</span> <span class="ne">KeyError</span><span class="p">:</span>
@@ -1667,14 +1785,18 @@ window.runMermaid = runMermaid;</script>
                         <span class="n">status_code</span><span class="o">=</span><span class="mi">401</span><span class="p">,</span> <span class="n">detail</span><span class="o">=</span><span class="s2">"Invalid credentials"</span>
                     <span class="p">)</span> <span class="kn">from</span><span class="w"> </span><span class="kc">None</span>
         <span class="k">if</span> <span class="n">known</span> <span class="ow">is</span> <span class="kc">None</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">linked</span><span class="p">:</span>  <span class="c1"># it is by now</span>
-            <span class="n">_remember</span><span class="p">(</span><span class="n">provider</span><span class="p">,</span> <span class="n">claims</span><span class="p">,</span> <span class="n">subject</span><span class="p">,</span> <span class="n">email</span><span class="p">)</span>
+            <span class="n">_remember</span><span class="p">(</span><span class="n">provider</span><span class="p">,</span> <span class="n">claims</span><span class="p">,</span> <span class="n">subject</span><span class="p">,</span> <span class="n">email</span><span class="p">,</span> <span class="n">lasting</span><span class="o">=</span><span class="n">lasting</span><span class="p">)</span>
+        <span class="k">elif</span> <span class="n">linked</span> <span class="ow">and</span> <span class="n">linked</span> <span class="o">!=</span> <span class="n">named</span><span class="p">:</span>
+            <span class="n">_link_anew</span><span class="p">(</span><span class="n">provider</span><span class="p">,</span> <span class="n">claims</span><span class="p">,</span> <span class="n">email</span><span class="p">,</span> <span class="n">linked</span><span class="p">,</span> <span class="n">named</span><span class="p">,</span> <span class="n">lasting</span><span class="o">=</span><span class="n">lasting</span><span class="p">)</span>
         <span class="n">session_id</span> <span class="o">=</span> <span class="n">open_session</span><span class="p">(</span>
             <span class="n">session_store</span><span class="p">,</span>
             <span class="n">user_store</span><span class="p">,</span>
             <span class="n">email</span><span class="p">,</span>
             <span class="n">method</span><span class="o">=</span><span class="s2">"oauth"</span><span class="p">,</span>
             <span class="c1"># A reset meanwhile unlinks external sign-ins, this one too.</span>
-            <span class="n">still</span><span class="o">=</span><span class="k">lambda</span> <span class="n">now</span><span class="p">:</span> <span class="n">_login_refusal</span><span class="p">(</span><span class="n">now</span><span class="p">,</span> <span class="n">provider</span><span class="p">,</span> <span class="n">subject</span><span class="p">)</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">,</span>
+            <span class="n">still</span><span class="o">=</span><span class="k">lambda</span> <span class="n">now</span><span class="p">:</span> <span class="nb">any</span><span class="p">(</span>
+                <span class="n">_login_refusal</span><span class="p">(</span><span class="n">now</span><span class="p">,</span> <span class="n">provider</span><span class="p">,</span> <span class="n">name</span><span class="p">)</span> <span class="ow">is</span> <span class="kc">None</span> <span class="k">for</span> <span class="n">name</span> <span class="ow">in</span> <span class="n">names</span> <span class="ow">or</span> <span class="p">[</span><span class="kc">None</span><span class="p">]</span>
+            <span class="p">),</span>
         <span class="p">)</span>
         <span class="k">if</span> <span class="n">wanted</span><span class="p">:</span>
             <span class="n">resp</span> <span class="o">=</span> <span class="n">RedirectResponse</span><span class="p">(</span><span class="n">wanted</span><span class="p">,</span> <span class="n">status_code</span><span class="o">=</span><span class="mi">303</span><span class="p">)</span>
@@ -1713,9 +1835,9 @@ window.runMermaid = runMermaid;</script>
     </div>
   </div>
   
-  <!-- Scripts loaded after <body> so the DOM is not blocked -->
-  <script defer src="../../../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08"></script>
-<script defer src="../../../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08"></script>
+  
+  <script defer src="../../../_static/scripts/bootstrap.js?digest=366ec14ee10bffa6bf17"></script>
+<script defer src="../../../_static/scripts/pydata-sphinx-theme.js?digest=366ec14ee10bffa6bf17"></script>
 
   <footer class="bd-footer">
 <div class="bd-footer__inner bd-page-width">
@@ -1727,7 +1849,7 @@ window.runMermaid = runMermaid;</script>
         <div class="footer-item">
 <p class="theme-version">
   <!-- # L10n: Setting the PST URL as an argument as this does not need to be localized -->
-  Built with the <a href="https://pydata-sphinx-theme.readthedocs.io/en/stable/index.html">PyData Sphinx Theme</a> 0.25.0.
+  Built with the <a href="https://pydata-sphinx-theme.readthedocs.io/en/stable/index.html">PyData Sphinx Theme</a> 0.26.0.
 </p></div>
       
     </div>
