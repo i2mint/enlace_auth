@@ -18,8 +18,13 @@ Two rules keep an OAuth login from being weaker than the account it opens:
   ``oauth_links[provider]`` on the account. A later login must present the same
   subject, and opens that account whatever address the provider shows by then
   (:mod:`enlace_auth.auth.identities`); only an identity that no account is known to
-  have is looked up by its address. An existing *password* account, or one linked to
-  another provider, is never taken over by an email match alone.
+  have is looked up by its address. The ID token says who it is; the userinfo endpoint
+  is asked for an address only, and one that answers about somebody else ends the
+  sign-in. A person may have two names (Microsoft's ``sub`` and ``tid``/``oid``): an
+  account linked to either opens, and once the provider has verified its address, it is
+  linked to the second. An existing *password*
+  account, or one linked to another provider, is never taken over by an email match
+  alone.
 
 Residual limits, by design: the state cookie is signed but not bound to the
 browser, so a script that can set cookies on the platform origin (any
@@ -276,7 +281,10 @@ def _is_entra_issuer(iss: str) -> bool:
     """True for Microsoft Entra ID token issuers."""
     from urllib.parse import urlparse
 
-    host = (urlparse(iss).hostname or "").lower()
+    try:
+        host = (urlparse(iss).hostname or "").lower()
+    except ValueError:  # no address at all
+        return False
     return host in {"login.microsoftonline.com", "sts.windows.net"}
 
 
@@ -313,6 +321,58 @@ def _stable_subject(provider: str, claims: dict) -> Optional[str]:
         if value not in (None, ""):
             return str(value)
     return None
+
+
+def _subjects(claims: dict) -> list[str]:
+    """Every name that *claims* have for the person, the stable one first.
+
+    Entra's profile has the ``sub`` of its ID token, but not the ``tid``/``oid``: who
+    was once known by the profile is linked to the ``sub``.
+
+    >>> _subjects({"sub": "s", "tid": "T", "oid": "O",
+    ...     "iss": "https://login.microsoftonline.com/T/v2.0"})
+    ['T/O', 's']
+    >>> _subjects({"sub": "s"}), _subjects({"id": 42}), _subjects({})
+    (['s'], ['42'], [])
+    """
+    said = [_stable_subject("", claims), claims.get("sub")]
+    return list(dict.fromkeys(str(name) for name in said if name not in (None, "")))
+
+
+def _profile_of(provider: str, id_token: dict, profile: dict) -> Optional[dict]:
+    """The *profile*, if it may be used beside this ID token, or None.
+
+    OpenID Connect (Core, 5.3.2): both say the same ``sub``, or the profile is not used.
+    One about somebody else ends the sign-in. Where there is no ID token, as at GitHub,
+    the profile is all there is.
+
+    >>> _profile_of("x", {"sub": "1"}, {"sub": "1", "email": "a@x.io"})
+    {'sub': '1', 'email': 'a@x.io'}
+    >>> _profile_of("x", {"sub": "1"}, {"id": 7, "email": "a@x.io"})
+    >>> _profile_of("x", {}, {"id": 7})
+    {'id': 7}
+    """
+    if not _subjects(id_token):
+        return profile
+    if not profile.get("email"):  # it has nothing to add
+        return None
+    if profile.get("sub") in (None, ""):
+        _logger.warning(
+            "OAuth userinfo of %s not used: it has no sub, so whose it is it does not "
+            "say",
+            provider,
+        )
+        return None
+    if str(profile["sub"]) != str(id_token.get("sub")):
+        _logger.warning(
+            "OAuth sign-in via %s refused: its ID token and its userinfo endpoint name "
+            "two people",
+            provider,
+        )
+        raise HTTPException(
+            status_code=401, detail="The OAuth provider answered about somebody else"
+        )
+    return profile
 
 
 def _names_for_good(provider: str, cfg, claims: dict) -> bool:
@@ -691,42 +751,49 @@ def make_oauth_router(
         return HTTPException(status_code=503, detail=_NOT_NOW)
 
     def _account_known(
-        provider: str, claims: dict, subject: Optional[str]
-    ) -> Optional[str]:
-        """The account that this identity opened before, whatever its address.
+        provider: str, lasting: Iterable[str]
+    ) -> tuple[Optional[str], Optional[str]]:
+        """The account that this identity opened before, whatever its address, and the
+        name it was known by: of *lasting*, those that can never be somebody else's.
 
         Never an admin's: who may act as one is said by address (``admin_emails``), so
         the provider must show it at each sign-in.
         """
-        cfg = providers.get(provider)
-        if not _names_for_good(provider, cfg, claims):
-            return None
-        try:
-            known = identities.account_of(provider, _place(provider, cfg), subject)
-        except OSError as e:
-            raise _cannot_tell(provider, e) from e
-        return None if known is None or known.strip().lower() in admins else known
+        place = _place(provider, providers.get(provider))
+        for name in lasting:
+            try:
+                known = identities.account_of(provider, place, name)
+            except OSError as e:
+                raise _cannot_tell(provider, e) from e
+            if known is not None and known.strip().lower() not in admins:
+                return known, name
+        return None, None
 
     def _remember(
-        provider: str, claims: dict, subject: Optional[str], account: str
-    ) -> None:
-        """Note whose account this is, as shown by its own address.
+        provider: str,
+        claims: dict,
+        subject: Optional[str],
+        account: str,
+        *,
+        lasting: Iterable[str],
+    ) -> bool:
+        """Note whose account this is, as shown by its own address; whether it is noted.
 
-        Only when the provider verified that address: on the operator's word alone
-        (``trust_unverified_email``), taking the word back must end the access.
+        Only when the provider verified that address (*claims* showed it): on the
+        operator's word alone (``trust_unverified_email``), taking the word back must
+        end the access. And only under a name of *lasting*.
         """
         cfg = providers.get(provider)
-        if not (
-            _names_for_good(provider, cfg, claims)
-            and _email_verified_by_provider(provider, cfg, claims)
+        if subject not in lasting or not _email_verified_by_provider(
+            provider, cfg, claims
         ):
-            return
+            return False
         place = _place(provider, cfg)
         try:
             other = identities.remember(provider, place, subject, account=account)
         except OSError as e:  # found by its address, as it was now
             _logger.warning("OAuth identity of %s not noted: %s", provider, e)
-            return
+            return False
         if other is not None:
             _logger.warning(
                 "OAuth sign-in via %s: %s and %s are linked to one identity; its "
@@ -735,19 +802,56 @@ def make_oauth_router(
                 account,
                 other,
             )
+        return True
 
-    def _check_not_disabled(provider: str, subject: Optional[str], email: str) -> None:
+    def _link_anew(
+        provider: str,
+        claims: dict,
+        account: str,
+        former: str,
+        subject: str,
+        *,
+        lasting: Iterable[str],
+    ) -> None:
+        """Link *account* to *subject*, another name of the person of *former*.
+
+        Not when they have another account under that name, which would be found no
+        more; nor when this one is no longer linked to *former*: a reset unlinks. Noted
+        first: once it is linked anew, the former name finds it no more.
+        """
+        place = _place(provider, providers.get(provider))
+        try:
+            if identities.account_of(provider, place, subject) not in (None, account):
+                return
+        except OSError as e:
+            _logger.warning("OAuth identity of %s not linked anew: %s", provider, e)
+            return
+        if not _remember(provider, claims, subject, account, lasting=lasting):
+            return
+
+        def link(now: dict) -> dict:
+            if not is_linked(now, provider, former):
+                return now
+            return {**now, "oauth_links": {**now["oauth_links"], provider: subject}}
+
+        try:
+            revise_account(user_store, account, link)
+        except (KeyError, OSError) as e:  # it opens by the former, if it is there
+            _logger.warning("OAuth identity of %s not linked anew: %s", provider, e)
+
+    def _check_not_disabled(provider: str, names: Iterable[str], email: str) -> None:
         """Refuse another account to the identity of a disabled one, however old.
 
-        By the provider's name and the subject alone, which is all that an account's
-        record says: where a name was pointed at another server, or a login name was
-        given to somebody else, a new person may be refused. The log names both.
+        By the provider's name and the person's *names* alone, which is all that an
+        account's record says: where a provider's name was pointed at another server, or
+        a login name was given to somebody else, a new person may be refused. The log
+        names both.
         """
         try:
             shut = [
                 email
                 for email, record in disabled_accounts(user_store)
-                if is_linked(record, provider, subject)
+                if any(is_linked(record, provider, name) for name in names)
             ]
         except OSError as e:
             raise _cannot_tell(provider, e) from e
@@ -771,31 +875,40 @@ def make_oauth_router(
             _logger.warning("OAuth callback failed for %s: %s", provider, e)
             raise HTTPException(status_code=401, detail="OAuth sign-in failed") from e
 
-        email = None
-        claims: dict = {}
-        userinfo = token.get("userinfo") if isinstance(token, dict) else None
-        if userinfo and isinstance(userinfo, dict):
-            claims = userinfo
-            email = userinfo.get("email")
+        # What the ID token says, if any, and *claims*: what showed the address.
+        said = token.get("userinfo") if isinstance(token, dict) else None
+        id_token = claims = said if isinstance(said, dict) else {}
+        email = claims.get("email")
 
         if not email and hasattr(client, "userinfo"):
             try:
-                info = await client.userinfo(token=token)
-                if isinstance(info, dict):
-                    email = info.get("email")
-                    # Without an address it adds nothing to an ID token that says who
-                    # this is, and may say it in other words (Entra's does).
-                    if email or not _stable_subject(provider, claims):
-                        claims = info
+                # Without the ID token's claims: Authlib 1.10 compares the two itself,
+                # and raises as for a server that is down. That one of them is about
+                # somebody else ends the sign-in, on every version (_profile_of).
+                asked_with = {k: v for k, v in token.items() if k != "userinfo"}
+                info = await client.userinfo(token=asked_with)
             except Exception:
-                pass
+                info = None
+            if isinstance(info, dict):
+                info = _profile_of(provider, id_token, info)
+                if info is not None:
+                    claims, email = info, info.get("email")
 
         if not email:
             email = await _address_not_shown(
                 provider, providers.get(provider), client, token, claims=claims
             )
 
-        subject = _stable_subject(provider, claims)
+        # Who it is, the ID token alone says, where there is one: a profile may have
+        # names that a person chooses. Of two, the one that the answer with the address
+        # has is looked for first: it was the one.
+        who = id_token if _subjects(id_token) else claims
+        names = _subjects(who)
+        subject = named = names[0] if names else None
+        names.sort(key=lambda name: name != _stable_subject(provider, claims))
+        lasting = (
+            names if _names_for_good(provider, providers.get(provider), who) else []
+        )
         try:
             raw_email, not_vouched = _vouched_address(provider, claims, email), None
         except HTTPException as e:
@@ -804,10 +917,14 @@ def make_oauth_router(
         # First by the address: an account that says itself that it is linked needs no
         # index, so one that cannot be read stops only who has another address by now.
         record = user_store.get(email) if email is not None else None
-        linked = is_linked(record, provider, subject)
-        known = None if linked else _account_known(provider, claims, subject)
+        known = None
+        linked = next((name for name in names if is_linked(record, provider, name)), "")
+        if linked:
+            subject = linked
+        else:
+            known, by = _account_known(provider, lasting)
         if known is not None:
-            raw_email = email = known
+            raw_email, email, subject = known, known, by
             record = user_store.get(known)
             if record is None:  # deleted since it was looked up
                 raise HTTPException(status_code=401, detail="Invalid credentials")
@@ -818,7 +935,7 @@ def make_oauth_router(
         )
         if linked:
             # Also when it is refused below: a disabled account must be known by then.
-            _remember(provider, claims, subject, email)
+            _remember(provider, claims, subject, email, lasting=lasting)
         if record is None:
             # A new key must name the mailbox the provider verified: lowercasing
             # İ or ẞ changes the letter, not its case, and a password reset is
@@ -868,7 +985,7 @@ def make_oauth_router(
                         "platform. Contact the platform admin."
                     ),
                 )
-            _check_not_disabled(provider, subject, email)
+            _check_not_disabled(provider, names, email)
             created = {
                 "password_hash": None,
                 "created_at": time.time(),
@@ -934,7 +1051,7 @@ def make_oauth_router(
                     links = {**(now.get("oauth_links") or {}), provider: subject}
                     return {**now, "oauth_links": links}
 
-                _check_not_disabled(provider, subject, email)
+                _check_not_disabled(provider, names, email)
                 try:
                     revise_account(user_store, email, bind)
                 except KeyError:
@@ -942,14 +1059,18 @@ def make_oauth_router(
                         status_code=401, detail="Invalid credentials"
                     ) from None
         if known is None and not linked:  # it is by now
-            _remember(provider, claims, subject, email)
+            _remember(provider, claims, subject, email, lasting=lasting)
+        elif linked and linked != named:
+            _link_anew(provider, claims, email, linked, named, lasting=lasting)
         session_id = open_session(
             session_store,
             user_store,
             email,
             method="oauth",
             # A reset meanwhile unlinks external sign-ins, this one too.
-            still=lambda now: _login_refusal(now, provider, subject) is None,
+            still=lambda now: any(
+                _login_refusal(now, provider, name) is None for name in names or [None]
+            ),
         )
         if wanted:
             resp = RedirectResponse(wanted, status_code=303)
